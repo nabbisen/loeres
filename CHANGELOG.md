@@ -15,6 +15,21 @@ from `0.20.2` onward say which of the two hold.
 
 **Release status:** unreleased
 
+**A convention, not a code change.** `docs/src/development.md` gains "The local machine is part
+of the budget" (architect review 134): `cargo xtask release-gate` runs its five-command suite
+twice, and this project's own convention asked every review request to run those five commands
+by hand first, then `release-gate` — three full passes per slice on an uncapped 16-core/32-thread
+machine, a third of it pure duplication. The convention now asks that `release-gate`'s own log be
+cited instead of re-run, that `release-gate` run once per slice at the end rather than per
+iteration, that iteration use the one gate a slice actually touches, and that local concurrency
+be capped (`CARGO_BUILD_JOBS`, `RUST_TEST_THREADS`, or a `systemd-run` cgroup quota for heat
+rather than occupancy) — none of which can change a result, since cargo's `-j` does not touch
+codegen. It also records that CI already runs most of the same suite on every push, and that
+`release-gate` itself can be dispatched there instead of run locally. **No gate enforces any of
+this** — a gate cannot assert that a human ran cooler — and nothing about what must be verified
+changes: every gate still runs and the clean-extraction phase still runs; what is removed is the
+hand-run pass that duplicated `release-gate`'s own source-tree phase for no additional evidence.
+
 ## [0.25.0] — 2026-11-24 — Who this is for, said once in properties, and four public modules that declared nothing
 
 **Release status:** released (tagged 2026-11-24, distributed 2026-11-24); published to crates.io

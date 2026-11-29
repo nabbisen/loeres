@@ -479,6 +479,90 @@ run directory — is not a path a tracked document should hand on at all. State
 the **method** instead, so the reader can rebuild it, and say which tracked
 path will own it.
 
+### The local machine is part of the budget (architect review 134)
+
+`cargo xtask release-gate` runs its five-command suite **twice**: once on the source tree
+(`release_gate.rs:49`) and once on a clean extraction (`release_gate/package.rs:148`). The suite
+is `fmt`, `clippy --workspace --all-features --all-targets`, `test --workspace --all-features`,
+the MSRV `check`, and `cargo xtask check` — the whole 20-gate aggregate. On a 16-core machine
+cargo defaults to `-j 32`, and nothing here caps it.
+
+**So running those five commands by hand and then running `release-gate` is three passes of
+everything, and the first is exact duplication.** Four rules follow.
+
+1. **When `release-gate` is run, do not also run the five commands by hand.** Cite the
+   release-gate log, which records each one by name. The evidence is the same; the heat is a
+   third less.
+2. **Run `release-gate` once per slice, at the end.** It is the most expensive command in this
+   repository by a wide margin, and it verifies a packaged artifact — a property that does not
+   change between iterations of a draft.
+3. **Iterate with the gate the slice touches, not the aggregate.** `cargo xtask doc-currency` is
+   seconds; `cargo xtask check` is minutes. The aggregate belongs at the end of the slice, not
+   in the edit loop.
+4. **Cap concurrency locally.** Two environment variables reach every build and test the gates
+   run, including inside the clean-extraction phase, because each is a shelled-out `cargo`:
+
+   ```sh
+   export CARGO_BUILD_JOBS=8     # compilation concurrency
+   export RUST_TEST_THREADS=8    # test execution; CARGO_BUILD_JOBS does not cover this
+   ```
+
+   **Neither can change a result.** `-j` is cargo's build concurrency, not `codegen-units`, so
+   the emitted code is byte-identical — which is why a cap cannot perturb the `size-budget`
+   measurement (neither variable is in `cargo_in_declared_env`'s cleared set either). A test
+   whose outcome depended on `RUST_TEST_THREADS` would be a defect in itself.
+
+   When the concern is heat rather than occupancy, a cgroup quota bounds the duty cycle rather
+   than the thread count, and holds package power down even when the capped threads boost:
+
+   ```sh
+   systemd-run --user --scope -p CPUQuota=50% -p CPUWeight=20 \
+     cargo xtask release-gate --intended-tag <version>
+   ```
+
+   **`nice` does not help.** It lowers scheduling priority under contention; on an otherwise idle
+   machine the work still runs flat out and the package still draws the same power.
+
+**This is a convention, not an assertion.** No gate can check that a human ran cooler, and none
+is added for it. The numbers in rule 4 are a trade against the developer's own wall-clock on
+their own machine; they are **not** set repo-wide, because a cap in `.cargo/config.toml` would
+also slow CI, where the parallelism is free and no hardware is at stake.
+
+**CI is available whenever running a task there is good and reasonable enough, and that turns
+out to cover most of it.** `.github/workflows/ci.yml` triggers on push to `main` and on
+`pull_request`, and already runs `fmt`, `clippy --workspace --all-features --all-targets`,
+`check --workspace --all-features`, `test --workspace --all-features`, and `cargo xtask check` —
+four of `release-gate`'s five suite commands plus the aggregate. `msrv.yml` runs the MSRV
+`check`; `no-std.yml` runs `cargo xtask no-std`. So the standard set already runs on a runner, at
+no cost to anyone's hardware, on every push this convention's rules 1–3 already require.
+
+`release-gate` itself can be dispatched there instead of run locally: `release.yml` carries
+`workflow_dispatch`, and its gate step is `cargo +stable xtask release-gate` with no arguments,
+which produces full non-publishing candidate evidence without creating or validating a tag.
+
+```sh
+gh workflow run release --ref <ref>
+gh run watch <id> --exit-status
+```
+
+Prefer this to a local run whenever a slice needs candidate evidence rather than a tag — it is
+the single biggest offload available, since `release-gate` is two full passes of the suite and
+the most expensive command in the repository. Two things to hold onto when citing it:
+
+- **Compare the uncompressed-tar anchor, never the archive bytes.** RFC 028 exists because the
+  archive SHA-256 differed between CI and local over identical content; only
+  `git archive --format=tar <rev> | sha256sum` reproduces across environments. A CI bundle's
+  `Archive SHA-256` will not match a local one, and that is expected, not a finding.
+- **The evidence artifact expires in 14 days** and needs a GitHub account to download. Quote the
+  anchor into the request rather than relying on the artifact surviving.
+
+A request may cite `fmt`, `clippy`, `test`, `msrv`, `no-std`, and `cargo xtask check` from CI,
+with the run id and conclusion in place of a local log — a clean checkout with pinned tools is
+stronger evidence than a local run, not weaker. It must still carry, in the request itself: the
+uncompressed-tar anchor, quoted; any figure the slice measured, not a pointer to a log that
+expires; and the caps a local step ran under, per rule 4 — with `CI` named for a step that ran on
+a runner, since a runner is uncapped and its timings are not comparable to a capped local run.
+
 ### An accepted slice is pushed; a tag is not the implementer's (architect review 110)
 
 **A slice whose review has been accepted is pushed as part of closing it.** An unpushed commit is
