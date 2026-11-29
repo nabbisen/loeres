@@ -108,6 +108,82 @@ also slow CI, where the parallelism is free and no hardware is at stake.
 - **Report anything the caps expose.** A test that fails only under a reduced thread count, or a
   gate that times out, is a finding and not something to work around by removing the cap.
 
+## 4. CI is available when running a task there is reasonable (the owner, 2026-11-30)
+
+The owner authorized §1-§2 and added that **CI may be used whenever running a task there is good
+and reasonable enough**. Measured, that turns out to be most of it.
+
+### 4.1 CI already runs almost the whole suite, on every push
+
+`.github/workflows/ci.yml` triggers on push to `main` **and on `pull_request`**, and runs:
+
+```text
+cargo fmt --all --check
+cargo clippy --workspace --all-features --all-targets -- -D warnings
+cargo check --workspace --all-features
+cargo test --workspace --all-features
+cargo xtask check                        # the whole 20-gate aggregate
+```
+
+`msrv.yml` runs the MSRV `check --workspace --all-features`; `no-std.yml` runs
+`cargo xtask no-std`.
+
+**So four of `release-gate`'s five suite commands, plus the aggregate, already run on a runner for
+every push.** Counting §0's three local passes, the standard set runs **four** times per slice
+today, and the fourth is free.
+
+### 4.2 `release-gate` can be dispatched instead of run locally
+
+`.github/workflows/release.yml` carries `workflow_dispatch`, and its gate step is
+`cargo +stable xtask release-gate` with **no** arguments — which `parse_release_mode`
+(`release_gate.rs:249-258`) accepts as `ReleaseMode::Normal`. So a dispatch produces full
+non-publishing candidate evidence **without creating or validating a tag**:
+
+```sh
+gh workflow run release --ref <ref>
+gh run watch <id> --exit-status
+```
+
+**This is the single biggest offload available**, because `release-gate` is two full passes of the
+suite and the most expensive command in the repository. Prefer it to a local run whenever the
+slice needs candidate evidence rather than a tag.
+
+**Two caveats, and both have bitten this project before:**
+
+1. **Compare the uncompressed-tar anchor, never the archive bytes.** RFC 028 exists because the
+   archive SHA-256 differed between CI and local over identical content; only
+   `git archive --format=tar <rev> | sha256sum` reproduces across environments. A CI bundle's
+   `Archive SHA-256` **will not** match a local one, and that is expected, not a finding.
+2. **The evidence artifact expires in 14 days** (`release.yml`, `retention-days: 14`) and needs a
+   GitHub account to download — which is the gap RFC 056 exists to close. Quote the anchor into
+   your request rather than relying on the artifact surviving.
+
+### 4.3 What a request may cite from CI, and what it must still carry
+
+**May cite**, with the run id and conclusion in place of a local log: `fmt`, `clippy`, `test`,
+`msrv`, `no-std`, and `cargo xtask check` — all of them run on a clean checkout with pinned tools,
+which is stronger evidence than a local run, not weaker.
+
+**Must still carry, in the request itself:**
+
+- the **uncompressed-tar anchor**, quoted, with the three-way agreement if a local run was also
+  made (§4.2 caveat 1 explains why only two of the three ways can agree across environments);
+- any **figure the slice measured**, not a pointer to a log that expires;
+- the **caps you ran under**, per §2 — and `CI` where a step ran on a runner, since a runner is
+  uncapped and its timings are not comparable to a capped local run.
+
+### 4.4 The one thing CI cannot give you under the current convention
+
+`ci.yml` triggers on push to `main` or on a `pull_request`, and this project's convention pushes
+**only accepted slices** (`docs/src/development.md:482`). So there is no CI feedback *before*
+review without either pushing unaccepted work to `main` or adopting branches and pull requests.
+
+**Do not resolve this yourself.** Adopting a branch-and-PR flow would change how every slice is
+delivered and reviewed, and that is the owner's decision, not a convention item. Until it is taken,
+the shape is: iterate locally with the single relevant gate, run `cargo xtask check` once locally
+before the request, dispatch `release-gate` to CI when the slice needs candidate evidence, and let
+the post-acceptance push's `ci`/`no-std`/`msrv` runs be the confirming pass.
+
 ## 3. Verification
 
 1. `cargo xtask doc-currency` → PASS, and `cargo xtask link-audit` → PASS. §1 adds prose with
@@ -117,8 +193,13 @@ also slow CI, where the parallelism is free and no hardware is at stake.
    actually executed.
 3. A `CHANGELOG.md` entry under `## [0.25.1] — unreleased`, stating the convention and that no
    gate enforces it.
-4. The review request at
-   `.git-exclude/review-request/conventions-cpu-budget/REVIEW_REQUEST.md`.
+4. **§4 lands in `development.md` too**, as a subsection of §1's new section rather than a second
+   section: CI offload is part of the same convention, not a separate one. Write it from §4.1-§4.3,
+   measured figures included, and **leave §4.4 out of the tracked document** — it names an open
+   decision that is the owner's, and a convention document is not where an open question belongs.
+5. The review request at
+   `.git-exclude/review-request/conventions-cpu-budget/REVIEW_REQUEST.md`, stating which steps you
+   ran locally and which on CI, with run ids for the latter.
 
 **Not yours:** the numbers in rule 4 are the owner's dial, not a value to tune in this slice;
 `.cargo/config.toml` is not edited; no gate is added; and `release-gate`'s own two-phase structure
