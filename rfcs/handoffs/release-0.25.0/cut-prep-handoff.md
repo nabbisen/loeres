@@ -9,7 +9,7 @@ the cut and publication on 2026-11-24, and said the dev team may help with the p
 
 ## 0. The boundary, and why it falls where it does
 
-This is **not** a new rule. `docs/src/development.md:482-497` already records it: *"An accepted
+This is **not** a new rule. `docs/src/development.md`'s "An accepted slice is pushed; a tag is not the implementer's" already records it: *"An accepted
 slice is pushed; a tag is not the implementer's… Creating a tag is the architect's and the owner's,
 never the implementer's… it selects the revision a release is cut from."* Publication is reserved
 at `:238-242`. So the mechanical edits below are ordinary slice work, and nothing in this handoff
@@ -23,7 +23,7 @@ Commit and, once accepted, push — as with any slice.
 | not yours | why |
 | --- | --- |
 | **dating the `CHANGELOG.md` heading** | the date is the release's own date, and it is not knowable while preparing. §1.3 leaves the heading at `— unreleased` **deliberately**; the architect's cut commit dates it, which is also what makes that commit the finalization revision `development.md:400` describes |
-| the RFC 028 anchor, the tag, the tag push | `development.md:482-497` |
+| the RFC 028 anchor, the tag, the tag push | `development.md`'s "An accepted slice is pushed; a tag is not the implementer's" |
 | publication, and the whole post-release reconciliation | `development.md:238-242`; the post-release commit also depends on the publication outcome, which has not happened when you finish |
 
 ## 1. `CHANGELOG.md` — two content corrections, and the heading left alone
@@ -141,4 +141,4 @@ Confirm and report each; **none of these is an edit in this slice**:
    listing, §4's four checks, and the two Status lines quoted as they landed.
 
 **After I accept it, push it** — an accepted slice is pushed as part of closing it
-(`development.md:482`). The cut commit then lands on top of it.
+(`development.md`'s "An accepted slice is pushed; a tag is not the implementer's"). The cut commit then lands on top of it.

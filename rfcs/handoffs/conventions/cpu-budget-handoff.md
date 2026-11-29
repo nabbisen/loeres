@@ -38,8 +38,10 @@ extraction.
 
 ## 1. The section to land in `docs/src/development.md`
 
-Place it immediately after `### An accepted slice is pushed; a tag is not the implementer's
-(architect review 110)`, which it sits beside in kind — both are conventions about how work is
+Place it beside `### An accepted slice is pushed; a tag is not the implementer's
+(architect review 110)`, which it sits beside in kind — **the slice placed it before that section
+rather than after, and architect review 135 §1 keeps that order**: how work is run reads ahead of
+how a slice is closed, and this section's closing paragraph flows into the push convention — both are conventions about how work is
 run rather than about what the code must be. Text, verbatim:
 
 ```markdown
@@ -175,7 +177,7 @@ which is stronger evidence than a local run, not weaker.
 ### 4.4 The one thing CI cannot give you under the current convention
 
 `ci.yml` triggers on push to `main` or on a `pull_request`, and this project's convention pushes
-**only accepted slices** (`docs/src/development.md:482`). So there is no CI feedback *before*
+**only accepted slices** (`docs/src/development.md`'s "An accepted slice is pushed; a tag is not the implementer's"). So there is no CI feedback *before*
 review without either pushing unaccepted work to `main` or adopting branches and pull requests.
 
 **Do not resolve this yourself.** Adopting a branch-and-PR flow would change how every slice is
