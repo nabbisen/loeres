@@ -549,6 +549,7 @@ fn changelog_release_section(source: &str, version: &str) -> Result<String, Stri
         .unwrap_or(lines.len());
 
     let mut section = String::from(*heading_line);
+    section.push('\n');
     for line in &lines[body_start..end] {
         section.push('\n');
         section.push_str(line);
@@ -870,10 +871,10 @@ mod tests {
              **Release status:** unreleased\n\n\
              Body line one.\nBody line two.\n";
         let section = changelog_release_section(source, "0.20.1").expect("well-formed section");
-        assert!(section.starts_with("## [0.20.1] — note"), "{section}");
-        assert!(!section.contains("Release status"), "{section}");
-        assert!(section.contains("Body line one."));
-        assert!(section.contains("Body line two."));
+        assert_eq!(
+            section, "## [0.20.1] — note\n\nBody line one.\nBody line two.",
+            "the heading must be followed by exactly one blank line, then the body verbatim"
+        );
     }
 
     #[test]
