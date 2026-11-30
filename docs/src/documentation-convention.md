@@ -118,6 +118,15 @@ review request, whether an example is affected.** Use the same form as the
 evidence line: "Examples affected: none", or the list of examples and what
 changed in each. A changed printed record is one a reader could copy.
 
+**A citation into a prose document names the section, not the line.** A line
+number is correct only until something is inserted above it, and this project
+has broken seven of them in two days — five into `development.md` when one
+section moved, two into `doc_currency.rs` when a constant shifted by
+forty-four lines. Cite `development.md`'s "An accepted slice is pushed" rather
+than `development.md:482`. A **code** citation names the symbol, which `grep`
+finds and no insertion moves; a line number is acceptable only alongside the
+revision it was read at, and only where no symbol exists.
+
 ## 5. What is checked and what is guidance
 
 | Rule | Enforced by |
@@ -133,6 +142,7 @@ changed in each. A changed printed record is one a reader could copy.
 | Captured output in the book matches the run | `examples` gate, via the `example-output` marker |
 | Every registered captured example has a marked block | `examples` gate |
 | An **unmarked** block that shows output | Review only — not enforced |
+| A citation names a section or symbol, not a line | Review only — not enforced |
 | The four criteria for an example | Review |
 | "Which problem and for whom" in an example | Review |
 | The workflow rule in §4 | Review |
