@@ -281,7 +281,10 @@ const CHANGELOG_STATUS_VALUES: &[&str] = &["withdrawn candidate", "unreleased", 
 /// Pure function of the supplied source so tests can exercise every required
 /// case (missing heading, missing marker, each permitted value) without a
 /// real file on disk.
-fn parse_changelog_release_status(source: &str, version: &str) -> Result<String, String> {
+pub(crate) fn parse_changelog_release_status(
+    source: &str,
+    version: &str,
+) -> Result<String, String> {
     let heading_prefix = format!("## [{version}]");
     let lines = source.lines().collect::<Vec<_>>();
     let heading_index = lines.iter().position(|line| {

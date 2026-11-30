@@ -30,6 +30,20 @@ this** — a gate cannot assert that a human ran cooler — and nothing about wh
 changes: every gate still runs and the clean-extraction phase still runs; what is removed is the
 hand-run pass that duplicated `release-gate`'s own source-tree phase for no additional evidence.
 
+**A release page that states the anchor.** `cargo xtask release-gate` now renders
+`RELEASE_NOTES.md` into its own evidence bundle, beside `EVIDENCE.md`: the version's
+`CHANGELOG.md` section (with the `**Release status:**` line dropped — correct on this record,
+absurd on a release announcement), the RFC 028 **uncompressed-tar SHA-256** anchor with the exact
+`git archive --format=tar <tag> | sha256sum` command that reproduces it, one sentence that
+GitHub's auto-generated *Source code (zip/tar.gz)* downloads are **not** that anchor, and the
+recorded tool versions. `.github/workflows/release.yml` gains a second job, `github-release`,
+`needs: release-gate` and scoped to its own `contents: write` (the twenty-gate job keeps
+`contents: read`), that posts that file as a GitHub Release body via `gh release create`, only
+on a tag push — a `workflow_dispatch` run cannot create one. **No artifact is attached**:
+attaching one would be a channel, and this project's anti-goal is no channel without verifiable
+artifact identity. This page records distribution, never publication; whether a version is on
+crates.io is still stated only in this file.
+
 ## [0.25.0] — 2026-11-24 — Who this is for, said once in properties, and four public modules that declared nothing
 
 **Release status:** released (tagged 2026-11-24, distributed 2026-11-24); published to crates.io

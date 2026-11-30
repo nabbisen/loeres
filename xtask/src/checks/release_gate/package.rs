@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use super::{Candidate, TrackedEntry, run_candidate_suite};
+use crate::checks::doc_currency::parse_changelog_release_status;
+
+const CHANGELOG_PATH: &str = "CHANGELOG.md";
 
 const REQUIRED_FILES: &[&str] = &[
     "Cargo.toml",
@@ -487,7 +490,129 @@ fn write_evidence(
     let tools = ToolVersions::observe(evidence)?;
     let text = render_evidence(candidate, archive_name, digests, stage, &tools);
     fs::write(evidence.join("EVIDENCE.md"), text)
-        .map_err(|error| format!("cannot write evidence record: {error}"))
+        .map_err(|error| format!("cannot write evidence record: {error}"))?;
+    let changelog = fs::read_to_string(CHANGELOG_PATH)
+        .map_err(|error| format!("cannot read {CHANGELOG_PATH}: {error}"))?;
+    let notes = render_release_notes(candidate, &changelog, digests, &tools)?;
+    fs::write(evidence.join("RELEASE_NOTES.md"), notes)
+        .map_err(|error| format!("cannot write release notes: {error}"))
+}
+
+/// RFC 056 S1/S4: the version's `CHANGELOG.md` section, from its `## [<version>]`
+/// heading line (inclusive) to the line before the next `## [` heading, with the
+/// `**Release status:**` marker and the blank line that follows it removed. Calls
+/// the existing `parse_changelog_release_status` first (RFC 056 Amendment 1), so a
+/// fourth status phrasing fails closed rather than being silently dropped — reused,
+/// not reimplemented, the same reasoning RFC 051 and RFC 053 applied to their own
+/// shared parsers. Pure over the supplied source, so every case is testable on
+/// literals without a file on disk.
+fn changelog_release_section(source: &str, version: &str) -> Result<String, String> {
+    parse_changelog_release_status(source, version)?;
+
+    let heading_prefix = format!("## [{version}]");
+    let lines: Vec<&str> = source.lines().collect();
+    let is_heading = |line: &&str| {
+        line.strip_prefix(&heading_prefix)
+            .map(|suffix| suffix.is_empty() || suffix.starts_with(char::is_whitespace))
+            .unwrap_or(false)
+    };
+    let mut headings = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| is_heading(line));
+    let Some((heading_index, heading_line)) = headings.next() else {
+        return Err(format!("no `{heading_prefix}` heading in {CHANGELOG_PATH}"));
+    };
+    if headings.next().is_some() {
+        return Err(format!(
+            "more than one `{heading_prefix}` heading in {CHANGELOG_PATH}"
+        ));
+    }
+
+    let after_heading = &lines[heading_index + 1..];
+    let status_offset = after_heading
+        .iter()
+        .position(|line| !line.trim().is_empty())
+        .ok_or_else(|| format!("`{heading_prefix}` heading has no release-status line"))?;
+    let mut body_start = heading_index + 1 + status_offset + 1;
+    if lines
+        .get(body_start)
+        .is_some_and(|line| line.trim().is_empty())
+    {
+        body_start += 1;
+    }
+
+    let end = lines[body_start..]
+        .iter()
+        .position(|line| line.starts_with("## ["))
+        .map(|offset| body_start + offset)
+        .unwrap_or(lines.len());
+
+    let mut section = String::from(*heading_line);
+    for line in &lines[body_start..end] {
+        section.push('\n');
+        section.push_str(line);
+    }
+    Ok(section.trim_end().to_owned())
+}
+
+/// RFC 056 S1: `RELEASE_NOTES.md`, rendered — never typed — from three inputs the
+/// gate already holds: the version's `CHANGELOG.md` section with its status line
+/// dropped, the RFC 028 anchor block (S3), and the recorded tool versions. Follows
+/// `render_evidence`'s shape so every branch is testable on literals, and never
+/// reads a tag — `release-gate` runs on every slice, long before any tag exists.
+///
+/// **No anchor block when `digests` is `None`** (the `SourceSuitePassed` stage,
+/// before the archive and its digests exist): a notes file that states a blank
+/// hash is worse than one that states none.
+fn render_release_notes(
+    candidate: &Candidate,
+    changelog_source: &str,
+    digests: Option<&ArchiveDigests<'_>>,
+    tools: &ToolVersions,
+) -> Result<String, String> {
+    let mut blocks = vec![changelog_release_section(
+        changelog_source,
+        &candidate.version,
+    )?];
+    if let Some(digests) = digests {
+        blocks.push(format!(
+            "## Verifying this release\n\n\
+             The identity of this release's source is the SHA-256 of its **uncompressed** tar\n\
+             archive (RFC 028):\n\n\
+             \u{20}\u{20}\u{20}\u{20}{uncompressed}\n\n\
+             Reproduce it from this tag:\n\n\
+             \u{20}\u{20}\u{20}\u{20}git archive --format=tar {version} | sha256sum\n\n\
+             **GitHub's own \"Source code (zip)\" and \"Source code (tar.gz)\" downloads on this\n\
+             page are not that identity.** Gzip output is not byte-reproducible across\n\
+             environments — two builds of identical content differ — which is why this\n\
+             project anchors the uncompressed tar instead. For the record, this build's\n\
+             compressed archive hashed `{archive}`, and that value is not expected to\n\
+             reproduce elsewhere.\n\n\
+             This page records distribution, not publication. Whether this version is on\n\
+             crates.io is stated in `CHANGELOG.md`; five releases of this project were\n\
+             distributed and never published.",
+            uncompressed = digests.uncompressed,
+            version = candidate.version,
+            archive = digests.archive,
+        ));
+    }
+    blocks.push(format!(
+        "## Tool versions\n\n\
+         ```text\n{stable_rustc}\n{msrv_rustc}\n{cargo}\n{mdbook}\n{git}\n{tar}\n{gzip}\n{sha256sum}\n{cargo_deny}\n```",
+        stable_rustc = tools.stable_rustc,
+        msrv_rustc = tools.msrv_rustc,
+        cargo = tools.cargo,
+        mdbook = tools.mdbook,
+        git = tools.git,
+        tar = tools.tar,
+        gzip = tools.gzip,
+        sha256sum = tools.sha256sum,
+        cargo_deny = tools.cargo_deny,
+    ));
+    let mut notes = blocks.join("\n\n");
+    notes.push('\n');
+    Ok(notes)
 }
 
 fn render_evidence(
@@ -639,8 +764,9 @@ impl Drop for TempGuard {
 #[cfg(test)]
 mod tests {
     use super::{
-        ArchiveDigests, EvidenceStage, ToolVersions, render_evidence, require_release_inputs,
-        sha256, uncompressed_tar_sha256, validate_archive_listing, validate_archive_types,
+        ArchiveDigests, EvidenceStage, ToolVersions, changelog_release_section, render_evidence,
+        render_release_notes, require_release_inputs, sha256, uncompressed_tar_sha256,
+        validate_archive_listing, validate_archive_types,
     };
     use crate::checks::release_gate::{Candidate, CandidateRef, TrackedEntry};
     use std::fs;
@@ -736,6 +862,88 @@ mod tests {
             archive,
             uncompressed,
         }
+    }
+
+    #[test]
+    fn changelog_section_well_formed_renders_without_the_status_line() {
+        let source = "## [0.20.1] — note\n\n\
+             **Release status:** unreleased\n\n\
+             Body line one.\nBody line two.\n";
+        let section = changelog_release_section(source, "0.20.1").expect("well-formed section");
+        assert!(section.starts_with("## [0.20.1] — note"), "{section}");
+        assert!(!section.contains("Release status"), "{section}");
+        assert!(section.contains("Body line one."));
+        assert!(section.contains("Body line two."));
+    }
+
+    #[test]
+    fn changelog_section_stops_before_the_next_heading() {
+        let source = "## [0.20.1] — note\n\n\
+             **Release status:** unreleased\n\n\
+             Current body.\n\n\
+             ## [0.20.0] — older subtitle\n\n\
+             **Release status:** released\n\n\
+             Older body.\n";
+        let section = changelog_release_section(source, "0.20.1").expect("section");
+        assert!(section.contains("Current body."));
+        assert!(!section.contains("older subtitle"), "{section}");
+        assert!(!section.contains("Older body."), "{section}");
+    }
+
+    #[test]
+    fn changelog_section_missing_heading_fails_closed() {
+        let source = "## [0.20.0] — note\n\n**Release status:** released\n\nBody.\n";
+        assert!(changelog_release_section(source, "0.20.1").is_err());
+    }
+
+    #[test]
+    fn changelog_section_duplicate_heading_fails_closed() {
+        let source = "## [0.20.1] — first\n\n\
+             **Release status:** unreleased\n\n\
+             First body.\n\n\
+             ## [0.20.1] — second\n\n\
+             **Release status:** unreleased\n\n\
+             Second body.\n";
+        assert!(changelog_release_section(source, "0.20.1").is_err());
+    }
+
+    #[test]
+    fn changelog_section_rejects_a_fourth_status_phrasing() {
+        let source = "## [0.20.1] — note\n\n**Release status:** sideways\n\nBody.\n";
+        let error = changelog_release_section(source, "0.20.1").unwrap_err();
+        assert!(error.contains("not one of"), "{error}");
+    }
+
+    #[test]
+    fn release_notes_omit_the_anchor_block_when_digests_are_not_yet_known() {
+        let source = "## [0.20.1] — note\n\n**Release status:** unreleased\n\nBody.\n";
+        let notes = render_release_notes(
+            &candidate(CandidateRef::LocalDryRun),
+            source,
+            None,
+            &tools(),
+        )
+        .expect("notes render");
+        assert!(!notes.contains("Verifying this release"), "{notes}");
+        assert!(!notes.contains("uncompressed"), "{notes}");
+        assert!(notes.contains("Tool versions"));
+    }
+
+    #[test]
+    fn release_notes_render_the_anchor_block_substituted_from_the_gates_own_digests() {
+        let source = "## [0.20.1] — note\n\n**Release status:** released\n\nBody.\n";
+        let notes = render_release_notes(
+            &candidate(CandidateRef::LocalDryRun),
+            source,
+            Some(&digests(&"c".repeat(64), &"d".repeat(64))),
+            &tools(),
+        )
+        .expect("notes render");
+        assert!(notes.contains("Verifying this release"));
+        assert!(notes.contains(&"d".repeat(64)));
+        assert!(notes.contains("git archive --format=tar 0.20.1 | sha256sum"));
+        assert!(notes.contains(&format!("hashed `{}`", "c".repeat(64))));
+        assert!(!notes.contains("Release status"), "{notes}");
     }
 
     #[test]

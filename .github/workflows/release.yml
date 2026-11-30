@@ -61,4 +61,57 @@ jobs:
           include-hidden-files: true
           retention-days: 14
 
-      # RFC 019 creates no GitHub release and performs no registry publication.
+      # RFC 019 performs no registry publication. RFC 056's github-release job
+      # below is the only place a GitHub Release is created, and only after
+      # this job's gate has succeeded.
+
+  # RFC 056 S2: a Release is a consequence of the gate succeeding on a tag,
+  # never a claim preceding it. A second job, not a later step in the gate
+  # job, so the `contents: write` this needs never reaches the twenty-gate
+  # job above (RFC 056 §3.2).
+  github-release:
+    needs: release-gate
+    runs-on: ubuntu-latest
+    # A workflow_dispatch run has no tag, so it must not create a Release.
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+    steps:
+      - name: Download the candidate evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: loeres-release-evidence-${{ github.sha }}
+          path: evidence
+
+      - name: Resolve the one evidence directory
+        id: evidence
+        run: |
+          mapfile -t dirs < <(find evidence -mindepth 1 -maxdepth 1 -type d)
+          if [ "${#dirs[@]}" -ne 1 ]; then
+            echo "expected exactly one evidence directory in the downloaded bundle, found ${#dirs[@]}:" >&2
+            printf '  %s\n' "${dirs[@]}" >&2
+            exit 1
+          fi
+          echo "dir=${dirs[0]}" >> "$GITHUB_OUTPUT"
+
+      # RFC 056 S2: idempotent on a re-run. `gh release create` with no
+      # assets does not pre-check for an existing release and fails on the
+      # raw GitHub API error if one exists for this tag (measured from
+      # actions/create's source: the pre-check only runs when assets are
+      # attached, which this call never does). So a re-run edits the
+      # existing release's notes instead of trying to create a duplicate.
+      - name: Create or update the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          notes="${{ steps.evidence.outputs.dir }}/RELEASE_NOTES.md"
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release edit "${GITHUB_REF_NAME}" \
+              --notes-file "$notes" \
+              --title "${GITHUB_REF_NAME}"
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              --notes-file "$notes" \
+              --verify-tag \
+              --title "${GITHUB_REF_NAME}"
+          fi
