@@ -218,6 +218,7 @@ separate, reviewed pass.
 | `134` | 2026-11-29 | the machine is part of the budget | `38ce5f310d4cfb6217515e66cfbe64e56dccda0826ef8714f69134be78254fb6` | `architect` |✓ |
 | `135` | 2026-11-30 | cpu budget convention architect review | `ecbed906e923a8600b2515daf010ef6328887f7e7e6d0be4c4a380a914f4fdf3` | `architect` |✓ |
 | `136` | 2026-11-30 | rfc056 architect review | `62e206d5b11e0ac5f9ac278186288a5a5acd7ff9f4c40a0520a90fa62e6a576d` | `architect` |✓ |
+| `137` | 2026-11-30 | rfc056 workflow assertions architect review | `7a87dd4c2d83621e694b0720e139d8e2a5b470bd57c650150b00f976d92b4a1a` | `architect` |  |
 | `—` | — | loeres rfc009 architect design review v1 | `d80d14533252eae46b7198abcaeceeb1e9dec1389cb0becc61118b03f027bedc` | `unrecorded` |  |
 | `—` | — | loeres rfc009 impl decision and patch review v1 | `80908d7680c8d5ce14be6553b7c25e0e7ab51f96c5817a54591ef908073f16ca` | `unrecorded` |  |
 | `—` | — | loeres rfc010 xtask verification governance review v0.1 | `d017955a2f268118a1d2457c89178d1400f6061ba15d06f52c95f2ac081cdc20` | `unrecorded` |  |
