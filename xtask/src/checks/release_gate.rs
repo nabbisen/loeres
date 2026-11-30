@@ -933,7 +933,9 @@ mod tests {
                 "action is not pinned: `{line}`"
             );
         }
-        assert_eq!(external_action_count, 4);
+        // actions/checkout, two dtolnay/rust-toolchain installs,
+        // actions/upload-artifact, and (RFC 056 S2) actions/download-artifact.
+        assert_eq!(external_action_count, 5);
         let gate = source.find("cargo +stable xtask release-gate").unwrap();
         let upload = source.find("actions/upload-artifact@").unwrap();
         assert!(
