@@ -945,5 +945,35 @@ mod tests {
         assert!(source.contains("include-hidden-files: true"));
         assert!(!source.contains("cargo publish"));
         assert!(!source.contains("softprops/action-gh-release"));
+
+        // RFC 056 §3.2's three properties for the `github-release` job
+        // (architect review 136 F1): none of these was asserted anywhere,
+        // and all three are what a later tidy-up removes without noticing.
+        // Substring checks, not a parsed structure, because no YAML-parsing
+        // crate is a workspace dependency and this test already reads the
+        // file as a string for everything above.
+        assert!(
+            source.contains("permissions:\n  contents: read"),
+            "workflow-level `permissions:` must stay `contents: read` — RFC 056 §3.2's second \
+             job exists precisely so the twenty-gate job never gains write access; moving the \
+             write grant up to this level would silently undo that split"
+        );
+        assert!(
+            source.contains("needs: release-gate"),
+            "the `github-release` job must declare `needs: release-gate` — without it the job \
+             is independent of the gate, and a Release could be created for a revision whose \
+             gate failed, the exact outcome RFC 056 §3.2 split the jobs to prevent"
+        );
+        assert!(
+            source.contains("permissions:\n      contents: write"),
+            "the `github-release` job must declare its own `permissions: contents: write` — \
+             RFC 056 §3.2 scopes write access to this one job, never to the workflow as a whole"
+        );
+        assert!(
+            source.contains("if: startsWith(github.ref, 'refs/tags/')"),
+            "the `github-release` job must guard on `if: startsWith(github.ref, 'refs/tags/')` \
+             — without it a `workflow_dispatch` run, which has no tag, would create a Release, \
+             which RFC 056 S2 forbids"
+        );
     }
 }
