@@ -211,14 +211,14 @@ separate, reviewed pass.
 | `127` | 2026-11-23 | rfc055 f1 and a toolchain break | `17341451df3ee9175b9d3104192933184c1c0c3225e07476fb71e15b97fdf5f0` | `architect` |✓ |
 | `128` | 2026-11-23 | size budget object path architect review | `fdad37d5bf2e4b7afb44d87bd5a44203d26e65580908194beeae1e836eab2fb4` | `architect` |✓ |
 | `129` | 2026-11-23 | size budget incremental architect review | `2feca32527b67f7debdf704ba7eae843c180eb142e6e2e0bd9b8d6f10451e835` | `architect` |✓ |
-| `130` | 2026-11-24 | size budget declared env architect review | `11b98ef9eafda2324bdb56bc08915764cc9f02d1eda2aa0d023c74ac5537f914` | `architect` |  |
+| `130` | 2026-11-24 | size budget declared env architect review | `11b98ef9eafda2324bdb56bc08915764cc9f02d1eda2aa0d023c74ac5537f914` | `architect` |✓ |
 | `131` | 2026-11-24 | rfc054 architect review | `df7d81cbecc374d6152312c1ac4afa46de8900c93fd7305c69b08ecda827b7f2` | `architect` |✓ |
 | `132` | 2026-11-24 | rfc054 completeness architect review | `8e05761bbf4c355eeb832f47f234d6d5f54a88055a69cbb3e1381c2e49ab8da5` | `architect` |✓ |
 | `133` | 2026-11-24 | cut prep architect review | `cecc46617566bf88036f349f176afe6c4ab7c96ddef5013d54f90fb3b58912f3` | `architect` |✓ |
 | `134` | 2026-11-29 | the machine is part of the budget | `38ce5f310d4cfb6217515e66cfbe64e56dccda0826ef8714f69134be78254fb6` | `architect` |✓ |
 | `135` | 2026-11-30 | cpu budget convention architect review | `ecbed906e923a8600b2515daf010ef6328887f7e7e6d0be4c4a380a914f4fdf3` | `architect` |✓ |
 | `136` | 2026-11-30 | rfc056 architect review | `62e206d5b11e0ac5f9ac278186288a5a5acd7ff9f4c40a0520a90fa62e6a576d` | `architect` |✓ |
-| `137` | 2026-11-30 | rfc056 workflow assertions architect review | `7a87dd4c2d83621e694b0720e139d8e2a5b470bd57c650150b00f976d92b4a1a` | `architect` |  |
+| `137` | 2026-11-30 | rfc056 workflow assertions architect review | `7a87dd4c2d83621e694b0720e139d8e2a5b470bd57c650150b00f976d92b4a1a` | `architect` |✓ |
 | `—` | — | loeres rfc009 architect design review v1 | `d80d14533252eae46b7198abcaeceeb1e9dec1389cb0becc61118b03f027bedc` | `unrecorded` |  |
 | `—` | — | loeres rfc009 impl decision and patch review v1 | `80908d7680c8d5ce14be6553b7c25e0e7ab51f96c5817a54591ef908073f16ca` | `unrecorded` |  |
 | `—` | — | loeres rfc010 xtask verification governance review v0.1 | `d017955a2f268118a1d2457c89178d1400f6061ba15d06f52c95f2ac081cdc20` | `unrecorded` |  |
