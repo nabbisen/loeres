@@ -1,0 +1,50 @@
+#!/bin/sh
+# Refuse a push whose tree fails the document gates (architect review 135 §1's
+# habit, mechanised after the second failing push to `main`).
+#
+# WHAT IT RUNS, AND WHY ONLY THIS. The four gates below read files and compile
+# nothing, so they cost about 1.5 s on a warm tree. Both failing pushes to
+# `main` were `review-evidence`'s CITED COLUMN check — a review cited from a
+# tracked document whose index row was not ticked — so this set is the minimum
+# that would have caught both, and it is cheap enough to run on every push.
+#
+# WHAT IT DOES NOT RUN. Anything that compiles: clippy, the test suite,
+# `no-std`, `feature-matrix`, `size-budget`, `examples`, `conformance`,
+# `differential`, `doc-build`, `published-metadata`. Those belong to the
+# slice's own one aggregate run and to `ci.yml`, which runs
+# `cargo xtask check` on every push to `main`. Running them here would
+# duplicate both and would fight the CPU-budget convention
+# (`docs/src/development.md`'s "The local machine is part of the budget").
+#
+# SO WATCHING CI IS STILL REQUIRED. This hook narrows the window; it does not
+# close it. See the same section for the rule.
+#
+# Bypass with `git push --no-verify` when you mean to. That escape is
+# deliberate: a hook that cannot be bypassed is a hook someone deletes.
+
+set -e
+
+# Respect an ambient cap, and set a conservative one when there is none, so the
+# hook cannot be the thing that pegs the machine (same convention).
+: "${CARGO_BUILD_JOBS:=8}"
+: "${RUST_TEST_THREADS:=8}"
+export CARGO_BUILD_JOBS RUST_TEST_THREADS
+
+failed=''
+for gate in doc-currency check-rfcs link-audit review-evidence; do
+    if ! cargo xtask "$gate" >/dev/null 2>&1; then
+        failed="$failed $gate"
+    fi
+done
+
+if [ -n "$failed" ]; then
+    echo "pre-push: refusing the push —$failed failed." >&2
+    echo "pre-push: run the failing gate(s) directly to see why:" >&2
+    for gate in $failed; do
+        echo "pre-push:   cargo xtask $gate" >&2
+    done
+    echo "pre-push: \`git push --no-verify\` overrides this when you mean to." >&2
+    exit 1
+fi
+
+exit 0

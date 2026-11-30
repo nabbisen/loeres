@@ -77,6 +77,19 @@ the other three workflows already use, so no new upstream revision enters the bu
 accepts both step forms, and the assertion covers all four workflows, proven by unpinning one and
 watching it fail.
 
+**A push is now gated by a tracked hook, not by remembering.** Two pushes to `main` carried a
+tree that failed `review-evidence` — both a review cited from a tracked document whose index row
+was not ticked, both because a subset of gates was run instead of the aggregate, and the second
+after the rule had already been written down. `.githooks/pre-push` runs the four gates that
+compile nothing (`doc-currency`, `check-rfcs`, `link-audit`, `review-evidence`, about 1.5 s on a
+warm tree — the minimum set that would have caught both) and refuses the push on failure; enable
+it per clone with `git config core.hooksPath .githooks`, which Git will not do from a clone by
+design. It respects an ambient concurrency cap and sets one when there is none, and
+`git push --no-verify` overrides it, because a hook that cannot be bypassed is a hook someone
+deletes. It compiles nothing on purpose, so `docs/src/development.md` also records the other half:
+**read the `ci` run after pushing** — it runs the whole aggregate, and the second failing push sat
+red on `main` while the next batch was committed on top of it.
+
 **Three maintenance corrections, no behaviour change.** `release.yml`'s three job-scoped
 assertions are anchored to the `github-release` job rather than searched for anywhere in the file
 — searched file-wide they were satisfied by any job carrying the string, so a job with neither

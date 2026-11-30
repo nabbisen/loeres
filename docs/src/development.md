@@ -580,6 +580,43 @@ for `release.yml`'s own call sites.
 This convention exists so the question is not re-decided per commit. An implementer who is unsure
 should still ask rather than assume, but the default is written down here so asking is rare.
 
+**A push is gated twice, and neither gate is discipline.** Two pushes to `main` in this project
+have carried a tree that failed `review-evidence` — both times a review cited from a tracked
+document whose index row was not ticked, and both times because a subset of gates was run and the
+aggregate was not. The rule had been written down before the second one, which is how a rule that
+depends on remembering performs.
+
+1. **A tracked `pre-push` hook refuses the push.** Enable it once per clone:
+
+   ```sh
+   git config core.hooksPath .githooks
+   ```
+
+   Git will not set that for you from a clone, by design, so it is a one-time command and the
+   hook travels in the repository rather than living in one machine's `.git/hooks`. It runs the
+   four gates that compile nothing — `doc-currency`, `check-rfcs`, `link-audit`,
+   `review-evidence` — at about **1.5 s** on a warm tree, which is the minimum set that would
+   have caught both failures. It respects an ambient `CARGO_BUILD_JOBS`/`RUST_TEST_THREADS` and
+   sets `8` when there is none, so the hook cannot be the thing that pegs the machine.
+   `git push --no-verify` overrides it; that escape is deliberate, because a hook that cannot be
+   bypassed is a hook someone deletes.
+
+2. **Watch the `ci` run after pushing.** The hook deliberately compiles nothing, so clippy, the
+   test suite, `no-std`, `feature-matrix`, `size-budget`, `examples`, `conformance`,
+   `differential`, `doc-build` and `published-metadata` are **not** covered by it. `ci.yml` runs
+   `cargo xtask check` on every push to `main`, so those are covered within minutes — by a run
+   somebody has to read. The second failing push sat red on `main` while the next batch was
+   committed on top of it, and `ci` had already said so.
+
+   ```sh
+   gh run watch "$(gh run list --branch main --limit 1 --json databaseId --jq '.[0].databaseId')" --exit-status
+   ```
+
+**Neither of these makes a red `main` impossible** — only branch protection with a required check
+would, and that in practice requires a pull-request flow, which this project has not adopted. The
+hook narrows the window and the watch closes it late; the structural answer is a separate
+decision.
+
 ### A `supply-chain` failure on an untouched dependency is not the implementer's (RFC 045 Amendment 1)
 
 Every implementation handoff's required-evidence section should carry this line, so it does not
