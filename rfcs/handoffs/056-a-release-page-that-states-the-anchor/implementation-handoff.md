@@ -12,10 +12,39 @@ version it runs against is the one the post-release commit sets. **Do not start 
 **Order: S1, S4, then S2 and S3.** The renderer and its tests come first; the workflow job posts a
 file that must already exist and already be right.
 
+## 0.0 Corrected before dispatch, 2026-11-30
+
+**The precondition is met.** `0.25.0` is tagged, distributed, published and reconciled; the
+workspace is at `0.25.1`. So the header's *"do not start before `0.25.0` is tagged and
+reconciled"* is satisfied, and every slice here runs
+**`cargo xtask release-gate --intended-tag 0.25.1`**.
+
+**Two line citations in §0 and §1 had rotted, and I corrected them rather than send them.**
+RFC 054's slice inserted `SUITABILITY_CLAIM_TERMS` and `suitability_claim_docs()` near the top of
+`doc_currency.rs`, shifting `CHANGELOG_STATUS_VALUES` from line 232 to 276 and
+`parse_changelog_release_status` from 240 to 284. Both are now cited **by symbol name**, which
+`grep` finds and which no insertion can move — the same correction architect review 135 §1 made to
+five citations into `docs/src/development.md`, and the third instance of this defect in two days.
+`package.rs`'s citations were re-derived and still hold: `write_evidence` at 480,
+`render_evidence` at 493.
+
+**One new item for §3, from the `0.25.0` tag run.** GitHub annotated it:
+
+```text
+Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on
+Node.js 24: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5,
+actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+```
+
+Your slice already adds a third pinned action to this file (§3.2). **Do not update the two existing
+pins in this slice** — that is its own change, with its own SHA re-verification under RFC 046's
+discipline, and bundling it would mean two unrelated reasons for `release.yml` to have changed.
+**Note in your request that you saw the annotation and left them**, so the item is not lost.
+
 ## 0. Amendment 1, and the figure I had wrong
 
 S1 said the dropped `**Release status:**` line must match *"one of the two known literals"*. It is
-**three** — `doc_currency.rs:232`:
+**three** — `doc_currency.rs`'s `CHANGELOG_STATUS_VALUES`:
 
 ```text
 const CHANGELOG_STATUS_VALUES: &[&str] = &["withdrawn candidate", "unreleased", "released"];
@@ -24,7 +53,7 @@ const CHANGELOG_STATUS_VALUES: &[&str] = &["withdrawn candidate", "unreleased", 
 each also accepted with a trailing ` (` detail form, so what must fail closed is a **fourth**
 phrasing. My count, not derived; corrected in Amendment 1.
 
-**And the parser already exists.** `parse_changelog_release_status` (`doc_currency.rs:240-271`) is
+**And the parser already exists.** `parse_changelog_release_status` in `doc_currency.rs` is
 pure over the supplied source, validates against that constant, and fails closed. **Call it. Do
 not write a second one.** Two parsers over one record is what RFC 051 removed by unifying
 `CRATE_README_PATHS` and RFC 053 avoided by sharing `collect_md` and `mask_code_spans`. It is
