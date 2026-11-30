@@ -12,14 +12,17 @@ categories = ["embedded", "no-std", "science"]
 
 [features]
 default = []
-owned-arrays = ["loeres-backend-static/owned-arrays"]  # forward owned static arrays for concrete workspaces (RFC 005/006)
+owned-arrays = ["dep:loeres-backend-static", "loeres-backend-static/owned-arrays"]  # forward owned static arrays for concrete workspaces (RFC 005/006)
+# The `dep:` entry is load-bearing: without a `dep:` reference anywhere, an optional
+# dependency gains an implicit feature of its own name, which would add public surface
+# (architect review 127 E2). `loeres-backend-static/owned-arrays` alone is not one.
 constant-iteration = []   # timing-stabilized fixed iteration-count modes (RFC 006/011)
 diagnostic-snapshot = []  # compact numeric diagnostics via result/state types (RFC 006)
 panic-gate = []           # CI release-gate instrumentation for panic-path detection (RFC 010/011)
 
 [dependencies]
 loeres = { workspace = true }
-loeres-backend-static = { workspace = true }
+loeres-backend-static = { workspace = true, optional = true }  # only `owned-arrays` uses it; see [features]
 
 [package.metadata.docs.rs]
 all-features = true

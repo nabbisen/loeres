@@ -44,6 +44,31 @@ attaching one would be a channel, and this project's anti-goal is no channel wit
 artifact identity. This page records distribution, never publication; whether a version is on
 crates.io is still stated only in this file.
 
+**One dependency becomes optional, and it is a patch.** `loeres-device` declared
+`loeres-backend-static` unconditionally while every use of it —
+`loeres_backend_static::array::FixedVector` in `problem.rs`, `solve.rs` and
+`solve/constrained.rs` — sits behind the `owned-arrays` feature. `rustc 1.100`'s new
+`cargo::unused_dependencies` lint said so on every `--no-default-features` build, inside the
+`no-std` gate's own output. The dependency is now `optional = true`, enabled by `owned-arrays`.
+**No public API changes, which is why this is a patch** rather than a minor: Cargo treats a
+transitive dependency as an implementation detail. **Who is affected:** a caller that reached
+`loeres-backend-static` *through* `loeres-device` without enabling `owned-arrays` must now depend
+on it directly — nothing that compiled against this library's own API is affected. The feature
+set of `loeres-device` is unchanged at five (`constant-iteration`, `default`,
+`diagnostic-snapshot`, `owned-arrays`, `panic-gate`), measured with `cargo metadata` before and
+after: the `owned-arrays` feature lists `dep:loeres-backend-static` explicitly, because an
+optional dependency with no `dep:` reference anywhere would otherwise gain an implicit public
+feature of its own name.
+
+**Three maintenance corrections, no behaviour change.** `release.yml`'s three job-scoped
+assertions are anchored to the `github-release` job rather than searched for anywhere in the file
+— searched file-wide they were satisfied by any job carrying the string, so a job with neither
+`needs:` nor a tag guard passed while a decoy carried them. `cargo_in_declared_env`'s printed
+policy line is rendered from `CLEARED_BUILD_CONFIG_VARS` instead of a second copy of those names
+in a format string. And `docs/src/documentation-convention.md` records that a citation names a
+section or a symbol, never a line — seven line citations in this repository broke in two days
+when a section moved and a constant shifted.
+
 ## [0.25.0] — 2026-11-24 — Who this is for, said once in properties, and four public modules that declared nothing
 
 **Release status:** released (tagged 2026-11-24, distributed 2026-11-24); published to crates.io
