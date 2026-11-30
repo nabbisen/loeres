@@ -60,6 +60,18 @@ after: the `owned-arrays` feature lists `dep:loeres-backend-static` explicitly, 
 optional dependency with no `dep:` reference anywhere would otherwise gain an implicit public
 feature of its own name.
 
+**Every CI action is pinned to a Node 24 runtime, and one was not pinned at all.** The `0.25.0`
+tag run was annotated that `actions/checkout` and `actions/upload-artifact` target the deprecated
+Node 20 and were being forced onto Node 24; both are now `checkout@v7.0.1` and
+`upload-artifact@v7.0.2`, each `using: node24`, across all four workflows rather than only the
+release one. Each SHA was obtained from upstream and confirmed to resolve to the tag named beside
+it from two independent endpoints, and every input the steps pass was confirmed to still exist in
+the v7 manifests — `include-hidden-files` in particular, since the evidence bundle lives under a
+hidden directory. **Found while doing it: `no-std.yml` referenced `actions/checkout@v4`, a mutable
+tag rather than a commit**, while every other site was SHA-pinned; the test that asserts pinning
+reads only `release.yml`, so nothing had ever looked. It is now pinned, and the assertion now
+covers all four workflows.
+
 **Three maintenance corrections, no behaviour change.** `release.yml`'s three job-scoped
 assertions are anchored to the `github-release` job rather than searched for anywhere in the file
 — searched file-wide they were satisfied by any job carrying the string, so a job with neither
