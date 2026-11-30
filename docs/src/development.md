@@ -612,6 +612,16 @@ depends on remembering performs.
    gh run watch "$(gh run list --branch main --limit 1 --json databaseId --jq '.[0].databaseId')" --exit-status
    ```
 
+   **If a run is missing, ask for it.** On 2026-11-30 a push to `main` produced `no-std` and
+   `msrv` runs and **no `ci` run at all**, with all three workflows active and their triggers
+   byte-equivalent — a miss on GitHub's side, not a configuration difference. All four workflows
+   therefore carry `workflow_dispatch:`, so a missing run can be requested rather than coaxed out
+   by pushing another commit:
+
+   ```sh
+   gh workflow run ci --ref main
+   ```
+
 **Neither of these makes a red `main` impossible** — only branch protection with a required check
 would, and that in practice requires a pull-request flow, which this project has not adopted. The
 hook narrows the window and the watch closes it late; the structural answer is a separate
