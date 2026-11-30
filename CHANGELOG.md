@@ -67,10 +67,15 @@ Node 20 and were being forced onto Node 24; both are now `checkout@v7.0.1` and
 release one. Each SHA was obtained from upstream and confirmed to resolve to the tag named beside
 it from two independent endpoints, and every input the steps pass was confirmed to still exist in
 the v7 manifests — `include-hidden-files` in particular, since the evidence bundle lives under a
-hidden directory. **Found while doing it: `no-std.yml` referenced `actions/checkout@v4`, a mutable
-tag rather than a commit**, while every other site was SHA-pinned; the test that asserts pinning
-reads only `release.yml`, so nothing had ever looked. It is now pinned, and the assertion now
-covers all four workflows.
+hidden directory. **Found while doing it: `no-std.yml` carried two unpinned references** —
+`actions/checkout@v4` and `dtolnay/rust-toolchain@stable`, both mutable refs rather than commits —
+while every other site was SHA-pinned. The assertion that every action is pinned read only
+`release.yml`, **and would have seen nothing in the other three even if it had read them**: they
+write a step as `- uses: …` on one line where `release.yml` puts `uses:` on its own, and the parse
+matched only the second form. Both references are now pinned — `rust-toolchain` to the same commit
+the other three workflows already use, so no new upstream revision enters the build — the parse
+accepts both step forms, and the assertion covers all four workflows, proven by unpinning one and
+watching it fail.
 
 **Three maintenance corrections, no behaviour change.** `release.yml`'s three job-scoped
 assertions are anchored to the `github-release` job rather than searched for anywhere in the file

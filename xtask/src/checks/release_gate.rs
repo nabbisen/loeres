@@ -910,28 +910,50 @@ mod tests {
             "docs/src/recovery-roadmap.md must still name mdBook's pinned version as 0.5.4"
         );
 
+        // Every workflow, not only this one: `no-std.yml` carried
+        // `actions/checkout@v4` — a mutable tag, not a commit — for as long
+        // as this assertion read `release.yml` alone and nothing looked
+        // anywhere else.
         let mut external_action_count = 0;
-        for line in source.lines().map(str::trim) {
-            let Some(reference) = line.strip_prefix("uses: ") else {
-                continue;
-            };
-            // A local action (this repository's own tree, at this revision)
-            // is pinned by being part of the gated commit itself; the
-            // SHA-pin discipline below is for a *third-party* action, whose
-            // tracked history this repository does not own.
-            if reference.starts_with("./") {
-                continue;
+        for workflow in ["ci.yml", "msrv.yml", "no-std.yml", "release.yml"] {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../.github/workflows")
+                .join(workflow);
+            let text = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!(".github/workflows/{workflow} must exist: {e}"));
+            for line in text.lines().map(str::trim) {
+                // `ci.yml`, `msrv.yml` and `no-std.yml` write a step as
+                // `- uses: ...` on one line, where `release.yml` puts `uses:`
+                // on its own. Reading only the second form is why two
+                // unpinned references in `no-std.yml` went unseen.
+                let line = line.strip_prefix("- ").unwrap_or(line);
+                let Some(reference) = line.strip_prefix("uses: ") else {
+                    continue;
+                };
+                // A local action (this repository's own tree, at this revision)
+                // is pinned by being part of the gated commit itself; the
+                // SHA-pin discipline below is for a *third-party* action, whose
+                // tracked history this repository does not own.
+                if reference.starts_with("./") {
+                    continue;
+                }
+                if workflow == "release.yml" {
+                    external_action_count += 1;
+                }
+                let revision = reference
+                    .split_once('@')
+                    .map(|(_, value)| value.split_whitespace().next().unwrap_or(""))
+                    .unwrap_or("");
+                assert_eq!(
+                    revision.len(),
+                    40,
+                    "action is not pinned in {workflow}: `{line}`"
+                );
+                assert!(
+                    revision.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                    "action is not pinned in {workflow}: `{line}`"
+                );
             }
-            external_action_count += 1;
-            let revision = reference
-                .split_once('@')
-                .map(|(_, value)| value.split_whitespace().next().unwrap_or(""))
-                .unwrap_or("");
-            assert_eq!(revision.len(), 40, "action is not pinned: `{line}`");
-            assert!(
-                revision.bytes().all(|byte| byte.is_ascii_hexdigit()),
-                "action is not pinned: `{line}`"
-            );
         }
         // actions/checkout, two dtolnay/rust-toolchain installs,
         // actions/upload-artifact, and (RFC 056 S2) actions/download-artifact.
