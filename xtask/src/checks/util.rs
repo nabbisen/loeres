@@ -65,6 +65,27 @@ pub fn build_config_vars_to_remove<'a>(names: impl IntoIterator<Item = &'a str>)
         .collect()
 }
 
+/// The policy line `cargo_in_declared_env` prints, rendered **from
+/// `CLEARED_BUILD_CONFIG_VARS`** rather than from a second copy of those names
+/// in a format string (architect review 130 §3: the two agreed, but a sixth
+/// name added to the const would not have reached the message, and the gate
+/// would have printed a policy it does not implement). `CARGO_PROFILE_*` stays
+/// literal because it is a prefix, not a name — see
+/// `build_config_vars_to_remove`.
+///
+/// Pure so the agreement can be asserted over the const instead of over five
+/// literals.
+fn declared_env_policy_line(removed: usize, envs: &[(&str, String)]) -> String {
+    format!(
+        "  environment: cleared {}, CARGO_PROFILE_* ({removed} removed); set {}",
+        CLEARED_BUILD_CONFIG_VARS.join(", "),
+        envs.iter()
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
 /// Run a cargo subcommand in a **declared** environment: every ambient
 /// build-configuration variable the ambient shell might have set
 /// (`build_config_vars_to_remove`) is removed from the child first, then `envs` is
@@ -85,15 +106,7 @@ pub fn build_config_vars_to_remove<'a>(names: impl IntoIterator<Item = &'a str>)
 pub fn cargo_in_declared_env(args: &[String], envs: &[(&str, String)]) -> bool {
     let ambient: Vec<String> = std::env::vars().map(|(key, _)| key).collect();
     let to_remove = build_config_vars_to_remove(ambient.iter().map(String::as_str));
-    eprintln!(
-        "  environment: cleared RUSTFLAGS, CARGO_ENCODED_RUSTFLAGS, CARGO_BUILD_RUSTFLAGS, \
-         CARGO_TARGET_DIR, CARGO_BUILD_TARGET, CARGO_PROFILE_* ({} removed); set {}",
-        to_remove.len(),
-        envs.iter()
-            .map(|(key, value)| format!("{key}={value}"))
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
+    eprintln!("{}", declared_env_policy_line(to_remove.len(), envs));
     eprintln!("  $ {}", cargo_display(args, envs));
     let mut cmd = Command::new(env!("CARGO"));
     cmd.args(args);
@@ -155,7 +168,21 @@ pub fn strip_comment(line: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::build_config_vars_to_remove;
+    use super::{CLEARED_BUILD_CONFIG_VARS, build_config_vars_to_remove, declared_env_policy_line};
+
+    #[test]
+    fn the_policy_line_names_every_cleared_variable_from_the_constant() {
+        // Asserted over the const, not over five literals: a sixth name added
+        // there must reach the printed line or this fails (architect review
+        // 130 §3).
+        let line = declared_env_policy_line(2, &[("CARGO_INCREMENTAL", "0".to_owned())]);
+        for name in CLEARED_BUILD_CONFIG_VARS {
+            assert!(line.contains(name), "`{name}` missing from `{line}`");
+        }
+        assert!(line.contains("CARGO_PROFILE_*"), "{line}");
+        assert!(line.contains("(2 removed)"), "{line}");
+        assert!(line.contains("set CARGO_INCREMENTAL=0"), "{line}");
+    }
 
     #[test]
     fn an_exact_named_rustflags_variable_is_removed() {
