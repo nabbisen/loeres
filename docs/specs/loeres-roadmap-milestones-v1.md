@@ -7,7 +7,7 @@ Calendar policy: No calendar dates or duration estimates. All progress is gated 
 > **Release currency metadata.**
 > This tree: **0.25.1**.
 > Last reconciled repository release: **0.25.0**.
-> Implemented scope: **RFCs 001-046, 048-055**.
+> Implemented scope: **RFCs 001-046, 048-056**.
 >
 > Milestones 1 and 2 are complete. Milestone 3 has implemented dynamic
 > dense/CSR storage, orchestration, one dynamic projected-first-order kernel,

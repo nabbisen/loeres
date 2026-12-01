@@ -1,6 +1,6 @@
 # RFC 056 - A Release Page That States The Anchor
 
-**Status.** Accepted (design frozen 2026-11-23)
+**Status.** Implemented (v0.25.1). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule.
 
 **Author tier.** `architect`.
 

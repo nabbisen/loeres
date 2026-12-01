@@ -11,7 +11,7 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.25.1] — unreleased
+## [0.25.1] — 2026-12-01 — A release page that states its anchor, a push gated by a hook, and one dependency that became optional
 
 **Release status:** unreleased
 
@@ -32,17 +32,19 @@ hand-run pass that duplicated `release-gate`'s own source-tree phase for no addi
 
 **A release page that states the anchor.** `cargo xtask release-gate` now renders
 `RELEASE_NOTES.md` into its own evidence bundle, beside `EVIDENCE.md`: the version's
-`CHANGELOG.md` section (with the `**Release status:**` line dropped — correct on this record,
-absurd on a release announcement), the RFC 028 **uncompressed-tar SHA-256** anchor with the exact
-`git archive --format=tar <tag> | sha256sum` command that reproduces it, one sentence that
-GitHub's auto-generated *Source code (zip/tar.gz)* downloads are **not** that anchor, and the
-recorded tool versions. `.github/workflows/release.yml` gains a second job, `github-release`,
-`needs: release-gate` and scoped to its own `contents: write` (the twenty-gate job keeps
-`contents: read`), that posts that file as a GitHub Release body via `gh release create`, only
-on a tag push — a `workflow_dispatch` run cannot create one. **No artifact is attached**:
-attaching one would be a channel, and this project's anti-goal is no channel without verifiable
-artifact identity. This page records distribution, never publication; whether a version is on
-crates.io is still stated only in this file.
+`CHANGELOG.md` section (with the `**Release status:**` line dropped — correct in
+`CHANGELOG.md`, absurd on a release announcement), the RFC 028 **uncompressed-tar SHA-256**
+anchor with the exact `git archive --format=tar <tag> | sha256sum` command that reproduces it,
+one sentence that GitHub's auto-generated *Source code (zip/tar.gz)* downloads are **not** that
+anchor, and the recorded tool versions. `.github/workflows/release.yml` gains a second job,
+`github-release`, `needs: release-gate` and scoped to its own `contents: write` (the
+twenty-gate job keeps `contents: read`), that posts that file as a GitHub Release body via
+`gh release create`, only on a tag push — a `workflow_dispatch` run cannot create one. **No
+artifact is attached**: attaching one would be a channel, and this project's anti-goal is no
+channel without verifiable artifact identity. This page records distribution, never
+publication; whether a version is on crates.io is still stated only in `CHANGELOG.md` — named
+rather than referred to, because every sentence of this entry is also rendered onto that page,
+where *this file* would point at the wrong one.
 
 **One dependency becomes optional, and it is a patch.** `loeres-device` declared
 `loeres-backend-static` unconditionally while every use of it —
@@ -89,6 +91,16 @@ design. It respects an ambient concurrency cap and sets one when there is none, 
 deletes. It compiles nothing on purpose, so `docs/src/development.md` also records the other half:
 **read the `ci` run after pushing** — it runs the whole aggregate, and the second failing push sat
 red on `main` while the next batch was committed on top of it.
+
+**A run GitHub never created could not be asked for.** Exercising that rule for the first time
+found `ci` with **no run at all** for the commit that added it, while `msrv` and `no-std` both ran
+and passed on the same push — all three workflows active, their trigger blocks byte-equivalent
+when parsed, and the API reporting two runs rather than three. The cause is not established on our
+side, and nothing here claims to fix it. What was actionable is that the three push-triggered
+workflows carried **no `workflow_dispatch:`**, which only `release.yml` had, so a run that did not
+happen could not be requested — only waited for. All four now carry it, and
+`docs/src/development.md` records the recourse (`gh workflow run ci --ref main`) beside the rule
+that sends a reader to look for the run in the first place.
 
 **Three maintenance corrections, no behaviour change.** `release.yml`'s three job-scoped
 assertions are anchored to the `github-release` job rather than searched for anywhere in the file
