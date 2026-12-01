@@ -12,6 +12,98 @@ authorized this direction on 2026-12-01.
 
 **Target release: `0.25.2`.** It changes no public surface and forces no position: a patch.
 
+## 0.1 Amendment 1 (2026-12-01)
+
+Made while Accepted, under RFC 000's in-place-amendment rule, before any implementation handoff.
+**This amendment must be named in the Status line when the file moves to `rfcs/done/`.**
+
+§4.3 named three mechanics as assumed and unmeasured. They are measured here. Two hold, one
+**changes the design for the better**, and one residual is recorded rather than closed.
+
+### A1.1 Cross-run artifact download — holds, and verifies more than S1 asked for
+
+Read from the manifest of the exact pinned revision this repository uses,
+`actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333` (v8.0.2, `using: node24`):
+
+- `github-token` — *"required when downloading artifacts from a different repository **or from a
+  different workflow run**"*;
+- `run-id` — *"the id of the workflow run where the desired download artifact was uploaded from.
+  If `github-token` is specified, this is the run that artifacts will be downloaded from"*;
+- `digest-mismatch` — defaults to **`error`**, so the download **verifies the artifact's digest**
+  and fails closed on a mismatch. S1 did not ask for this and gets it: the page is rendered from a
+  bundle whose bytes are checked against what the gate uploaded.
+
+Also demonstrated empirically, not only read: `0.25.1`'s bundle was downloaded from run
+`46644975124` by a different process than the one that uploaded it, and all four files arrived
+intact — including those uploaded under the hidden `.git-exclude/` path with
+`include-hidden-files: true`. **Hidden-ness is an upload-side concern only.**
+
+The downstream workflow needs `actions: read` to reach another run's artifact. That is a
+**permission S1 did not name** and §4.1 now requires alongside `contents: write`.
+
+### A1.2 The tag name — holds, and the guard it implies is tighter than S1's
+
+Measured on this repository's own three most recent tagged release runs:
+
+```text
+run 46644975124  event=push  head_branch=0.25.1  conclusion=failure
+run 45389343021  event=push  head_branch=0.25.0  conclusion=success
+run 41185317460  event=push  head_branch=0.24.2  conclusion=success
+```
+
+`head_branch` carries **the tag name**, which is the documented semantic — it holds the triggering
+run's `ref_name`, a branch name for a branch and a tag name for a tag.
+
+**But the `workflow_run` payload carries no `ref` or `ref_type`,** so nothing in it distinguishes a
+tag from a branch. S1's guard was going to be the existing `if: startsWith(github.ref,
+'refs/tags/')`, and that cannot survive the move, because `GITHUB_REF` in a `workflow_run` context
+is **the default branch** (documented), not the triggering ref.
+
+**The refinement.** `.github/workflows/release.yml` triggers on `push` only for
+`tags: ["[0-9]+.[0-9]+.[0-9]+"]`, plus `workflow_dispatch`. So a `workflow_run` from it can arise
+in exactly two ways, and they are separable without an API lookup:
+
+```yaml
+if: >-
+  github.event.workflow_run.event == 'push' &&
+  github.event.workflow_run.conclusion == 'success'
+```
+
+`event == 'push'` **is** the tag test, because that workflow's only push trigger is a tag glob —
+and it excludes a dispatched run, which RFC 056 already required must not create a Release. This
+is tighter than a string test on a ref and needs no tags-API call. **Do not use `workflow_run`'s
+`branches:` filter** for this: it filters the *triggering* workflow's branches, and tags are not
+branches.
+
+**One consequence to state rather than discover.** With the page outside the gated workflow, *no
+Release can exist for a revision whose gate failed* no longer rests on `needs:`; it rests on the
+`conclusion == 'success'` condition above. That is a weaker mechanism than a job dependency — a
+condition can be edited to nothing, where a removed `needs:` is conspicuous — so the workflow
+assertion in S2 must cover **that condition's presence**, not only `GH_REPO`.
+
+### A1.3 Residual: that `workflow_run` fires at all for a tag-pushed upstream run
+
+**Documented and confirmed:** `workflow_run` only triggers when the downstream workflow file
+exists **on the default branch**. That is the property §4.1 point 3 wants, and it is the fix for
+§2.4.
+
+**Not documented, and therefore not closed:** no source states that an upstream run triggered by a
+*tag* push produces the event. The semantics in A1.2 presuppose it, and no mechanism is apparent by
+which GitHub would treat a tag-triggered run differently, but that is an inference.
+
+**Why this is acceptable without a probe.** The cheap probe is a throwaway tag, and this
+repository's release tag glob would match it and run the full twenty-gate suite, leaving a junk tag
+on the authoritative remote — a cost out of proportion to the question. The failure mode is benign
+and now observable: **no downstream run appears at all**, which is exactly the signal this release
+cycle taught us to look for, and `docs/src/development.md` already records the rule to read the run
+after pushing. If it fails at `0.25.2`'s tag, the fallback in §4.3 applies and the page is posted
+by hand once, as `0.25.1`'s was.
+
+**A second, unrelated caveat found while measuring, recorded because it is cheap to record:**
+pushing **more than three tags at once** (`git push --tags`) creates no event for them, so the gate
+itself would never run. This project pushes exactly one tag per release, and the convention is
+already that a tag is pushed deliberately.
+
 ## 1. Summary
 
 RFC 056 added a second job to `.github/workflows/release.yml` to post a GitHub Release. RFC 021 §7
