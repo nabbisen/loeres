@@ -914,8 +914,15 @@ mod tests {
         // `actions/checkout@v4` — a mutable tag, not a commit — for as long
         // as this assertion read `release.yml` alone and nothing looked
         // anywhere else.
-        let mut external_action_count = 0;
-        for workflow in ["ci.yml", "msrv.yml", "no-std.yml", "release.yml"] {
+        let mut release_action_count = 0;
+        let mut release_page_action_count = 0;
+        for workflow in [
+            "ci.yml",
+            "msrv.yml",
+            "no-std.yml",
+            "release.yml",
+            "release-page.yml",
+        ] {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../.github/workflows")
                 .join(workflow);
@@ -937,8 +944,10 @@ mod tests {
                 if reference.starts_with("./") {
                     continue;
                 }
-                if workflow == "release.yml" {
-                    external_action_count += 1;
+                match workflow {
+                    "release.yml" => release_action_count += 1,
+                    "release-page.yml" => release_page_action_count += 1,
+                    _ => {}
                 }
                 let revision = reference
                     .split_once('@')
@@ -955,9 +964,13 @@ mod tests {
                 );
             }
         }
-        // actions/checkout, two dtolnay/rust-toolchain installs,
-        // actions/upload-artifact, and (RFC 056 S2) actions/download-artifact.
-        assert_eq!(external_action_count, 5);
+        // actions/checkout, two dtolnay/rust-toolchain installs and
+        // actions/upload-artifact. RFC 057 S1 moved actions/download-artifact
+        // out of this workflow: 5 becoming 4 is what proves the job moved
+        // rather than being copied.
+        assert_eq!(release_action_count, 4);
+        // The download is `release-page.yml`'s only external action.
+        assert_eq!(release_page_action_count, 1);
         let gate = source.find("cargo +stable xtask release-gate").unwrap();
         let upload = source.find("actions/upload-artifact@").unwrap();
         assert!(
@@ -968,44 +981,130 @@ mod tests {
         assert!(!source.contains("cargo publish"));
         assert!(!source.contains("softprops/action-gh-release"));
 
-        // RFC 056 §3.2's three properties for the `github-release` job
-        // (architect review 136 F1): none of these was asserted anywhere,
-        // and all three are what a later tidy-up removes without noticing.
+        // The workflow-level grant, and then three negatives: RFC 057 S1
+        // keeps this workflow to one job, so its run conclusion is the gate's
+        // verdict and nothing else. The job-scoped assertions that used to
+        // follow moved, changed, to
+        // `the_release_page_workflow_is_reachable_only_from_a_successful_tagged_gate`.
         // Substring checks, not a parsed structure, because no YAML-parsing
         // crate is a workspace dependency and this test already reads the
         // file as a string for everything above.
-        //
-        // The three job-scoped ones are anchored to the `github-release` job
-        // key (architect review 137 F1): searched over the whole file they
-        // were satisfied by *any* job carrying the string, so a job with no
-        // `needs:` and no tag guard passed as long as a decoy carried them.
-        // Same positional idiom as the gate-before-upload assertion above.
         assert!(
             source.contains("permissions:\n  contents: read"),
             "workflow-level `permissions:` must stay `contents: read` — RFC 056 §3.2's second \
              job exists precisely so the twenty-gate job never gains write access; moving the \
              write grant up to this level would silently undo that split"
         );
-        let release_job = source
-            .find("\n  github-release:")
-            .expect("release.yml must declare the `github-release` job RFC 056 S2 added");
-        let release_job = &source[release_job..];
+        // Each of the three is a way the page could come back into the gated
+        // workflow and make an action RFC 021 §7 excludes from `D_release`
+        // able to falsify the conclusion §11 clause 6 reads.
         assert!(
-            release_job.contains("needs: release-gate"),
-            "the `github-release` job must declare `needs: release-gate` — without it the job \
-             is independent of the gate, and a Release could be created for a revision whose \
-             gate failed, the exact outcome RFC 056 §3.2 split the jobs to prevent"
+            !source.contains("github-release"),
+            "RFC 057 S1: the Release page must not live in `release.yml` — it belongs to \
+             `.github/workflows/release-page.yml`, triggered by this workflow's completion"
         );
         assert!(
-            release_job.contains("permissions:\n      contents: write"),
-            "the `github-release` job must declare its own `permissions: contents: write` — \
-             RFC 056 §3.2 scopes write access to this one job, never to the workflow as a whole"
+            !source.contains("contents: write"),
+            "RFC 057 S1: `release.yml` must grant write access nowhere, at any level — the \
+             twenty-gate workflow reads the tree and writes nothing outward"
         );
         assert!(
-            release_job.contains("if: startsWith(github.ref, 'refs/tags/')"),
-            "the `github-release` job must guard on `if: startsWith(github.ref, 'refs/tags/')` \
-             — without it a `workflow_dispatch` run, which has no tag, would create a Release, \
-             which RFC 056 S2 forbids"
+            !source.contains("gh release"),
+            "RFC 057 S1: `release.yml` must not post a Release — a failed page would redden \
+             the run whose conclusion is the gate's verdict"
+        );
+    }
+
+    /// RFC 057 S1/S2. Six preconditions, none of which any gate held when
+    /// `0.25.1`'s page failed on a job whose text every assertion passed
+    /// (RFC 057 §2.3): the trigger's two halves, the two clauses of the
+    /// condition that now carries what `needs:` carried, the `GH_REPO` the
+    /// job cannot work without, and the absence of a checkout beside
+    /// `contents: write`.
+    ///
+    /// This asserts declared text, not runnability, which no mechanism
+    /// available to a gate can assert (RFC 057 §6). It closes the one
+    /// instance and names the class; **a reader must not take it as proof
+    /// that the job runs.**
+    #[test]
+    fn the_release_page_workflow_is_reachable_only_from_a_successful_tagged_gate() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/workflows");
+        let gate = std::fs::read_to_string(dir.join("release.yml")).unwrap();
+        let page = std::fs::read_to_string(dir.join("release-page.yml"))
+            .unwrap_or_else(|e| panic!(".github/workflows/release-page.yml must exist: {e}"));
+
+        // `workflow_run` matches the triggering workflow's `name:`, not its
+        // filename, and a rename on either side posts no page ever again
+        // while failing nothing. Both halves, held together.
+        assert!(
+            gate.starts_with("name: release\n"),
+            "`release.yml` must keep `name: release` — `release-page.yml`'s `workflow_run` \
+             trigger names it, and a rename would silently stop every future Release page"
+        );
+        assert!(
+            page.contains("workflows: [\"release\"]"),
+            "`release-page.yml` must trigger on the workflow named `release`"
+        );
+        assert!(
+            page.contains("types: [completed]"),
+            "`release-page.yml` must trigger on the gate run's completion"
+        );
+
+        // Exactly one job, so every assertion below is anchored by
+        // construction and no decoy job can satisfy them from elsewhere in
+        // the file (architect review 137 F1).
+        let jobs = page
+            .split_once("\njobs:\n")
+            .expect("release-page.yml must declare a `jobs:` block")
+            .1;
+        let job_keys: Vec<&str> = jobs
+            .lines()
+            .filter(|line| line.starts_with("  ") && !line.starts_with("   "))
+            .filter(|line| !line.trim_start().starts_with('#'))
+            .filter(|line| line.trim_end().ends_with(':'))
+            .collect();
+        assert_eq!(
+            job_keys,
+            vec!["  github-release:"],
+            "release-page.yml must declare exactly one job"
+        );
+
+        for clause in [
+            "github.event.workflow_run.event == 'push'",
+            "github.event.workflow_run.conclusion == 'success'",
+        ] {
+            assert!(
+                jobs.contains(clause),
+                "the page job must guard on `{clause}` — the two together are the whole of \
+                 what `needs: release-gate` and the tag guard used to carry, and either one \
+                 missing admits a Release for a dispatched or failed gate run (RFC 057 A1.2)"
+            );
+        }
+        assert!(
+            jobs.contains("GH_REPO: ${{ github.repository }}"),
+            "the page job must set `GH_REPO` — it never checks the repository out, so `gh` has \
+             no remote to resolve and every `gh release` call fails with `fatal: not a git \
+             repository`, which is how `0.25.1`'s page failed (RFC 057 §2.3)"
+        );
+        assert!(
+            jobs.contains("actions: read"),
+            "the page job must declare `actions: read` — reading the gate run's artifact is a \
+             cross-run download (RFC 057 A1.1)"
+        );
+        assert!(
+            jobs.contains("contents: write"),
+            "the page job must declare its own `contents: write` — the grant belongs to this \
+             job, never to a workflow that runs gates"
+        );
+        assert!(
+            !jobs.contains("actions/checkout"),
+            "the page job must not check the repository out — the write-scoped job holds the \
+             rendered notes file and never the source tree (RFC 057 §4.2)"
+        );
+        assert!(
+            !page.contains("continue-on-error"),
+            "RFC 057 §5: `continue-on-error` would buy a green run by making a failed page \
+             silent, and silence is what this release cycle removed"
         );
     }
 }

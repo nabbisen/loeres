@@ -21,6 +21,9 @@ const REQUIRED_FILES: &[&str] = &[
     ".github/workflows/ci.yml",
     ".github/workflows/msrv.yml",
     ".github/workflows/release.yml",
+    // RFC 057 S1: the Release page's workflow. Absent from an extraction, a
+    // release would silently have no page.
+    ".github/workflows/release-page.yml",
     "docs/book.toml",
     "rfcs/README.md",
     "conformance/README.md",
