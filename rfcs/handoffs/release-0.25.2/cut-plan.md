@@ -126,7 +126,21 @@ review-140 acceptance sentence already in its Notes cell and gaining the two han
    deictic self-reference that is correct here is wrong there (`release-0.25.1/cut-plan.md` §5.1,
    the defect that only a hand-read caught).
 4. **Check, do not edit:** §1's six facts.
-5. `cargo xtask check` → **20 gates PASS**, on the gate's own exit status, never through a pipe.
+5. **Refresh what `supply-chain` reads, then** `cargo xtask check` → **20 gates PASS**, on the
+   gate's own exit status, never through a pipe.
+
+   ```sh
+   cargo deny fetch all
+   cargo deny --version
+   ```
+
+   `cargo deny`'s yanked and advisory checks read the crates.io index and the advisory database,
+   so a local PASS is only as current as those are. Measured: on 2026-12-03 a local aggregate
+   passed at exit 0 on a stale index while `ci` failed commit `3e95fc0` with
+   `error[yanked]: detected yanked crate` on `pin-project-lite 0.2.17`. This step runs
+   immediately before a tag, and the tagged run's conclusion is now the release predicate
+   (RFC 057 S1), so a stale local PASS here buys a red tagged run. Record the tool version this
+   step ran under, because §8's finding means nothing else does.
 6. `cargo +stable xtask release-gate --intended-tag 0.25.2` → PASS. Whole stream to a file;
    commit first, the gate refuses on a dirty tree. **Read the rendered `RELEASE_NOTES.md`** in
    the evidence bundle before tagging.
@@ -178,6 +192,18 @@ slice:
   fails nothing. **Mine to schedule, and deliberately not in `0.25.2`:** this cut already carries
   one release-machinery change whose live behaviour is unproven, and a second unrelated gate
   change in the same tag makes a failure harder to attribute. Proposed for `0.25.3`.
+- **The local `cargo deny` is neither pinned nor asserted** (found 2026-12-03, while fixing the
+  yank above). `supply_chain.rs`'s `tool_gate` (`:161-170`) accepts **any** runnable
+  `cargo deny` — it checks presence, not version. Its own failure message says CI installs *"the
+  same version by verified hash, not by version number alone"*, so the intent is plainly that
+  both sides run `0.20.2`: `.github/actions/install-pinned-tool/action.yml` holds CI to it by
+  hash and `docs/src/development.md` tells a developer to install it. Nothing reads what is
+  actually installed. **This machine measured `cargo-deny 0.22.2` on 2026-12-03**, so the local
+  `supply-chain` result came from a different tool than CI's. **RFC 058 candidate, beside
+  `REQUIRED_FILES`** — both are assertions whose message claims more than the predicate holds.
+  Whether to align this machine to the pinned `0.20.2` is the owner's: aligning costs one
+  `cargo install --locked` build and downgrades an installed tool; not aligning leaves every
+  local `supply-chain` result weaker than it reads, including step 5's.
 - **No gate parses a workflow file.** §1 fact 5 was measured by hand. A syntax error in
   `release-page.yml` would still mean no page, silently, and RFC 057 §6 names runnability as a
   class no gate can close — but *parses* is narrower than *runs*, and may be closable.
