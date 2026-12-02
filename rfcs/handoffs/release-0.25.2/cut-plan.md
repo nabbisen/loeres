@@ -204,6 +204,24 @@ slice:
   Whether to align this machine to the pinned `0.20.2` is the owner's: aligning costs one
   `cargo install --locked` build and downgrades an installed tool; not aligning leaves every
   local `supply-chain` result weaker than it reads, including step 5's.
+- **A hardcoded count has made publication compulsory** (found 2026-12-03, answering the owner's
+  question about patch versus minor). RFC 021 §7 makes publication a **separately authorized
+  optional** action, but `xtask/src/checks/release_gate/package.rs:597` renders *"five releases of
+  this project were distributed and never published"* onto **every future release page**. So any
+  release recorded `not published to crates.io` falsifies the page it just produced. An optional
+  action that cannot be declined without making your own output false is not optional.
+  `0.25.1`'s live page already carries the sentence at line 118, which is why §0's sequence is
+  publish-then-reconcile rather than the reverse. The two other copies —
+  `rfcs/done/056-a-release-page-that-states-the-anchor.md:237` and the `0.24.1` `CHANGELOG.md`
+  entry — are **historical records and may honourably age**; `package.rs` is the one that must
+  stop asserting a count, because it speaks in the present tense about releases that do not exist
+  yet. **RFC 058 candidate.**
+- **`0.25.2` changes nothing inside the published crates.** RFC 057 touches `.github/` and
+  `xtask/` only, neither of which ships in the five packages, so `0.25.2`'s packaged bytes differ
+  from `0.25.1`'s in version strings alone. Tagging is still justified — RFC 057's fix can only be
+  exercised by a tagged run, and the RFC reaches `Implemented (v0.25.2)` only by shipping — but
+  **whether to publish it is a real question**, and the item above is what currently prevents it
+  from being asked freely.
 - **No gate parses a workflow file.** §1 fact 5 was measured by hand. A syntax error in
   `release-page.yml` would still mean no page, silently, and RFC 057 §6 names runnability as a
   class no gate can close — but *parses* is narrower than *runs*, and may be closable.
