@@ -1,0 +1,185 @@
+# Release 0.25.2 — cut plan
+
+**Author tier.** `architect`. **Date:** 2026-12-03.
+**Status.** Planned, not executed, and **blocked on §0** — not on anything of mine.
+**Evidence.** Architect reviews 138, 139, 140. RFC 057 Accepted 2026-12-01 with Amendment 1;
+its implementation accepted at review 140 on commit `51b5261`.
+**Scope record.** `rfcs/handoffs/057-the-release-run-is-the-gates-verdict/implementation-handoff.md`
+and that slice's `corrections-handoff.md`.
+
+**Whose file this is: the architect's.** A pre-flight for an irreversible procedure, written
+before execution rather than recalled during it. The schedule is mine; the authorization and the
+publication are the owner's.
+
+## 0. The one precondition, and why I am not working around it
+
+**`0.25.1`'s post-release reconciliation commit must land first**, exactly as
+`rfcs/handoffs/release-0.25.1/cut-plan.md` §6 specifies it. It sets the workspace version to
+`0.25.2` and creates the `## [0.25.2] — unreleased` heading that `release-gate`'s **first**
+preflight requires; without it there is nothing to cut.
+
+That commit's status literal depends on whether `0.25.1` is published, and **recording it as
+distributed-and-unpublished is not available.** Measured, not recalled — three unqualified,
+present-tense sentences assert the count **five**:
+
+| where | what it says |
+| --- | --- |
+| `xtask/src/checks/release_gate/package.rs:597` | *"five releases of this project were distributed and never published"* — **rendered onto every future Release page**, `0.25.2`'s own included |
+| `rfcs/done/056-a-release-page-that-states-the-anchor.md:237` | *"five of this project's releases were distributed and never published"* |
+| `CHANGELOG.md:515` | *"since five of this project's own releases were distributed and never published"* |
+
+The true count becomes **six** the moment `0.25.1` is recorded as distributed and not published.
+Two of the three could be corrected in that same commit. **The third is in a `rfcs/done/` RFC,
+which RFC 000 forbids amending** — so that sentence would simply be false, permanently, and the
+first page to carry the error would be `0.25.2`'s own.
+
+**So the sequence is: publish `0.25.1` → reconcile once → cut `0.25.2`.** This is the same cost
+that made me withdraw the distribute-only recommendation before the `0.25.1` cut; it applies
+unchanged to reconciling ahead of publication.
+
+**The cost of that sequence, stated rather than hidden.** `CHANGELOG.md:16` reads
+`**Release status:** unreleased` for a release that was tagged, signed and distributed on
+2026-12-01. That line is wrong now and stays wrong until publication, and `0.25.2` is blocked
+behind it. The alternative trades one stale line for three false sentences, one of them
+unfixable, on a page a stranger reads first. **One stale line is the cheaper wrong thing**, which
+is why this plan waits rather than proceeding.
+
+## 1. Position facts to check at execution, not assume (measured 2026-12-03 at `27ab3f7`)
+
+1. `origin/main` == local `HEAD` == `27ab3f7`, tree clean, nothing unpushed. `ci`, `msrv` and
+   `no-std` all `completed success` on that commit.
+2. Workspace version `0.25.1` with the five internal pins at `0.25.1` (`Cargo.toml:35`, `:44-48`).
+   The reconciliation commit moves all six to `0.25.2`; this cut does not.
+3. All seven `APEX_DOCS`: `This tree` **0.25.1**, `Last reconciled` **0.25.0**,
+   `Implemented scope` **RFCs 001-046, 048-056**, byte-identical.
+4. Tags present: `0.25.0`, `0.25.1`. No `0.25.2`, local or remote.
+5. **`release page` is registered `active` by GitHub** at `.github/workflows/release-page.yml`
+   (`gh workflow list --all`, 2026-12-03). GitHub parsed the file and accepted it, which is the
+   nearest thing to a runnability check available without a tag. **No gate asserts this** — it is
+   a fact measured once, and it does not touch §4's residual.
+6. `.github/workflows/release.yml` declares **one** job; `grep -c` for `github-release`,
+   `contents: write` and `gh release` → **0, 0, 0**.
+
+## 2. Scope
+
+**RFCs 001-046, 048-057.** RFC 057 is the only addition since `0.25.1`. RFC 047's Phases II-VI
+stay `deferred`, and its Phase II audience question is still the owner's.
+
+## 3. RFC 057 `accepted/` → `done/`
+
+Status line, exactly:
+
+```text
+**Status.** Implemented (v0.25.2). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule.
+```
+
+`check-rfcs` requires a `done/` RFC's Status line to name its amendments; `doc-currency` forbids
+that clause while the RFC is Accepted, so the two edits are one edit. **The body is not touched**
+— a `done/` RFC is never amended, and RFC 057's own Amendment 1 is part of its record.
+
+`rfcs/README.md`: the 057 row moves to the Done table as `Implemented (v0.25.2)`, keeping the
+review-140 acceptance sentence already in its Notes cell and gaining the two handoff links.
+
+## 4. What is different about this cut: it is the first to exercise RFC 057
+
+- **The tag push runs `release.yml` at the tag**, and at `0.25.2` that file is the one-job
+  version. So the run conclusion **is** the gate's verdict, which is what RFC 021 §11 clause 6
+  reads and what `0.25.1` could not deliver. That is the whole of what this RFC bought.
+- **The page comes from a different workflow**, `release page`, triggered by that run's
+  completion and executing **the default branch's** copy of itself — so a fix for it would reach
+  a re-run at an already-pushed tag (RFC 057 §2.4).
+- **Read the downstream run's JOB, not the run.** On a gate that fails, the `workflow_run` event
+  still fires and the one job **skips**. I have not verified what GitHub reports as the *run's*
+  conclusion when its only job skips, and will not create a throwaway tag to find out, so the
+  step reads the job:
+
+  ```sh
+  gh run list --workflow 'release page' --limit 5 \
+    --json databaseId,event,status,conclusion,createdAt \
+    --jq '.[] | [.databaseId,.event,.status,(.conclusion // "none"),.createdAt] | @tsv'
+  gh run view <page-run-id> --json jobs --jq '.jobs[] | [.name,.conclusion] | @tsv'
+  ```
+
+  Expect `github-release  success`. **Do not filter by `headSha`:** whether a `workflow_run` run
+  carries the tag's commit or the default branch's head is unverified here, and a filter on an
+  unverified field is a check that can report nothing and look clean.
+- **If no `release page` run appears at all**, that is RFC 057 A1.3's inference failing, and it
+  is the signal to look for. **Fallback:** post the page by hand from CI's rendered
+  `RELEASE_NOTES.md`, exactly as `0.25.1`'s was, and record it in this file during execution.
+- **Do not re-point or re-push the tag** under any failure. The tag selects the revision a
+  release is cut from.
+
+## 5. The cut, in order
+
+1. **RFC 057 `accepted/` → `done/`** per §3, with its `rfcs/README.md` row moved.
+2. **Apex `Implemented scope` → `RFCs 001-046, 048-057`** in all seven `APEX_DOCS`,
+   byte-identical. `This tree` and `Last reconciled` are the reconciliation commit's, not this
+   step's.
+3. **`CHANGELOG.md`:** date the `0.25.2` heading and add its subtitle. Proposed:
+
+   ```text
+   ## [0.25.2] — <date> — The release run is the gate's verdict
+   ```
+
+   Keep `**Release status:** unreleased` — §6 sets it. **Read the entry as a release page would
+   render it**, not only as a CHANGELOG section: `render_release_notes` copies it verbatim, and a
+   deictic self-reference that is correct here is wrong there (`release-0.25.1/cut-plan.md` §5.1,
+   the defect that only a hand-read caught).
+4. **Check, do not edit:** §1's six facts.
+5. `cargo xtask check` → **20 gates PASS**, on the gate's own exit status, never through a pipe.
+6. `cargo +stable xtask release-gate --intended-tag 0.25.2` → PASS. Whole stream to a file;
+   commit first, the gate refuses on a dirty tree. **Read the rendered `RELEASE_NOTES.md`** in
+   the evidence bundle before tagging.
+7. Commit, push `main`. The `pre-push` hook runs the four document gates and is silent on
+   success; read the three runs afterwards rather than inferring them.
+8. **Recompute the RFC 028 anchor by hand** at the revision to be tagged, three ways: the archive
+   bytes, `gunzip -c <archive> | sha256sum`, and `git archive --format=tar <rev> | sha256sum`.
+   The last two must agree, and that value is what the release page states.
+9. **Tag `0.25.2`** annotated and signed, confirm it peels to the intended revision, push it.
+10. **Wait for the tagged `release.yml` run** with `gh run watch --exit-status` before any
+    `distributed` claim (RFC 021 §7). **Then read the `release page` run's job** per §4. Only
+    then is the page's existence a fact rather than an expectation.
+
+## 6. The post-release commit for `0.25.2`
+
+Identical in shape to `release-0.25.1/cut-plan.md` §6, with `0.25.1` → `0.25.2`,
+`0.25.2` → `0.25.3`, and the `docs/src/specifications.md` row
+`| \`0.25.2\` | <date> | 001-046, 048-057 |`. Two carried cautions:
+
+- **All eight lockfiles, each with `--workspace`.** Unscoped, `cargo update` relocks every
+  third-party dependency the ranges permit. Verify afterwards that every changed line is a
+  version string on this workspace's own five crates; `0.24.2` and `0.25.0` each came out at
+  **27 lines**.
+- `README.md` is **not** touched.
+
+## 7. Risks
+
+- **Functional — Low.** No crate source and no public API changed since `0.25.1`. A patch.
+- **Business — Low.** Nothing a caller compiled against moves.
+- **Operational — Medium, and concentrated in one place.** This is RFC 057's first live exercise.
+  Its named residual is unproven and unprovable before this tag: that `workflow_run` fires at all
+  for a tag-pushed upstream run. The failure mode is benign and observable — no downstream run —
+  with a hand-posted fallback already rehearsed at `0.25.1`. What has *improved* is that a page
+  failure can no longer redden the gated run, which is the defect this release ships.
+- **Security — Low.** `contents: write` lives in a workflow that holds only the notes file and
+  never a checkout, reachable only after a successful gate; the gated workflow is `contents: read`
+  throughout, now held by a predicate two mutations prove fires (review 140 §1).
+
+## 8. Open after `0.25.2`, carried forward
+
+Everything in `release-0.25.1/cut-plan.md` §8 stands — the reproducibility question, branches and
+pull requests, RFC 047's deferred phases, the deictic self-reference class, `T4`-`T7`'s
+definitional home, `Carries RFCs` unverified, the `0.25.0` scope file's linear-objective step, the
+silent `pre-push` hook, and the tracked `cargo xtask watch-runs` candidate — plus three from this
+slice:
+
+- **`REQUIRED_FILES` is held by nothing and omits `.github/workflows/no-std.yml`** (review 139 F3,
+  140 §2). Its own test derives its fixture from the constant under test, so removing an entry
+  fails nothing. **Mine to schedule, and deliberately not in `0.25.2`:** this cut already carries
+  one release-machinery change whose live behaviour is unproven, and a second unrelated gate
+  change in the same tag makes a failure harder to attribute. Proposed for `0.25.3`.
+- **No gate parses a workflow file.** §1 fact 5 was measured by hand. A syntax error in
+  `release-page.yml` would still mean no page, silently, and RFC 057 §6 names runnability as a
+  class no gate can close — but *parses* is narrower than *runs*, and may be closable.
+- **The one-job anchor's trailing-comment residual** (review 139 §4): a decoy job key written
+  `  decoy: # x` does not end in `:` and would slip past the assertion. Contrived, recorded.
