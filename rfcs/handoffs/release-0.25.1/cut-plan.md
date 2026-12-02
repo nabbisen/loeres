@@ -1,8 +1,11 @@
 # Release 0.25.1 — cut plan
 
 **Author tier.** `architect`. **Date:** 2026-12-01.
-**Status.** Planned, not executed. The cut is authorized (owner, 2026-12-01); §3 is the one
-decision still open, and it is answerable after step 10 rather than before step 1.
+**Status.** Executed 2026-12-01 — cut, tagged, signed and distributed; **not published**.
+§3's decision was taken before step 1 after all, by the owner's acceptance of the revised
+recommendation, rather than after step 10 as this plan expected. §5.1 records what the first
+live render found. Two items remain the owner's: publication to crates.io, and which rendered
+file the Release page carries; §6's reconciliation commit waits on the first.
 **Batch record.** `rfcs/handoffs/release-0.25.1/batch-handoff.md`.
 **Evidence.** Architect reviews 133-137. RFC 056 accepted at review 130; reviews 134-137 carry
 the conventions, the gate corrections and the push protection this release records.
@@ -218,6 +221,20 @@ fix pattern is a **scoped** `cargo update -p <crate>`, never a bare one.
   the tests. Candidate for `docs/src/documentation-convention.md` §4, beside the rule that a
   citation names a section rather than a line; **no gate can hold it**, which is the reason to
   write it down.
+- **The `pre-push` hook is silent on success** (added 2026-12-02), so its absence of output is
+  indistinguishable from its not having run. Confirmed functional by direct invocation during
+  this cut — exit 0, 0.49 s — and deliberately not modified mid-release. Same class as the `ci`
+  run that was never created: a mechanism whose working cannot be observed has to be asked for
+  explicitly.
+- **A tracked `cargo xtask watch-runs <sha>`** (added 2026-12-02). Five hand-written versions of
+  the same post-push check in two days, each wrong differently: a chained `&& push` with the
+  status printed instead of gating; a subset of gates instead of the aggregate; `gh`'s Go
+  template rendering run IDs as `4.6644345546e+10`; zsh not word-splitting an unquoted `$ids`;
+  and a listing taken before all three runs had registered, which the count assertion caught.
+  Two of the five reported success for total failure. The argument is the `pre-push` hook's own
+  — a machine holding the claim rather than a person remembering it — and the cost is one more
+  `xtask` subcommand with its tests. **Not built during a release**, and owner-facing because of
+  that cost.
 - **The themes `T4`-`T7`** still have no definitional home (RFC 053 §2.3); **`Carries RFCs`** is
   bounded and ordered, not verified (RFC 052 §0.1); and the `0.25.0` scope file's §1.1
   linear-objective step is **unimplemented**.
