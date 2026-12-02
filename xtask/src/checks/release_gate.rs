@@ -1004,9 +1004,11 @@ mod tests {
              `.github/workflows/release-page.yml`, triggered by this workflow's completion"
         );
         assert!(
-            !source.contains("contents: write"),
-            "RFC 057 S1: `release.yml` must grant write access nowhere, at any level — the \
-             twenty-gate workflow reads the tree and writes nothing outward"
+            !source.contains(": write"),
+            "RFC 057 S1: `release.yml` must grant write access nowhere, at any level and in no \
+             form — neither `contents: write` nor `permissions: write-all`, which grants it \
+             without naming it. The twenty-gate workflow reads the tree and writes nothing \
+             outward (RFC 056 §3.2, made structural by RFC 057 S1)"
         );
         assert!(
             !source.contains("gh release"),

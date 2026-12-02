@@ -87,12 +87,12 @@ jobs:
       - name: Create or update the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
           # RFC 057 S2. `gh` resolves its target repository from git remotes,
           # and this job deliberately never checks the repository out — it
           # holds the notes file and nothing else. Without this, every
           # `gh release` call fails with `fatal: not a git repository`, which
           # is exactly how `0.25.1`'s page failed.
+          GH_REPO: ${{ github.repository }}
           # The triggering run's ref_name: a tag name for a tag push
           # (RFC 057 A1.2). `GITHUB_REF_NAME` here would be the default branch.
           TAG: ${{ github.event.workflow_run.head_branch }}
