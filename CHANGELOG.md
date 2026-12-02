@@ -11,9 +11,24 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.25.1] — 2026-12-01 — A release page that states its anchor, a push gated by a hook, and one dependency that became optional
+## [0.25.2] — unreleased
 
 **Release status:** unreleased
+
+**The release run is the gate's verdict, and the Release page has left the gated workflow.**
+`release.yml` no longer posts the page: its run conclusion is now the gate's verdict and nothing
+else, which is what RFC 021 §11 clause 6 reads. The page is posted by
+`.github/workflows/release-page.yml`, triggered by the gate run's successful completion. At
+`0.25.1` the repository's two definitions of *distributed* could disagree for the first time, and
+did — the gate passed and the run failed, because the page job had no repository to resolve
+(`gh` reads its target from git remotes, and that job deliberately holds no checkout). The fix is
+one `GH_REPO`, now held by an assertion. The page's workflow file is the default branch's copy
+rather than the tag's, so a later fix reaches a tag already pushed. RFC 057, with architect
+reviews 138, 139 and 140.
+
+## [0.25.1] — 2026-12-01 — A release page that states its anchor, a push gated by a hook, and one dependency that became optional
+
+**Release status:** released (tagged 2026-12-01, distributed 2026-12-01); published to crates.io
 
 **A convention, not a code change.** `docs/src/development.md` gains "The local machine is part
 of the budget" (architect review 134): `cargo xtask release-gate` runs its five-command suite

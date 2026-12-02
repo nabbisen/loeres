@@ -1,11 +1,14 @@
 # Release 0.25.1 — cut plan
 
 **Author tier.** `architect`. **Date:** 2026-12-01.
-**Status.** Executed 2026-12-01 — cut, tagged, signed and distributed; **not published**.
+**Status.** Executed 2026-12-01 — cut, tagged, signed and distributed. **Published to crates.io 2026-12-03**, from a worktree at the tag (`671e6ce`), all five crates. §6's reconciliation landed the same day.
 §3's decision was taken before step 1 after all, by the owner's acceptance of the revised
 recommendation, rather than after step 10 as this plan expected. §5.1 records what the first
-live render found. Two items remain the owner's: publication to crates.io, and which rendered
-file the Release page carries; §6's reconciliation commit waits on the first.
+live render found. The two items that were the owner's are both **decided 2026-12-03**:
+`0.25.1` is published to crates.io, and its Release page **keeps CI's own rendered file** rather
+than being re-rendered locally and re-uploaded — the page then stays the artifact the gate run
+produced, which is the whole point of RFC 056's anchor, and no hand-made body can diverge from it.
+§6's reconciliation commit has landed.
 **Batch record.** `rfcs/handoffs/release-0.25.1/batch-handoff.md`.
 **Evidence.** Architect reviews 133-137. RFC 056 accepted at review 130; reviews 134-137 carry
 the conventions, the gate corrections and the push protection this release records.
@@ -238,3 +241,42 @@ fix pattern is a **scoped** `cargo update -p <crate>`, never a bare one.
 - **The themes `T4`-`T7`** still have no definitional home (RFC 053 §2.3); **`Carries RFCs`** is
   bounded and ordered, not verified (RFC 052 §0.1); and the `0.25.0` scope file's §1.1
   linear-objective step is **unimplemented**.
+
+## 9. The publication, as executed (2026-12-03)
+
+**Revision: the tag, not `main`.** Published from a detached worktree at `0.25.1` (`671e6ce`),
+twelve commits behind `main` at the time. The written procedure
+(`docs/src/development.md:238-282`) gives the order and the pre-checks but **not which revision
+to publish from**, because publication has always happened while `main` still stood at the tag;
+the two-day deferral is what made the question appear.
+
+**Why the tag.** `git diff --stat 0.25.1..HEAD -- crates/` was empty, so no crate source differed
+— but `Cargo.lock` is inside all five packages and it *had* changed (the `pin-project-lite`
+unyank, `0.2.17` → `0.2.19`). Publishing from `main` would therefore have shipped packages that
+are not the tagged artifact the Release page's anchor identifies. The worktree's anchor was
+re-verified equal to the tag's, `7762576c…c5dc58`, before and after packaging.
+
+**The cost of that choice, which is real.** `loeres-cluster-0.25.1`'s packaged `Cargo.lock` pins
+`pin-project-lite 0.2.17`, which upstream yanked *after* this tag was cut. Cargo kept it rather
+than re-resolving, which is the fidelity that was wanted, so the published lockfile names a
+yanked crate. Nothing breaks: a yank blocks new resolution, not download, and a consumer taking
+these crates as dependencies resolves against its own lockfile and never reads this one. It is
+the only one of the five affected — `loeres`'s packaged lockfile does not contain the crate at
+all. The tagged tree would now fail this repository's own `supply-chain` gate for the same
+reason, which is post-tag upstream drift, not a defect in the artifact.
+
+**Order and evidence.** Published in the documented order, each verifying against the registry
+rather than the path — `loeres-backend-static`'s verify build logged `Downloaded loeres v0.25.1`:
+
+| crate | index checksum (first 16) |
+| --- | --- |
+| `loeres` | `6e37a3092b46d20d` |
+| `loeres-backend-static` | `102ed6c98766e068` |
+| `loeres-backend-std` | `21aa56e4593f9a4f` |
+| `loeres-device` | `fec90dcca50ed5b4` |
+| `loeres-cluster` | `09006acdfc92daf0` |
+
+Pre-checks at the tag before the first upload: `published-metadata` PASS; packaged `src` counts
+20 / 9 / 6 / 12 / 25, which differ from the `0.24.1` snapshot by exactly the four public paths
+RFC 055 removed; the index confirmed `0.25.1` absent and `0.25.0` present for all five; and a
+`cargo publish -p loeres --dry-run` completed its verify build and aborted at upload.

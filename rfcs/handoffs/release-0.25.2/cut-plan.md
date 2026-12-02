@@ -13,6 +13,14 @@ publication are the owner's.
 
 ## 0. The one precondition, and why I am not working around it
 
+**Resolved 2026-12-03 — this precondition is now met.** The owner authorized publication. All
+five crates are on crates.io at `0.25.1`, published from a worktree at the tag (`671e6ce`) rather
+than from `main`, so the published packages are the tagged artifact and not a twelve-commit
+descendant of it. `0.25.1`'s reconciliation landed in the same cycle carrying the literal
+`; published to crates.io`, so the count **stays five** and none of the three sentences below
+became false. The analysis is kept as written: it is the record of why the order was publish →
+reconcile → cut and not the reverse.
+
 **`0.25.1`'s post-release reconciliation commit must land first**, exactly as
 `rfcs/handoffs/release-0.25.1/cut-plan.md` §6 specifies it. It sets the workspace version to
 `0.25.2` and creates the `## [0.25.2] — unreleased` heading that `release-gate`'s **first**
@@ -26,7 +34,7 @@ present-tense sentences assert the count **five**:
 | --- | --- |
 | `xtask/src/checks/release_gate/package.rs:597` | *"five releases of this project were distributed and never published"* — **rendered onto every future Release page**, `0.25.2`'s own included |
 | `rfcs/done/056-a-release-page-that-states-the-anchor.md:237` | *"five of this project's releases were distributed and never published"* |
-| `CHANGELOG.md:515` | *"since five of this project's own releases were distributed and never published"* |
+| `CHANGELOG.md:531` | *"since five of this project's own releases were distributed and never published"* |
 
 The true count becomes **six** the moment `0.25.1` is recorded as distributed and not published.
 Two of the three could be corrected in that same commit. **The third is in a `rfcs/done/` RFC,
@@ -37,12 +45,14 @@ first page to carry the error would be `0.25.2`'s own.
 that made me withdraw the distribute-only recommendation before the `0.25.1` cut; it applies
 unchanged to reconciling ahead of publication.
 
-**The cost of that sequence, stated rather than hidden.** `CHANGELOG.md:16` reads
-`**Release status:** unreleased` for a release that was tagged, signed and distributed on
-2026-12-01. That line is wrong now and stays wrong until publication, and `0.25.2` is blocked
-behind it. The alternative trades one stale line for three false sentences, one of them
-unfixable, on a page a stranger reads first. **One stale line is the cheaper wrong thing**, which
-is why this plan waits rather than proceeding.
+**The cost of that sequence, stated rather than hidden — and now paid.** From 2026-12-01 to
+2026-12-03, `CHANGELOG.md`'s `0.25.1` status line read `**Release status:** unreleased` for a
+release that had been tagged, signed and distributed on 2026-12-01. That line was wrong for two
+days, and `0.25.2` was blocked behind it. The alternative traded one stale line for three false
+sentences, one of them unfixable, on a page a stranger reads first. **One stale line was the
+cheaper wrong thing**, which is why this plan waited rather than proceeding. It now reads
+`released (tagged 2026-12-01, distributed 2026-12-01); published to crates.io` at
+`CHANGELOG.md:31`; `CHANGELOG.md:16` is now `0.25.2`'s own `unreleased`, which is correct.
 
 ## 1. Position facts to check at execution, not assume (measured 2026-12-03 at `27ab3f7`)
 
@@ -201,9 +211,12 @@ slice:
   actually installed. **This machine measured `cargo-deny 0.22.2` on 2026-12-03**, so the local
   `supply-chain` result came from a different tool than CI's. **RFC 058 candidate, beside
   `REQUIRED_FILES`** — both are assertions whose message claims more than the predicate holds.
-  Whether to align this machine to the pinned `0.20.2` is the owner's: aligning costs one
-  `cargo install --locked` build and downgrades an installed tool; not aligning leaves every
-  local `supply-chain` result weaker than it reads, including step 5's.
+  **Decided and executed 2026-12-03:** the owner accepted aligning this machine, and
+  `cargo-deny 0.20.2` is installed (`cargo install cargo-deny --version 0.20.2 --locked`,
+  replacing `0.22.2`). Every local `supply-chain` result from that point, step 5's included, comes
+  from the version CI pins. **The gate itself is unchanged and still accepts any version**, so
+  this stays an RFC 058 item: the machine was fixed, the assertion was not, and the next machine
+  starts where this one did.
 - **A hardcoded count has made publication compulsory** (found 2026-12-03, answering the owner's
   question about patch versus minor). RFC 021 §7 makes publication a **separately authorized
   optional** action, but `xtask/src/checks/release_gate/package.rs:597` renders *"five releases of
