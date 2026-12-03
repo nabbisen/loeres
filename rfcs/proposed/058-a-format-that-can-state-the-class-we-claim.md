@@ -1,0 +1,306 @@
+# RFC 058 - A Format That Can State The Class We Claim
+
+**Status.** Proposed.
+
+**Author tier.** `architect`.
+
+**Governing scoping.** RFC 047 properties **A**, **D** and **E**, and
+`rfcs/destination-sequence.md` Phase III, *the front door's contract*. Occasioned by scoping
+`0.26.0` on 2026-12-03: the conformance corpus's format cannot express the problem class RFC 047
+§2.2 makes normative for every front door, so Phase III's contract cannot be written on it. The
+owner authorized `rfcs/handoffs/release-0.26.0/scope-and-decision-points.md` on 2026-12-03,
+including its §3 recommendations; §3 below records what that settled.
+
+**Target release: `0.26.0`.** A minor, and Semver 2.0.0 clause 7 is the reason rather than the
+project's `0.x` convention: S1 and S2 introduce new backward-compatible functionality **to the
+public API**, which clause 7 makes a MUST. S2 also redefines `ValidationScope::ALL`, whose value
+an external caller can compare against. Neither change breaks a caller who does not ask for it.
+
+## 1. Summary
+
+RFC 047 §2.2 states the problem class and binds it to "every user-facing document **and every
+front door**". The trait set admits that class: `QuadraticObjective` carries a general `n × n`
+`Hessian` and a `Linear` term. The conformance corpus cannot express it — **all 61 fixtures**
+write the objective as `quadratic_diag` plus `center`, a diagonal separable quadratic, and
+**none** writes a general `Q`.
+
+So the first file a stranger would write cannot state the problem this project says it solves.
+That is property **A** failing for the ordinary case — a correlated `Q` is what a covariance
+matrix or a least-squares normal equation *is* — and property **E**'s mapping holding in only one
+direction.
+
+This RFC settles the format so it states the class (S1), makes symmetry of `Q` a validation
+dimension so the precondition §2.2 calls out as unverified can be checked by a caller who asks
+(S2), enumerates the refusal vocabulary and asserts it against `SolverError` in both directions
+(S3), and binds the specified grammar to the corpus grammar with one gate (S4).
+
+**It does not ship a front door.** No `[[bin]]`, no new published crate. The contract first, the
+door in Phase III's remaining half.
+
+## 2. The defect, measured
+
+### 2.1 The class we claim, and the traits that admit it
+
+RFC 047 §2.2, normative:
+
+> Minimize `f(x) = ½xᵀQx + cᵀx` subject to `lo ≤ x ≤ hi` and `Ax ≤ b` … **`Q` is a general
+> `n × n` matrix, not a diagonal one.**
+>
+> This sentence is normative for every user-facing document and every front door.
+
+`crates/loeres/src/problem.rs:55-65` agrees:
+
+```rust
+pub trait QuadraticObjective<S: BaseScalar> {
+    type Hessian: MatrixAccess<Scalar = S>;   // Q (n × n)
+    type Linear:  VectorAccess<Scalar = S>;   // c (length n)
+    fn hessian(&self) -> &Self::Hessian;
+    fn linear_term(&self) -> &Self::Linear;
+}
+```
+
+### 2.2 What the corpus can express
+
+Measured 2026-12-03: `conformance/` holds **61** `.toml` fixtures. `quadratic_diag` appears in
+**61 of 61**. A key expressing a general matrix objective appears in **0**. The objective section
+of `conformance/smoke/qp-linear-2d-single-active-001.toml` is the whole vocabulary:
+
+```toml
+[problem]
+lower = [-10.0, -10.0]
+upper = [10.0, 10.0]
+initial = [0.0, 0.0]
+quadratic_diag = [1.0, 1.0]
+center = [2.0, 2.0]
+constraint_matrix = [1.0, 1.0]
+constraint_rhs = [1.0]
+```
+
+`quadratic_diag` + `center` expresses `f(x) = ½ Σ qᵢ(xᵢ − centerᵢ)²`. Every such problem is in
+the class; the class is much larger.
+
+### 2.3 Why this is properties A and E, not taste
+
+- **Property A** — "A stranger solves **their own** problem without writing Rust". For any `Q`
+  with an off-diagonal entry there is no syntax. Not slow, not approximate: absent.
+- **Property E** — "the file a newcomer writes maps onto the traits an integrator implements". The
+  map exists but runs one way only: every `quadratic_diag` file is a `QuadraticObjective`, and
+  most `QuadraticObjective`s are no file. A newcomer who outgrows the diagonal case does not
+  translate their file, they abandon it — which is the rewrite property E exists to forbid.
+
+A front door on today's format would therefore print §2.2's sentence, because §2.2 requires it to,
+and accept a strict subset of it. That is the owner's second principle failing on the first thing
+a stranger tries.
+
+### 2.4 Symmetry is a precondition with no way to check it
+
+§2.2 calls `Q` symmetric positive semidefinite "an **unverified caller precondition**". Measured:
+`crates/` contains no symmetry check and no PSD check.
+
+For a Rust caller who read the trait docs that is a defensible contract. Once a *file* can carry a
+general `Q`, it stops being one: `½xᵀQx` depends only on the symmetric part of `Q`, so a user who
+writes an asymmetric matrix — a transposition typo, a row-major/column-major mix-up — gets a
+confident, converged, correct-looking answer **to a different problem than the one in their
+file**, with nothing printed to say so. S1 is what makes this reachable, so S2 is not separable
+from it.
+
+### 2.5 What is **not** wrong, recorded so this RFC is not read as accusing it
+
+`ValidationScope::ALL` is **not** a defect, and I nearly wrote that it was.
+`crates/loeres/src/validation.rs:31-34` already says:
+
+> All validation dimensions **known to this release** — composed from the current bits, not a
+> forever-complete claim. Later RFCs that add a dimension redefine `ALL` for their release.
+
+The mechanism for adding a validation dimension is already designed, already documented, and S2
+uses it rather than replacing it. `ValidationCoverage` is likewise already a *recording*
+descriptor with a per-invariant field (`finite`) beside the scope bitset, and is "coherent by
+construction" with private fields. S2 extends a sound design; it does not repair one.
+
+## 3. What the scope authorization settled
+
+Recorded here because RFC 047 §5 item 3 left the first of these open, and an authorization is not
+self-documenting.
+
+1. **The objective's user-facing shape** — a general symmetric `Q` and a vector `c`, with the
+   diagonal-and-center form kept and **defined in terms of the general one**. Alternatives and
+   their costs are in the scope file §3.1.
+2. **Where a PSD check may live** — the front-door path, not the kernels. §4.2 reads this as *not
+   inside the solve loop*, since the front door does not exist yet, and §8 records the one place
+   that reading needs care against property **F**.
+3. **Whether `0.26.0` opens the door** — no. Contract only.
+
+## 4. Design
+
+### 4.1 S1 — the format states the class
+
+`[problem]` gains two keys:
+
+- **`quadratic`** — `Q`, **flat row-major**, `dimension²` entries. Flat rather than nested because
+  `constraint_matrix` is already flat row-major with its shape taken from `dimension` and
+  `constraints`; one matrix convention per format, not two.
+- **`linear`** — `c`, `dimension` entries.
+
+Together they are `f(x) = ½xᵀQx + cᵀx`, keyed to name `hessian()` and `linear_term()` rather than
+to restate them.
+
+**`quadratic_diag` + `center` are retained as sugar**, with the translation stated normatively:
+
+```text
+Q = diag(quadratic_diag)
+c = −(quadratic_diag ⊙ center)
+```
+
+**The objective *value* convention is stated normatively, because the translation drops a
+constant.** `½ Σ qᵢ(xᵢ − centerᵢ)²` carries `+ ½ Σ qᵢ centerᵢ²`; `½xᵀQx + cᵀx` does not. The
+specification states that a file's objective is its translated form, **without** the constant, and
+says so in the user's vocabulary: the reported objective of a sugar-form file differs from the
+hand-computed `½ Σ qᵢ(xᵢ − centerᵢ)²` by a constant, and the minimiser is identical. **No
+`objective_constant` key is added** — it would be format surface no kernel reads, which is the
+same thing the owner's rule rejects elsewhere.
+
+**The two forms are mutually exclusive.** A file carrying both is **refused**, not reconciled: a
+reader that silently preferred one would answer a different problem than half its readers expect,
+and a format should refuse its own ambiguity rather than resolve it (property **D**).
+
+**`linear` and `center` are deliberately not the same key.** `center` is a minimiser; `c` is a
+coefficient vector. They coincide only when `Q = I`. A format in which both appear must keep them
+visibly distinct, and reusing one spelling for both objects is the confusion this slice exists to
+avoid.
+
+**`schema_version` moves 3 → 4, and all 61 fixtures move with it in this slice**, so exactly one
+grammar is live. Two accepted schema versions would be two sources of truth, which is RFC 048's
+and RFC 053's lesson.
+
+### 4.2 S2 — symmetry becomes a validation dimension
+
+Using the mechanism §2.5 quotes:
+
+- `ValidationScope::SYMMETRY`, the next free bit, with `ALL` redefined for this release exactly as
+  that doc comment prescribes.
+- `ValidationCoverage` gains a symmetry field mirroring `finite`, with the same two-case shape:
+  **checked**, or **not applicable** — the latter for a problem whose `Q` came from
+  `quadratic_diag`, where asymmetry is unrepresentable by construction. This is the same honesty
+  `FiniteCoverage::NotApplicable` already provides for a scalar whose domain excludes non-finite
+  values.
+- **The kernels do not run it.** The check is `O(n²)`, allocation-free and `no_std`, and it runs
+  where a caller asks for validation, never inside the solve loop. Property **F** and the device
+  size and panic budgets are the constraint; §4.5 names what must be measured.
+
+A caller who does not request symmetry coverage sees no change.
+
+### 4.3 S3 — the refusal vocabulary, enumerated once and asserted both ways
+
+Property **D** makes refusal first-class and names three cases — a non-converged solve, an
+out-of-scope file, an unrepresentable precision. §2.2 adds two that are **absent from the design
+rather than unimplemented**: equality rows and free variables. S1 adds two more that are
+properties of a *file*: both objective forms present, and an asymmetric `Q`.
+
+One enumerated vocabulary, asserted in **both** directions against `SolverError`: no document
+names a refusal the code cannot produce, and no producible refusal goes unnamed. That is property
+**B** and property **G** applied to refusals.
+
+**Prefer an existing variant to a new one.** `SolverError` already carries thirteen, among them
+`UnsupportedProblemStructure`, `InvalidInput` and `NonFiniteInput`; an asymmetric `Q` is most
+honestly "not a problem in this class". A new variant is justified only if no existing one fits —
+the owner's rule against carrying what is not needed applies to an enum as much as to a module.
+
+**Measured constraint on any new variant.** `crates/loeres/src/error.rs:56` holds
+`const _: () = assert!(core::mem::size_of::<SolverError>() <= 16);`. A `{ row, col }` payload is
+two `usize` plus a discriminant and **cannot fit**. So **the refusal names the invariant, not the
+offending index**; the index is a front-door message, not an enum payload. Raising the cap is a
+device-budget change and is out of scope (§5).
+
+### 4.4 S4 — one grammar, asserted rather than resembled
+
+Phase III requires the format's relationship to the corpus "asserted by a gate rather than
+resembled". One assertion, both directions: the keys the specification defines are exactly the
+keys the fixtures use. A key cannot enter the specification without a fixture exercising it, nor a
+fixture without the specification defining it.
+
+Today the corpus grammar is parsed only by `xtask`
+(`xtask/src/checks/conformance.rs`, `conformance/constrained.rs`, `conformance/reference.rs`,
+`target_profiles.rs`) and `toml` is an `xtask`-only dependency. This slice does not move that; it
+makes the single grammar a stated thing so that the front door, when it comes, reads the corpus
+format instead of a second parser that drifts from it.
+
+### 4.5 What must be measured before design freeze
+
+Named so the freeze is not taken on inference. The first is the one I most expect to bite.
+
+1. ~~Whether any reported quantity depends on the dropped constant.~~ **Measured 2026-12-03,
+   closed, and it changed §4.1.** No fixture compares an objective value:
+   `xtask/src/checks/conformance.rs:468-470` requires `objective_abs` to be the literal
+   `"not-applicable"` for this conformance slice, and the 13 fixtures carrying the key all hold
+   that literal. So the translation is unobservable in the corpus and the 61 fixtures keep their
+   meaning exactly.
+
+   **But it is observable to a caller, and that is a forward constraint rather than a
+   non-issue.** `crates/loeres-device/src/problem.rs:68` declares `objective_at` on a public
+   trait — reporting-only, as `crates/loeres-device/src/solve/tests.rs:156`'s own test name says,
+   but available. Nothing today carries a file into it, because there is no front door; the moment
+   Phase III's remaining half does, a user comparing a reported objective against their own
+   arithmetic sees the constant. Hence §4.1 states the convention in the specification now, while
+   it costs a sentence, rather than after a stranger has been surprised by it. **The soundness of
+   the sugar translation rests on `conformance.rs:468`**, so a future slice that enables objective
+   comparison must revisit this clause rather than only that assertion.
+2. **`size_of::<SolverError>()`** if S3 adds a variant, against the 16-byte const assert.
+3. **`size-budget` and `panic-audit` at the device profiles** after S2, and `zero-bleed` for any
+   `std`/`alloc` edge.
+4. **That `MatrixAccess` can present a flat row-major buffer as `n × n` without allocation**, since
+   S1's `quadratic` is flat and the trait is a matrix view.
+5. **How many fixtures become symmetry-`NotApplicable`** — expected all 61, since all are diagonal
+   today; a different number means S1's translation is not doing what §4.1 says.
+
+## 5. What must not be swept in
+
+- **`constraint_matrix`'s representation.** It is already flat row-major and S1 follows it. Making
+  it nested, or reshaping `A`, is a separate question and would churn 61 fixtures for taste.
+- **The 16-byte `SolverError` cap.** §4.3 lives within it rather than raising it.
+- **The `0.25.0` scope file's §1.1 linear-objective step**, still open. S1 makes `c` expressible in
+  a file, which touches that question's surface without answering it.
+- **RFC 047 §5 item 2, the binary-identity question.** Untouched, and it gates Phase IV.
+- **PSD itself.** S2 makes symmetry checkable. Positive semidefiniteness is `O(n³)` and remains an
+  unverified precondition after this release; §8 says why that is still an improvement and not a
+  dodge.
+
+## 6. Non-goals
+
+- **No front door.** No `[[bin]]`, no CLI, no sixth published crate.
+- **No MPS/QPS reader.** §2.2: legitimate later, on a settled native format, and when it comes
+  "the scope rejection is the deliverable and the parser is the easy half".
+- **No equality constraints and no free variables.** Absent from the design.
+- **No new dependency in any published crate.** `crates/loeres` has an empty `[dependencies]` and
+  keeps it.
+- **No channel.** Phase V, and the anti-goal stands.
+
+## 7. Risks
+
+- **Functional — Medium.** S1 changes the corpus format, and the corpus is this project's evidence
+  asset. The sugar form is kept precisely so the 61 fixtures keep their meaning; §4.5 item 1 is the
+  measurement that proves they do, and it is the one that could invalidate S1's shape.
+- **Business — Low.** Nothing a caller compiled against is removed. S2 is opt-in; S1 adds keys.
+- **Operational — Low.** No release machinery changes.
+- **Security — Low, and improved.** S2 makes a silent-wrong-answer class detectable by a caller who
+  asks. No new dependency enters a published crate.
+
+## 8. What I could be wrong about
+
+- **Property F and S2.** Property F says "nothing new reaches `loeres`, `loeres-backend-static` or
+  `loeres-device`", and S2 adds code to `crates/loeres/src/validation.rs`. My reading is that
+  property F protects the device path from *the front door's* requirements, and that extending an
+  existing `no_std`, allocation-free validation mechanism the caller opts into is not that. I may
+  be reading a property in my own favour, which is why §4.5 item 3 makes the budgets decide rather
+  than the argument.
+- **Leaving PSD unverified.** A stranger can still receive a confident wrong answer from an
+  indefinite `Q`. I claim symmetry is the right first half because it catches the *mechanical*
+  errors — transposition, row/column mix-up — at `O(n²)`, while an indefinite `Q` is usually a
+  modelling choice rather than a typo. If that judgement is wrong, the gap is a stranger's
+  silently wrong answer, and the fix is a later slice rather than a correction to this one.
+- **Flat row-major for `Q`.** Chosen for one convention per format. A hand-written `5 × 5` is 25
+  numbers, and nested arrays would read better. I weighted consistency with `constraint_matrix`
+  above readability; a reviewer may weigh them the other way, and TOML's multi-line arrays are the
+  mitigation I am relying on.
+- **Mutual exclusivity as a refusal.** A reader could instead accept both forms and require them
+  to agree. That is more code for a case no honest file contains, and it makes a contradiction
+  between them a numerical-tolerance question rather than a syntax error.
