@@ -136,9 +136,13 @@ self-documenting.
 
 `[problem]` gains two keys:
 
-- **`quadratic`** — `Q`, **flat row-major**, `dimension²` entries. Flat rather than nested because
-  `constraint_matrix` is already flat row-major with its shape taken from `dimension` and
-  `constraints`; one matrix convention per format, not two.
+- **`quadratic`** — `Q`, **flat row-major**, `dimension²` entries. Flat rather than nested for two
+  reasons, the second measured after this RFC's first draft: `constraint_matrix` is already flat
+  row-major with its shape taken from `dimension` and `constraints`, so one matrix convention per
+  format rather than two; and `crates/loeres/src/access/matrix.rs:45-49` already defines
+  `ContiguousMatrixAccess` as "dense matrix storage with a **row-major contiguous** backing
+  (length `rows * cols`), for kernels such as **a Hessian mat-vec**". The file's layout is
+  therefore the layout the kernels already want for `Q`, with no transformation between them.
 - **`linear`** — `c`, `dimension` entries.
 
 Together they are `f(x) = ½xᵀQx + cᵀx`, keyed to name `hessian()` and `linear_term()` rather than
@@ -205,11 +209,19 @@ names a refusal the code cannot produce, and no producible refusal goes unnamed.
 honestly "not a problem in this class". A new variant is justified only if no existing one fits —
 the owner's rule against carrying what is not needed applies to an enum as much as to a module.
 
-**Measured constraint on any new variant.** `crates/loeres/src/error.rs:56` holds
-`const _: () = assert!(core::mem::size_of::<SolverError>() <= 16);`. A `{ row, col }` payload is
-two `usize` plus a discriminant and **cannot fit**. So **the refusal names the invariant, not the
-offending index**; the index is a front-door message, not an enum payload. Raising the cap is a
-device-budget change and is out of scope (§5).
+**Measured constraint on any new variant, and my first statement of it was wrong.**
+`crates/loeres/src/error.rs:56` holds
+`const _: () = assert!(core::mem::size_of::<SolverError>() <= 16);`. I wrote that a `{ row, col }`
+payload "cannot fit". Measured: `DimensionMismatch { lhs: u32, rhs: u32 }` is the only
+payload-carrying variant and it uses **`u32`**, so a `usize` pair would indeed break the cap, but a
+**`u32` pair fits**, with the same shape and room to spare.
+
+So the size cap does not decide this. **The convention does.**
+`crates/loeres/src/access/matrix.rs:30-34` states that `DimensionMismatch`'s "payload does not
+encode which axis failed; the caller distinguishes that from the access context". This codebase
+deliberately keeps error payloads minimal and pushes context to the caller, so **the refusal names
+the invariant and the index is a front-door message** — by precedent, not by arithmetic. If a
+reviewer wants the coordinate in the error after all, it is available: `u32`, not `usize`.
 
 ### 4.4 S4 — one grammar, asserted rather than resembled
 
@@ -226,7 +238,10 @@ format instead of a second parser that drifts from it.
 
 ### 4.5 What must be measured before design freeze
 
-Named so the freeze is not taken on inference. The first is the one I most expect to bite.
+Named so the freeze is not taken on inference. **Four of the five are measured and closed, on
+2026-12-03; item 3 is the one that remains, and it is the one that matters.** Two of the four
+closures changed this RFC rather than confirming it, which is the argument for taking them before
+the freeze rather than during implementation.
 
 1. ~~Whether any reported quantity depends on the dropped constant.~~ **Measured 2026-12-03,
    closed, and it changed §4.1.** No fixture compares an objective value:
@@ -244,13 +259,36 @@ Named so the freeze is not taken on inference. The first is the one I most expec
    it costs a sentence, rather than after a stranger has been surprised by it. **The soundness of
    the sugar translation rests on `conformance.rs:468`**, so a future slice that enables objective
    comparison must revisit this clause rather than only that assertion.
-2. **`size_of::<SolverError>()`** if S3 adds a variant, against the 16-byte const assert.
-3. **`size-budget` and `panic-audit` at the device profiles** after S2, and `zero-bleed` for any
-   `std`/`alloc` edge.
-4. **That `MatrixAccess` can present a flat row-major buffer as `n × n` without allocation**, since
-   S1's `quadratic` is flat and the trait is a matrix view.
-5. **How many fixtures become symmetry-`NotApplicable`** — expected all 61, since all are diagonal
-   today; a different number means S1's translation is not doing what §4.1 says.
+2. ~~`size_of::<SolverError>()` if S3 adds a variant.~~ **Measured, closed, and it corrected
+   §4.3.** The payload budget is set by `DimensionMismatch { lhs: u32, rhs: u32 }`: a `u32` pair
+   fits the 16-byte cap, a `usize` pair does not. §4.3 now rests on the payload-minimalism
+   convention rather than on a size claim that was false.
+3. **`size-budget` and `panic-audit` at the device profiles after S2 — and the budget will probably
+   say nothing, which is the finding.** Measured thresholds:
+   `xtask/src/checks/size_budget.rs` holds `DEVICE_TARGET = "thumbv7em-none-eabihf"`,
+   `REFERENCE_BASELINE_BYTES = 10_736`, `REFERENCE_DELTA_FRACTION = 0.10` over `.text` and
+   `.rodata`, measured on `device-size-reference` instantiated at `REFERENCE_N = 8`,
+   `REFERENCE_M = 4`. That is roughly **1 073 bytes** of headroom.
+
+   But the gate measures *the reference crate's instantiation*, and lines 30-33 of that file record
+   why: the device entry points are generic over `const N` and `const M`, so a standalone build
+   emits almost no instantiated code. **S2 is opt-in, so unless `device-size-reference` calls the
+   validation path, S2 adds zero instantiated bytes and the budget passes without having measured
+   anything.** A green `size-budget` would then be evidence about the reference build, not about
+   S2 — the same unasserted-assertion shape as the items in the scope file §1.6. **So the
+   measurement to take is first whether the reference instantiates the new code at all**, and if it
+   does not, either the reference exercises the validation path or this RFC states plainly that the
+   device cost of S2 is unmeasured. `panic-audit` and `zero-bleed` are not vacuous this way and
+   stand as written.
+4. ~~That `MatrixAccess` can present a flat row-major buffer without allocation.~~ **Measured,
+   closed, and it strengthened §4.1.** `MatrixAccess` is an accessor — `dims()`,
+   `dimension_kind()`, `get(row, col)` — so a flat slice implements it with an index computation
+   and no allocation; and `ContiguousMatrixAccess` already names row-major contiguous backing as
+   the Hessian mat-vec fast path.
+5. ~~How many fixtures become symmetry-`NotApplicable`.~~ **Measured: all 61.** `quadratic_diag`
+   appears in 61 of 61 and a general-matrix key in 0, so every fixture's `Q` is diagonal by
+   construction and asymmetry is unrepresentable in all of them. A different number after S1 means
+   the translation is not doing what §4.1 says.
 
 ## 5. What must not be swept in
 
@@ -297,10 +335,12 @@ Named so the freeze is not taken on inference. The first is the one I most expec
   errors — transposition, row/column mix-up — at `O(n²)`, while an indefinite `Q` is usually a
   modelling choice rather than a typo. If that judgement is wrong, the gap is a stranger's
   silently wrong answer, and the fix is a later slice rather than a correction to this one.
-- **Flat row-major for `Q`.** Chosen for one convention per format. A hand-written `5 × 5` is 25
-  numbers, and nested arrays would read better. I weighted consistency with `constraint_matrix`
-  above readability; a reviewer may weigh them the other way, and TOML's multi-line arrays are the
-  mitigation I am relying on.
+- **Flat row-major for `Q`.** A hand-written `5 × 5` is 25 numbers in sequence, and nested arrays
+  would read better. §4.5 item 4 found that the layout matches `ContiguousMatrixAccess`'s Hessian
+  fast path, which is a stronger reason than the format-consistency one I first gave — but it is a
+  reason about the *kernels*, and this format's reader is a **person**. A reviewer may still weigh
+  human readability above both; TOML's multi-line arrays are the mitigation I am relying on, and
+  nothing in S1 would break if a later slice added a nested spelling as further sugar.
 - **Mutual exclusivity as a refusal.** A reader could instead accept both forms and require them
   to agree. That is more code for a case no honest file contains, and it makes a contradiction
   between them a numerical-tolerance question rather than a syntax error.
