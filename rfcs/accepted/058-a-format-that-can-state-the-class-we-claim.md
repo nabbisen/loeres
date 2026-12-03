@@ -1,6 +1,6 @@
 # RFC 058 - A Format That Can State The Class We Claim
 
-**Status.** Proposed.
+**Status.** Accepted (design frozen 2026-12-03)
 
 **Author tier.** `architect`.
 
