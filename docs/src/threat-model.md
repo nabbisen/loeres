@@ -15,8 +15,8 @@ these sources conflict, affected implementation stops under RFC 020's
 conflict rule.
 
 > **Release currency metadata.**
-> This tree: **0.25.2**.
-> Last reconciled repository release: **0.25.1**.
+> This tree: **0.25.3**.
+> Last reconciled repository release: **0.25.2**.
 > Implemented scope: **RFCs 001-046, 048-057**.
 >
 

@@ -14,8 +14,8 @@ contributors edit those documents directly; readers can browse them here.
 This is the one home for release currency. The README links here (RFC 035 §3.3).
 
 > **Release currency metadata.**
-> This tree: **0.25.2**.
-> Last reconciled repository release: **0.25.1**.
+> This tree: **0.25.3**.
+> Last reconciled repository release: **0.25.2**.
 > Implemented scope: **RFCs 001-046, 048-057**.
 >
 
@@ -42,19 +42,23 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 | `0.24.2` | 2026-10-31 | 001-046, 048-053 |
 | `0.25.0` | 2026-11-24 | 001-046, 048-055 |
 | `0.25.1` | 2026-12-01 | 001-046, 048-056 |
+| `0.25.2` | 2026-12-03 | 001-046, 048-057 |
 
-**What is on crates.io.** The newest published version of every Loeres crate is `0.25.1`,
-published on 2026-12-03. It carries RFCs 001-046, 048-056, including the constrained
+**What is on crates.io.** The newest published version of every Loeres crate is `0.25.2`,
+published on 2026-12-03. It carries RFCs 001-046, 048-057, including the constrained
 quadratic-program contract (RFC 027), so the registry and this tree describe the same library.
-In `0.25.1`, `loeres-device`'s dependency on `loeres-backend-static` became **optional**, gated
-by the `owned-arrays` feature: no public API changed, which is why it is a patch, but a caller
-that reached `loeres-backend-static` *through* `loeres-device` without `owned-arrays` must now
-depend on it directly. `0.25.0` before it **removes four public paths** that declared no items —
-`loeres_backend_std::{adapter, batch, view}` and `loeres_device::diagnostic` — which is why that
-one is a minor. A dependent on `loeres = "0.24"` is unaffected by either, because Cargo resolves
-that requirement to `>=0.24, <0.25` and will not offer `0.25.x`; moving a requirement to `"0.25"`
-is a deliberate step, and the only code it breaks is an import of one of those four modules,
-which could never have imported anything from them.
+`0.25.2` changes **no library code at all** — RFC 057 moved this project's own release machinery
+out of its gated CI workflow — so its packaged source is `0.25.1`'s apart from version strings,
+and upgrading from `0.25.1` cannot change what a caller compiles against. In `0.25.1`,
+`loeres-device`'s dependency on `loeres-backend-static` became **optional**, gated by the
+`owned-arrays` feature: no public API changed, but a caller that reached `loeres-backend-static`
+*through* `loeres-device` without `owned-arrays` must now depend on it directly. `0.25.0` before
+that **removes four public paths** that declared no items — `loeres_backend_std::{adapter, batch,
+view}` and `loeres_device::diagnostic` — which is why that one is a minor. A dependent on
+`loeres = "0.24"` is unaffected by any of these, because Cargo resolves that requirement to
+`>=0.24, <0.25` and will not offer `0.25.x`; moving a requirement to `"0.25"` is a deliberate
+step, and the only code it breaks is an import of one of those four modules, which could never
+have imported anything from them.
 
 **If you use `Q32` with the constrained kernel, move your requirement to `0.24`.** `0.24.0`
 fixes an infeasibility-evidence predicate that could manufacture a false "this problem is

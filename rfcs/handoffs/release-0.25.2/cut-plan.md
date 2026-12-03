@@ -240,3 +240,56 @@ slice:
   class no gate can close — but *parses* is narrower than *runs*, and may be closable.
 - **The one-job anchor's trailing-comment residual** (review 139 §4): a decoy job key written
   `  decoy: # x` does not end in `:` and would slip past the assertion. Contrived, recorded.
+
+## 9. Executed 2026-12-03 — what the first live exercise of RFC 057 measured
+
+**The cut.** Commit `6e1f57a`, tag `0.25.2` annotated and PGP-signed, peeling to that commit.
+Three runs green on the cut commit before the tag was pushed. `cargo xtask check` exit 0 with 20
+gates plus the aggregate, under **`cargo-deny 0.20.2`** after `cargo deny fetch all` — recorded
+here because §8's finding means nothing else records it. `release-gate --intended-tag 0.25.2`
+PASS, evidence at `.git-exclude/release-evidence/6e1f57af…-v0.25.2`.
+
+**§4's first claim holds.** Tagged run `47005586791`: `completed success`, exit status 0, with
+**one** job, `release-gate success`. At `0.25.1` the run said `failure` while its gate job said
+`success`; at `0.25.2` the run conclusion **is** the gate's verdict, which is what RFC 021 §11
+clause 6 reads. That is the whole of what this RFC bought, and it is now observed rather than
+argued.
+
+**RFC 057 Amendment 1's residual is resolved, and it resolved in the direction hoped for.** The
+downstream run exists: `47006132440`, event `workflow_run`, `completed success`, job
+**`github-release success`**. `workflow_run` *does* fire for a tag-pushed upstream run. The
+fallback rehearsed at `0.25.1` was not needed and was not used.
+
+**A new measurement, which keeps §4's warning alive rather than retiring it.** The downstream run
+reports `head_branch=main` — the **default branch**, not the tag — and `head_sha=6e1f57a`. At
+this cut `head_sha` equalled the tag's commit *only because the tag points at `main`'s head*, so
+it did not discriminate. **The warning against filtering a `release page` run by `headSha`
+therefore stands unweakened** for any future cut where `main` has moved past the tag; this cut
+could not have exposed such a filter as broken.
+
+**RFC 028's claim verified across environments, which no cut had done before.** The live page and
+the local evidence bundle differ in exactly three lines, and the difference is the design:
+
+| | CI | this machine |
+| --- | --- | --- |
+| uncompressed-tar anchor | `a42176ce…0137987` | `a42176ce…0137987` |
+| compressed archive | `02c0d9cb…fab53779d` | `cba3de2e…5148b7a6d` |
+| `gzip` | 1.14 | 1.15 |
+| `sha256sum` | uutils coreutils 0.10.0 | GNU coreutils 9.12 |
+
+The anchor reproduced between a GNU-coreutils machine and a **uutils**-coreutils runner with a
+different `gzip`; the compressed hash did not, exactly as the page itself warns. Confirmed by hand
+three ways, the last being the command the page gives a reader: `git archive --format=tar 0.25.2 |
+sha256sum`.
+
+**Publication.** All five crates published at `0.25.2` from `HEAD`, which **was** the tagged
+commit, so `release-0.25.1/cut-plan.md` §9's worktree was unnecessary here — that question only
+arises when publication is deferred. `loeres-cluster-0.25.2`'s packaged `Cargo.lock` pins
+`pin-project-lite 0.2.19`, so the yanked pin `0.25.1` shipped is **not** carried forward.
+Index checksums: `d11bbfd518f722e7`, `a11b4353911327f0`, `3599fadfd87703bb`, `e6223d48737881ab`,
+`5183e666a4636bf4`, in the documented order.
+
+**The hardcoded count held.** `package.rs:597`'s *"five releases … distributed and never
+published"* is rendered on `0.25.2`'s page and is **still true**, because `0.25.1` was published
+first. §0's ordering was the reason; it is not a reason that expires, and the finding below
+stands.
