@@ -16,6 +16,106 @@ project's `0.x` convention: S1 and S2 introduce new backward-compatible function
 public API**, which clause 7 makes a MUST. S2 also redefines `ValidationScope::ALL`, whose value
 an external caller can compare against. Neither change breaks a caller who does not ask for it.
 
+## 0.1 Amendment 1 (2026-12-03)
+
+Made while Accepted, under RFC 000's in-place-amendment rule, **before any implementation
+handoff**, so nothing built on the defective text.
+**This amendment must be named in the Status line when the file moves to `rfcs/done/`.**
+
+**The defect is mine and it is in §4.1.** Measuring the touch points to write the implementation
+handoff falsified a sentence the freeze rested on.
+
+### A1.1 `schema_version` is a fixture-contract selector, not a format generation
+
+§4.1 read: "`schema_version` moves 3 → 4, and all 61 fixtures move with it in this slice, so
+exactly one grammar is live. Two accepted schema versions would be two sources of truth, which is
+RFC 048's and RFC 053's lesson." **Both halves are false.** Measured 2026-12-03:
+
+```text
+conformance/adversarial   31 fixtures   all schema_version = 3
+conformance/extended       6 fixtures   all schema_version = 3
+conformance/smoke         24 fixtures   4 x v1, 9 x v2, 11 x v3
+                          --
+                          61 total      48 at v3, 9 at v2, 4 at v1; every file declares one
+```
+
+So **48 of 61 are at schema 3**, not all 61, and **three contracts are live today**, not one. The
+`61` was a number I had measured correctly for a different predicate — 61 of 61 fixtures use
+`quadratic_diag`, which §2.2 still asserts truthfully — and then carried to `schema_version`,
+where it does not hold.
+
+**Why this is a design error and not a typo.** Each version pins a *different, mutually exclusive
+required-field set*, asserted at `xtask/src/checks/conformance.rs:483-520`:
+
+| version | fixtures | what the contract requires |
+|---|---|---|
+| 1 | `pfo-box-*` (4) | `validation_state` must be `validate-all-inputs`; `execution_mode`, `evidence_state` and `[evidence]` must be **absent**; requires both `device-reference-smoke` and `cluster-reference-smoke` |
+| 2 | `pfo-cache-*` (9) | `validation_state` must be `respect-backend-validation-state`; `execution_mode` and `evidence_state` **required**; `[evidence]` **reserved** — derived from `evidence_state`, never written |
+| 3 | constrained QP (48) | RFC 027 S4's shape, with its own struct and runner (`conformance.rs:182`, `:215`, `conformance/constrained.rs`) |
+
+Collapsing these into one grammar would make every one of those fields optional and dissolve the
+per-version MUSTs. The v1 assertion *"schema_version 1 must not use execution_mode,
+evidence_state, or `[evidence]`"* would lose the key it is predicated on and have to be rebuilt on
+a new discriminator — **renaming the selector rather than removing it, at the cost of the
+assertions in between.** That is a net loss under property **B**, which is the opposite of what
+this RFC exists to do.
+
+**The citation did not support the claim.** RFC 048 is one release list and RFC 053 is one
+sequence: a single source of truth **about one fact**. Three schema versions are not three
+accounts of one fact; they are three contracts for three kinds of fixture. The lesson was
+misapplied.
+
+**Why §4.5 did not catch it.** The five freeze measurements covered the objective constant, the
+error payload, `MatrixAccess` and the symmetry counts. **None tested a claim about the schema,
+because I did not notice §4.1 contained one** — the measurements tested what I had flagged as
+uncertain, not what I had asserted in passing. An assertion made in passing is exactly the kind
+this project's gates exist to catch, and this one was in prose a gate does not read.
+
+**The decision point, which is the owner's.** The three options and their costs:
+
+- **Option A — recommended. S1 adds `quadratic` and `linear` to the constrained contract only,
+  bumping it 3 → 4; v1 and v2 are untouched.** The 48 constrained fixtures move; the 13 others do
+  not. *Cost:* four live contracts instead of three, and nothing in the repository yet caps or
+  justifies that growth — A1.2's per-contract assertion is what keeps each one honest. *Gain:* no
+  assertion is lost, the general objective lands where the constrained class already lives, and
+  S1's size stays as scoped.
+- **Option B — add the two keys to contract 3 with no version bump**, since they are additive and
+  §4.1 already makes them mutually exclusive with the sugar. *Cost:* cheapest, no fixture churn at
+  all — but `schema_version = 3` would then admit two objective shapes, which loosens the one
+  thing a version exists to pin, and a reader could no longer tell a file's objective shape from
+  its version. *Risk:* erodes the selector this amendment has just established as the mechanism's
+  point.
+- **Option C — migrate all 61 to a single contract 4, as the frozen text literally said.** *Cost:*
+  largest by far. Every per-version MUST must be re-expressed conditionally against a new
+  discriminator, 61 fixtures churn, and the v1 and v2 absence assertions are the likeliest
+  casualty of that rewrite. **My assessment is No-Go:** it spends the corpus's evidence value to
+  satisfy a sentence measurement has already shown to be the wrong goal.
+
+### A1.2 S4's assertion must be keyed by contract, under every option
+
+§4.4 required "one assertion, both directions: the keys the specification defines are exactly the
+keys the fixtures use". **As written that is unsatisfiable across these contracts**, and would
+have failed in implementation under any of A, B or C: a v1 fixture legitimately lacks
+`execution_mode`, and a single global key set must read that either as a specification key no
+fixture exercises or as a fixture missing a defined key. The assertion is therefore **per
+contract** — for each live `schema_version`, the keys the specification defines for that contract
+are exactly the keys its fixtures use, both directions. §4.4 is updated in place.
+
+### A1.3 Monotonicity and authorization
+
+**Monotonicity (roadmap §1.5), as RFC 000 clause 4 requires.** None of its six rules is engaged:
+this amendment touches the conformance corpus's schema and an `xtask` assertion, adds no required
+method to a frozen core trait, requires no `alloc`, moves no orchestration into core and
+introduces no dynamic dispatch. No published crate carries the corpus — no manifest under
+`crates/` references `conformance/`, and `toml` remains an `xtask`-only dependency — so no
+caller's compiled code depends on the schema, under any option.
+
+**Authorization.** No schema mechanic is authorized for implementation until the owner chooses
+among A, B and C. **Everything else in RFC 058 remains authorized by the 2026-12-03 freeze**: S2,
+S3, and all of S1 apart from the version mechanic — the two keys, the sugar translation, the
+objective-value convention, the mutual exclusivity and the `linear`/`center` distinction are
+untouched by this amendment.
+
 ## 1. Summary
 
 RFC 047 §2.2 states the problem class and binds it to "every user-facing document **and every
@@ -172,9 +272,14 @@ coefficient vector. They coincide only when `Q = I`. A format in which both appe
 visibly distinct, and reusing one spelling for both objects is the confusion this slice exists to
 avoid.
 
-**`schema_version` moves 3 → 4, and all 61 fixtures move with it in this slice**, so exactly one
-grammar is live. Two accepted schema versions would be two sources of truth, which is RFC 048's
-and RFC 053's lesson.
+**The `schema_version` mechanic is a decision point, not a settled design — see
+`## 0.1 Amendment 1`.** This paragraph originally read that the version "moves 3 → 4, and all 61
+fixtures move with it in this slice, so exactly one grammar is live", citing RFC 048 and RFC 053.
+Measurement on 2026-12-03 falsified both halves: **48** of 61 fixtures are at schema 3, and three
+contracts are live rather than one, because `schema_version` selects a fixture contract rather
+than naming a format generation. A1.1 records what each contract requires and carries the three
+options with their costs. **No schema mechanic is authorized until the owner chooses.** The rest
+of S1 is unaffected.
 
 ### 4.2 S2 — symmetry becomes a validation dimension
 
@@ -226,9 +331,12 @@ reviewer wants the coordinate in the error after all, it is available: `u32`, no
 ### 4.4 S4 — one grammar, asserted rather than resembled
 
 Phase III requires the format's relationship to the corpus "asserted by a gate rather than
-resembled". One assertion, both directions: the keys the specification defines are exactly the
-keys the fixtures use. A key cannot enter the specification without a fixture exercising it, nor a
-fixture without the specification defining it.
+resembled". One assertion, both directions, **keyed by contract** — amended by A1.2, because a
+single global key set is unsatisfiable across contracts that deliberately require different
+fields: for each live `schema_version`, the keys the specification defines for that contract are
+exactly the keys its fixtures use. A key cannot enter the specification without a fixture of that
+contract exercising it, nor a fixture carry a key the specification does not define for its
+contract.
 
 Today the corpus grammar is parsed only by `xtask`
 (`xtask/src/checks/conformance.rs`, `conformance/constrained.rs`, `conformance/reference.rs`,
