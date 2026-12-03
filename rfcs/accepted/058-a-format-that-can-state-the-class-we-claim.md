@@ -73,7 +73,7 @@ this project's gates exist to catch, and this one was in prose a gate does not r
 
 **The decision point, which is the owner's.** The three options and their costs:
 
-- **Option A — recommended. S1 adds `quadratic` and `linear` to the constrained contract only,
+- **Option A — *recommended when written; superseded by A1.4, which measured it against the owner's design philosophy and found it wanting.* S1 adds `quadratic` and `linear` to the constrained contract only,
   bumping it 3 → 4; v1 and v2 are untouched.** The 48 constrained fixtures move; the 13 others do
   not. *Cost:* four live contracts instead of three, and nothing in the repository yet caps or
   justifies that growth — A1.2's per-contract assertion is what keeps each one honest. *Gain:* no
@@ -115,6 +115,105 @@ among A, B and C. **Everything else in RFC 058 remains authorized by the 2026-12
 S3, and all of S1 apart from the version mechanic — the two keys, the sugar translation, the
 objective-value convention, the mutual exclusivity and the `linear`/`center` distinction are
 untouched by this amendment.
+
+### A1.4 Option A measured against the owner's design philosophy — and it fails
+
+The owner all but approved Option A on 2026-12-03 and asked that it first be verified against the
+project's fundamental philosophy: *finally clean, safe and secure, robust and sophisticated*, with
+APIs and UX such that **users are not confused or made to misunderstand**. Verified, and **A does
+not meet it.** Two measured reasons.
+
+**1. `schema_version` is not a version, and RFC 017 says so in terms.** RFC 017 §11.4:
+
+> RFC 017 **freezes** `schema_version = 2` for every fixture containing `evidence_state`,
+> `execution_mode`, or cache-specific sections. Existing RFC 013 baseline fixtures
+> **remain** `schema_version = 1`.
+
+"Freezes" and "remain" are the operative words: the number is bound permanently to a **content
+class**, and the binding is enforced in both directions (`validate_v1` rejects a v1 file carrying
+evidence keys; `validate_v2` rejects a v2 file without an `evidence_state`). A v1 fixture is
+**current by design, not legacy awaiting migration**. `docs/src/development.md:157-160` describes
+v2 the same way — fixtures that "exercise cache hit/miss, insufficient scope, …", a *kind*, not a
+vintage. Nothing anywhere compares versions by order: every site is exact equality
+(`conformance.rs:182`, `:215`, `:401-403`). So the key is a **contract discriminator wearing a
+version's name**.
+
+The same name means something genuinely different one directory away:
+`xtask/target-profiles.toml`'s `schema_version` is a real format version, and
+`target_profiles.rs:291-294` accepts exactly one value. **One name, two concepts** — already a
+confusion, and property **D** is this RFC's own governing property.
+
+**2. Option A would leave the live values `1`, `2`, `4` — a gap where a reader expects history.**
+A moves all 48 constrained fixtures from 3 to 4, so 3 ceases to exist. Today's `1, 2, 3` happens
+to coincide with the order the three contracts were introduced (RFC 013, RFC 017, RFC 027), so the
+generational misreading has never yet cost anybody anything. **A breaks that accident visibly.** A
+stranger opening `conformance/README.md` and seeing a corpus of files marked 1, 2 and 4 can only
+conclude that the 1s and 2s are two generations stale and a 3 was withdrawn. Every part of that is
+false. That is not a latent misnomer; it is the format actively asserting something untrue about
+the project's own evidence asset, which is the confusion class the owner names as important.
+
+Scored against the philosophy, A is: **robust yes** — it preserves every existing assertion, which
+remains its genuine virtue and is kept below; **clean no** — a fourth value on a misnamed key, with
+a gap; **sophisticated no** — it is the minimum-change option, not a designed one; **users not
+confused: fails outright.** A misnomer that compounds is precisely the "harm in the future"
+the owner's standing rule against carried debt is aimed at.
+
+#### Option A′ — the philosophy-matching form, and my revised recommendation
+
+**Replace the discriminator with a named contract key** and let the constrained contract simply
+gain `quadratic` and `linear` under S1's existing mutual exclusivity:
+
+```toml
+fixture_contract = "constrained"     # was schema_version = 3
+fixture_contract = "cache"           # was schema_version = 2
+fixture_contract = "baseline"        # was schema_version = 1
+```
+
+The spellings are the repository's own vocabulary, not new coinage: RFC 017 §11.4 calls the v1 set
+"RFC 013 **baseline** fixtures", the v2 set is `pfo-cache-*`, and v3 is the **constrained** QP
+corpus of RFC 027 S4.
+
+What this buys, beyond fixing the two defects above:
+
+- **The 3 → 4 question dissolves.** A name is not bumped. There is nothing left to decide about a
+  version mechanic, which is what A1.1 left open.
+- **Option B's defect dissolves too.** B was cheap but let one version admit two objective shapes,
+  so a reader could not tell a file's shape from its number. A contract named `"constrained"`
+  never promised an objective *shape* — it names the problem **class**, which is exactly what
+  RFC 047 §2.2 makes normative, and S1's mutual exclusivity keeps each file unambiguous. A′ is
+  therefore B's low cost without B's loss.
+- **A1.2's per-contract assertion becomes natural** to state and to read: *for each named
+  contract, the keys the specification defines are exactly the keys its fixtures use.*
+- **Adding a fifth contract later costs no confusion at all**, because named peers imply no
+  ordering. That answers the "uncapped growth" cost A1.1 recorded against A, which was really a
+  cost of numbering rather than of count.
+- **The two concepts separate.** `xtask/target-profiles.toml` keeps `schema_version`, where it is
+  correctly named and single-valued.
+
+**Measured cost.** 61 fixtures change one line each; `conformance/README.md` and
+`docs/src/development.md` change their description; two `xtask` sites parse and dispatch
+(`conformance.rs`, `conformance/constrained.rs`). `target_profiles.rs` is untouched. Files under
+`rfcs/done/` keep their text — RFC 000 forbids amending them, and their prose stays accurate as
+history.
+
+**Why this churn is justified when A1.1 assessed Option C's churn as No-Go**, since the two look
+alike at a glance and consistency is owed here. C's churn was **semantic**: it collapsed three
+contracts into one, which meant re-expressing every mutually exclusive MUST against a new
+discriminator and put the v1 and v2 *absence* assertions at risk — it spent the evidence asset.
+A′'s churn is **nominal**: the same three contracts, the same MUSTs, the same dispatch, the same
+assertions, with one key renamed and its values spelled as words. It is verifiable key-for-key by
+a mechanical diff, and no assertion changes meaning. Churn that risks evidence is not the same
+cost as churn that risks a typo.
+
+**What A′ costs against A, stated plainly.** It touches 65 files now instead of 50, and it puts a
+corpus migration in `0.26.0`'s CHANGELOG that a future reader must understand. If the owner would
+rather spend less this release, the honest cheaper option is **A″ — take A and document the
+non-succession** in `conformance/README.md`. I do not recommend it: it writes an explanation of a
+misleading key instead of removing the misleading key, and a format that needs a paragraph to stop
+being misread is the confusion, not its cure.
+
+**Authorization unchanged.** No schema mechanic is authorized. A′ is my revised recommendation and
+the owner's to accept or refuse.
 
 ## 1. Summary
 
