@@ -11,7 +11,7 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.25.2] — unreleased
+## [0.25.2] — 2026-12-03 — The release run is the gate's verdict
 
 **Release status:** unreleased
 

@@ -1,6 +1,6 @@
 # RFC 057 - The Release Run Is The Gate's Verdict
 
-**Status.** Accepted (design frozen 2026-12-01)
+**Status.** Implemented (v0.25.2). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule.
 
 **Author tier.** `architect`.
 

@@ -14,7 +14,7 @@ of each of its phases, is
 > **Release currency metadata.**
 > This tree: **0.25.2**.
 > Last reconciled repository release: **0.25.1**.
-> Implemented scope: **RFCs 001-046, 048-056**.
+> Implemented scope: **RFCs 001-046, 048-057**.
 >
 
 > **Architecture recovery notice (2026-07-15, resolved 2026-07-30).** An
