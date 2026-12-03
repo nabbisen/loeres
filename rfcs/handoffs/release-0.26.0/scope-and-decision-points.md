@@ -11,26 +11,57 @@ authorization, and the three decision points in §3, are the owner's.
 §2.4; `crates/loeres/src/problem.rs`; `crates/loeres/src/error.rs`; the 61 fixtures under
 `conformance/`.
 
-## 0. Why this is a minor, and why `0.25.3` could not carry it
+## 0. Why this is a minor, and why there is no separate `0.25.3`
 
-`docs/src/development.md` §"Release version convention": **minor** is "functionality added in a
-backward-compatible way", **patch** is "backward-compatible fixes", and "a breaking change cannot
-ship as a patch" because `loeres = "0.25"` resolves to `>=0.25, <0.26` and would pick a patch up
-automatically.
+**One slice forces the minor, and it is not the one I first named.** §1.2 turns input that is
+accepted today into a refusal. That is observable to a caller who passes an asymmetric `Q`, so it
+is not a backward-compatible bug fix, and `docs/src/development.md` §"Release version convention"
+forbids shipping it as a patch: `loeres = "0.25"` resolves to `>=0.25, <0.26` and would pick a
+patch up automatically. **§1.2 alone is sufficient**, and nothing else here needs to be.
 
-§1.2 below **turns input that is accepted today into a refusal**. That is observable to a caller
-who passes an asymmetric `Q` and is therefore not a backward-compatible fix, whatever else it is.
-It cannot ship as `0.25.3`.
+**`cargo xtask watch-runs` does not force it, and I said it did.** Semver 2.0.0 **clause 7**, the
+MINOR clause, requires a minor for "new, backward compatible functionality … introduced to the
+**public API**", and says only that a minor **MAY** be incremented "if substantial new
+functionality or improvements are introduced within the **private code**". `xtask/Cargo.toml:10`
+is `publish = false` — private code. So new `xtask` functionality is a **MAY**, not a **MUST**,
+and could legitimately have shipped in a patch. My earlier claim that new functionality cannot be
+a patch was too strong, and the owner was right to question the split it produced.
 
-The precedent for the rest is in the same section: **`0.20.0`** was "a verification-only
-conformance hardening release. Runtime crate APIs are unchanged" — and it shipped as a **minor**.
-Added functionality is a minor here even when it is not library API.
+**There is no separate `0.25.3`, and the reason is scheduling rather than semver.** Clause 7 ends:
+*"It MAY include patch level changes."* A minor may carry fixes. So the five repairs carried in
+`release-0.25.2/cut-plan.md` §8 ride in this release — §1.6. Three reasons:
 
-**What stays in `0.25.3`, as patches.** The five items carried in
-`release-0.25.2/cut-plan.md` §8 are repairs to assertions weaker than they read, plus one missing
-documentation sentence. They are backward-compatible fixes and belong in a patch. `0.25.3` is a
-patch release and this file does not touch it. `cargo xtask watch-runs` is **new functionality**
-and moves here, to §1.5 — mis-targeting it at `0.25.3` was my error.
+- **Nothing in the batch reaches a user.** Two `xtask` assertions, one hardcoded sentence in
+  `xtask`, one documentation sentence, one RFC-index field. No published crate's behaviour changes.
+  These repair **the repository, not the product**, and a developer reads them from `main` the
+  moment they land. Releasing them separately delivers nothing to anyone.
+- **A release is not free, and part of it is irreversible.** A `0.25.3` would cost a signed tag, a
+  gate run, a page, a reconciliation commit, and **five immutable crates.io versions that can only
+  be yanked, never replaced**.
+- **It would be the third consecutive release whose honest summary is "nothing changed for you".**
+  `0.25.1` was machinery plus one optional dependency; `0.25.2` was machinery alone. Fifteen
+  registry entries across the `0.25.x` line saying nothing teaches a user to stop reading version
+  numbers — the owner's second principle failing by a quieter route than usual.
+
+**The cost of folding them in, stated rather than hidden.** This release is blocked on §3's three
+decisions, so until those are taken the repairs sit unreleased. Two have mild standing value —
+`tool_gate` lets a future machine run a different `cargo deny` than CI, and the missing
+publish-from-the-tag sentence cost real deliberation on 2026-12-03 — but neither appears in a
+published artifact, so the wait costs a developer nothing they cannot get from `main`. If §3 stalls
+and any of them starts to matter, a patch can still be cut then; folding in now is reversible,
+publishing is not.
+
+**I had already argued the other way and did not notice the premise expire.**
+`release-0.25.2/cut-plan.md` §8 deferred `REQUIRED_FILES` because "this cut already carries one
+release-machinery change whose live behaviour is unproven, and a second unrelated gate change in
+the same tag makes a failure harder to attribute". RFC 057 is proven live as of §9 of that file, so
+the reason is spent. I carried the conclusion past its premise.
+
+**One mechanical consequence for the cut plan.** `0.25.2`'s post-release commit opened the tree at
+`0.25.3`: `CHANGELOG.md:14` reads `## [0.25.3] — unreleased` and `Cargo.toml` carries six
+`0.25.3` strings. Cutting `0.26.0` therefore **renames that heading** and bumps six version
+strings plus eight lockfiles, where a patch cut would only have dated the heading. The placeholder
+assumed the cheaper release. Not a defect — a step the cut plan must carry.
 
 ## 1. Scope
 
@@ -136,11 +167,37 @@ the second source exists rather than after.
 
 ### 1.5 `cargo xtask watch-runs`
 
-Moved here from `0.25.3` because it is new functionality. Six hand-written watch loops have been
+Here because this is the next release, not because a patch could not hold it (§0). Six
+hand-written watch loops have been
 written in this repository's release procedures, and one of them reported a false `FAIL` from a
 registration race. A tested tool replaces the seventh.
 
-### 1.6 Not in this release
+### 1.6 The five repairs carried from `0.25.2`, folded in
+
+From `release-0.25.2/cut-plan.md` §8, unchanged in content and now released here rather than in a
+patch of their own (§0):
+
+1. **`REQUIRED_FILES` is held by nothing and omits `.github/workflows/no-std.yml`** (reviews 139
+   F3, 140 §2). Its own test builds its fixture from the constant under test, so deleting an entry
+   fails nothing.
+2. **`tool_gate` accepts any runnable `cargo deny`** (`xtask/src/checks/supply_chain.rs:161-170`),
+   while its own failure message claims CI installs "the same version by verified hash". The
+   machine was aligned to `0.20.2` on 2026-12-03; the assertion was not.
+3. **`package.rs:597`'s hardcoded publication count**, rendered onto every release page, which
+   makes a separately-authorized optional action compulsory: any release recorded `not published to
+   crates.io` falsifies the page it just produced. Still true today only because `0.25.1` and
+   `0.25.2` were both published.
+4. **`docs/src/development.md` does not say which revision to publish from.** §238-282 gives order
+   and pre-checks; it cost real deliberation on 2026-12-03 when publication had been deferred
+   twelve commits past the tag. One sentence: publish from the tag, in a detached worktree.
+5. **`rfcs/destination-sequence.md`'s Phase II record**, corrected on `e046c2b` — see §2.
+
+The first three are the same class: an assertion whose message claims more than its predicate
+holds. The fourth is a procedure gap. **All five are repairs, none changes a published crate's
+behaviour**, and they are listed here so the release's own entry does not present them as
+features.
+
+### 1.7 Not in this release
 
 Named so their absence is a decision rather than an omission.
 
@@ -160,10 +217,10 @@ Named so their absence is a decision rather than an omission.
 - **No channel.** Phase V, and the anti-goal stands: no channel without verifiable artifact
   identity.
 
-## 2. A defect found while scoping this, which is not in scope
+## 2. A defect found while scoping this, already corrected
 
-**`rfcs/destination-sequence.md` is stale about Phase II.** It records Phase II as
-`**State.** deferred` with `**RFCs.** —`, and mentions RFC 054 **zero** times. But RFC 054 §2.4 is
+**`rfcs/destination-sequence.md` is stale about Phase II.** It recorded Phase II as
+`**State.** deferred` with `**RFCs.** —`, and mentioned RFC 054 **zero** times. But RFC 054 §2.4 is
 titled "Phase II's audience question is settled, and this is not it", records that **RFC 047 §2.2
 settled it** from the trait set, and states "**What is left of Phase II is this RFC: say it.**"
 RFC 054 shipped in `0.25.0`.
@@ -174,9 +231,15 @@ it is deferred — the exact class of defect RFC 053 created that file to preven
 I was carrying "RFC 047's Phase II audience question" as an open owner-facing item. It was settled
 in writing two releases ago, and I should have read the source before parking it a third time.
 
-This is a documentation correction, not functionality: **it belongs in `0.25.3`**, and it should be
-fixed before this release is authorized, because this file's §1 reasoning depends on Phase II being
-closed.
+**Corrected on `e046c2b`**, before this file was committed, because §1's reasoning depends on
+Phase II being closed: the record now reads `shipped` / `RFCs. 054` with a note on how it closed.
+It releases with this release (§1.6 item 5).
+
+The repair worth more than the record is the missing assertion. `doc-currency` resolves phase
+*references* against this file's definitions, which is how the stale field survived — **nothing
+compares a phase's own `State` against the RFCs that shipped it**. That is the same
+unasserted-assertion class as §1.6's first three items, and it is in §5 as a candidate rather than
+in scope here.
 
 ## 3. Decision points — the owner's
 
@@ -232,7 +295,11 @@ a compatibility surface before anyone has reviewed it in use. If you want the do
 
 ## 5. Open after this release
 
-Everything in `release-0.25.2/cut-plan.md` §8 that `0.25.3` does not take, plus:
+Everything in `release-0.25.2/cut-plan.md` §8 that §1.6 does not take — the reproducibility
+question, branches and pull requests with a required check, the deictic self-reference class,
+`T4`-`T7`'s definitional home, `Carries RFCs` unverified, the `0.25.0` scope file's §1.1
+linear-objective step, the silent `pre-push` hook, and the moving `channel = "stable"` pin —
+plus:
 
 - **Phase III's remaining half** — the front door itself: exit statuses, the installable entry
   point, and §5 item 2's binary-identity question, which gates Phase IV and every channel.
