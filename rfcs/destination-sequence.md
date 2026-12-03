@@ -32,12 +32,18 @@ wrong thing, and no later work can be judged while that is true.
 
 ## Phase II — decide who we are for, and say it
 
-**State.** deferred
+**State.** shipped
 **Properties.** D
-**RFCs.** —
+**RFCs.** 054
 
 The audience question, and a published scope statement. Prior to all interface work, because
 property D is impossible without it.
+
+**How it closed.** The audience question was settled from the trait set by RFC 047 §2.2 — native
+format first, because with no equality trait a standard-format reader would accept a large class of
+files whose only honest answer is refusal — and architect review 125 §5 withdrew the one claim that
+anything was blocked on it. RFC 054 shipped the *"and say it"* half in `0.25.0`: the audience stated
+once, in properties a gate asserts, with no application domain named. See RFC 054 §2.4.
 
 ## Phase III — the front door's contract
 
