@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use super::{Candidate, TrackedEntry, run_candidate_suite};
-use crate::checks::doc_currency::parse_changelog_release_status;
+use crate::checks::doc_currency::{parse_changelog_release_status, unpublished_released_count};
 
 const CHANGELOG_PATH: &str = "CHANGELOG.md";
 
@@ -24,6 +24,14 @@ const REQUIRED_FILES: &[&str] = &[
     // RFC 057 S1: the Release page's workflow. Absent from an extraction, a
     // release would silently have no page.
     ".github/workflows/release-page.yml",
+    // RFC 059 S1: the device-target workflow, whose guarantees RFC 047
+    // property F exists to protect. An extraction missing it currently
+    // passed release-gate.
+    ".github/workflows/no-std.yml",
+    // RFC 059 S1 (A1.2): the release page's own generated text directs its
+    // reader to this file for publication status (§3 below); the gate must
+    // require the file its own page cites.
+    "CHANGELOG.md",
     "docs/book.toml",
     "rfcs/README.md",
     "conformance/README.md",
@@ -580,6 +588,14 @@ fn render_release_notes(
         &candidate.version,
     )?];
     if let Some(digests) = digests {
+        // RFC 059 S3: derived from CHANGELOG.md's own release-status lines
+        // (the same predicate `doc-currency` clause 5 already parses, reused
+        // rather than a second parser) instead of a literal — a hardcoded
+        // count stayed true only while every future release was also
+        // published, which made publication (RFC 021 §7's separately
+        // authorized, optional, owner's action) compulsory on pain of the
+        // page falsifying itself the first time it was not.
+        let unpublished_count = unpublished_released_count(changelog_source)?;
         blocks.push(format!(
             "## Verifying this release\n\n\
              The identity of this release's source is the SHA-256 of its **uncompressed** tar\n\
@@ -594,8 +610,8 @@ fn render_release_notes(
              compressed archive hashed `{archive}`, and that value is not expected to\n\
              reproduce elsewhere.\n\n\
              This page records distribution, not publication. Whether this version is on\n\
-             crates.io is stated in `CHANGELOG.md`; five releases of this project were\n\
-             distributed and never published.",
+             crates.io is stated in `CHANGELOG.md`; {unpublished_count} releases of this project\n\
+             were distributed and never published.",
             uncompressed = digests.uncompressed,
             version = candidate.version,
             archive = digests.archive,
@@ -839,26 +855,58 @@ mod tests {
     }
 
     #[test]
-    fn release_inputs_require_lock_license_workflows_and_source_families() {
-        let mut entries = super::REQUIRED_FILES
-            .iter()
-            .map(|path| entry(path))
-            .collect::<Vec<_>>();
-        for path in [
-            "crates/loeres/src/lib.rs",
-            "xtask/src/main.rs",
-            "docs/src/index.md",
-            "rfcs/README.md",
-            "conformance/README.md",
-            "examples/device-box-pfo/Cargo.toml",
-        ] {
-            if !entries.iter().any(|entry| entry.path == path) {
-                entries.push(entry(path));
+    fn required_release_inputs_cannot_be_satisfied_by_removing_any_single_entry() {
+        // RFC 059 S1: the prior test built its fixture from `REQUIRED_FILES`
+        // itself, so deleting an entry from the constant also deleted it
+        // from the fixture — the assertion could not fail by shrinking its
+        // own subject. This shape, generalized from the `EXAMPLE_REGISTRY`
+        // precedent (`doc_currency.rs`'s `registry_symmetry_*` tests) to
+        // every index, removes exactly one entry at a time and requires
+        // `require_release_inputs` to fail, naming it. The constant may
+        // still supply the *baseline* fixture; what must not be derived
+        // from it is the *expectation*, and the per-entry loop below is
+        // that expectation.
+        let full_entries = || {
+            let mut entries = super::REQUIRED_FILES
+                .iter()
+                .map(|path| entry(path))
+                .collect::<Vec<_>>();
+            for path in [
+                "crates/loeres/src/lib.rs",
+                "xtask/src/main.rs",
+                "docs/src/index.md",
+                "rfcs/README.md",
+                "conformance/README.md",
+                "examples/device-box-pfo/Cargo.toml",
+            ] {
+                if !entries.iter().any(|entry| entry.path == path) {
+                    entries.push(entry(path));
+                }
             }
+            entries
+        };
+
+        assert!(
+            require_release_inputs(&full_entries()).is_ok(),
+            "the full REQUIRED_FILES set, plus one representative per source family, must pass"
+        );
+
+        for omitted in super::REQUIRED_FILES {
+            let entries: Vec<TrackedEntry> = full_entries()
+                .into_iter()
+                .filter(|entry| entry.path != *omitted)
+                .collect();
+            let result = require_release_inputs(&entries);
+            assert!(
+                result.is_err(),
+                "removing `{omitted}` must fail require_release_inputs, not merely shrink a \
+                 fixture that already derives from REQUIRED_FILES"
+            );
+            assert!(
+                result.unwrap_err().contains(omitted),
+                "the failure for removing `{omitted}` must name it"
+            );
         }
-        assert!(require_release_inputs(&entries).is_ok());
-        entries.retain(|entry| entry.path != "Cargo.lock");
-        assert!(require_release_inputs(&entries).is_err());
     }
 
     fn digests<'a>(archive: &'a str, uncompressed: &'a str) -> ArchiveDigests<'a> {
@@ -935,7 +983,10 @@ mod tests {
 
     #[test]
     fn release_notes_render_the_anchor_block_substituted_from_the_gates_own_digests() {
-        let source = "## [0.20.1] — note\n\n**Release status:** released\n\nBody.\n";
+        let source = "## [0.20.1] — note\n\n\
+             **Release status:** released (tagged 2026-01-01, distributed 2026-01-01); \
+             not published to crates.io\n\n\
+             Body.\n";
         let notes = render_release_notes(
             &candidate(CandidateRef::LocalDryRun),
             source,

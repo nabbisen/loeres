@@ -241,6 +241,10 @@ Publishing to crates.io is authorized separately from distribution (RFC 021 §7)
 by the architect and the project owner. No workflow in this repository publishes, and the
 development team does not publish.
 
+**Publish from the tag, in a detached worktree, never from `main`** — `Cargo.lock` is
+packaged in all five crates, so a `main` that has moved past the tag would ship different
+bytes under the version the tag names.
+
 - **Order.** Publish `loeres`, then `loeres-backend-static`, `loeres-backend-std`,
   `loeres-device` and `loeres-cluster`. A dependent needs its siblings in the registry at
   the same version first.
@@ -601,22 +605,31 @@ depends on remembering performs.
    `git push --no-verify` overrides it; that escape is deliberate, because a hook that cannot be
    bypassed is a hook someone deletes.
 
-2. **Watch the `ci` run after pushing.** The hook deliberately compiles nothing, so clippy, the
-   test suite, `no-std`, `feature-matrix`, `size-budget`, `examples`, `conformance`,
-   `differential`, `doc-build` and `published-metadata` are **not** covered by it. `ci.yml` runs
-   `cargo xtask check` on every push to `main`, so those are covered within minutes — by a run
-   somebody has to read. The second failing push sat red on `main` while the next batch was
-   committed on top of it, and `ci` had already said so.
+2. **Watch the runs after pushing, all of them.** The hook deliberately compiles nothing, so
+   clippy, the test suite, `no-std`, `feature-matrix`, `size-budget`, `examples`, `conformance`,
+   `differential`, `doc-build` and `published-metadata` are **not** covered by it. A push to
+   `main` triggers three separate workflows (`ci`, `msrv`, `no-std`), so those are covered within
+   minutes — by runs somebody has to read. The second failing push sat red on `main` while the
+   next batch was committed on top of it, and `ci` had already said so.
 
    ```sh
-   gh run watch "$(gh run list --branch main --limit 1 --json databaseId --jq '.[0].databaseId')" --exit-status
+   cargo xtask watch-runs "$(git rev-parse HEAD)"
    ```
+
+   This waits for every workflow that triggers on a push to `main` — derived from the workflow
+   files themselves, not a fixed count — and fails if any of them never registers or does not
+   conclude `success`. Pass the full 40-character SHA; a short one matches no runs at all in `gh
+   run list --commit`, which reads as nothing having failed.
 
    **If a run is missing, ask for it.** On 2026-11-30 a push to `main` produced `no-std` and
    `msrv` runs and **no `ci` run at all**, with all three workflows active and their triggers
-   byte-equivalent — a miss on GitHub's side, not a configuration difference. All four workflows
-   therefore carry `workflow_dispatch:`, so a missing run can be requested rather than coaxed out
-   by pushing another commit:
+   byte-equivalent — a miss on GitHub's side, not a configuration difference. `watch-runs` reports
+   exactly which workflow never registered rather than watching only the single most recent run,
+   which this push would have made `ci`'s — the old
+   `gh run watch "$(gh run list --branch main --limit 1 ...)"` approach would have watched
+   whichever of `no-std`/`msrv` was newest and exited zero, reading the missing `ci` run as a
+   pass. All three workflows carry `workflow_dispatch:`, so a missing run can be requested rather
+   than coaxed out by pushing another commit:
 
    ```sh
    gh workflow run ci --ref main

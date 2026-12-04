@@ -1439,7 +1439,7 @@ const CHANGELOG_NOT_PUBLISHED: &str = "not published to crates.io";
 /// against the two literals above. `Err` when that clause is neither —
 /// fail closed, naming the version and what its line says, rather than
 /// silently defaulting to "not published."
-fn is_published(changelog: &str, version: &str) -> Result<bool, String> {
+pub(crate) fn is_published(changelog: &str, version: &str) -> Result<bool, String> {
     let line = changelog_status_line_value(changelog, version).ok_or_else(|| {
         format!("`{version}` is released but has no status line to read a publication clause from")
     })?;
@@ -1482,6 +1482,30 @@ fn newest_published_version(changelog: &str) -> (Option<String>, Vec<String>) {
         .max()
         .map(|(_, version)| version);
     (newest, findings)
+}
+
+/// RFC 059 S3: how many *released* versions' publication clause is `not
+/// published to crates.io` — the figure the release page's "N releases of
+/// this project were distributed and never published" sentence used to
+/// hold as a literal (`release_gate/package.rs`). Reuses `is_published`'s
+/// fail-closed clause check per version, the same filter
+/// `newest_published_version` applies, rather than a second parser over the
+/// same two literals; a malformed status line's own reason propagates
+/// (`?`) instead of being silently excluded from the count.
+pub(crate) fn unpublished_released_count(changelog: &str) -> Result<usize, String> {
+    let mut count = 0;
+    for version in changelog_heading_versions(changelog) {
+        let released = parse_changelog_release_status(changelog, &version)
+            .map(|status| status == "released")
+            .unwrap_or(false);
+        if !released {
+            continue;
+        }
+        if !is_published(changelog, &version)? {
+            count += 1;
+        }
+    }
+    Ok(count)
 }
 
 /// The `**What is on crates.io.**` paragraph's text, up to the next blank
@@ -2304,7 +2328,7 @@ mod tests {
         phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
         phase_state_findings, readme_requirement_findings, release_table_findings, render_scope,
         retired_conditional_prose_in, stale_phrases_in, suitability_claim_docs,
-        suitability_claim_findings_in,
+        suitability_claim_findings_in, unpublished_released_count,
     };
     use std::fs;
     use std::path::PathBuf;
@@ -2489,6 +2513,67 @@ mod tests {
         assert!(changelog_marks_released(&source, "0.20.2").is_ok());
         assert!(changelog_marks_released(&source, "0.20.3").is_err());
         assert!(changelog_marks_released(&source, "0.20.1").is_err());
+    }
+
+    /// RFC 059 S3/§6 mutation proof 5's fixture: five released versions,
+    /// each ending `not published to crates.io`, plus one `unreleased` and
+    /// one `withdrawn candidate` entry that must not be counted.
+    fn five_unpublished_changelog() -> String {
+        let mut source =
+            String::from("## [0.25.4] — unreleased\n**Release status:** unreleased\n\n");
+        for (version, date) in [
+            ("0.25.3", "2026-12-03"),
+            ("0.25.2", "2026-12-02"),
+            ("0.25.1", "2026-12-01"),
+            ("0.25.0", "2026-11-24"),
+            ("0.24.2", "2026-10-31"),
+        ] {
+            source.push_str(&format!(
+                "## [{version}] — {date} — note\n**Release status:** released (tagged {date}, \
+                 distributed {date}); not published to crates.io\n\n"
+            ));
+        }
+        source.push_str(
+            "## [0.20.1] — 2026-07-17 — withdrawn\n**Release status:** withdrawn candidate\n",
+        );
+        source
+    }
+
+    #[test]
+    fn unpublished_released_count_matches_the_five_fixture() {
+        assert_eq!(
+            unpublished_released_count(&five_unpublished_changelog()).unwrap(),
+            5
+        );
+    }
+
+    #[test]
+    fn unpublished_released_count_ignores_unreleased_and_withdrawn_entries() {
+        let source = valid_changelog();
+        // `valid_changelog()`'s one `released` entry carries no publication
+        // clause at all, so counting it would need it to fail closed rather
+        // than silently miscount — asserted by the next test, not this one.
+        assert!(unpublished_released_count(&source).is_err());
+    }
+
+    #[test]
+    fn unpublished_released_count_rises_to_six_with_a_sixth_unpublished_line() {
+        let mut source = five_unpublished_changelog();
+        source.insert_str(
+            0,
+            "## [0.25.5] — 2026-12-04 — a sixth\n**Release status:** released (tagged \
+             2026-12-04, distributed 2026-12-04); not published to crates.io\n\n",
+        );
+        assert_eq!(unpublished_released_count(&source).unwrap(), 6);
+    }
+
+    #[test]
+    fn unpublished_released_count_fails_closed_on_a_third_publication_phrasing() {
+        let source = "## [0.20.2] — note\n\
+             **Release status:** released (tagged 2026-07-22, distributed 2026-07-22); \
+             pending crates.io review\n";
+        let error = unpublished_released_count(source).unwrap_err();
+        assert!(error.contains("0.20.2"), "{error}");
     }
 
     #[test]

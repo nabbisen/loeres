@@ -31,10 +31,24 @@ const EDGE_CRATES: &[(&str, &str)] = &[
     ("loeres-device", "crates/loeres-device/Cargo.toml"),
 ];
 
+/// RFC 046 S2's canonical pin table and the `case` arm `curl` is actually
+/// given both live here (RFC 059 A1.1): a second `const CARGO_DENY_VERSION`
+/// would be this RFC's own defect in a new place.
+const PINNED_TOOL_ACTION_PATH: &str = ".github/actions/install-pinned-tool/action.yml";
+
 pub fn run() -> bool {
     eprintln!("[supply-chain] RFC 026 advisories, licenses, bans, sources");
 
-    let version = match tool_gate(cargo_deny_version()) {
+    let expected = match pinned_cargo_deny_version() {
+        Ok(expected) => expected,
+        Err(reason) => {
+            eprintln!("  TOOL: cannot determine the version this repository pins: {reason}");
+            eprintln!("[supply-chain] FAIL (pin unreadable)");
+            return false;
+        }
+    };
+
+    let version = match tool_gate(cargo_deny_version(), &expected) {
         Ok(version) => version,
         Err(reason) => {
             eprintln!("  TOOL: {reason}");
@@ -42,7 +56,7 @@ pub fn run() -> bool {
             return false;
         }
     };
-    eprintln!("  tool: {version}");
+    eprintln!("  tool: {version} (pinned: {expected}, from {PINNED_TOOL_ACTION_PATH})");
 
     let mut ok = true;
 
@@ -154,33 +168,131 @@ fn is_path_local(line: &str) -> bool {
         .is_some_and(|(_, tail)| tail.starts_with('/') && tail.ends_with(')'))
 }
 
-/// Turn an observed tool probe into a gate decision. A failed probe is
-/// `unavailable`, and unavailable **fails** — it never degrades to an advisory
-/// result the way `size-budget` does, because an absent tool is an environment
-/// defect rather than a legitimate absence (RFC 026 §11).
-fn tool_gate(version: Option<String>) -> Result<String, String> {
-    version.ok_or_else(|| {
-        "`cargo deny` is not runnable — unavailable, and unavailable fails this gate. \
-         Install it with `cargo install cargo-deny --version 0.20.2 --locked` (CI installs the \
-         same version by verified hash, not by version number alone — see \
-         .github/actions/install-pinned-tool/action.yml); a missing tool is an environment \
-         defect, not a legitimate absence like RFC 022's maintainer-held corpus"
-            .to_owned()
-    })
+/// Turn an observed tool probe into a gate decision against the version this
+/// repository actually pins (RFC 059 S2). A failed probe is `unavailable`,
+/// and unavailable **fails** — it never degrades to an advisory result the
+/// way `size-budget` does, because an absent tool is an environment defect
+/// rather than a legitimate absence (RFC 026 §11). A probe that succeeds but
+/// names a different version also fails: this checks only the version
+/// string `cargo deny --version` self-reports, never the binary's identity
+/// — that is verified by hash in CI
+/// (`.github/actions/install-pinned-tool/action.yml`), which a local run
+/// never reaches, and the message says so rather than implying it.
+fn tool_gate(probed: Option<String>, expected: &str) -> Result<String, String> {
+    let probed = probed.ok_or_else(|| {
+        format!(
+            "`cargo deny` is not runnable — unavailable, and unavailable fails this gate. \
+             Install it with `cargo install cargo-deny --version {expected} --locked` (CI \
+             installs the same version by verified hash, not by version number alone — see \
+             .github/actions/install-pinned-tool/action.yml); a missing tool is an environment \
+             defect, not a legitimate absence like RFC 022's maintainer-held corpus"
+        )
+    })?;
+    let reported = probed.strip_prefix("cargo-deny ").unwrap_or(&probed).trim();
+    if reported != expected {
+        return Err(format!(
+            "`cargo deny --version` reports `{probed}`, which does not match this \
+             repository's pinned version `{expected}` (derived from \
+             .github/actions/install-pinned-tool/action.yml). This compares only the version \
+             string the local binary self-reports — it does not verify the binary's identity, \
+             which CI does by hash. Install `cargo install cargo-deny --version {expected} \
+             --locked` to align."
+        ));
+    }
+    Ok(probed)
+}
+
+/// RFC 059 A1.1/S2: the pinned version the `case` arm's URL actually gives
+/// `curl`, not the comment table's separate copy — pure over the action
+/// file's text, so every branch is testable on literals.
+pub(crate) fn parse_pinned_cargo_deny_version(action_source: &str) -> Result<String, String> {
+    let url_line = action_source
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("url=") && line.contains("/cargo-deny/"))
+        .ok_or_else(|| {
+            format!("cannot find cargo-deny's pinned URL in {PINNED_TOOL_ACTION_PATH}")
+        })?;
+    url_line
+        .split("/releases/download/")
+        .nth(1)
+        .and_then(|rest| rest.split('/').next())
+        .map(str::to_owned)
+        .ok_or_else(|| format!("cannot parse a version from cargo-deny's pinned URL: {url_line}"))
+}
+
+fn pinned_cargo_deny_version() -> Result<String, String> {
+    let source = std::fs::read_to_string(PINNED_TOOL_ACTION_PATH)
+        .map_err(|error| format!("cannot read {PINNED_TOOL_ACTION_PATH}: {error}"))?;
+    parse_pinned_cargo_deny_version(&source)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{external_from_tree, is_path_local, tool_gate};
+    use super::{external_from_tree, is_path_local, parse_pinned_cargo_deny_version, tool_gate};
 
     #[test]
     fn an_unavailable_tool_fails_rather_than_being_skipped() {
-        let reason = tool_gate(None).expect_err("an absent tool must not be accepted");
+        let reason = tool_gate(None, "0.20.2").expect_err("an absent tool must not be accepted");
         assert!(reason.contains("unavailable fails this gate"));
         assert_eq!(
-            tool_gate(Some("cargo-deny 0.20.2".to_owned())).unwrap(),
+            tool_gate(Some("cargo-deny 0.20.2".to_owned()), "0.20.2").unwrap(),
             "cargo-deny 0.20.2"
         );
+    }
+
+    #[test]
+    fn a_version_mismatch_fails_and_names_both_versions() {
+        let reason = tool_gate(Some("cargo-deny 0.9.0".to_owned()), "0.20.2")
+            .expect_err("a version mismatch must fail");
+        assert!(reason.contains("0.9.0"), "{reason}");
+        assert!(reason.contains("0.20.2"), "{reason}");
+        assert!(
+            reason.contains("does not verify the binary's identity"),
+            "the message must not imply local hash verification: {reason}"
+        );
+    }
+
+    /// RFC 059 §6 mutation proof 4's shape, as a fixture: the `case` arm's
+    /// URL is the pin; the comment table deliberately names a *different*
+    /// version, proving the derivation reads the arm and not the table
+    /// (RFC 059 §0 item 6).
+    fn action_yml_fixture(case_arm_version: &str) -> String {
+        format!(
+            "# | cargo-deny   | cargo-deny-0.9.9-x86_64-unknown-linux-musl.tar.gz | 1 | deadbeef |\n\
+             # | mdbook       | mdbook-v0.5.4-x86_64-unknown-linux-musl.tar.gz    | 2 | beadfeed |\n\
+             case \"$tool\" in\n\
+               cargo-deny)\n\
+                 url=\"https://github.com/EmbarkStudios/cargo-deny/releases/download/{case_arm_version}/cargo-deny-{case_arm_version}-x86_64-unknown-linux-musl.tar.gz\"\n\
+                 sha256=\"abc\"\n\
+                 ;;\n\
+               mdbook)\n\
+                 url=\"https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-musl.tar.gz\"\n\
+                 sha256=\"def\"\n\
+                 ;;\n\
+             esac\n"
+        )
+    }
+
+    #[test]
+    fn pinned_version_is_read_from_the_case_arm_not_the_comment_table() {
+        assert_eq!(
+            parse_pinned_cargo_deny_version(&action_yml_fixture("0.20.2")).unwrap(),
+            "0.20.2"
+        );
+    }
+
+    #[test]
+    fn pinned_version_follows_the_case_arm_when_it_changes() {
+        assert_eq!(
+            parse_pinned_cargo_deny_version(&action_yml_fixture("0.21.0")).unwrap(),
+            "0.21.0"
+        );
+    }
+
+    #[test]
+    fn pinned_version_fails_closed_when_no_cargo_deny_url_is_present() {
+        assert!(parse_pinned_cargo_deny_version("no relevant lines here\n").is_err());
     }
 
     #[test]

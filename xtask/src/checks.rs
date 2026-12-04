@@ -27,4 +27,5 @@ pub mod target_profiles;
 pub mod throughput;
 pub mod unsafe_audit;
 pub mod util;
+pub mod watch_runs;
 pub mod zero_bleed;

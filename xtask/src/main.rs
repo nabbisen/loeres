@@ -36,6 +36,7 @@ const IMPLEMENTED: &[&str] = &[
     "bench-baseline",
     "throughput",
     "lp",
+    "watch-runs",
 ];
 
 fn main() -> ExitCode {
@@ -66,6 +67,7 @@ fn main() -> ExitCode {
         Some("bench-baseline") => checks::bench_baseline::run(),
         Some("throughput") => checks::throughput::run(),
         Some("lp") => checks::lp::run(),
+        Some("watch-runs") => checks::watch_runs::run(&args[1..]),
         Some(other) => {
             eprintln!("xtask: unknown command `{other}`");
             usage();

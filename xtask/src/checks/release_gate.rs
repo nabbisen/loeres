@@ -878,26 +878,59 @@ mod tests {
             );
         }
 
+        // RFC 059 S2 (A1.1): rebased onto the version the `case` arm's URL
+        // above actually derives, rather than a fourth place naming
+        // `0.20.2` by its own separate literal — so a future pin bump is
+        // one edit here plus whatever the derivation reads, not a fourth
+        // site to remember.
+        let pinned_version = super::supply_chain::parse_pinned_cargo_deny_version(&action_source)
+            .expect("action.yml must still hold a readable cargo-deny pin");
+
         let development_md = std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/src/development.md"),
         )
         .unwrap_or_else(|e| panic!("docs/src/development.md must exist: {e}"));
         assert!(
-            development_md.contains("cargo install cargo-deny --version 0.20.2 --locked"),
-            "docs/src/development.md's local-install command must still name 0.20.2"
+            development_md.contains(&format!(
+                "cargo install cargo-deny --version {pinned_version} --locked"
+            )),
+            "docs/src/development.md's local-install command must still name the pinned \
+             version {pinned_version}"
         );
         assert!(
-            development_md.contains("pinned `0.20.2` release binary"),
-            "docs/src/development.md's CI-installs-by-hash sentence must still name 0.20.2"
+            development_md.contains(&format!("pinned `{pinned_version}` release binary")),
+            "docs/src/development.md's CI-installs-by-hash sentence must still name the \
+             pinned version {pinned_version}"
+        );
+        // RFC 059 S4 (A1.4): a presence predicate with a presence message —
+        // this names only that the sentence is in the file, never that
+        // anyone complied with it. A gate cannot check that a human
+        // published from a tag; it can check that the procedure still says
+        // to.
+        assert!(
+            development_md
+                .contains("Publish from the tag, in a detached worktree, never from `main`"),
+            "docs/src/development.md must still name publishing from the tag in a detached \
+             worktree"
         );
 
         let supply_chain_rs = std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/checks/supply_chain.rs"),
         )
         .unwrap_or_else(|e| panic!("src/checks/supply_chain.rs must exist: {e}"));
-        assert!(
-            supply_chain_rs.contains("cargo install cargo-deny --version 0.20.2 --locked"),
-            "supply_chain.rs's tool_gate failure hint must still name 0.20.2"
+        // RFC 059 S2's `tool_gate` no longer hardcodes a version in its own
+        // failure message — that string is now `{expected}`, substituted at
+        // runtime from the same derivation this test already performed
+        // above. What still holds a literal is `supply_chain.rs`'s own test
+        // fixtures (RFC 059 §2.3), which must carry the version the
+        // derivation yields or the test proves nothing about the pin.
+        assert_eq!(
+            supply_chain_rs
+                .matches(&format!("cargo-deny {pinned_version}"))
+                .count(),
+            2,
+            "supply_chain.rs's own test fixtures must carry the pinned version \
+             {pinned_version} exactly twice"
         );
 
         let recovery_roadmap_md = std::fs::read_to_string(
