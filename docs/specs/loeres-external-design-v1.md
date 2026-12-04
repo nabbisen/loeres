@@ -6,9 +6,9 @@ Source baseline: `loeres-requirements-v0.2.md`, `loeres-external-design-v0.1.md`
 Audience: Rust library users, crate maintainers, RFC authors, integration engineers
 
 > **Release currency metadata.**
-> This tree: **0.25.3**.
+> This tree: **0.26.0**.
 > Last reconciled repository release: **0.25.2**.
-> Implemented scope: **RFCs 001-046, 048-057**.
+> Implemented scope: **RFCs 001-046, 048-059**.
 >
 > The current cluster surface includes dynamic dense/CSR storage, bounded
 > orchestration, one dynamic box/bound-constrained projected-first-order kernel,

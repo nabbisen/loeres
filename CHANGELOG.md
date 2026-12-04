@@ -11,9 +11,66 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.25.3] — unreleased
+## [0.26.0] — 2026-12-04 — A format that can state the class we claim
 
 **Release status:** unreleased
+
+**The problem class this project claims to solve is now expressible, and an asymmetric Hessian is
+refused instead of answered.** `loeres` has always admitted a general `Q`: `QuadraticObjective`'s
+`Hessian` is an `n × n` `MatrixAccess` and `gradient_into` has always been a full mat-vec. What
+could not state a general `Q` was the declarative problem format — every conformance fixture wrote
+a diagonal `quadratic_diag` plus a `center`, so the first file a newcomer would write could not
+express a correlated Hessian, which is what a covariance matrix or a least-squares normal equation
+is.
+
+`[problem]` now carries **`quadratic`** (the Hessian, flat row-major, following the existing
+`constraint_matrix` convention) and **`linear`** (the coefficient vector `c`), together
+`f(x) = ½xᵀQx + cᵀx`. The diagonal `quadratic_diag` plus `center` spelling is **kept as sugar
+defined in terms of the general form**, with `Q = diag(quadratic_diag)` and
+`c = −(quadratic_diag ⊙ center)` stated normatively. A file carrying **both** forms is refused
+rather than reconciled, because a reader that silently preferred one would answer a different
+problem than half its readers expect. `linear` and `center` stay distinct spellings: a coefficient
+vector and a minimiser coincide only at `Q = I`. The objective *value* convention is stated
+because the sugar translation drops a constant: a sugar file's reported objective differs from the
+hand-computed `½ Σ qᵢ(xᵢ − centerᵢ)²` by that constant, and the minimiser is identical.
+
+**Symmetry of `Q` becomes a validation dimension, and this is the change that makes this release a
+minor.** `ValidationScope::SYMMETRY` joins the scope bits, `ValidationCoverage` reports symmetry
+as **checked** or **not applicable** — the latter for a `Q` that came from `quadratic_diag`, where
+asymmetry is unrepresentable by construction — and `require_symmetric` refuses an asymmetric `Q`
+with `UnsupportedProblemStructure`. Once a *file* can carry a general `Q`, a transposition typo
+yields a confidently converged answer to a different problem than the file states; that path is
+what this closes. **The check is opt-in and never runs inside a solve loop**, so a caller who does
+not ask for symmetry coverage sees no behavioural change. A caller who passes an asymmetric `Q` to
+`require_symmetric` now receives an error where none was available before, which is why this is
+not a patch.
+
+**Positive semidefiniteness remains unverified, and that is a precondition rather than an
+oversight.** Symmetry is the half that a mechanical check settles; PSD is not checked anywhere, in
+the kernels or outside them. A non-PSD `Q` describes a problem with no minimum, and nothing in
+this release will say so — callers own that precondition. "Symmetry is validated" must not be read
+as "the Hessian is validated".
+
+Two symbols are added to `loeres`'s public API: `require_symmetric`, and
+`refusal_vocabulary_case`, which maps a `SolverError` to its refusal category. The refusal
+vocabulary is now enumerated once and asserted against `SolverError` in both directions — no
+document names a refusal the code cannot produce, and no producible refusal goes unnamed — with
+the exhaustiveness enforced inside the crate that defines the enum, since `SolverError` is
+`#[non_exhaustive]`.
+
+Inside the repository, the conformance corpus's contract discriminator is renamed from
+`schema_version` to **`fixture_contract`**, with the named values `baseline`, `cache` and
+`constrained`. The key had never been a format generation: it selected one of three coexisting
+fixture contracts, while the same name means a genuine single-valued format version in
+`xtask/target-profiles.toml`. One name now denotes one concept. The corpus grows to 62 fixtures,
+including the first with a genuinely correlated `Q`, whose optimum is derived by exact rational
+active-set enumeration; the specification of each contract's key set is asserted against the real
+corpus in both directions, per contract. No published crate reads these files.
+
+For developers, `cargo xtask watch-runs <sha>` waits for every workflow that triggers on a push to
+`main` and fails closed unless every run for every expected workflow completed successfully.
+
+RFCs 058 and 059, with architect reviews 141, 142, 143 and 144.
 
 ## [0.25.2] — 2026-12-03 — The release run is the gate's verdict
 

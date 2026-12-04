@@ -1,6 +1,6 @@
 # RFC 058 - A Format That Can State The Class We Claim
 
-**Status.** Accepted (design frozen 2026-12-03)
+**Status.** Implemented (v0.26.0). Amendments 1-6 were made while Accepted, under RFC 000's in-place-amendment rule.
 
 **Author tier.** `architect`.
 
