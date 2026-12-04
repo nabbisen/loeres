@@ -215,6 +215,74 @@ being misread is the confusion, not its cure.
 **Authorization unchanged.** No schema mechanic is authorized. A′ is my revised recommendation and
 the owner's to accept or refuse.
 
+## 0.2 Amendment 2 (2026-12-04)
+
+**Defect.** Amendment 1's A1.4 understated Option A′'s cost, and the owner was asked to decide on
+that figure. **Change.** A1.4's cost measurement is corrected in place below; no recommendation
+changes. **Reason.** A number offered as the basis of an owner's decision must be measured over the
+repository, not assembled from the sites the author had in mind.
+
+### A2.1 Option A′ costs 66 files, not 65
+
+A1.4 listed "61 fixtures + `conformance/README.md` + `docs/src/development.md` + two xtask sites".
+Measured across every tracked file, that list **omits `ROADMAP.md:238`**, which names the key:
+"the enforced `conformance/smoke/` corpus covers RFC 015 trusted/cache semantics through
+`schema_version = 2` fixtures."
+
+The omission is not cosmetic. `ROADMAP.md` is in `doc_currency.rs:24` and `:120`'s required and
+current-status sets, so it is one of the project's own current-facing documents — exactly the class
+RFC 047 property **G** turns property **B** upon. A rename that moved 65 files and left this one
+would leave a current document naming a key the format no longer has.
+
+**For the record, this sentence is not itself a misreading.** Its "through" means *by means of*,
+not *up to and including*; it names the key without implying an ordering over it. The sentence is
+correct today and would simply have to move with the key.
+
+### A2.2 `CHANGELOG.md` is excluded by design, not by oversight
+
+`CHANGELOG.md:1788` reads "Added nine `schema_version = 2` smoke fixtures for RFC 015 validation-
+cache…". Under A′ that line **must not** be rewritten: it records what v0.20.0 shipped, and what
+v0.20.0 shipped was a key named `schema_version`. Editing history to match a later rename would
+make the changelog a description of the present rather than a record of releases. The same reasoning
+excludes it from A″.
+
+### A2.3 A consequence A1.4 did not state: two `done/` RFCs become historical
+
+RFC 017 §11.4 ("RFC 017 freezes `schema_version = 2` …  Existing RFC 013 baseline fixtures remain
+`schema_version = 1`") and RFC 013's corresponding text both sit in `rfcs/done/`, **which RFC 000
+says is never amended**. Under A′ those sentences become accurate descriptions of a key the
+repository no longer has.
+
+That is tolerable but it is not free: it must be handled by **this RFC recording the supersession
+explicitly**, naming RFC 017 §11.4 and RFC 013, so a reader who arrives at 017 first is not left
+believing the key is current. Under A″ the question does not arise — a 3 → 4 bump leaves 017's
+freeze of `2` and 013's `1` literally true.
+
+### A2.4 The strongest point for A″, which A1.4 did not credit
+
+A1.4 dismissed A″ as "writ[ing] an explanation of a misleading key". **`conformance/README.md:9-10`
+already contains that explanation**, in plain prose that maps each number to its kind: "RFC 013
+fixtures use `schema_version = 1` for baseline device/cluster parity. RFC 017 fixtures use
+`schema_version = 2` for validation-cache conformance". So A″'s documentation burden is largely
+already paid, and A″ reduces to extending two existing sentences to cover a fourth value and say
+why there is no 3.
+
+This is recorded because the case against A″ is weaker than A1.4 made it sound, and an owner
+choosing between them is entitled to the stronger version of the option I do not recommend.
+
+### A2.5 Root cause, and what it does not change
+
+Same class as A1.1's falsified 61 and RFC 059 §3.1's unheld claim: a figure stated from the sites
+in mind rather than from a measurement over the corpus. The three options' **ranking** is unchanged
+— one file does not move A′ past or behind anything — but the figure the owner weighs is now
+measured rather than recalled.
+
+**Monotonicity.** Not engaged; A1.3's measurement holds — no manifest under `crates/` references
+`conformance/`, and nothing here touches a frozen core trait.
+
+**Authorization unchanged.** No schema mechanic is authorized. A′ remains my recommendation, now at
+a measured 66 files.
+
 ## 1. Summary
 
 RFC 047 §2.2 states the problem class and binds it to "every user-facing document **and every
