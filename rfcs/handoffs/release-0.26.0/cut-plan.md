@@ -129,18 +129,23 @@ Read these before executing. Each is a real failure mode of `doc-currency`, not 
 
 ## 6. The cut, in order
 
-1. **RFCs `accepted/` → `done/`, both in one commit with step 2.**
+1. **RFCs `accepted/` → `done/`, all three in one commit with step 2.** *(Corrected 2026-12-05:
+   this step named five amendments and two RFCs. RFC 058 gained Amendment 6 after this plan was
+   written, and RFC 060 is new scope — see §7.1.)*
    - `rfcs/accepted/058-a-format-that-can-state-the-class-we-claim.md` → `rfcs/done/`, Status line
-     naming **all five** amendments and stating that implementation of the amended provisions
-     shipped.
+     naming **all six** amendments (`Amendments 1-6`) and stating that implementation of the
+     amended provisions shipped.
    - `rfcs/accepted/059-assertions-that-hold-what-they-claim.md` → `rfcs/done/`, Status line naming
-     **both** amendments.
-   - Both `rfcs/README.md` rows moved to the Done table.
+     **both** amendments (`Amendments 1 and 2`).
+   - `rfcs/accepted/060-a-readme-that-names-an-installable-minor.md` → `rfcs/done/`. **It carries
+     no amendments**, so its Status line needs no amendment clause — and must not invent one.
+   - All three `rfcs/README.md` rows moved to the Done table.
    - Status spelling becomes `Implemented (v0.26.0).` — **with** the trailing period, unlike an
      `Accepted` line, which must not have one (`parse_design_freeze` strips `)` and nothing else).
    - `check-rfcs` enforces that every `0.N Amendment` heading in a `done/` file is named by that
-     file's Status line. Five plus two is seven headings to name; miscounting fails the gate.
-2. **Apex `Implemented scope` → `RFCs 001-046, 048-059`** in all seven `APEX_DOCS`,
+     file's Status line. **Six plus two plus zero is eight** headings to name; miscounting fails the
+     gate. The accepted range form (`Amendments 1-6`) is what `amendments_named_in_status` reads.
+2. **Apex `Implemented scope` → `RFCs 001-046, 048-060`** in all seven `APEX_DOCS`,
    byte-identical, **and** `This tree` → `0.26.0` in the same seven. `Last reconciled` stays
    `0.25.2` (§5 item 1).
 3. **Version strings:** the six in `Cargo.toml` → `0.26.0`.
@@ -204,7 +209,11 @@ line of care** because this is a minor:
 - The six `Cargo.toml` strings → `0.26.1`.
 - All eight lockfiles again, `--workspace`, same verification as step 5.
 - `docs/src/specifications.md` gains the row `| \`0.26.0\` | <date> | 001-046, 048-059 |`.
-- `README.md` is **not** touched.
+- `README.md` is **not** touched — and after RFC 060 that is correct for the reason §7.1
+  gives, not by omission: clause 1 keys on the newest **published** version, which stays
+  `0.25.2`, so `README.md`'s four `0.25` sites are right both before and after this cut.
+  **Read §7.1 before executing §7.** This line and `Last reconciled` → `0.26.0` contradicted
+  each other before RFC 060; they no longer do.
 
 **The placeholder question, decided deliberately this time.** `0.26.1` is the honest placeholder:
 it claims the smallest possible next release. Opening at `0.27.0` instead would pre-commit to a
