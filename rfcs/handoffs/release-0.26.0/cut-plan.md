@@ -211,22 +211,32 @@ it claims the smallest possible next release. Opening at `0.27.0` instead would 
 minor nobody has scoped. If the next release turns out to be a minor, its cut carries the bump —
 which is exactly the cost §4 just paid, and it is the cheaper mistake of the two.
 
-## 7.1 §7 is blocked on publication — measured at execution 2026-12-04
+## 7.1 The first cut attempt was withdrawn — 2026-12-04, withdrawn 2026-12-05
 
-**The distributed release is complete.** `0.26.0` is tagged, signed, pushed; `release.yml` at the
-tag succeeded; the release page is posted and states the RFC 028 anchor
-`caa53b07cddb14415cf5bd132001323fd0c07cd04eb736a5e06037664655c51b`, recomputed three ways by hand.
-**§7's post-release commit cannot be made truthfully until `0.26.0` is published**, and that is the
-owner's authorization to give. The tree therefore stays at the cut commit.
+**`0.26.0` was tagged, distributed, and then withdrawn on the owner's instruction.** The tag
+(`9573e11`, peeling to `2a9e3e0`), its signature, the remote ref and the GitHub release page were
+all deleted on 2026-12-05. `0.26.0` is **not distributed**; `CHANGELOG.md`'s
+`**Release status:** unreleased` is true, and RFC 000's conditional-`done/` paragraph (§"Before
+RFC 021's external predicate `P` succeeds") makes RFC 058's and 059's `Implemented (v0.26.0).`
+Status lines legitimate while undistributed — they mean "staged for this exact release predicate",
+not "shipped".
 
-### 7.1.1 Three gate assertions form a chain §7 did not anticipate
+**The owner authorized the withdrawal and a later re-tag of the same name**, on the ground that
+there was no production use. **RFC 021's boundary (RFC 019 §:373-378) says a created tag is
+immutable and that an incident may not be "repaired by moving the tag", and RFC 000:219 says a
+created tag "is never moved, rewritten, or reused".** Reusing `0.26.0` therefore departs from a
+`done/` RFC, and is recorded here rather than left as a silent precedent: **it is an owner-authorized
+exception for a pre-production, pre-1.0 library with no consumers, not a new rule.** Measured before
+deleting: the release carried **no assets**, so no artifact could have been consumed.
 
-Each was found by running the gate, in this order, and each failure message is quoted:
+### 7.1.1 Why the first attempt could not complete: three gate assertions form a chain
+
+Each was found by running the gate, and each message is quoted:
 
 1. `README VERSION: README.md:25 \`loeres-cluster\` requires \`0.25\`, expected the released minor
    \`0.26\`` (and `:26`, `:29`, `:30`). `doc-currency` clause 1 derives `README.md`'s dependency
    requirement from `Last reconciled`'s `MAJOR.MINOR`, so **§7's "`README.md` is not touched" and
-   its `Last reconciled` → `0.26.0` contradict each other.** Both lines were carried from
+   its `Last reconciled` → `0.26.0` contradict each other.** Both lines came from
    `release-0.25.2/cut-plan.md`, where the minor did not move; this is the first minor since
    RFC 049 S4 existed, so the coupling had never fired.
 2. `RELEASE TABLE: docs/src/specifications.md's last row is \`0.26.0\`, but the apex block's last
@@ -234,49 +244,33 @@ Each was found by running the gate, in this order, and each failure message is q
 3. `RELEASE TABLE: CHANGELOG.md marks \`0.26.0\` released, but docs/src/specifications.md's table
    has no row for it` — the mirror of (2).
 
-**So the chain is forced: marking `0.26.0` released in the CHANGELOG requires a table row, which
-requires `Last reconciled = 0.26.0`, which requires the README to advertise `0.26`.** There is no
-subset of §7 that lands and leaves every document true.
+**So the chain is forced: marking `0.26.0` released requires a table row, which requires
+`Last reconciled = 0.26.0`, which requires the README to advertise `0.26`** — a minor crates.io
+does not have. RFC 049 §3.1 chose `Last reconciled` precisely to stop that: the README must
+"always name a minor a user can actually install", and keying it to an unpublished version means
+"the gate would be enforcing a wrong instruction".
 
-### 7.1.2 Why the README must not be bumped, in the project's own words
+### 7.1.2 The defect is RFC 049's premise, and §3.1 never contemplated this case
 
-RFC 049 §3.1 chose `Last reconciled` over `workspace.package.version` for exactly this reason:
+§3.1 weighed two candidates — `workspace.package.version` and `Last reconciled` — and chose the
+second because *reconciled* implied *installable*. It did not consider a third, because when it was
+written released and published always coincided. Five earlier releases were distributed and never
+published, but all predate RFC 049 S4. `doc_currency.rs` already computes **`newest_published`**,
+"the newest version CHANGELOG.md marks published to crates.io", for the release-table paragraph
+assertion. **Keying clause 1 on that instead would make the README correct whether or not a release
+is published**, and would have let this cut complete in one commit.
 
-> the moment the workspace bumps to `0.25.0`, it would demand the README advertise `"0.25"`
-> **before anything is published at `0.25`**. A user following it would get a resolution failure.
-> The gate would be enforcing a wrong instruction.
+This is not overturning a deliberated choice; it resolves a case §3.1 did not reach. RFC 049 is in
+`rfcs/done/` and cannot be amended, so it needs a short superseding RFC — **the fix the re-cut waits
+on.**
 
-and requires that the README "always name a minor a user can actually install". `0.26.0` is
-distributed and **not** on crates.io, so bumping the README to `0.26` produces four snippets a user
-copies and cannot resolve — the precise defect RFC 049 was written to prevent.
+### 7.1.3 What the re-cut must do differently
 
-### 7.1.3 The decision, with its costs
-
-- **Publish `0.26.0`, then run §7 unchanged.** Every gate passes as designed, every document is
-  true, the README names an installable minor. Cost: publication is irreversible — a version is
-  yanked, never replaced — and `docs/src/development.md` reserves it to the architect and the owner
-  jointly, run separately from distribution.
-- **Complete §7 without publishing.** Documents become internally consistent and the gate passes,
-  at the cost of a README instructing users toward a version the registry does not have, for as
-  long as publication is deferred.
-- **Hold §7 entirely.** No false README. Cost: `CHANGELOG.md` keeps `0.26.0` at
-  `**Release status:** unreleased` while the tag and the release page exist — and the release page
-  delegates publication status to the CHANGELOG, so the one document a reader is sent to is the one
-  that is wrong. This is the normal interstitial state of every cut, but it is the state the tree
-  is now parked in, so it is no longer momentary.
-
-**Parked at the third, deliberately**, because the first is the owner's to authorize and the second
-ships a broken instruction. No gate was weakened and no assertion relaxed to reach this state.
-
-### 7.1.4 The underlying defect is RFC 049's premise
-
-§3.1 assumes *reconciled* implies *installable*. Five earlier releases were distributed and never
-published, but all predate RFC 049 S4, so the premise had never been tested. `doc_currency.rs`
-already computes **`newest_published`** — "the newest version CHANGELOG.md marks published to
-crates.io" — for the release-table paragraph assertion. Keying clause 1 on that instead of on
-`Last reconciled` would make the README correct in **both** states and would have let this cut
-complete in one commit regardless of the publication decision. RFC 049 is in `rfcs/done/` and
-cannot be amended, so this needs a superseding RFC. **Open item, first in weight after PSD.**
+The cut commit's content was sound and the gate passed on it; nothing in §6 steps 1-8 needs
+rework beyond re-dating. The re-cut lands the clause-1 fix **before** the tag, so that the single
+post-release commit in §7 can complete without publication, and so `0.26.0` names a tree whose own
+gate carries the fix. §7's two wrong lines stand corrected: `Last reconciled` → `0.26.0` **and**
+`README.md` **stays at `0.25`** until something is published at `0.26`.
 
 ## 8. Risks
 
