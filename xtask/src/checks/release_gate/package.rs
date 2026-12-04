@@ -9,6 +9,7 @@ use super::{Candidate, TrackedEntry, run_candidate_suite};
 use crate::checks::doc_currency::{parse_changelog_release_status, unpublished_released_count};
 
 const CHANGELOG_PATH: &str = "CHANGELOG.md";
+const WORKFLOWS_DIR: &str = ".github/workflows";
 
 const REQUIRED_FILES: &[&str] = &[
     "Cargo.toml",
@@ -62,6 +63,57 @@ pub(super) fn require_release_inputs(entries: &[TrackedEntry]) -> Result<(), Str
     ] {
         if !paths.iter().any(|path| path.starts_with(prefix)) {
             return Err(format!("required release input family `{prefix}` is empty"));
+        }
+    }
+    Ok(())
+}
+
+/// RFC 059 corrections handoff C1 (Amendment 2 A2.2). The per-entry test on
+/// `REQUIRED_FILES` proves the predicate covers every entry it holds, but
+/// — as Amendment 2 corrects Amendment 1 for saying the opposite — nothing
+/// shaped that way can hold the constant's *membership*: shrinking
+/// `REQUIRED_FILES` only shrinks the loop that checks it. The workflow
+/// subset has a reality to check it against instead: every file that
+/// exists in `.github/workflows/` is a release input, by the same
+/// reasoning the `no-std.yml` and `release-page.yml` comments above
+/// already give, so this reads the real directory and fails closed if the
+/// constant has fallen behind it.
+///
+/// Direction: filesystem → constant only. The reverse — every
+/// `REQUIRED_FILES` workflow entry existing on disk — is already
+/// `require_release_inputs`'s job. `.yml` only, matching
+/// `watch_runs.rs`'s `read_workflow_sources`; a `.yaml` file would pass
+/// through unseen, which is a finding to report, not a case to silently
+/// extend here.
+pub(super) fn workflow_files_are_required_inputs(workflows_dir: &Path) -> Result<(), String> {
+    let entries = fs::read_dir(workflows_dir)
+        .map_err(|error| format!("cannot read {}: {error}", workflows_dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| {
+            format!(
+                "cannot read an entry in {}: {error}",
+                workflows_dir.display()
+            )
+        })?;
+        let path = entry.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("yml") {
+            continue;
+        }
+        let file_name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| {
+                format!(
+                    "non-UTF-8 workflow file name in {}",
+                    workflows_dir.display()
+                )
+            })?;
+        let required_path = format!("{WORKFLOWS_DIR}/{file_name}");
+        if !REQUIRED_FILES.contains(&required_path.as_str()) {
+            return Err(format!(
+                "{required_path} exists in {WORKFLOWS_DIR}/ but is not in REQUIRED_FILES — a \
+                 workflow absent from an extraction is a release defect"
+            ));
         }
     }
     Ok(())
@@ -786,7 +838,7 @@ mod tests {
     use super::{
         ArchiveDigests, EvidenceStage, ToolVersions, changelog_release_section, render_evidence,
         render_release_notes, require_release_inputs, sha256, uncompressed_tar_sha256,
-        validate_archive_listing, validate_archive_types,
+        validate_archive_listing, validate_archive_types, workflow_files_are_required_inputs,
     };
     use crate::checks::release_gate::{Candidate, CandidateRef, TrackedEntry};
     use std::fs;
@@ -907,6 +959,70 @@ mod tests {
                 "the failure for removing `{omitted}` must name it"
             );
         }
+    }
+
+    /// A scratch `.github/workflows/`-shaped directory, cleaned up on drop.
+    /// RFC 059 corrections handoff C1: `workflow_files_are_required_inputs`
+    /// reads a real directory, so its tests need one too, rather than a
+    /// synthetic `TrackedEntry` list — the question is "what files actually
+    /// exist there", which a fixture built from `REQUIRED_FILES` itself
+    /// cannot pose (A2.1's lesson, applied here on purpose).
+    struct WorkflowsDirFixture {
+        root: PathBuf,
+    }
+
+    impl WorkflowsDirFixture {
+        fn with_files(names: &[&str]) -> Self {
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
+            let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+                "../target/xtask-tests/release-gate-workflows-dir-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir_all(&root).expect("scratch workflows directory");
+            for name in names {
+                fs::write(root.join(name), "name: placeholder\non:\n  push:\n")
+                    .expect("write scratch workflow file");
+            }
+            Self { root }
+        }
+    }
+
+    impl Drop for WorkflowsDirFixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    #[test]
+    fn workflow_files_are_required_inputs_accepts_the_real_directory() {
+        assert!(
+            workflow_files_are_required_inputs(Path::new(
+                &(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.github/workflows"))
+            ))
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn workflow_files_are_required_inputs_fails_closed_on_an_unlisted_workflow_file() {
+        let fixture = WorkflowsDirFixture::with_files(&["ci.yml", "scratch-c1-proof.yml"]);
+        let result = workflow_files_are_required_inputs(&fixture.root);
+        assert!(
+            result.is_err(),
+            "an unlisted workflow file must fail, not pass silently"
+        );
+        let error = result.unwrap_err();
+        assert!(error.contains("scratch-c1-proof.yml"), "{error}");
+    }
+
+    #[test]
+    fn workflow_files_are_required_inputs_ignores_non_yml_extensions() {
+        let fixture = WorkflowsDirFixture::with_files(&["ci.yml", "notes.txt"]);
+        assert!(
+            workflow_files_are_required_inputs(&fixture.root).is_ok(),
+            "a non-.yml file must not be read as an unlisted workflow"
+        );
     }
 
     fn digests<'a>(archive: &'a str, uncompressed: &'a str) -> ArchiveDigests<'a> {

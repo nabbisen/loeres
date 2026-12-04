@@ -226,6 +226,8 @@ fn release_preflight(mode: &ReleaseMode) -> Result<Candidate, String> {
     }
     let entries = tracked_manifest().map_err(|error| format!("MANIFEST: {error}"))?;
     package::require_release_inputs(&entries).map_err(|error| format!("MANIFEST: {error}"))?;
+    package::workflow_files_are_required_inputs(Path::new(".github/workflows"))
+        .map_err(|error| format!("MANIFEST: {error}"))?;
     let revision =
         git_output(&["rev-parse", "HEAD"]).map_err(|error| format!("REVISION: {error}"))?;
     eprintln!("  version: {version}");
@@ -914,24 +916,13 @@ mod tests {
              worktree"
         );
 
-        let supply_chain_rs = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/checks/supply_chain.rs"),
-        )
-        .unwrap_or_else(|e| panic!("src/checks/supply_chain.rs must exist: {e}"));
-        // RFC 059 S2's `tool_gate` no longer hardcodes a version in its own
-        // failure message — that string is now `{expected}`, substituted at
-        // runtime from the same derivation this test already performed
-        // above. What still holds a literal is `supply_chain.rs`'s own test
-        // fixtures (RFC 059 §2.3), which must carry the version the
-        // derivation yields or the test proves nothing about the pin.
-        assert_eq!(
-            supply_chain_rs
-                .matches(&format!("cargo-deny {pinned_version}"))
-                .count(),
-            2,
-            "supply_chain.rs's own test fixtures must carry the pinned version \
-             {pinned_version} exactly twice"
-        );
+        // RFC 059 corrections handoff C2: `tool_gate` is pure in
+        // `(probed, expected)` and its tests need not name the repository's
+        // real pinned version at all — the removed assertion pinned how
+        // many times a version string happened to appear in this file's
+        // test fixtures, which fails on a legitimately added fixture and
+        // protects nothing. Deleted rather than repointed; the read that
+        // only fed it is deleted too.
 
         let recovery_roadmap_md = std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

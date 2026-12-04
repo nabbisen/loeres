@@ -19,7 +19,6 @@
 //! can never drift from what the files actually declare — the same defect
 //! in miniature that S1-S3 close elsewhere in this RFC.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -90,22 +89,24 @@ fn watch(
     registration_timeout: Duration,
     completion_timeout: Duration,
 ) -> bool {
-    let mut seen: BTreeMap<String, RunStatus> = BTreeMap::new();
-
+    // RFC 059 corrections handoff C3: each poll's `runs` is the *complete*
+    // current listing for the commit, replacing whatever an earlier poll
+    // saw — never merged across polls by workflow name. A merge keyed by
+    // name is how an older, already-superseded run could survive: `gh run
+    // list` orders newest-first, so a map built by `insert` in iteration
+    // order keeps the *oldest* entry for a repeated name. Re-fetching the
+    // full listing every time removes that dependence on ordering
+    // entirely.
     let registration_deadline = Instant::now() + registration_timeout;
     loop {
-        match list_runs(sha) {
-            Ok(runs) => {
-                for run in runs {
-                    seen.insert(run.workflow_name.clone(), run);
-                }
-            }
+        let runs = match list_runs(sha) {
+            Ok(runs) => runs,
             Err(reason) => {
                 eprintln!("[watch-runs] GH: {reason}");
                 return false;
             }
-        }
-        let missing = missing_registrations(expected, &seen);
+        };
+        let missing = missing_registrations(expected, &runs);
         if missing.is_empty() {
             break;
         }
@@ -122,21 +123,17 @@ fn watch(
     }
 
     let completion_deadline = Instant::now() + completion_timeout;
-    loop {
-        match list_runs(sha) {
-            Ok(runs) => {
-                for run in runs {
-                    seen.insert(run.workflow_name.clone(), run);
-                }
-            }
+    let runs = loop {
+        let runs = match list_runs(sha) {
+            Ok(runs) => runs,
             Err(reason) => {
                 eprintln!("[watch-runs] GH: {reason}");
                 return false;
             }
-        }
-        let incomplete = incomplete_runs(expected, &seen);
+        };
+        let incomplete = incomplete_runs(expected, &runs);
         if incomplete.is_empty() {
-            break;
+            break runs;
         }
         if Instant::now() >= completion_deadline {
             eprintln!(
@@ -147,31 +144,49 @@ fn watch(
             return false;
         }
         thread::sleep(POLL_INTERVAL);
-    }
+    };
 
-    let mut ok = true;
+    // Fail-closed: every run returned for an expected workflow must be
+    // `success`, and every expected workflow must have at least one run.
+    // Two runs disagreeing (a failure later re-run to success, or the
+    // reverse) are both printed, so neither is silently the one reported.
+    let mut succeeded = 0;
     for name in expected {
-        let conclusion = seen
-            .get(name)
-            .and_then(|run| run.conclusion.as_deref())
-            .unwrap_or("none");
-        eprintln!("[watch-runs]   {name}: {conclusion}");
-        if conclusion != "success" {
-            ok = false;
+        let conclusions = conclusions_for(name, &runs);
+        eprintln!("[watch-runs]   {name}: {}", conclusions.join(", "));
+        if workflow_succeeded(name, &runs) {
+            succeeded += 1;
         }
     }
-    eprintln!(
-        "[watch-runs] {}/{} succeeded",
-        expected
-            .iter()
-            .filter(
-                |name| seen.get(*name).and_then(|run| run.conclusion.as_deref()) == Some("success")
-            )
-            .count(),
-        expected.len()
-    );
+    let ok = all_expected_succeeded(expected, &runs);
+    eprintln!("[watch-runs] {succeeded}/{} succeeded", expected.len());
     eprintln!("[watch-runs] {}", if ok { "PASS" } else { "FAIL" });
     ok
+}
+
+/// Every conclusion string a run named `name` reported, `"none"` for a run
+/// still missing a conclusion. Shared by the evidence printing and the
+/// verdict so both read the same data the same way.
+fn conclusions_for<'a>(name: &str, runs: &'a [RunStatus]) -> Vec<&'a str> {
+    runs.iter()
+        .filter(|run| run.workflow_name == name)
+        .map(|run| run.conclusion.as_deref().unwrap_or("none"))
+        .collect()
+}
+
+/// RFC 059 corrections handoff C3: `name` succeeded only if it has at least
+/// one run **and** every run it has concluded `success` — never just the
+/// first, last, or newest-looking one.
+fn workflow_succeeded(name: &str, runs: &[RunStatus]) -> bool {
+    let conclusions = conclusions_for(name, runs);
+    !conclusions.is_empty()
+        && conclusions
+            .iter()
+            .all(|conclusion| *conclusion == "success")
+}
+
+fn all_expected_succeeded(expected: &[String], runs: &[RunStatus]) -> bool {
+    expected.iter().all(|name| workflow_succeeded(name, runs))
 }
 
 fn registration_timeout() -> Duration {
@@ -216,27 +231,29 @@ struct RunStatus {
     conclusion: Option<String>,
 }
 
-/// Which of `expected` have no entry in `seen` at all — distinguished from
-/// a run that exists but has not completed, which `incomplete_runs` covers.
-fn missing_registrations(expected: &[String], seen: &BTreeMap<String, RunStatus>) -> Vec<String> {
+/// Which of `expected` have no run at all in `runs` — distinguished from a
+/// run that exists but has not completed, which `incomplete_runs` covers.
+fn missing_registrations(expected: &[String], runs: &[RunStatus]) -> Vec<String> {
     expected
         .iter()
-        .filter(|name| !seen.contains_key(name.as_str()))
+        .filter(|name| !runs.iter().any(|run| &run.workflow_name == *name))
         .cloned()
         .collect()
 }
 
-/// Which of `expected` are registered but not yet `status == "completed"`.
-/// A name absent from `seen` counts as incomplete too, so a run that
-/// vanishes between the registration and completion polls is still caught
-/// here rather than silently dropped.
-fn incomplete_runs(expected: &[String], seen: &BTreeMap<String, RunStatus>) -> Vec<String> {
+/// Which of `expected` have no run yet, or have at least one run whose
+/// `status` is not `"completed"`. RFC 059 corrections handoff C3: checking
+/// *every* run for the name, not just one, so a workflow with both a
+/// finished and an in-flight run is still incomplete.
+fn incomplete_runs(expected: &[String], runs: &[RunStatus]) -> Vec<String> {
     expected
         .iter()
         .filter(|name| {
-            seen.get(name.as_str())
-                .map(|run| run.status != "completed")
-                .unwrap_or(true)
+            let matching: Vec<&RunStatus> = runs
+                .iter()
+                .filter(|run| &run.workflow_name == *name)
+                .collect();
+            matching.is_empty() || matching.iter().any(|run| run.status != "completed")
         })
         .cloned()
         .collect()
@@ -364,10 +381,10 @@ fn read_workflow_sources(dir: &Path) -> Result<Vec<(String, String)>, String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        RunStatus, expected_push_workflow_names, incomplete_runs, missing_registrations,
-        parse_run_list_tsv, parse_sha, triggers_on_push_to_branches, workflow_name,
+        RunStatus, all_expected_succeeded, expected_push_workflow_names, incomplete_runs,
+        missing_registrations, parse_run_list_tsv, parse_sha, triggers_on_push_to_branches,
+        workflow_name,
     };
-    use std::collections::BTreeMap;
 
     fn status(name: &str, status: &str, conclusion: Option<&str>) -> RunStatus {
         RunStatus {
@@ -471,27 +488,75 @@ mod tests {
     #[test]
     fn missing_registrations_names_only_what_has_not_appeared() {
         let expected = vec!["ci".to_owned(), "msrv".to_owned(), "no-std".to_owned()];
-        let mut seen = BTreeMap::new();
-        seen.insert("ci".to_owned(), status("ci", "completed", Some("success")));
-        let missing = missing_registrations(&expected, &seen);
+        let runs = vec![status("ci", "completed", Some("success"))];
+        let missing = missing_registrations(&expected, &runs);
         assert_eq!(missing, vec!["msrv".to_owned(), "no-std".to_owned()]);
     }
 
     #[test]
     fn incomplete_runs_treats_an_absent_run_as_incomplete_not_as_success() {
         let expected = vec!["ci".to_owned(), "msrv".to_owned()];
-        let mut seen = BTreeMap::new();
-        seen.insert("ci".to_owned(), status("ci", "completed", Some("success")));
+        let mut runs = vec![status("ci", "completed", Some("success"))];
         // `msrv` has no entry at all — a zero-run result must not read as done.
-        assert_eq!(incomplete_runs(&expected, &seen), vec!["msrv".to_owned()]);
+        assert_eq!(incomplete_runs(&expected, &runs), vec!["msrv".to_owned()]);
 
-        seen.insert("msrv".to_owned(), status("msrv", "in_progress", None));
-        assert_eq!(incomplete_runs(&expected, &seen), vec!["msrv".to_owned()]);
+        runs.push(status("msrv", "in_progress", None));
+        assert_eq!(incomplete_runs(&expected, &runs), vec!["msrv".to_owned()]);
 
-        seen.insert(
-            "msrv".to_owned(),
-            status("msrv", "completed", Some("failure")),
+        runs[1] = status("msrv", "completed", Some("failure"));
+        assert!(incomplete_runs(&expected, &runs).is_empty());
+    }
+
+    #[test]
+    fn incomplete_runs_is_incomplete_when_any_of_several_runs_for_one_name_is_not_completed() {
+        let expected = vec!["ci".to_owned()];
+        let runs = vec![
+            status("ci", "completed", Some("failure")),
+            status("ci", "in_progress", None),
+        ];
+        assert_eq!(incomplete_runs(&expected, &runs), vec!["ci".to_owned()]);
+    }
+
+    /// RFC 059 corrections handoff C3, proof 1: two runs of one workflow
+    /// disagree — a `success` and a `failure`, both `completed` — and the
+    /// verdict must be FAIL regardless of which comes first in the vector
+    /// `gh run list` hands back. Checked both ways so ordering cannot be
+    /// what makes it pass.
+    #[test]
+    fn watch_fails_when_two_runs_of_one_workflow_disagree_under_either_ordering() {
+        let expected = vec!["ci".to_owned()];
+        let success_then_failure = vec![
+            status("ci", "completed", Some("success")),
+            status("ci", "completed", Some("failure")),
+        ];
+        assert!(
+            !all_expected_succeeded(&expected, &success_then_failure),
+            "success-then-failure must not read as a pass"
         );
-        assert!(incomplete_runs(&expected, &seen).is_empty());
+
+        let failure_then_success = vec![
+            status("ci", "completed", Some("failure")),
+            status("ci", "completed", Some("success")),
+        ];
+        assert!(
+            !all_expected_succeeded(&expected, &failure_then_success),
+            "failure-then-success must not read as a pass either — ordering must not decide it"
+        );
+    }
+
+    #[test]
+    fn watch_passes_only_when_every_run_for_every_expected_name_is_success() {
+        let expected = vec!["ci".to_owned(), "msrv".to_owned()];
+        let all_success = vec![
+            status("ci", "completed", Some("success")),
+            status("msrv", "completed", Some("success")),
+        ];
+        assert!(all_expected_succeeded(&expected, &all_success));
+
+        let one_missing = vec![status("ci", "completed", Some("success"))];
+        assert!(
+            !all_expected_succeeded(&expected, &one_missing),
+            "an expected workflow with zero runs must not read as a pass"
+        );
     }
 }
