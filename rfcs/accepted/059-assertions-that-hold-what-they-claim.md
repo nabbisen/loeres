@@ -1,6 +1,6 @@
 # RFC 059 - Assertions That Hold What They Claim
 
-**Status.** Proposed.
+**Status.** Accepted (design frozen 2026-12-04)
 
 **Author tier.** `architect`.
 
@@ -13,6 +13,102 @@ on 2026-12-03. RFC 058 is `0.26.0`'s reason; this RFC is the rest of `0.26.0`.
 these repairs ride the minor RFC 058 forces rather than needing one of their own. Nothing here
 changes a published crate's behaviour; `cargo xtask watch-runs` is new functionality in
 `xtask`, whose `Cargo.toml:10` is `publish = false`, so clause 7 makes it a MAY rather than a MUST.
+
+## 0.1 Amendment 1 (2026-12-04)
+
+Made while Accepted, under RFC 000's in-place-amendment rule, **before any implementation
+handoff**.
+**This amendment must be named in the Status line when the file moves to `rfcs/done/`.**
+
+§4 titled its list "what must be measured **before** design freeze" and only item 1 was closed
+when the owner froze this RFC on 2026-12-04. The remaining four were taken immediately, because
+they only read the tree. **Three of them change the design, and one of those found a further
+instance of this RFC's own class.** The bodies of §3.1-§3.5 and §4 are updated in place.
+
+### A1.1 Item 2 — the shared pin already exists, and S2 should derive from it
+
+S2 required "one definition shared with whatever CI reads", and warned that a second literal would
+be this defect in a new place. Measured: **that definition exists and `xtask` already reads it.**
+
+`.github/actions/install-pinned-tool/action.yml` is the canonical pin (RFC 046 S2), holding whole
+download URLs with byte counts and SHA-256 hashes — deliberately whole URLs, because, as its own
+comment at line 15 records, tag and asset-name forms differ between tools. `cargo-deny 0.20.2`'s
+URL and hash are at `action.yml:44-45`. And `release_gate.rs:802-841` **already asserts against
+those URL strings**, so reading that file from `xtask` is established practice rather than a new
+coupling.
+
+Measured further, and it enlarges S2 slightly: `release_gate.rs:886-901` already asserts that
+`docs/src/development.md` and `supply_chain.rs` **still name `0.20.2`**, pinning the literals to
+one another. Those assertions are honest — `release_gate.rs:887`'s message says "must still name
+0.20.2", which is exactly its predicate — but they are a *parallel set of literals*, and
+`release_gate.rs:789-790` records in a comment that the string is hard-coded twice more in
+`supply_chain.rs`'s own test fixtures.
+
+**S2 is therefore:** derive the expected version from the pinned URL in `action.yml`, compare the
+probe against it, and **rebase the existing literal assertions onto the derived value** rather than
+adding a fourth place that says `0.20.2`. The cost is parsing a version out of a URL, which is
+mildly brittle; the alternative is a new constant, which is the defect.
+
+### A1.2 Item 3 — reuse is cheap, but S3 has a prerequisite that is itself this defect
+
+Two findings.
+
+**Reuse is a visibility change, not a new module.** `doc_currency.rs:1442`'s `is_published` is
+private. `doc_currency` and `release_gate` are sibling `pub mod`s under `xtask/src/checks.rs`
+(`:10` and `:22`), so widening it to `pub(crate)` suffices — §4 item 3 worried about "a shared
+module neither owns", and none is needed. It does couple `release_gate` to `doc_currency`; the
+concern, *what `CHANGELOG.md` says about publication*, genuinely belongs to `doc_currency`, so
+calling into it is smaller than duplicating a parser that already fails closed.
+
+**But the prerequisite is the finding.** For the page generator to read `CHANGELOG.md`, that file
+must be present in the extraction — and **`CHANGELOG.md` is not in `REQUIRED_FILES`.** Measured:
+the 12 entries do not include it.
+
+This is a defect **independent of S3's form**, and it is this RFC's own class again:
+`package.rs:597` renders, onto every release page, "Whether this version is on crates.io is stated
+in `CHANGELOG.md`" — **the page directs its reader to a file the release gate does not require.**
+An extraction missing it produces a page citing a file that is not there, and `release-gate`
+passes.
+
+**So S1 gains a second entry: `CHANGELOG.md`.** It is justified on its own, by the page text that
+already cites it, and it happens also to be what S3's preferred form needs.
+
+### A1.3 Item 5 — the expected run count is derivable, and S5 must derive it
+
+S5 took the count as a parameter, and §8 admitted that put the assertion back in the caller's hands
+— where §2.5's defect lived. Measured: **it is derivable.** Of the five workflow files, exactly
+three carry `push: branches: [main]` — `ci.yml`, `msrv.yml`, `no-std.yml`. `release.yml` triggers
+on `push: tags:`, and `release-page.yml` on `workflow_run`. So "three runs for a push to `main`"
+is a fact about the workflow files, not a constant to be typed.
+
+**S5 derives the expected set by reading the workflows' own `on.push.branches`**, which also makes
+a fourth push-triggered workflow count automatically — the thing a hardcoded `3` could not do, and
+§2.3's defect in miniature.
+
+**The honest cost:** `xtask` has no YAML parser; `toml` is its only format dependency.
+`release_gate.rs` already does line-based assertions against these same workflow files, so
+line-based extraction is consistent with existing practice and brittle in the same way. A
+YAML dependency is permissible — `xtask/Cargo.toml:10` is `publish = false`, and §6's non-goal
+forbids a new dependency only in a **published** crate — so the implementer may choose, and should
+record which and why. Either beats a literal.
+
+### A1.4 Item 4 — a presence assertion is worth having, with a message that claims only presence
+
+§4 item 4 asked whether `doc-currency` asserting S4's sentence *exists* is worth having, or whether
+it would be the very defect this RFC objects to. **Resolved: it is worth having, and the
+distinction is the message.** Precedent measured: `release_gate.rs:886-891` already asserts that
+`development.md` contains two specific sentences, and its failure messages say "must still name
+0.20.2" — a claim of presence, matching a predicate of presence. That is not this RFC's defect;
+this RFC's defect is a message that implies *compliance* from a predicate of presence.
+
+So S4 gets an assertion that the sentence is present, **whose message says only that the sentence
+is present** and does not imply anyone published from a tag. §3.4's hedge is replaced accordingly.
+
+### A1.5 What did not change
+
+S1's core repair, S2's refusal to claim local hash verification, S3's fallback, and all of §5 and
+§6 stand as frozen. No measurement touched the premise that the three gate repairs are one class,
+which §8 still records as the thing a reviewer might weigh differently.
 
 ## 1. Summary
 
@@ -137,8 +233,10 @@ tree holds is this one prescribed command and one loop recorded in
 
 Two parts, and the second is the one that matters.
 
-1. **Add `.github/workflows/no-std.yml`** to `REQUIRED_FILES`, with a comment naming why, in the
-   form the `release-page.yml` entry already uses.
+1. **Add `.github/workflows/no-std.yml` and `CHANGELOG.md`** to `REQUIRED_FILES`, each with a
+   comment naming why, in the form the `release-page.yml` entry already uses. `CHANGELOG.md` was
+   added by A1.2: `package.rs:597` renders a page telling its reader that publication status "is
+   stated in `CHANGELOG.md`", so the gate must require the file its own page cites.
 2. **Replace the reflexive test, following a shape this repository already has.** §4 item 1
    measured the tree for other instances of the pattern and found instead a **precedent**:
    `xtask/src/checks/doc_currency.rs:2914-2951` tests `registry_symmetry_findings` with three
@@ -159,10 +257,12 @@ is what carries the assertion.
 
 ### 3.2 S2 — `tool_gate` checks the version it names, or stops naming it
 
-The gate must either hold the claim or drop it. **Hold it:** compare the probed version against a
-single pinned constant, and name that constant in both the success path's evidence line and the
-failure message. The pin must be **one** definition shared with whatever CI reads, so the two
-cannot drift — a second literal would be this same defect in a new place.
+The gate must either hold the claim or drop it. **Hold it:** compare the probed version against the
+canonical pin and name it in both the success path's evidence line and the failure message. A1.1
+measured where that pin lives — `.github/actions/install-pinned-tool/action.yml:44-45`, which
+`release_gate.rs:802-841` already reads — so S2 **derives** the expected version from it and
+rebases the existing literal assertions at `release_gate.rs:886-901` onto the derived value. A new
+constant would be this same defect in a new place.
 
 What this slice must **not** claim: `cargo-deny`'s *identity*. CI installs by verified hash
 (`.github/actions/install-pinned-tool/action.yml`); a local `--version` string is self-reported and
@@ -194,18 +294,22 @@ in the same breath, because a reason is what makes a procedure survive paraphras
 packaged in all five crates, so a `main` that has moved past the tag ships different bytes under
 the version the tag names.
 
-This is documentation, and under property **G** a readable claim wants an assertion. **This one
-does not get a gate in this slice**, and §5 records why: a gate here would have to inspect how a
-human ran a command outside the repository. Naming the limit is the honest move; `doc-currency`
-can assert the sentence *exists*, which is worth little, so §4 item 4 measures whether even that
-is worth having.
+This is documentation, and under property **G** a readable claim wants an assertion. A gate cannot check that a human published from a tag — that
+happens outside the repository — so **this slice asserts that the sentence is present, with a
+message that claims only presence** (A1.4). The precedent is `release_gate.rs:886-891`, which
+asserts `development.md` contains two specific sentences and says so in exactly those terms. A
+presence predicate with a presence message is not this RFC's defect; a presence predicate with a
+compliance message would be.
 
 ### 3.5 S5 — `cargo xtask watch-runs`
 
 A tested tool with the properties §2.5's command lacks. It must:
 
-1. **Take the expected run count and the commit**, and treat the count as an assertion rather than
-   a hint. Three for a push to `main` today.
+1. **Derive the expected run set, and take only the commit.** A1.3 measured that exactly three
+   workflow files carry `push: branches: [main]` — `ci.yml`, `msrv.yml`, `no-std.yml` — so the
+   count is a fact about the workflows rather than a parameter. Deriving it means a fourth
+   push-triggered workflow counts automatically; a hardcoded `3` would be §2.3's defect in
+   miniature.
 2. **Wait for registration** before concluding anything, so a run that has not yet appeared is
    distinguished from a run that does not exist. A bounded wait, then a failure that says which
    expected workflow never registered — not a timeout that reads like a pass.
@@ -225,6 +329,10 @@ than either.
 
 Named so the freeze is not taken on inference, and written after `0.26.0`'s own lesson: **these
 cover the claims this RFC asserts in passing, not only the questions it admits.**
+
+**All five are now measured and closed** — item 1 before the freeze, items 2-5 immediately after
+it under `## 0.1 Amendment 1`. **Three of the five changed the design**, which is the argument for
+taking them before a handoff rather than during implementation.
 
 1. ~~That no other test in `xtask` derives its fixture from the constant it asserts.~~
    **Measured 2026-12-04, closed, and it confirmed this RFC's size while improving S1.** All 33
@@ -248,21 +356,28 @@ cover the claims this RFC asserts in passing, not only the questions it admits.*
    promises workflows and pins a lockfile. The defect in §2.1 is a *message outrunning a
    predicate*, which is this RFC's class; an incomplete-but-honest test is a different and lesser
    question. Whether those two constants' completeness is asserted anywhere is left to §5.
-2. **The single pinned `cargo-deny` version's current home**, and whether CI reads a literal or a
-   shared definition. S2's "one definition" requirement is unimplementable as stated if CI's pin
-   lives somewhere `xtask` cannot read; then the honest design is a gate that asserts the two
-   literals match.
-3. **That `doc_currency.rs`'s `is_published` predicate is reusable from the page generator** without
-   moving code into a shared module that neither owns — S3's preferred form depends on it, and the
-   fallback exists because it may not be.
-4. **Whether `doc-currency` asserting S4's sentence exists is worth having at all.** A gate that
-   checks a sentence is present, not that it was followed, risks being the very thing this RFC
-   objects to: an assertion whose message implies more than its predicate holds. If so, S4 ships
-   as documentation with no gate and §5 records the gap.
-5. **The expected run count's source of truth.** S5 takes three; `.github/workflows/` holds five
-   files, two of which are release-time. Hardcoding three in `xtask` would be §2.3's defect
-   repeated — so measure whether the push-triggered set can be derived from the workflow files'
-   own triggers.
+2. ~~The single pinned `cargo-deny` version's current home.~~ **Measured 2026-12-04, closed, and
+   it changed S2 — see A1.1.** The canonical pin is
+   `.github/actions/install-pinned-tool/action.yml:44-45` and `release_gate.rs:802-841` already
+   reads that file, so S2 derives from it rather than introducing a constant, and rebases the
+   parallel literal assertions at `release_gate.rs:886-901`.
+3. ~~That `doc_currency.rs`'s `is_published` predicate is reusable from the page generator.~~
+   **Measured, closed, and it found a further defect — see A1.2.** Reuse needs only
+   `pub(crate)`, since `doc_currency` and `release_gate` are sibling modules; no shared module is
+   required. But the generator must read `CHANGELOG.md`, which **is not in `REQUIRED_FILES`**
+   while `package.rs:597`'s page text directs the reader to it — this RFC's own class again, so
+   S1 gains that entry independently of S3's form.
+4. ~~Whether `doc-currency` asserting S4's sentence exists is worth having at all.~~ **Measured,
+   closed — see A1.4.** Worth having, because the distinction is the *message*:
+   `release_gate.rs:886-891` already asserts two sentences in `development.md` and its messages
+   claim only that they are named. A presence predicate with a presence message is sound; this
+   RFC's defect is a presence predicate with a compliance message.
+5. ~~The expected run count's source of truth.~~ **Measured, closed, and it changed S5 — see
+   A1.3.** Derivable: exactly three of the five workflow files carry `push: branches: [main]`
+   (`ci.yml`, `msrv.yml`, `no-std.yml`), while `release.yml` is tag-triggered and
+   `release-page.yml` is `workflow_run`. S5 now derives the set instead of taking a count. The
+   open cost is that `xtask` has no YAML parser; A1.3 states both acceptable routes and asks the
+   implementer to record the choice.
 
 ## 5. What must not be swept in
 
