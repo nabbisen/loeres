@@ -283,6 +283,84 @@ measured rather than recalled.
 **Authorization unchanged.** No schema mechanic is authorized. A′ remains my recommendation, now at
 a measured 66 files.
 
+## 0.3 Amendment 3 (2026-12-04)
+
+**Defect.** None; this records a decision the earlier amendments left open. **Change.** The owner
+chose **Option A′** on 2026-12-04. The schema mechanic is now authorized, with the supersession
+A2.3 requires stated below. **Reason.** A1.1 left the mechanic unauthorized pending the owner's
+choice, and A2.3 made recording the supersession a condition of A′.
+
+### A3.1 What is authorized
+
+The fixture key `schema_version` is replaced by **`fixture_contract`**, a named value drawn from the
+repository's own vocabulary:
+
+| `fixture_contract` | Fixtures | Replaces | Contract defined at |
+| --- | --- | --- | --- |
+| `baseline` | 4 (`pfo-box-*`) | `schema_version = 1` | `conformance.rs:483-520` (`validate_v1`) |
+| `cache` | 9 (`pfo-cache-*`) | `schema_version = 2` | `conformance.rs:483-520` (`validate_v2`) |
+| `constrained` | 48 | `schema_version = 3` | `conformance/constrained.rs` |
+
+Counts re-measured 2026-12-04: 4 + 9 + 48 = 61, matching the corpus total.
+
+**`xtask/target-profiles.toml`'s `schema_version` is not touched, and that is the point.**
+`target_profiles.rs:291-294` accepts only `1` there, and it is a genuine single-valued format
+version. After A′ the name `schema_version` denotes exactly one concept in this repository. That —
+not the `1, 2, 4` gap — is the defect A′ repairs.
+
+### A3.2 Supersession, as A2.3 requires
+
+**RFC 017 §11.4** ("RFC 017 freezes `schema_version = 2` … Existing RFC 013 baseline fixtures remain
+`schema_version = 1`") and **RFC 013**'s corresponding text are **superseded by this RFC as to the
+key's name and spelling only.** Both sit in `rfcs/done/`, which RFC 000 forbids amending, so their
+sentences stand as accurate descriptions of what v0.20.0 and earlier shipped.
+
+**What is not superseded: the contracts themselves.** RFC 017's freeze of the cache contract to
+fixtures carrying `evidence_state`, `execution_mode` or cache sections remains in force, and so do
+its six parser rejections — re-expressed per contract name rather than per number, which is what
+A1.2 already required. A′ renames the discriminator; it does not relax one field of one contract.
+A reader arriving at RFC 017 §11.4 first is to be directed here by the implementation's own
+documentation, per S4.
+
+### A3.3 The site inventory, measured rather than estimated
+
+A1.4 wrote "two xtask sites". That is two **files**, so the 66-file figure in A2.1 stands, but the
+edit sites within them are ~17, and they are not uniform:
+
+- **`conformance.rs`** owns `baseline` and `cache` via one `Fixture` struct: the field (`:358`), the
+  dispatch (`:401-406`), the two contract bodies (`:487`, `:579`), the execution-mode derivation
+  (`:719`, `:727`), and three inline test fixtures (`:1643`, `:1664`, `:1683`).
+- **`conformance.rs:182` and `:215`** are the **router** — `schema_version_of(&src) == Some(3)`
+  (helper at `:202-205`) decides which runner reads a file at all. These are the two sites where a
+  mistake silently routes a fixture to the wrong runner, so they are the ones to change first and
+  prove.
+- **`constrained.rs`** owns `constrained`: the field (`:263`), its assertion (`:353`), a test
+  (`:987`), and **`:243`**, which is a *cross-contract* read — `m0_identity(fixture: &Fixture)`
+  tests `schema_version == 2` on a schema-1/2 fixture, meaning "this is a cache fixture", and
+  becomes a `cache` comparison rather than a `constrained` one. Its doc comment already says
+  "schema-1/2 fixture", so the rename makes the code agree with prose that was already correct.
+
+### A3.4 A consequence in A′'s favour that Amendment 1 did not claim
+
+`conformance.rs:401-406`'s dispatch ends in `other => "unsupported schema_version {other}"`. Under a
+named variant set, serde refuses an unrecognised value **at deserialization, listing the valid
+ones** — so a typo yields `unknown variant …, expected one of baseline, cache, constrained` instead
+of `unsupported schema_version 7`, and the three-way dispatch becomes exhaustive with
+`constrained` naming the real case (handled by the other runner) rather than falling into a
+catch-all. This is the owner's "users not to be confused" criterion met by the mechanism rather
+than by a document, and it is an argument A1.4 did not make because it was not measured then.
+
+### A3.5 Scope discipline for the implementation
+
+A′'s churn is **nominal**: no fixture changes which contract it satisfies. The implementation must
+therefore prove the mapping was preserved — 4 `baseline`, 9 `cache`, 48 `constrained`, by the same
+filename sets listed in A3.1 — and not merely that the suite still passes. `CHANGELOG.md:1788`
+stays as written per A2.2.
+
+**Authorization.** The schema mechanic is **authorized** as Option A′ under the 2026-12-03 design
+freeze as amended. Every other provision of RFC 058 is unchanged, including the open freeze
+measurement that makes S2's device cost the implementer's first task.
+
 ## 1. Summary
 
 RFC 047 §2.2 states the problem class and binds it to "every user-facing document **and every
