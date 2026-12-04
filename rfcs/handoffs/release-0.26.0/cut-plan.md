@@ -211,6 +211,73 @@ it claims the smallest possible next release. Opening at `0.27.0` instead would 
 minor nobody has scoped. If the next release turns out to be a minor, its cut carries the bump —
 which is exactly the cost §4 just paid, and it is the cheaper mistake of the two.
 
+## 7.1 §7 is blocked on publication — measured at execution 2026-12-04
+
+**The distributed release is complete.** `0.26.0` is tagged, signed, pushed; `release.yml` at the
+tag succeeded; the release page is posted and states the RFC 028 anchor
+`caa53b07cddb14415cf5bd132001323fd0c07cd04eb736a5e06037664655c51b`, recomputed three ways by hand.
+**§7's post-release commit cannot be made truthfully until `0.26.0` is published**, and that is the
+owner's authorization to give. The tree therefore stays at the cut commit.
+
+### 7.1.1 Three gate assertions form a chain §7 did not anticipate
+
+Each was found by running the gate, in this order, and each failure message is quoted:
+
+1. `README VERSION: README.md:25 \`loeres-cluster\` requires \`0.25\`, expected the released minor
+   \`0.26\`` (and `:26`, `:29`, `:30`). `doc-currency` clause 1 derives `README.md`'s dependency
+   requirement from `Last reconciled`'s `MAJOR.MINOR`, so **§7's "`README.md` is not touched" and
+   its `Last reconciled` → `0.26.0` contradict each other.** Both lines were carried from
+   `release-0.25.2/cut-plan.md`, where the minor did not move; this is the first minor since
+   RFC 049 S4 existed, so the coupling had never fired.
+2. `RELEASE TABLE: docs/src/specifications.md's last row is \`0.26.0\`, but the apex block's last
+   reconciled release is \`0.25.2\`` — the table's last row must equal `Last reconciled`.
+3. `RELEASE TABLE: CHANGELOG.md marks \`0.26.0\` released, but docs/src/specifications.md's table
+   has no row for it` — the mirror of (2).
+
+**So the chain is forced: marking `0.26.0` released in the CHANGELOG requires a table row, which
+requires `Last reconciled = 0.26.0`, which requires the README to advertise `0.26`.** There is no
+subset of §7 that lands and leaves every document true.
+
+### 7.1.2 Why the README must not be bumped, in the project's own words
+
+RFC 049 §3.1 chose `Last reconciled` over `workspace.package.version` for exactly this reason:
+
+> the moment the workspace bumps to `0.25.0`, it would demand the README advertise `"0.25"`
+> **before anything is published at `0.25`**. A user following it would get a resolution failure.
+> The gate would be enforcing a wrong instruction.
+
+and requires that the README "always name a minor a user can actually install". `0.26.0` is
+distributed and **not** on crates.io, so bumping the README to `0.26` produces four snippets a user
+copies and cannot resolve — the precise defect RFC 049 was written to prevent.
+
+### 7.1.3 The decision, with its costs
+
+- **Publish `0.26.0`, then run §7 unchanged.** Every gate passes as designed, every document is
+  true, the README names an installable minor. Cost: publication is irreversible — a version is
+  yanked, never replaced — and `docs/src/development.md` reserves it to the architect and the owner
+  jointly, run separately from distribution.
+- **Complete §7 without publishing.** Documents become internally consistent and the gate passes,
+  at the cost of a README instructing users toward a version the registry does not have, for as
+  long as publication is deferred.
+- **Hold §7 entirely.** No false README. Cost: `CHANGELOG.md` keeps `0.26.0` at
+  `**Release status:** unreleased` while the tag and the release page exist — and the release page
+  delegates publication status to the CHANGELOG, so the one document a reader is sent to is the one
+  that is wrong. This is the normal interstitial state of every cut, but it is the state the tree
+  is now parked in, so it is no longer momentary.
+
+**Parked at the third, deliberately**, because the first is the owner's to authorize and the second
+ships a broken instruction. No gate was weakened and no assertion relaxed to reach this state.
+
+### 7.1.4 The underlying defect is RFC 049's premise
+
+§3.1 assumes *reconciled* implies *installable*. Five earlier releases were distributed and never
+published, but all predate RFC 049 S4, so the premise had never been tested. `doc_currency.rs`
+already computes **`newest_published`** — "the newest version CHANGELOG.md marks published to
+crates.io" — for the release-table paragraph assertion. Keying clause 1 on that instead of on
+`Last reconciled` would make the README correct in **both** states and would have let this cut
+complete in one commit regardless of the publication decision. RFC 049 is in `rfcs/done/` and
+cannot be amended, so this needs a superseding RFC. **Open item, first in weight after PSD.**
+
 ## 8. Risks
 
 - **Functional — Low.** No code changes in the cut. The content was gated and accepted across
