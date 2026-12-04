@@ -518,6 +518,72 @@ project that cares about semver and about APIs users cannot misread. Candidate f
 RFC stays in `rfcs/accepted/` until `0.26.0` is cut, when its Status line must name all five
 amendments.
 
+## 0.6 Amendment 6 (2026-12-04)
+
+**Defect.** None in the design; this records a scope addition the owner authorized after reviewing
+the implementation. **Change.** One correlated-`Q` conformance fixture is authorized, and §4.5
+item 5's closing sentence is updated in place. **Reason.** A5.3 recorded that §2.2's defect had two
+halves and the S1 slice closed only one; the owner's answer on 2026-12-04 was to close the other.
+
+### A6.1 What is authorized
+
+**One** fixture, in the `constrained` contract, whose `[problem]` uses the **general** objective
+form (`quadratic` + `linear`) with a **genuinely correlated** `Q` — a nonzero off-diagonal —
+symmetric and positive definite, with at least one constraint row active at the optimum.
+
+**Not authorized:** a second fixture, a translated twin of an existing one, any PSD check, a front
+door, or any kernel change. §6's non-goals stand unaltered.
+
+### A6.2 Why a translated twin was considered and rejected
+
+The cheap option was to rewrite an existing fixture's objective in general form. Its optimum is
+already verified, so the risk is zero — **and it witnesses the grammar rather than the claim.**
+§2.2's sentence is that "a correlated `Q` is what a covariance matrix or a least-squares normal
+equation *is*", and a diagonal matrix in general clothing does not show that. Decisively, **a
+diagonal `Q` cannot be asymmetric**, so `SymmetryCoverage::Checked` on one proves nothing: a
+correlated `Q` is the first fixture where S2's check has something to catch.
+
+### A6.3 The kernels need no change, measured
+
+- **`crates/loeres/src/problem.rs:106-110`'s `gradient_into` is a full general mat-vec**, iterating
+  every `(i, j)` including off-diagonals, in the core crate both paths share. A correlated `Q` is
+  therefore solved as a correlated `Q`, not silently as its diagonal.
+- **`reject_provably_divergent_step`** (`crates/loeres-device/src/solve/constrained.rs:406-435`) is
+  already correct for a correlated `Q` and says so: it rejects `α ≥ 2/L` with
+  `L = maxᵢ Qᵢᵢ ≤ λ_max(Q)`, sound because `L` under-estimates `λ_max`, and it **deliberately does
+  not reject** the band `2/U ≤ α < 2/L` for `U` the Gershgorin bound. It will not wrongly refuse a
+  valid step, and it will not help choose one.
+
+### A6.4 The trap: `1/max(q)` is a diagonal identity, not the step rule
+
+Every constrained fixture's header records `step_scale … = 1/max(q)`. **For a diagonal `Q` that is
+`1/λ_max`; for a correlated `Q` it is not,** because `λ_max(Q)` can exceed `maxᵢ Qᵢᵢ`. Copying the
+convention would produce a fixture that does not converge — and, worse, invites "fixing" it by
+loosening a tolerance. The step must be chosen from `λ_max(Q)` or a Gershgorin-safe bound, and the
+header must state which, with the value.
+
+### A6.5 Consequences, enumerated so none is discovered late
+
+| Site | Today | After |
+| --- | --- | --- |
+| `conformance.rs:1534` | `constrained` count `48` | `49` |
+| `conformance.rs:1535` | corpus total `61` | `62` |
+| `conformance.rs:1541` | doc comment "all 61" | restated per A6.1's invariant |
+| `conformance.rs:1562` | `baseline_and_cache + diagonal_sourced == 61` | must split off the one `Checked` |
+| `spec_keys.rs`'s `CONSTRAINED_SPEC` | no general-form keys | `problem.quadratic`, `problem.linear` |
+| `spec_keys.rs`'s absence test | asserts both keys absent | **inverts** — present in both spec and corpus |
+| contract partition | 4 / 9 / 48 | 4 / 9 / **49** |
+| symmetry coverage | 61 `NotApplicable` | 61 `NotApplicable`, **1 `Checked`** |
+
+**Two documents go stale and are *not* the implementer's to edit.**
+`rfcs/accepted/047-the-state-worth-aiming-at.md:119` says "Across all 61", and `rfcs/README.md`'s
+RFC 058 row says the corpus "cannot express it: all 61 fixtures write `quadratic_diag`". Both are
+the architect's to correct at review time — 047 by in-place amendment, since it is in `accepted/`
+and RFC 000 permits it.
+
+**Authorization.** RFC 058 remains authorized in full, with this one addition. The `0.26.0` cut is
+authorized and gated on this fixture's review acceptance (cut plan §2.1).
+
 ## 1. Summary
 
 RFC 047 §2.2 states the problem class and binds it to "every user-facing document **and every
@@ -805,8 +871,12 @@ the freeze rather than during implementation.
    the Hessian mat-vec fast path.
 5. ~~How many fixtures become symmetry-`NotApplicable`.~~ **Measured: all 61.** `quadratic_diag`
    appears in 61 of 61 and a general-matrix key in 0, so every fixture's `Q` is diagonal by
-   construction and asymmetry is unrepresentable in all of them. A different number after S1 means
-   the translation is not doing what §4.1 says.
+   construction and asymmetry is unrepresentable in all of them. ~~A different number after S1
+   means the translation is not doing what §4.1 says.~~ **That sentence held for the S1 slice and
+   no longer states the invariant: the owner authorized a correlated-`Q` fixture on 2026-12-04, so
+   the figure becomes 61 `NotApplicable` of 62 with exactly one `Checked` — see
+   `## 0.6 Amendment 6`. The invariant is now that every *diagonal-sourced* fixture is
+   `NotApplicable` and every *general-form* one is `Checked`.**
 
 ## 5. What must not be swept in
 
