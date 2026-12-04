@@ -28,10 +28,13 @@ impl ValidationScope {
     pub const PROBLEM_CONFIG: Self = Self(0b0000_0010);
     /// Solver-family pre-loop invariant coverage.
     pub const PRELOOP: Self = Self(0b0000_0100);
+    /// `Q` symmetry coverage (RFC 058 S2).
+    pub const SYMMETRY: Self = Self(0b0000_1000);
     /// All validation dimensions **known to this release** — composed from the
     /// current bits, not a forever-complete claim. Later RFCs that add a
     /// dimension redefine `ALL` for their release.
-    pub const ALL: Self = Self(Self::FINITE.0 | Self::PROBLEM_CONFIG.0 | Self::PRELOOP.0);
+    pub const ALL: Self =
+        Self(Self::FINITE.0 | Self::PROBLEM_CONFIG.0 | Self::PRELOOP.0 | Self::SYMMETRY.0);
 
     /// The empty scope.
     pub const fn empty() -> Self {
@@ -82,6 +85,21 @@ pub enum FiniteCoverage {
     NotApplicable,
 }
 
+/// Whether a `Q`-symmetry check ran or was not applicable (RFC 058 S2).
+///
+/// `NotApplicable` is permitted only when `Q` came from a source that cannot
+/// represent asymmetry by construction (e.g. a diagonal built from a single
+/// per-coordinate vector) — the same honesty [`FiniteCoverage::NotApplicable`]
+/// already provides for a scalar whose domain excludes non-finite values.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum SymmetryCoverage {
+    /// A symmetry check ran (via [`crate::access::require_symmetric`]) and
+    /// passed.
+    Checked,
+    /// Asymmetry is unrepresentable by construction for this `Q`.
+    NotApplicable,
+}
+
 /// The kind of trusted responsibility transfer.
 ///
 /// `#[non_exhaustive]` so later RFCs (e.g. RFC 008 pipeline trust) can add
@@ -119,14 +137,18 @@ impl TrustToken {
 /// Coherent by construction: every `ValidationCoverage` addresses finite
 /// coverage (via [`finite`](ValidationCoverage::finite)), so [`new`] normalizes
 /// the scope to always include [`ValidationScope::FINITE`]; the scope bit and
-/// the `finite` field can never contradict. Fields are private so the invariant
-/// cannot be bypassed by a struct literal — read via the accessors.
+/// the `finite` field can never contradict. [`with_symmetry`] holds the same
+/// invariant for [`ValidationScope::SYMMETRY`] (RFC 058 S2). Fields are private
+/// so the invariant cannot be bypassed by a struct literal — read via the
+/// accessors.
 ///
 /// [`new`]: ValidationCoverage::new
+/// [`with_symmetry`]: ValidationCoverage::with_symmetry
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct ValidationCoverage {
     scope: ValidationScope,
     finite: FiniteCoverage,
+    symmetry: SymmetryCoverage,
 }
 
 impl ValidationCoverage {
@@ -134,12 +156,42 @@ impl ValidationCoverage {
     /// have actually run, or when the invariant is explicitly not applicable.
     ///
     /// `scope` is normalized to include [`ValidationScope::FINITE`] (finite is
-    /// always addressed — by `finite`); the remaining scope bits record whether
-    /// the other invariants were addressed.
+    /// always addressed — by `finite`) and to **exclude**
+    /// [`ValidationScope::SYMMETRY`] regardless of what `scope` carries — a
+    /// `new` call alone has no check behind that bit, so it always starts
+    /// [`SymmetryCoverage::NotApplicable`] (a caller who does not request
+    /// symmetry coverage sees no change, including a caller who passes
+    /// [`ValidationScope::ALL`]); see [`with_symmetry`] to record a check
+    /// that did run.
+    ///
+    /// [`with_symmetry`]: ValidationCoverage::with_symmetry
     pub const fn new(scope: ValidationScope, finite: FiniteCoverage) -> Self {
+        let scope = scope.union(ValidationScope::FINITE);
         Self {
-            scope: scope.union(ValidationScope::FINITE),
+            scope: ValidationScope(scope.0 & !ValidationScope::SYMMETRY.0),
             finite,
+            symmetry: SymmetryCoverage::NotApplicable,
+        }
+    }
+
+    /// Record symmetry coverage on top of [`new`](Self::new)'s result.
+    ///
+    /// `Checked` normalizes the scope to include [`ValidationScope::SYMMETRY`];
+    /// `NotApplicable` normalizes it to exclude that bit, so the scope bit and
+    /// the `symmetry` field can never contradict, the same way `new` holds for
+    /// `finite`.
+    #[must_use]
+    pub const fn with_symmetry(self, symmetry: SymmetryCoverage) -> Self {
+        let scope = match symmetry {
+            SymmetryCoverage::Checked => self.scope.union(ValidationScope::SYMMETRY),
+            SymmetryCoverage::NotApplicable => {
+                ValidationScope(self.scope.0 & !ValidationScope::SYMMETRY.0)
+            }
+        };
+        Self {
+            scope,
+            finite: self.finite,
+            symmetry,
         }
     }
 
@@ -151,6 +203,11 @@ impl ValidationCoverage {
     /// How the finite invariant was addressed.
     pub const fn finite(self) -> FiniteCoverage {
         self.finite
+    }
+
+    /// How the symmetry invariant was addressed.
+    pub const fn symmetry(self) -> SymmetryCoverage {
+        self.symmetry
     }
 }
 

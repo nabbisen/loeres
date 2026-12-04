@@ -1,4 +1,4 @@
-schema_version = 2
+fixture_contract = "cache"
 fixture_id = "pfo-cache-current-iterate-nonfinite-001"
 suite = "smoke"
 execution_mode = "solve"

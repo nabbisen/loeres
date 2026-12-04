@@ -235,7 +235,7 @@ scope normalized to always include `FINITE`, accessors) so the scope bit and the
 **RFC 015** is now **implemented (v0.19.0)**: `loeres-cluster` owns a cluster-only validation evidence cache. The release adds Loeres-generated `ModelIdentity`, `MutationEpoch`, exact evidence keys/lookups, `ValidationEvidenceCache`, `ProvidedValidationEvidence`, the `CacheableProjectedFirstOrderProblem<P>` carrier, and a carrier-only cached `f64` projected-first-order solve path. Reusable evidence is model-owned only: current iterates, workspace/config checks, current `step_scale`, cancellation, and hot-loop finite checks remain active. Wrong identity or stale epoch fails closed with `InvalidInput`; cache misses or insufficient model-owned scope scan and continue when data is valid. The final v0.19.0 release advances mutation epochs before mutable model access, so stale evidence fails closed even if mutation later returns an error or unwinds. Edge crates and runtime crate APIs outside `loeres-cluster` are unchanged.
 
 **RFC 017** is now **implemented (v0.20.0)**: the enforced `conformance/smoke/`
-corpus covers RFC 015 trusted/cache semantics through `schema_version = 2`
+corpus covers RFC 015 trusted/cache semantics through `fixture_contract = "cache"`
 fixtures. The runner now materializes cache hit/miss, insufficient-scope,
 stale-epoch, wrong-identity, current-iterate non-finite, hot-loop
 numerical-domain, trusted-evidence insertion rejection, and sentinel-identity

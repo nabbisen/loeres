@@ -5,7 +5,7 @@
 //! not merely the current code shape.
 
 use crate::diagnostic::{DiagnosticCode, DiagnosticSnapshot};
-use crate::error::{SolverError, error_code_to_str};
+use crate::error::{SolverError, error_code_to_str, refusal_vocabulary_case};
 
 /// The canonical RFC 003 error set. Pins the public surface: a stray variant
 /// (e.g. a `MaxIterationsReached`) would have to be added here and would also
@@ -141,6 +141,47 @@ fn non_convergence_is_not_an_error() {
     assert_eq!(codes.len(), 13);
     assert!(!codes.contains("max_iterations_reached"));
     assert!(!codes.contains("not_converged"));
+}
+
+#[test]
+fn every_error_has_a_refusal_vocabulary_case() {
+    // RFC 058 S3: calling this at all over the full set, with no wildcard arm
+    // in refusal_vocabulary_case's match, is the proof the match is
+    // exhaustive over today's thirteen-variant SolverError.
+    for e in all_errors() {
+        assert!(!refusal_vocabulary_case(e).is_empty());
+    }
+}
+
+#[test]
+fn refusal_vocabulary_distinguishes_scope_precision_from_operational() {
+    // RFC 047 Property D's error-shaped half ("an out-of-scope file", "an
+    // unrepresentable precision") is distinct from operational/environmental
+    // failures, which are not part of that vocabulary.
+    for e in all_errors() {
+        let is_operational = matches!(
+            e,
+            SolverError::WorkspaceTooSmall
+                | SolverError::Cancelled
+                | SolverError::BackendUnavailable
+                | SolverError::InternalInvariantViolation
+        );
+        assert_eq!(
+            refusal_vocabulary_case(e) == "operational, not a scope/precision refusal",
+            is_operational,
+            "{e:?} disagrees with its expected operational-ness"
+        );
+    }
+}
+
+#[test]
+fn asymmetric_q_and_both_objective_forms_share_unsupported_problem_structure() {
+    // RFC 058 S1/S3: the honest choice for both file-level cases is the
+    // existing UnsupportedProblemStructure variant, not a new one.
+    assert_eq!(
+        refusal_vocabulary_case(SolverError::UnsupportedProblemStructure),
+        "both objective forms present, or an asymmetric Q, or a problem outside this class"
+    );
 }
 
 #[test]

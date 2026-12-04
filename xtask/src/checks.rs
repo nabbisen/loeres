@@ -19,6 +19,7 @@ pub mod no_std;
 pub mod panic_audit;
 pub mod public_api;
 pub mod published_metadata;
+pub mod refusal_vocabulary;
 pub mod release_gate;
 pub mod review_evidence;
 pub mod size_budget;

@@ -1,4 +1,4 @@
-schema_version = 2
+fixture_contract = "cache"
 fixture_id = "pfo-cache-reject-sentinel-identity-001"
 suite = "smoke"
 execution_mode = "cache-insert"

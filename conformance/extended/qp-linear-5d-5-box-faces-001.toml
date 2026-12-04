@@ -1,4 +1,4 @@
-schema_version = 3
+fixture_contract = "constrained"
 fixture_id = "qp-linear-5d-5-box-faces-001"
 suite = "extended"
 problem_class = "box_quadratic_linear_inequalities"

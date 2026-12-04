@@ -1,4 +1,4 @@
-schema_version = 3
+fixture_contract = "constrained"
 fixture_id = "qp-adv-box-row-cut-off-4d-001"
 suite = "adversarial"
 problem_class = "box_quadratic_linear_inequalities"

@@ -1,4 +1,4 @@
-schema_version = 1
+fixture_contract = "baseline"
 fixture_id = "pfo-box-converged-001"
 suite = "smoke"
 problem_class = "box_quadratic_diagonal"

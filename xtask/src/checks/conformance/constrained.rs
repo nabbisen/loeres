@@ -36,7 +36,10 @@ use loeres_device::solve::{
 use serde::Deserialize;
 
 use super::difficulty::PathDifficulty;
-use super::{CategoryResult, ClusterDiagonalProblem, ExecutionMode, Fixture, within_tolerance};
+use super::{
+    CategoryResult, ClusterDiagonalProblem, ExecutionMode, Fixture, FixtureContract,
+    within_tolerance,
+};
 
 // ---------------------------------------------------------------------------
 // 1. m = 0 identity against RFC 016, across every existing fixture
@@ -240,7 +243,9 @@ fn compare_identity(
 /// The `m0_identity` category for one schema-1/2 fixture. Cache-insert fixtures
 /// have no solve to compare.
 pub(super) fn m0_identity(fixture: &Fixture) -> Result<CategoryResult, String> {
-    if fixture.schema_version == 2 && fixture.execution_mode()? == ExecutionMode::CacheInsert {
+    if fixture.fixture_contract == FixtureContract::Cache
+        && fixture.execution_mode()? == ExecutionMode::CacheInsert
+    {
         return Ok(CategoryResult::NotApplicable);
     }
     for (name, policy) in identity_policies() {
@@ -260,7 +265,7 @@ pub(super) fn m0_identity(fixture: &Fixture) -> Result<CategoryResult, String> {
 
 #[derive(Clone, Debug, Deserialize)]
 pub(super) struct ConstrainedFixture {
-    pub(super) schema_version: u32,
+    pub(super) fixture_contract: FixtureContract,
     pub(super) fixture_id: String,
     suite: String,
     problem_class: String,
@@ -291,8 +296,22 @@ pub(super) struct ConstrainedProblem {
     pub(super) lower: Vec<f64>,
     pub(super) upper: Vec<f64>,
     pub(super) initial: Vec<f64>,
-    pub(super) quadratic_diag: Vec<f64>,
-    pub(super) center: Vec<f64>,
+    /// Sugar form (RFC 058 S1): `Q = diag(quadratic_diag)`,
+    /// `c = -(quadratic_diag ⊙ center)`. Mutually exclusive with
+    /// `quadratic`/`linear` — a file carries exactly one objective form.
+    #[serde(default)]
+    pub(super) quadratic_diag: Option<Vec<f64>>,
+    #[serde(default)]
+    pub(super) center: Option<Vec<f64>>,
+    /// General form (RFC 058 S1): `Q`, flat row-major, `dimension²` entries,
+    /// following `constraint_matrix`'s own row-major convention.
+    #[serde(default)]
+    pub(super) quadratic: Option<Vec<f64>>,
+    /// General form: `c`, `dimension` entries. Deliberately not spelled
+    /// `center`: `c` is a coefficient vector, `center` a minimiser: they
+    /// coincide only when `Q = I`.
+    #[serde(default)]
+    pub(super) linear: Option<Vec<f64>>,
     /// Row-major `constraints × dimension`.
     pub(super) constraint_matrix: Vec<f64>,
     pub(super) constraint_rhs: Vec<f64>,
@@ -350,7 +369,10 @@ impl ConstrainedFixture {
                 Err(format!("{id}: {what}"))
             }
         };
-        expect(self.schema_version == 3, "schema_version must be 3")?;
+        expect(
+            self.fixture_contract == FixtureContract::Constrained,
+            "fixture_contract must be \"constrained\"",
+        )?;
         expect(self.suite == suite, "suite mismatch")?;
         expect(
             self.problem_class == "box_quadratic_linear_inequalities",
@@ -411,8 +433,6 @@ impl ConstrainedFixture {
             ("lower", self.problem.lower.len(), n),
             ("upper", self.problem.upper.len(), n),
             ("initial", self.problem.initial.len(), n),
-            ("quadratic_diag", self.problem.quadratic_diag.len(), n),
-            ("center", self.problem.center.len(), n),
             (
                 "constraint_matrix",
                 self.problem.constraint_matrix.len(),
@@ -425,20 +445,22 @@ impl ConstrainedFixture {
                 &format!("{name} has {len} values, expected {want}"),
             )?;
         }
+        self.validate_objective_form(n)?;
         if smoke {
+            let (q, _) = self.objective_matrices();
+            let is_identity =
+                (0..n).all(|i| (0..n).all(|j| q[i * n + j] == if i == j { 1.0 } else { 0.0 }));
             expect(
-                self.problem.quadratic_diag.iter().all(|q| *q == 1.0),
-                "quadratic_diag must be all 1.0 in smoke: its closed-form optima are Euclidean projections, which holds only for Q = I",
+                is_identity,
+                "the effective quadratic term must be the identity matrix in smoke: its closed-form optima are Euclidean projections, which holds only for Q = I",
             )?;
-        } else {
+        } else if let Some(diag) = &self.problem.quadratic_diag {
             // Outside smoke the expected values come from an exact active-set
             // reference in `Q`'s metric (see `reference`), so any positive
-            // diagonal is allowed.
+            // diagonal is allowed. (The general form is not yet exercised
+            // outside smoke; see RFC 058 S1's scope.)
             expect(
-                self.problem
-                    .quadratic_diag
-                    .iter()
-                    .all(|q| q.is_finite() && *q > 0.0),
+                diag.iter().all(|q| q.is_finite() && *q > 0.0),
                 "quadratic_diag must be finite and > 0",
             )?;
         }
@@ -457,6 +479,100 @@ impl ConstrainedFixture {
             "expected solution length must equal dimension",
         )?;
         Ok(())
+    }
+
+    /// RFC 058 S1: a file carries exactly one of `quadratic_diag`/`center`
+    /// (sugar) or `quadratic`/`linear` (general), with that form's lengths
+    /// correct for `n`. Both present or both absent (per form) is a refusal
+    /// naming the keys involved, not something reconciled.
+    fn validate_objective_form(&self, n: usize) -> Result<(), String> {
+        let id = &self.fixture_id;
+        let p = &self.problem;
+        let (has_diag, has_center) = (p.quadratic_diag.is_some(), p.center.is_some());
+        let (has_quadratic, has_linear) = (p.quadratic.is_some(), p.linear.is_some());
+        if has_diag != has_center {
+            return Err(format!(
+                "{id}: quadratic_diag and center must both be present or both absent"
+            ));
+        }
+        if has_quadratic != has_linear {
+            return Err(format!(
+                "{id}: quadratic and linear must both be present or both absent"
+            ));
+        }
+        match (has_diag && has_center, has_quadratic && has_linear) {
+            (true, true) => Err(format!(
+                "{id}: [problem] carries both quadratic_diag/center and quadratic/linear — a file must use exactly one objective form"
+            )),
+            (false, false) => Err(format!(
+                "{id}: [problem] must carry either quadratic_diag/center or quadratic/linear"
+            )),
+            (true, false) => {
+                let diag = p.quadratic_diag.as_ref().unwrap();
+                let center = p.center.as_ref().unwrap();
+                if diag.len() != n {
+                    return Err(format!(
+                        "{id}: quadratic_diag has {} values, expected {n}",
+                        diag.len()
+                    ));
+                }
+                if center.len() != n {
+                    return Err(format!(
+                        "{id}: center has {} values, expected {n}",
+                        center.len()
+                    ));
+                }
+                Ok(())
+            }
+            (false, true) => {
+                let quadratic = p.quadratic.as_ref().unwrap();
+                let linear = p.linear.as_ref().unwrap();
+                if quadratic.len() != n * n {
+                    return Err(format!(
+                        "{id}: quadratic has {} values, expected {}",
+                        quadratic.len(),
+                        n * n
+                    ));
+                }
+                if linear.len() != n {
+                    return Err(format!(
+                        "{id}: linear has {} values, expected {n}",
+                        linear.len()
+                    ));
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// The effective `(Q, c)` in flat row-major form, regardless of which
+    /// objective form the file used. Requires `validate_objective_form` to
+    /// have already passed (a fixture reaches the runner only once validated).
+    pub(super) fn objective_matrices(&self) -> (Vec<f64>, Vec<f64>) {
+        let n = self.dimension;
+        let p = &self.problem;
+        if let (Some(diag), Some(center)) = (&p.quadratic_diag, &p.center) {
+            let mut q = vec![0.0; n * n];
+            for (i, d) in diag.iter().enumerate() {
+                q[i * n + i] = *d;
+            }
+            let c: Vec<f64> = diag.iter().zip(center).map(|(q, t)| -(q * t)).collect();
+            (q, c)
+        } else {
+            (
+                p.quadratic.clone().unwrap_or_default(),
+                p.linear.clone().unwrap_or_default(),
+            )
+        }
+    }
+
+    /// Whether `Q` came from the general form rather than `quadratic_diag`
+    /// (RFC 058 S2: asymmetry is representable only in the general form, so
+    /// `quadratic_diag`-sourced problems report symmetry `NotApplicable`).
+    /// Test-only: nothing in the runner itself needs to branch on this today.
+    #[cfg(test)]
+    pub(super) fn uses_general_objective_form(&self) -> bool {
+        self.problem.quadratic.is_some()
     }
 
     pub(super) fn has_device(&self) -> bool {
@@ -554,18 +670,10 @@ fn run_device_shape<const N: usize, const M: usize, const NN: usize, const MN: u
     projection_max_sweeps: u32,
 ) -> Result<PathRun, String> {
     let p = &f.problem;
-    let mut q = [0.0; NN];
-    for (i, d) in p.quadratic_diag.iter().enumerate() {
-        q[i * N + i] = *d;
-    }
-    let center = to_array::<N>(&p.center)?;
-    let mut c = [0.0; N];
-    for ((slot, q), t) in c.iter_mut().zip(&p.quadratic_diag).zip(&center) {
-        *slot = -q * t;
-    }
+    let (q_flat, c_flat) = f.objective_matrices();
     let problem = DeviceQp::<N, M, NN, MN> {
-        q: FixedMatrix::from_row_major_array(q),
-        c: FixedVector::from_array(c),
+        q: FixedMatrix::from_row_major_array(to_array::<NN>(&q_flat)?),
+        c: FixedVector::from_array(to_array::<N>(&c_flat)?),
         lo: FixedVector::from_array(to_array::<N>(&p.lower)?),
         hi: FixedVector::from_array(to_array::<N>(&p.upper)?),
         a: FixedMatrix::from_row_major_array(to_array::<MN>(&p.constraint_matrix)?),
@@ -673,16 +781,7 @@ impl LinearInequalities<f64> for ClusterQp {
 fn run_cluster(f: &ConstrainedFixture, sweeps: u32) -> Result<PathRun, String> {
     let p = &f.problem;
     let (n, m) = (f.dimension, f.constraints);
-    let mut q = vec![0.0; n * n];
-    for (i, d) in p.quadratic_diag.iter().enumerate() {
-        q[i * n + i] = *d;
-    }
-    let c: Vec<f64> = p
-        .quadratic_diag
-        .iter()
-        .zip(&p.center)
-        .map(|(q, t)| -q * t)
-        .collect();
+    let (q, c) = f.objective_matrices();
     let dm = |rows: usize, cols: usize, data: Vec<f64>| {
         DenseMatrix::from_row_major_vec(rows, cols, data).map_err(|e| format!("{e:?}"))
     };
@@ -984,7 +1083,7 @@ mod tests {
         projection_tolerance: f64,
     ) -> ConstrainedFixture {
         ConstrainedFixture {
-            schema_version: 3,
+            fixture_contract: FixtureContract::Constrained,
             fixture_id: "property".to_owned(),
             suite: "smoke".to_owned(),
             problem_class: "box_quadratic_linear_inequalities".to_owned(),
@@ -1009,8 +1108,10 @@ mod tests {
                 lower: vec![-10.0; n],
                 upper: vec![10.0; n],
                 initial: vec![0.0; n],
-                quadratic_diag: vec![1.0; n],
-                center: t,
+                quadratic_diag: Some(vec![1.0; n]),
+                center: Some(t),
+                quadratic: None,
+                linear: None,
                 constraint_matrix: a,
                 constraint_rhs: b,
             },
@@ -1106,5 +1207,127 @@ mod tests {
         assert!(!identical(f64::NAN, 0.0));
         // Raw bits do see the difference the rule deliberately ignores.
         assert_ne!(0.0_f64.to_bits(), (-0.0_f64).to_bits());
+    }
+
+    /// RFC 058 S1 proof: a file carrying both objective forms is refused,
+    /// naming both keys of each form.
+    #[test]
+    fn both_objective_forms_present_is_refused_naming_all_four_keys() {
+        let mut fixture = fixture_from(2, 1, vec![1.0, 1.0], vec![1.0], vec![2.0, 2.0], 1e-12);
+        fixture.problem.quadratic = Some(vec![1.0, 0.0, 0.0, 1.0]);
+        fixture.problem.linear = Some(vec![-2.0, -2.0]);
+        let err = fixture
+            .validate("smoke")
+            .expect_err("both objective forms present must be refused");
+        for key in ["quadratic_diag", "center", "quadratic", "linear"] {
+            assert!(err.contains(key), "refusal does not name `{key}`: {err}");
+        }
+    }
+
+    /// RFC 058 S1 proof: a file carrying neither objective form is refused.
+    #[test]
+    fn neither_objective_form_present_is_refused() {
+        let mut fixture = fixture_from(2, 1, vec![1.0, 1.0], vec![1.0], vec![2.0, 2.0], 1e-12);
+        fixture.problem.quadratic_diag = None;
+        fixture.problem.center = None;
+        assert!(fixture.validate("smoke").is_err());
+    }
+
+    /// RFC 058 S1 proof: a sugar fixture and a hand-written general-form twin
+    /// of the same problem — `Q = diag([1, 1])`, `c = -(1·2, 1·2)` — produce an
+    /// identical minimiser within the corpus epsilon `1e-5`, on both the
+    /// device and cluster kernels.
+    #[test]
+    fn a_general_form_twin_produces_an_identical_minimiser_within_corpus_epsilon() {
+        const EPSILON: f64 = 1e-5;
+        let sugar = fixture_from(2, 1, vec![1.0, 1.0], vec![1.0], vec![2.0, 2.0], 1e-13);
+        let mut general = sugar.clone();
+        general.problem.quadratic_diag = None;
+        general.problem.center = None;
+        general.problem.quadratic = Some(vec![1.0, 0.0, 0.0, 1.0]);
+        general.problem.linear = Some(vec![-2.0, -2.0]);
+        sugar.validate("smoke").unwrap();
+        general.validate("smoke").unwrap();
+        assert!(!sugar.uses_general_objective_form());
+        assert!(general.uses_general_objective_form());
+
+        let sweeps = sugar.config.projection_max_sweeps;
+        for (name, run_a, run_b) in [
+            (
+                "device",
+                run_device(&sugar, sweeps).unwrap(),
+                run_device(&general, sweeps).unwrap(),
+            ),
+            (
+                "cluster",
+                run_cluster(&sugar, sweeps).unwrap(),
+                run_cluster(&general, sweeps).unwrap(),
+            ),
+        ] {
+            let a = solved("sugar", &run_a).unwrap();
+            let b = solved("general", &run_b).unwrap();
+            for (i, (x, y)) in a.x.iter().zip(&b.x).enumerate() {
+                assert!(
+                    (x - y).abs() <= EPSILON,
+                    "{name} coordinate {i}: sugar {x}, general {y}"
+                );
+            }
+        }
+    }
+
+    /// RFC 058 S2: the coverage a caller who *does* request symmetry would
+    /// record — `Checked` with the check actually run for a general-form `Q`,
+    /// `NotApplicable` for a `quadratic_diag`-sourced one, where asymmetry is
+    /// unrepresentable by construction. Not production wiring: nothing in the
+    /// solve path calls this, by design (RFC 058 §4.2 — never inside the solve
+    /// loop, only where a caller asks).
+    fn symmetry_coverage_of(
+        f: &ConstrainedFixture,
+    ) -> Result<loeres::validation::SymmetryCoverage, loeres::SolverError> {
+        use loeres::validation::SymmetryCoverage;
+        if f.uses_general_objective_form() {
+            let (q, _) = f.objective_matrices();
+            let view = loeres::MatrixView::from_row_major(&q, f.dimension, f.dimension)?;
+            loeres::require_symmetric(&view)?;
+            Ok(SymmetryCoverage::Checked)
+        } else {
+            Ok(SymmetryCoverage::NotApplicable)
+        }
+    }
+
+    /// RFC 058 S2 proof: an asymmetric `Q` is refused when symmetry coverage
+    /// is requested, and a symmetric one is accepted.
+    #[test]
+    fn an_asymmetric_q_is_refused_and_a_symmetric_one_is_accepted() {
+        let sugar = fixture_from(2, 1, vec![1.0, 1.0], vec![1.0], vec![2.0, 2.0], 1e-12);
+        let mut symmetric = sugar.clone();
+        symmetric.problem.quadratic_diag = None;
+        symmetric.problem.center = None;
+        symmetric.problem.quadratic = Some(vec![2.0, 1.0, 1.0, 3.0]);
+        symmetric.problem.linear = Some(vec![0.0, 0.0]);
+        assert_eq!(
+            symmetry_coverage_of(&symmetric),
+            Ok(loeres::validation::SymmetryCoverage::Checked)
+        );
+
+        let mut asymmetric = symmetric.clone();
+        asymmetric.problem.quadratic = Some(vec![2.0, 1.0, 5.0, 3.0]);
+        assert_eq!(
+            symmetry_coverage_of(&asymmetric),
+            Err(loeres::SolverError::UnsupportedProblemStructure)
+        );
+    }
+
+    /// RFC 058 S2 proof: a `quadratic_diag`-sourced problem reports
+    /// `NotApplicable`, not `Checked` — asymmetry is unrepresentable by
+    /// construction for it, regardless of its actual numeric values.
+    #[test]
+    fn a_diagonal_sourced_problem_reports_symmetry_not_applicable() {
+        let sugar = fixture_from(2, 1, vec![1.0, 1.0], vec![1.0], vec![2.0, 2.0], 1e-12);
+        assert!(!sugar.uses_general_objective_form());
+        assert_eq!(
+            symmetry_coverage_of(&sugar),
+            Ok(loeres::validation::SymmetryCoverage::NotApplicable)
+        );
     }
 }

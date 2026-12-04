@@ -1,4 +1,4 @@
-schema_version = 3
+fixture_contract = "constrained"
 fixture_id = "qp-linear-2d-infeasible-001"
 suite = "smoke"
 problem_class = "box_quadratic_linear_inequalities"

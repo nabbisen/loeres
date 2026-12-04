@@ -115,5 +115,48 @@ pub const fn error_code_to_str(err: SolverError) -> &'static str {
     }
 }
 
+/// Which RFC 058 S3 refusal case this error represents.
+///
+/// RFC 047 Property D names two error-shaped cases — "an out-of-scope file"
+/// and "an unrepresentable precision" — distinguished here from operational
+/// / environmental failures, which are not part of that vocabulary. RFC 058
+/// S1 adds two file-level cases that both surface as
+/// [`UnsupportedProblemStructure`](SolverError::UnsupportedProblemStructure):
+/// both objective forms present, and an asymmetric `Q`.
+///
+/// Exhaustive by construction (no wildcard arm): adding a variant to
+/// `SolverError` without extending this match is a compile error — "no
+/// producible refusal goes unnamed" enforced by the compiler, not by a count
+/// that can drift. (A non-converged solve and the two cases absent from the
+/// design — equality rows, free variables — are not `SolverError` variants at
+/// all and so are not covered here; see `conformance/README.md`.)
+#[inline]
+#[must_use]
+pub const fn refusal_vocabulary_case(err: SolverError) -> &'static str {
+    match err {
+        SolverError::InvalidInput => "an out-of-scope file",
+        SolverError::DimensionMismatch { .. } => {
+            "an out-of-scope file: a declared shape the data does not match"
+        }
+        SolverError::InvalidDimension => "an out-of-scope file: an invalid dimension",
+        SolverError::UnsupportedProblemStructure => {
+            "both objective forms present, or an asymmetric Q, or a problem outside this class"
+        }
+        SolverError::NonFiniteInput => "an unrepresentable precision",
+        SolverError::NumericalDomain => "an unrepresentable precision",
+        SolverError::Overflow => "an unrepresentable precision",
+        SolverError::SingularMatrix => {
+            "an unrepresentable precision: the system matrix is singular"
+        }
+        SolverError::IllConditioned => {
+            "an unrepresentable precision: conditioning exceeds the solver's stability threshold"
+        }
+        SolverError::WorkspaceTooSmall
+        | SolverError::Cancelled
+        | SolverError::BackendUnavailable
+        | SolverError::InternalInvariantViolation => "operational, not a scope/precision refusal",
+    }
+}
+
 #[cfg(test)]
 mod tests;

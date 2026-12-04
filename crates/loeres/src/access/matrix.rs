@@ -97,6 +97,34 @@ fn checked_offset(row: usize, col: usize, rows: usize, cols: usize) -> Result<us
         .ok_or(SolverError::InternalInvariantViolation)
 }
 
+/// Refuse an asymmetric `Q` (RFC 058 S2). `O(n²)`, allocation-free, exact
+/// equality (the mechanical errors this exists to catch — a transposition
+/// typo, a row/column mix-up — produce an exact mismatch, not a near one).
+///
+/// Opt-in: nothing calls this automatically. A caller who does not call it
+/// sees no change — in particular it never runs inside a solve loop.
+///
+/// # Errors
+/// [`SolverError::InvalidDimension`] if `m` is not square.
+/// [`SolverError::UnsupportedProblemStructure`] if `m[i][j] != m[j][i]` for
+/// some `i != j` — an asymmetric matrix is not a problem in the class this
+/// checks for (RFC 058 §4.3).
+pub fn require_symmetric<M: MatrixAccess>(m: &M) -> Result<(), SolverError> {
+    let dims = m.dims();
+    let (rows, cols) = (dims.rows, dims.cols);
+    if rows != cols {
+        return Err(SolverError::InvalidDimension);
+    }
+    for i in 0..rows {
+        for j in (i + 1)..cols {
+            if m.get(i, j)? != m.get(j, i)? {
+                return Err(SolverError::UnsupportedProblemStructure);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A read-only, contiguous row-major matrix view borrowing a slice.
 ///
 /// Element `(row, col)` maps to `data[row * cols + col]`. Reports

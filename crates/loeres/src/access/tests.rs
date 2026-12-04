@@ -6,7 +6,7 @@
 use crate::access::{
     ContiguousMatrixAccess, ContiguousVectorAccess, ContiguousVectorAccessMut, MatrixAccess,
     MatrixAccessMut, MatrixView, MatrixViewMut, VectorAccess, VectorAccessMut, VectorView,
-    VectorViewMut,
+    VectorViewMut, require_symmetric,
 };
 use crate::dimension::{Dim2, DimensionKind};
 use crate::error::SolverError;
@@ -338,4 +338,47 @@ fn a_zero_length_vector_view_over_an_empty_slice_constructs_and_reports_zero_ext
     let empty: [f64; 0] = [];
     let v = VectorView::from_slice(&empty);
     assert_eq!(v.len(), 0);
+}
+
+// ---------------------------------------------------------------------------
+// `require_symmetric` (RFC 058 S2)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn require_symmetric_accepts_a_symmetric_matrix() {
+    let q = [2.0_f64, 1.0, 1.0, 3.0];
+    let v = MatrixView::from_row_major(&q, 2, 2).unwrap();
+    assert_eq!(require_symmetric(&v), Ok(()));
+}
+
+#[test]
+fn require_symmetric_refuses_an_asymmetric_matrix() {
+    let q = [2.0_f64, 1.0, 5.0, 3.0];
+    let v = MatrixView::from_row_major(&q, 2, 2).unwrap();
+    assert_eq!(
+        require_symmetric(&v),
+        Err(SolverError::UnsupportedProblemStructure)
+    );
+}
+
+#[test]
+fn require_symmetric_accepts_a_diagonal_matrix() {
+    // A diagonal matrix is symmetric regardless of its diagonal values.
+    let q = [5.0_f64, 0.0, 0.0, -3.0];
+    let v = MatrixView::from_row_major(&q, 2, 2).unwrap();
+    assert_eq!(require_symmetric(&v), Ok(()));
+}
+
+#[test]
+fn require_symmetric_refuses_a_non_square_matrix() {
+    let q = [1.0_f64, 2.0, 3.0, 4.0, 5.0, 6.0];
+    let v = MatrixView::from_row_major(&q, 2, 3).unwrap();
+    assert_eq!(require_symmetric(&v), Err(SolverError::InvalidDimension));
+}
+
+#[test]
+fn require_symmetric_accepts_a_zero_extent_matrix() {
+    let empty: [f64; 0] = [];
+    let v = MatrixView::from_row_major(&empty, 0, 0).unwrap();
+    assert_eq!(require_symmetric(&v), Ok(()));
 }

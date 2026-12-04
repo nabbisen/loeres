@@ -26,6 +26,8 @@ mod constrained;
 mod difficulty;
 #[cfg(test)]
 mod reference;
+#[cfg(test)]
+mod spec_keys;
 
 const CORPUS: &str = "conformance";
 
@@ -178,8 +180,8 @@ fn load_fixtures(suite: &str) -> Result<Vec<Fixture>, String> {
     for path in paths {
         let src = fs::read_to_string(&path)
             .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-        // Schema 3 (RFC 027 S4) has its own struct and runner.
-        if schema_version_of(&src) == Some(3) {
+        // The constrained contract (RFC 027 S4) has its own struct and runner.
+        if fixture_contract_of(&src) == Some(FixtureContract::Constrained) {
             continue;
         }
         let fixture: Fixture =
@@ -199,11 +201,40 @@ fn load_fixtures(suite: &str) -> Result<Vec<Fixture>, String> {
     Ok(fixtures)
 }
 
-fn schema_version_of(src: &str) -> Option<i64> {
-    toml::from_str::<toml::Value>(src)
-        .ok()?
-        .get("schema_version")?
-        .as_integer()
+/// The three fixture contracts (RFC 058 A′). `schema_version` used to select
+/// one of these by number; the number was a contract selector, not a format
+/// generation (RFC 058 Amendment 1).
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum FixtureContract {
+    Baseline,
+    Cache,
+    Constrained,
+}
+
+impl FixtureContract {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Baseline => "baseline",
+            Self::Cache => "cache",
+            Self::Constrained => "constrained",
+        }
+    }
+}
+
+/// Just enough of a fixture to route it, without committing to either full
+/// struct. An unrecognised or missing `fixture_contract` routes to neither
+/// loader and is refused when the matching loader's own full deserialization
+/// is attempted on it.
+#[derive(Deserialize)]
+struct FixtureContractPeek {
+    fixture_contract: FixtureContract,
+}
+
+fn fixture_contract_of(src: &str) -> Option<FixtureContract> {
+    toml::from_str::<FixtureContractPeek>(src)
+        .ok()
+        .map(|peek| peek.fixture_contract)
 }
 
 fn load_constrained_fixtures(suite: &str) -> Result<Vec<constrained::ConstrainedFixture>, String> {
@@ -212,7 +243,7 @@ fn load_constrained_fixtures(suite: &str) -> Result<Vec<constrained::Constrained
     for path in fixture_paths(&root) {
         let src = fs::read_to_string(&path)
             .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-        if schema_version_of(&src) != Some(3) {
+        if fixture_contract_of(&src) != Some(FixtureContract::Constrained) {
             continue;
         }
         let fixture: constrained::ConstrainedFixture =
@@ -355,7 +386,7 @@ const REQUIRED_SMOKE: &[&str] = &[
 
 #[derive(Clone, Debug, Deserialize)]
 struct Fixture {
-    schema_version: u32,
+    fixture_contract: FixtureContract,
     fixture_id: String,
     suite: String,
     #[serde(default)]
@@ -398,13 +429,14 @@ impl Fixture {
             &self.fixture_id,
             "scalar_family",
         )?;
-        match self.schema_version {
-            1 => self.validate_v1()?,
-            2 => self.validate_v2()?,
-            other => {
+        match self.fixture_contract {
+            FixtureContract::Baseline => self.validate_v1()?,
+            FixtureContract::Cache => self.validate_v2()?,
+            FixtureContract::Constrained => {
                 return Err(format!(
-                    "{}: unsupported schema_version {other}",
-                    self.fixture_id
+                    "{}: fixture_contract \"{}\" is handled by the constrained runner, not this one",
+                    self.fixture_id,
+                    FixtureContract::Constrained.as_str()
                 ));
             }
         }
@@ -484,8 +516,9 @@ impl Fixture {
         if self.execution_mode.is_some() || self.evidence_state.is_some() || self.evidence.is_some()
         {
             return Err(format!(
-                "{}: schema_version 1 must not use execution_mode, evidence_state, or [evidence]",
-                self.fixture_id
+                "{}: fixture_contract \"{}\" must not use execution_mode, evidence_state, or [evidence]",
+                self.fixture_id,
+                FixtureContract::Baseline.as_str()
             ));
         }
         expect_str(
@@ -576,8 +609,9 @@ impl Fixture {
     fn evidence_state(&self) -> Result<EvidenceState, String> {
         let value = self.evidence_state.as_deref().ok_or_else(|| {
             format!(
-                "{}: schema_version 2 requires evidence_state",
-                self.fixture_id
+                "{}: fixture_contract \"{}\" requires evidence_state",
+                self.fixture_id,
+                FixtureContract::Cache.as_str()
             )
         })?;
         EvidenceState::parse(value)
@@ -716,16 +750,18 @@ struct FixtureTolerance {
 }
 
 fn run_fixture(fixture: &Fixture) -> Result<FixtureResult, String> {
-    let execution_mode = match fixture.schema_version {
-        1 => ExecutionMode::Solve,
-        2 => fixture.execution_mode()?,
-        _ => return Err("fixture must be validated before running".to_owned()),
+    let execution_mode = match fixture.fixture_contract {
+        FixtureContract::Baseline => ExecutionMode::Solve,
+        FixtureContract::Cache => fixture.execution_mode()?,
+        FixtureContract::Constrained => {
+            return Err("fixture must be validated before running".to_owned());
+        }
     };
     let mut result = FixtureResult::new(fixture.fixture_id.clone());
     // Outer iterations per solve path, for RFC 031 difficulty reporting.
     let mut result_paths: Vec<(&'static str, Option<u32>)> = Vec::new();
-    match (fixture.schema_version, execution_mode) {
-        (1, ExecutionMode::Solve) => {
+    match (fixture.fixture_contract, execution_mode) {
+        (FixtureContract::Baseline, ExecutionMode::Solve) => {
             let device = run_device(fixture)?;
             let cluster = run_cluster(fixture)?;
             result_paths.push(("device", device.iterations));
@@ -737,7 +773,7 @@ fn run_fixture(fixture: &Fixture) -> Result<FixtureResult, String> {
             result.expected_failure_match =
                 compare_failure(fixture, &[("device", &device), ("cluster", &cluster)]);
         }
-        (2, ExecutionMode::Solve) if fixture.expected.error == "none" => {
+        (FixtureContract::Cache, ExecutionMode::Solve) if fixture.expected.error == "none" => {
             let device = run_device(fixture)?;
             let cluster_validate_all = run_cluster(fixture)?;
             let cluster_cached = run_cluster_cached(fixture)?;
@@ -762,12 +798,12 @@ fn run_fixture(fixture: &Fixture) -> Result<FixtureResult, String> {
             );
             result.expected_failure_match = CategoryResult::NotApplicable;
         }
-        (2, ExecutionMode::Solve) => {
+        (FixtureContract::Cache, ExecutionMode::Solve) => {
             let cluster_cached = run_cluster_cached(fixture)?;
             result.expected_failure_match =
                 compare_failure(fixture, &[("cluster_cached", &cluster_cached)]);
         }
-        (2, ExecutionMode::CacheInsert) => {
+        (FixtureContract::Cache, ExecutionMode::CacheInsert) => {
             let insertion = run_cache_insert(fixture)?;
             result.expected_failure_match =
                 compare_failure(fixture, &[("cache_insert", &insertion)]);
@@ -1477,6 +1513,115 @@ mod tests {
         assert_eq!(fixtures.len(), 13);
     }
 
+    /// RFC 058 A′ proof R2: the partition by count, read from the real corpus
+    /// rather than assumed — A′'s churn is nominal, so a fixture that quietly
+    /// changed contract would still pass a green suite otherwise.
+    #[test]
+    fn the_contract_partition_matches_the_real_corpus() {
+        let mut counts: std::collections::BTreeMap<&'static str, u32> =
+            std::collections::BTreeMap::new();
+        for suite in ["smoke", "extended", "adversarial"] {
+            for path in fixture_paths(&corpus_root().join(suite)) {
+                let src = fs::read_to_string(&path).unwrap();
+                let contract = fixture_contract_of(&src).unwrap_or_else(|| {
+                    panic!("{}: no recognizable fixture_contract", path.display())
+                });
+                *counts.entry(contract.as_str()).or_insert(0) += 1;
+            }
+        }
+        assert_eq!(counts.get("baseline").copied().unwrap_or(0), 4);
+        assert_eq!(counts.get("cache").copied().unwrap_or(0), 9);
+        assert_eq!(counts.get("constrained").copied().unwrap_or(0), 48);
+        assert_eq!(counts.values().sum::<u32>(), 61);
+    }
+
+    /// RFC 058 S2 proof, freeze item 5: baseline/cache fixtures are always
+    /// diagonal-sourced by construction (no general-form key exists for
+    /// them), and every constrained fixture in the corpus is diagonal-sourced
+    /// too — so symmetry coverage is `NotApplicable` for all 61. A different
+    /// count means S1's translation is not doing what §4.1 says; this asserts
+    /// the number rather than adjusting it.
+    #[test]
+    fn every_fixture_in_the_corpus_is_symmetry_not_applicable() {
+        let baseline_and_cache = load_fixtures("smoke").unwrap().len();
+        let mut general_form = 0u32;
+        let mut diagonal_sourced = 0u32;
+        for suite in ["smoke", "extended", "adversarial"] {
+            for fixture in load_constrained_fixtures(suite).unwrap() {
+                if fixture.uses_general_objective_form() {
+                    general_form += 1;
+                } else {
+                    diagonal_sourced += 1;
+                }
+            }
+        }
+        assert_eq!(
+            general_form, 0,
+            "a general-form fixture would be symmetry-Checked, not NotApplicable"
+        );
+        assert_eq!(baseline_and_cache as u32 + diagonal_sourced, 61);
+    }
+
+    /// RFC 058 A′ proof R1: a fixture declaring `fixture_contract = "cache"`
+    /// but carrying constrained-shaped `[problem]` content (`constraint_matrix`,
+    /// `constraint_rhs`) and top-level fields (`constraints`, `variant`) must not
+    /// be claimed by the constrained runner, and must be refused by the
+    /// baseline/cache runner on contract grounds, naming the contract.
+    #[test]
+    fn a_mis_contracted_fixture_is_refused_on_contract_grounds_not_claimed_elsewhere() {
+        let src = r#"
+fixture_contract = "cache"
+fixture_id = "scratch-r1-contract-mismatch"
+suite = "smoke"
+problem_class = "box_quadratic_diagonal"
+solver_family = "projected_first_order"
+dimension = 2
+scalar_family = "float"
+validation_state = "respect-backend-validation-state"
+conformance_groups = ["cluster-reference-smoke"]
+constraints = 1
+variant = "solve"
+
+[config]
+max_iterations = 4
+tolerance = 0.000001
+step_scale = 1.0
+
+[problem]
+lower = [-1.0, -1.0]
+upper = [1.0, 1.0]
+initial = [0.0, 0.0]
+quadratic_diag = [1.0, 1.0]
+center = [0.25, -0.5]
+constraint_matrix = [1.0, 1.0]
+constraint_rhs = [1.0]
+
+[expected]
+status = "error"
+termination = "not-applicable"
+solution = []
+error = "invalid-input"
+
+[tolerance]
+solution_abs = 0.00001
+solution_rel = 0.00001
+objective_abs = "not-applicable"
+residual_abs = "not-applicable"
+"#;
+        // Not claimed by the constrained runner: its routing predicate is the
+        // declared contract, not the shape of the content.
+        assert_ne!(fixture_contract_of(src), Some(FixtureContract::Constrained));
+        // Refused by the baseline/cache runner, on contract grounds.
+        let fixture: Fixture = toml::from_str(src).unwrap();
+        let err = fixture
+            .validate("smoke")
+            .expect_err("a cache fixture missing evidence_state must be refused");
+        assert!(
+            err.contains("cache"),
+            "refusal does not name the contract: {err}"
+        );
+    }
+
     #[test]
     fn constrained_fixtures_parse_validate_and_all_pass() {
         let fixtures = load_constrained_fixtures("smoke").unwrap();
@@ -1640,7 +1785,7 @@ mod tests {
     fn schema_v1_rejects_evidence_state() {
         let mut fixture = inline_fixture(
             r#"
-schema_version = 1
+fixture_contract = "baseline"
 fixture_id = "schema-v1-evidence"
 suite = "smoke"
 execution_mode = "solve"
@@ -1661,7 +1806,7 @@ conformance_groups = ["device-reference-smoke", "cluster-reference-smoke"]
     fn schema_v2_requires_valid_evidence_state() {
         let fixture = inline_fixture(
             r#"
-schema_version = 2
+fixture_contract = "cache"
 fixture_id = "schema-v2-missing-evidence"
 suite = "smoke"
 execution_mode = "solve"
@@ -1680,7 +1825,7 @@ conformance_groups = ["cluster-reference-smoke"]
     fn schema_v2_rejects_execution_mode_contradiction() {
         let fixture = inline_fixture(
             r#"
-schema_version = 2
+fixture_contract = "cache"
 fixture_id = "schema-v2-contradiction"
 suite = "smoke"
 execution_mode = "cache-insert"

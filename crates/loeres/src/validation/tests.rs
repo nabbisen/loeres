@@ -1,8 +1,8 @@
 //! Tests for the validation-state vocabulary (RFC 012).
 
 use super::{
-    FiniteCoverage, TrustKind, TrustToken, TrustedByCaller, ValidationCoverage, ValidationScope,
-    ValidationState,
+    FiniteCoverage, SymmetryCoverage, TrustKind, TrustToken, TrustedByCaller, ValidationCoverage,
+    ValidationScope, ValidationState,
 };
 
 #[test]
@@ -10,6 +10,7 @@ fn scope_bits_are_distinct() {
     assert_ne!(ValidationScope::FINITE, ValidationScope::PROBLEM_CONFIG);
     assert_ne!(ValidationScope::PROBLEM_CONFIG, ValidationScope::PRELOOP);
     assert_ne!(ValidationScope::FINITE, ValidationScope::PRELOOP);
+    assert_ne!(ValidationScope::PRELOOP, ValidationScope::SYMMETRY);
     assert_eq!(ValidationScope::empty(), ValidationScope::EMPTY);
 }
 
@@ -35,15 +36,18 @@ fn scope_union_intersect_contains() {
 #[test]
 fn all_is_release_local_composition() {
     // ALL is composed from the current bits, not assumed to be 0xff.
+    // RFC 058 S2 adds SYMMETRY to this release's composition.
     assert_eq!(
         ValidationScope::ALL,
         ValidationScope::FINITE
             .union(ValidationScope::PROBLEM_CONFIG)
             .union(ValidationScope::PRELOOP)
+            .union(ValidationScope::SYMMETRY)
     );
     assert!(ValidationScope::ALL.contains(ValidationScope::FINITE));
     assert!(ValidationScope::ALL.contains(ValidationScope::PROBLEM_CONFIG));
     assert!(ValidationScope::ALL.contains(ValidationScope::PRELOOP));
+    assert!(ValidationScope::ALL.contains(ValidationScope::SYMMETRY));
 }
 
 #[test]
@@ -59,8 +63,9 @@ fn trust_token_roundtrip() {
 
 #[test]
 fn coverage_records_scope_and_finite() {
-    let c = ValidationCoverage::new(ValidationScope::ALL, FiniteCoverage::Checked);
-    assert_eq!(c.scope(), ValidationScope::ALL);
+    let requested = ValidationScope::PROBLEM_CONFIG.union(ValidationScope::PRELOOP);
+    let c = ValidationCoverage::new(requested, FiniteCoverage::Checked);
+    assert_eq!(c.scope(), requested.union(ValidationScope::FINITE));
     assert_eq!(c.finite(), FiniteCoverage::Checked);
     let na = ValidationCoverage::new(ValidationScope::PRELOOP, FiniteCoverage::NotApplicable);
     assert_eq!(na.finite(), FiniteCoverage::NotApplicable);
@@ -75,6 +80,35 @@ fn coverage_normalizes_finite_into_scope() {
     assert!(c.scope().contains(ValidationScope::PRELOOP));
     let na = ValidationCoverage::new(ValidationScope::empty(), FiniteCoverage::NotApplicable);
     assert!(na.scope().contains(ValidationScope::FINITE));
+}
+
+#[test]
+fn symmetry_coverage_is_distinct() {
+    assert_ne!(SymmetryCoverage::Checked, SymmetryCoverage::NotApplicable);
+}
+
+#[test]
+fn new_defaults_symmetry_to_not_applicable_so_a_caller_who_does_not_ask_sees_no_change() {
+    let c = ValidationCoverage::new(ValidationScope::ALL, FiniteCoverage::Checked);
+    assert_eq!(c.symmetry(), SymmetryCoverage::NotApplicable);
+    assert!(!c.scope().contains(ValidationScope::SYMMETRY));
+}
+
+#[test]
+fn with_symmetry_normalizes_the_scope_bit_in_both_directions() {
+    let checked = ValidationCoverage::new(ValidationScope::EMPTY, FiniteCoverage::Checked)
+        .with_symmetry(SymmetryCoverage::Checked);
+    assert_eq!(checked.symmetry(), SymmetryCoverage::Checked);
+    assert!(checked.scope().contains(ValidationScope::SYMMETRY));
+
+    // Round-tripping back to NotApplicable clears the bit again — the scope
+    // bit and the `symmetry` field can never contradict, the same way `new`
+    // holds for `finite`.
+    let cleared = checked.with_symmetry(SymmetryCoverage::NotApplicable);
+    assert_eq!(cleared.symmetry(), SymmetryCoverage::NotApplicable);
+    assert!(!cleared.scope().contains(ValidationScope::SYMMETRY));
+    // finite is untouched by with_symmetry.
+    assert_eq!(cleared.finite(), FiniteCoverage::Checked);
 }
 
 #[test]

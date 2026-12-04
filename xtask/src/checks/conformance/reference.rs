@@ -101,9 +101,21 @@ fn subsets(pool: usize, k: usize) -> Vec<Vec<usize>> {
 /// Rows of `A` alone are tried first (box multipliers zero; the box is still
 /// checked for feasibility), then, for small `n`, the box faces as well. Either
 /// way a KKT point found is the unique optimum.
+/// Diagonal-only by construction (it divides by `quadratic_diag` directly), so
+/// callers must not call this on a general-form fixture — see
+/// `ConstrainedFixture::uses_general_objective_form` and skip those first,
+/// the same way an oversized `n` is skipped rather than compared.
 fn optimum(f: &ConstrainedFixture) -> Option<Vec<f64>> {
     let n = f.dimension;
     let p = &f.problem;
+    let diag = p
+        .quadratic_diag
+        .as_ref()
+        .expect("optimum() is diagonal-only; the caller must skip general-form fixtures");
+    let center = p
+        .center
+        .as_ref()
+        .expect("optimum() is diagonal-only; the caller must skip general-form fixtures");
     let rows = rows_of(f);
     let feasible = |x: &[f64]| {
         rows.g
@@ -111,8 +123,8 @@ fn optimum(f: &ConstrainedFixture) -> Option<Vec<f64>> {
             .zip(&rows.h)
             .all(|(g, h)| g.iter().zip(x).map(|(a, b)| a * b).sum::<f64>() <= h + SLACK)
     };
-    if feasible(&p.center) {
-        return Some(p.center.clone());
+    if feasible(center) {
+        return Some(center.clone());
     }
     let mut pools = vec![rows.from_a];
     if n <= 6 {
@@ -125,17 +137,13 @@ fn optimum(f: &ConstrainedFixture) -> Option<Vec<f64>> {
                     .iter()
                     .map(|&i| {
                         set.iter()
-                            .map(|&l| {
-                                (0..n)
-                                    .map(|j| rows.g[i][j] * rows.g[l][j] / p.quadratic_diag[j])
-                                    .sum()
-                            })
+                            .map(|&l| (0..n).map(|j| rows.g[i][j] * rows.g[l][j] / diag[j]).sum())
                             .collect()
                     })
                     .collect();
                 let rhs: Vec<f64> = set
                     .iter()
-                    .map(|&i| (0..n).map(|j| rows.g[i][j] * p.center[j]).sum::<f64>() - rows.h[i])
+                    .map(|&i| (0..n).map(|j| rows.g[i][j] * center[j]).sum::<f64>() - rows.h[i])
                     .collect();
                 let Some(lambda) = solve(gram, rhs) else {
                     continue;
@@ -150,7 +158,7 @@ fn optimum(f: &ConstrainedFixture) -> Option<Vec<f64>> {
                             .zip(&lambda)
                             .map(|(&i, &l)| l * rows.g[i][j])
                             .sum();
-                        p.center[j] - pull / p.quadratic_diag[j]
+                        center[j] - pull / diag[j]
                     })
                     .collect();
                 if feasible(&x) {
@@ -170,21 +178,13 @@ fn all_suites() -> Vec<ConstrainedFixture> {
     all
 }
 
-/// The fixture's objective, restated as a dense `DenseQp`: `Q = diag(quadratic_diag)`,
-/// `c_i = -quadratic_diag_i · center_i` (so `½xᵀQx + cᵀx` equals the fixture's
-/// `½ Σ qᵢ(xᵢ − tᵢ)²` up to the constant the KKT conditions do not see).
+/// The fixture's objective, restated as a dense `DenseQp`, via the same
+/// effective-`(Q, c)` the runner itself uses (`½xᵀQx + cᵀx`, up to the
+/// constant the KKT conditions do not see) — correct for either objective
+/// form, sugar or general.
 fn dense_equivalent(f: &ConstrainedFixture) -> super::super::exact::DenseQp {
     let p = &f.problem;
-    let c: Vec<f64> = p
-        .quadratic_diag
-        .iter()
-        .zip(&p.center)
-        .map(|(q, t)| -(q * t))
-        .collect();
-    let mut q = vec![0.0; f.dimension * f.dimension];
-    for (i, d) in p.quadratic_diag.iter().enumerate() {
-        q[i * f.dimension + i] = *d;
-    }
+    let (q, c) = f.objective_matrices();
     super::super::exact::DenseQp {
         n: f.dimension,
         q,
@@ -203,13 +203,19 @@ fn dense_equivalent(f: &ConstrainedFixture) -> super::super::exact::DenseQp {
 /// deviation figures depend on `checks::exact::exact_optimum` being right.
 ///
 /// Fixtures with `dimension > checks::exact::MAX_N` are outside the dense enumeration's
-/// scope (RFC 037 §5.6) and are skipped, not treated as a disagreement.
+/// scope (RFC 037 §5.6) and are skipped, not treated as a disagreement. A general-form
+/// fixture (RFC 058 S1) is outside the *separable* reference's scope — `optimum()` is
+/// diagonal-only by construction — and is skipped the same way; the dense reference
+/// still runs on it via `dense_equivalent`, just not cross-checked against the other one.
 #[test]
 fn the_dense_enumeration_agrees_with_the_separable_reference_on_every_fixture_in_scope() {
     let mut checked = 0;
     let mut largest_disagreement: f64 = 0.0;
     for f in all_suites() {
-        if f.variant != "solve" || f.dimension > super::super::exact::MAX_N {
+        if f.variant != "solve"
+            || f.dimension > super::super::exact::MAX_N
+            || f.uses_general_objective_form()
+        {
             continue;
         }
         let diagonal = optimum(&f);

@@ -30,11 +30,11 @@ pub mod validation;
 pub use access::{
     ContiguousMatrixAccess, ContiguousVectorAccess, ContiguousVectorAccessMut, MatrixAccess,
     MatrixAccessMut, MatrixView, MatrixViewMut, VectorAccess, VectorAccessMut, VectorView,
-    VectorViewMut,
+    VectorViewMut, require_symmetric,
 };
 pub use diagnostic::{DiagnosticCode, DiagnosticSnapshot};
 pub use dimension::{Dim2, DimensionKind};
-pub use error::{SolverError, error_code_to_str};
+pub use error::{SolverError, error_code_to_str, refusal_vocabulary_case};
 pub use problem::{
     BoxBounds, CurvatureBounds, LinearInequalities, ProgramShape, QuadraticObjective,
     QuadraticProgram,

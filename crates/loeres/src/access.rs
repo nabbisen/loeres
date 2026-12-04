@@ -27,6 +27,7 @@ mod tests;
 
 pub use matrix::{
     ContiguousMatrixAccess, MatrixAccess, MatrixAccessMut, MatrixView, MatrixViewMut,
+    require_symmetric,
 };
 pub use vector::{
     ContiguousVectorAccess, ContiguousVectorAccessMut, VectorAccess, VectorAccessMut, VectorView,
