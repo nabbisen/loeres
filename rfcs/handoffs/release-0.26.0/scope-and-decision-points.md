@@ -1,7 +1,12 @@
 # Release 0.26.0 — scope and decision points
 
-**Status.** Planning. No slice has landed; no RFC is written. The workspace is at `0.25.3`, a
-placeholder opened by `0.25.2`'s post-release commit.
+~~**Status.** Planning. No slice has landed; no RFC is written.~~ **Status, 2026-12-04:**
+**every slice in §1 has landed and been accepted** — §1.1-§1.4 by RFC 058 (review 143),
+§1.5-§1.6 by RFC 059 (reviews 141-142) — and **§3's three decision points are settled**
+(see [`cut-plan.md`](cut-plan.md) §3, which records that §3.2's answer arrived by
+elimination rather than by preference). The cut is authorized by the owner and planned in
+[`cut-plan.md`](cut-plan.md). The workspace is still at `0.25.3`, a **patch** placeholder
+opened by `0.25.2`'s post-release commit, so the cut carries a version bump — cut plan §4.
 
 **Whose file this is: the architect's.** The schedule and the scope recommendation are mine; the
 authorization, and the three decision points in §3, are the owner's.
