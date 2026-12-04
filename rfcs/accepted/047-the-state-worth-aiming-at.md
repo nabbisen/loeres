@@ -16,6 +16,43 @@ This RFC states a destination and the properties that would constitute arriving.
 no implementation**, authorizes no slice, and adds no gate. Each later theme is its own RFC and
 is answerable to §2 and §3 of this one.
 
+## 0.1 Amendment 1 (2026-12-04)
+
+**Defect.** §3.1's property-**E** evidence went stale when RFC 058 shipped, and in three ways
+rather than the one I had flagged. **Change.** §3.1's measurement paragraph is struck and restated
+in place. **Reason.** This RFC is in `rfcs/accepted/` and is current-facing; property **G** turns
+property **B** on the project's own documents, so a false present-tense measurement here is the
+thing this RFC itself forbids.
+
+### A1.1 What went stale, measured 2026-12-04
+
+1. **"Across all 61 fixtures"** — the corpus holds **62** since RFC 058 Amendment 6's
+   correlated-`Q` fixture. This was the one consequence RFC 058 A6.5 predicted.
+2. **"spanning schema versions 1, 2 and 3"** — RFC 058 Option A′ replaced `schema_version` with
+   **`fixture_contract`** (`baseline`, `cache`, `constrained`). The phrase names a key the tree no
+   longer has. **A6.5 did not predict this one**, and architect review 144 found it while fixing
+   the first.
+3. **"uniform with a strictly additive extension … No key is renamed, dropped or redefined"** — the
+   substantive one. RFC 058 S1 added `quadratic`/`linear` as an objective form **mutually exclusive**
+   with `quadratic_diag`/`center`, so the corpus's grammar is uniform *per contract* with one
+   exclusive choice, not a single additive schema. And A′ did rename a key, at the top level rather
+   than inside the tables this sentence scopes to.
+
+### A1.2 Property E is better satisfied, not worse
+
+Worth stating so the strike is not read as a retreat. §3.1's concern was that **E** — the map from
+a declarative file to a `QuadraticObjective` — might be an aspiration. RFC 058 S1 exists *because*
+that map held one way only: every sugar file was a `QuadraticObjective` while most
+`QuadraticObjective`s were no file. A general `Q` is now expressible and one fixture exercises it,
+so **E** holds more widely than when this was recorded. What changed is the shape of the evidence,
+not its direction.
+
+### A1.3 Scope of this amendment
+
+§3.1's measurement paragraph only. No property is restated, no anti-goal is touched, and §2.2's
+problem-class statement — which RFC 058 was written to honour — is unchanged. This RFC remains
+**Accepted (design frozen 2026-10-29)**; Phases IV-VI remain unimplemented.
+
 ## 1. Why a destination needs to be tracked
 
 This project's evidence apparatus is unusually complete and points inward. Twenty gates, a
@@ -116,12 +153,21 @@ currency check over that file is a blocklist of phrases each added after an earl
 
 ### 3.1 Property E is satisfiable, measured
 
-Recorded here because E was the property most at risk of being an aspiration. Across all 61
+Recorded here because E was the property most at risk of being an aspiration. ~~Across all 61
 fixtures of `conformance/`, spanning schema versions 1, 2 and 3 and both solver families, the
 `[problem]` and `[config]` tables are **uniform with a strictly additive extension**: five
 problem keys and three config keys in every fixture, plus a constraint block in the 48 fixtures
 that have constraints. No key is renamed, dropped or redefined across the three versions
-(architect review 114 §5).
+(architect review 114 §5).~~ **Superseded 2026-12-04 by RFC 058 — see `## 0.1 Amendment 1`.** As
+measured then: **62** fixtures across the three contracts `baseline` (4), `cache` (9) and
+`constrained` (49) — RFC 058 Option A′ replaced the `schema_version` key with `fixture_contract`,
+so the "three versions" above no longer name anything in the tree. The `[problem]` and `[config]`
+tables remain uniform **per contract**, with three config keys and five problem keys plus a
+constraint block where constraints exist; but the extension is **no longer strictly additive**,
+because RFC 058 S1 added `quadratic`/`linear` as an objective form **mutually exclusive** with the
+`quadratic_diag`/`center` sugar. One fixture uses it. Property **E** is better satisfied than when
+this was written, not worse — S1 exists because E's map held one way only — but the evidence is a
+uniform-per-contract corpus with one exclusive choice, not a single additive schema.
 
 So a declarative description of this library's problems is known to be small, sufficient and
 already gated, and its keys map onto `BoxBounds` and `LinearInequalities` directly. **The

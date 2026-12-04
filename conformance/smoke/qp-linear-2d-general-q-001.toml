@@ -36,10 +36,14 @@ variant = "solve"
 # step_scale: 1/lambda_max(Q). lambda_max(Q) = 3 (eigenvalues 1, 3) exactly,
 # since Q's Gershgorin row-sum bound U = max(|2|+|1|, |1|+|2|) = 3 is tight
 # here. step_scale = 1/3 is well inside the provably-convergent band
-# alpha < 2/U = 2/3 (RFC 058 Amendment 6, A6.4). Copying the diagonal
-# convention step_scale = 1/max(Q_ii) = 1/2 would NOT be provably
-# convergent for this correlated Q (2/L = 1 > 2/U = 2/3): the diagonal
-# rule is the trap A6.4 warns against.
+# alpha < 2/U = 2/3 (RFC 058 Amendment 6, A6.4). The step is taken from
+# lambda_max because that is the rule sound for every correlated Q, not
+# because the diagonal rule fails here: 1/max(Q_ii) = 1/2 is ALSO inside
+# the convergent band for this Q (1/2 < 2/3). The diagonal rule leaves
+# that band only when 1/max(Q_ii) >= 2/lambda_max, i.e. when
+# lambda_max >= 2*max(Q_ii); here 3 < 4, so it does not. A6.4's trap is
+# real in general and does not bite this instance -- corrected by
+# architect review 144, whose own Amendment 6 wording overstated it.
 
 [config]
 max_iterations = 5000

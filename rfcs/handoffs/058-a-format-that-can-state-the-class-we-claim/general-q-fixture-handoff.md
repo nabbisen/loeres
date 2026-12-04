@@ -55,7 +55,10 @@ you choose `n = 3`; keep `general-q`).
 
 Every existing header records `step_scale … = 1/max(q)`. **That is a diagonal identity. Do not copy
 it.** For a diagonal `Q`, `maxᵢ Qᵢᵢ = λ_max`; for a correlated `Q`, `λ_max(Q)` can exceed
-`maxᵢ Qᵢᵢ`, so the diagonal rule yields a step that does not converge.
+`maxᵢ Qᵢᵢ`, so ~~the diagonal rule yields a step that does not converge~~ **the diagonal rule
+carries no convergence guarantee — corrected by architect review 144: it leaves the
+provably-convergent band only when `λ_max ≥ 2·maxᵢ Qᵢᵢ`, so for some correlated `Q` it is
+incidentally safe and for others it is not. Choosing from `λ_max` is sound either way.**
 
 Choose the step from **`λ_max(Q)`**, or from a Gershgorin-safe upper bound, and **state in the
 header which you used and its value.** If the solve does not converge, the step is the first thing

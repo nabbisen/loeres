@@ -557,10 +557,16 @@ correlated `Q` is the first fixture where S2's check has something to catch.
 ### A6.4 The trap: `1/max(q)` is a diagonal identity, not the step rule
 
 Every constrained fixture's header records `step_scale … = 1/max(q)`. **For a diagonal `Q` that is
-`1/λ_max`; for a correlated `Q` it is not,** because `λ_max(Q)` can exceed `maxᵢ Qᵢᵢ`. Copying the
-convention would produce a fixture that does not converge — and, worse, invites "fixing" it by
-loosening a tolerance. The step must be chosen from `λ_max(Q)` or a Gershgorin-safe bound, and the
-header must state which, with the value.
+`1/λ_max`; for a correlated `Q` it is not,** because `λ_max(Q)` can exceed `maxᵢ Qᵢᵢ`. ~~Copying
+the convention would produce a fixture that does not converge~~ — **that was too strong, and it
+propagated into the fixture's own header before architect review 144 measured it.** The diagonal
+rule gives a *larger* step, and it leaves the provably-convergent band `α < 2/U` only when
+`1/maxᵢ Qᵢᵢ ≥ 2/λ_max`, that is when **`λ_max ≥ 2·maxᵢ Qᵢᵢ`** — strong correlation. For the
+authorized fixture's `Q = [[2,1],[1,2]]`, `λ_max = 3 < 4 = 2·2`, so the diagonal rule would have
+been convergent for it too. The trap is that the diagonal rule carries **no guarantee** for a
+correlated `Q`, not that it always fails; and a step chosen without a bound invites "fixing" a
+non-convergence by loosening a tolerance. The step must be chosen from `λ_max(Q)` or a
+Gershgorin-safe bound, and the header must state which, with the value.
 
 ### A6.5 Consequences, enumerated so none is discovered late
 
