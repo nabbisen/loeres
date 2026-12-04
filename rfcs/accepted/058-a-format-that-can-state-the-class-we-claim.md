@@ -361,6 +361,82 @@ stays as written per A2.2.
 freeze as amended. Every other provision of RFC 058 is unchanged, including the open freeze
 measurement that makes S2's device cost the implementer's first task.
 
+## 0.4 Amendment 4 (2026-12-04)
+
+**Defect.** §4.5 item 3 — the one measurement the freeze left open, and therefore the one the
+implementation handoff was blocked on. **Change.** Item 3 is measured and closed; its two proposed
+branches are both struck as unnecessary. **Reason.** The freeze named this as the implementer's
+first task; measuring it before the handoff is written is cheaper than handing over a branch point.
+
+### A4.1 The measurement
+
+| Crate | Files referencing `ValidationScope` / `ValidationCoverage` |
+| --- | --- |
+| `loeres` | 3 (`lib.rs`, `validation.rs`, `validation/tests.rs`) — where they are **defined** |
+| `loeres-cluster` | 11 — the only **consumer** |
+| `loeres-device` | **0** |
+| `loeres-backend-static` | **0** |
+| `loeres-backend-std` | **0** |
+
+`device-size-reference/src/lib.rs` (138 lines) builds a `Problem` and calls
+`solve_constrained_projected_first_order`; it names no validation type and calls no validation path.
+
+### A4.2 Item 3's mechanism was right and its implication was wrong
+
+Item 3 predicted that `size-budget` would "pass without having measured anything", and inferred
+that a green budget would therefore be "evidence about the reference build, not about S2" — the
+unasserted-assertion shape. **The mechanism is correct: the budget will not measure S2.** The
+implication does not follow.
+
+S2's symmetry check is reachable only through `ValidationScope`, whose sole consumer is
+`loeres-cluster`, and **`xtask/src/checks/zero_bleed.rs:24` already forbids the edge
+`loeres-device -> loeres-cluster`**. So S2 cannot reach the device path, and that unreachability is
+held by a gate that exists today rather than by this RFC's inference. A green `size-budget` after
+S2 is therefore **correct evidence about a real absence**, not a vacuous pass: the thing it would
+measure is absent by a gated construction.
+
+**The residual risk is accidental reachability, and it is also already gated.** The `SYMMETRY` bit
+and the check function land in `loeres`, which `loeres-device` does depend on, so they sit in the
+device path's dependency graph. An uncalled function contributes no `.text`; if a later change made
+it reachable from a device entry point, `size-budget`'s ~1 073 bytes of headroom over
+`REFERENCE_BASELINE_BYTES = 10_736` is what catches it. Nothing new is needed for that.
+
+### A4.3 What this dissolves
+
+Three options were available once item 3's answer was known, and **all three are now moot**: adding
+a validation call to `device-size-reference` and rebaselining `REFERENCE_BASELINE_BYTES` (which
+would have changed the meaning of a shipped constraint and required a monotonicity argument under
+roadmap §1.5); measuring S2's device cost out of band and recording that the standing budget does
+not cover it (a claim with no standing gate); or adding a second reference instantiation with its
+own baseline (a new crate and new gate surface). **None is required**, so none is proposed. The
+device budget is untouched, no baseline moves, and no claim is left ungated.
+
+### A4.4 Property F, stated rather than assumed
+
+RFC 047 property **F** reads: "The device path's guarantees **survive the front door** — nothing new
+reaches `loeres`, `loeres-backend-static` or `loeres-device`." S2 does add a scope bit and an
+opt-in check to **`loeres`**, so the sentence is engaged and should not be waved past.
+
+The position this RFC takes, now measurable rather than asserted: F is a constraint on what the
+front door pushes into the edge crates, S2 is not the front door, and S2's new surface is opt-in,
+consumed only by `loeres-cluster`, and unreachable from `loeres-device` and both backends by
+`zero_bleed.rs:24` plus a zero-byte contribution to the reference build. **The device path's
+guarantees are unchanged in substance, which is what F protects.** A reader who takes F's clause
+literally — *nothing* new in `loeres`, full stop — would reach a different answer, and that reading
+is the owner's to impose if he wants it; §4.2 already named F as S2's constraint, and the freeze
+authorized S2 on that basis.
+
+### A4.5 Consequence for the implementation
+
+S2 is **unblocked**, and the handoff may cover all of S1-S4 together with Option A′. What the
+implementation must *not* do is make the symmetry check reachable from `loeres-device`, either
+backend, or `device-size-reference` — not because a new assertion forbids it, but because
+`zero-bleed` and `size-budget` both already would, and a change that tripped either is a design
+error rather than a budget negotiation.
+
+**Authorization.** Unchanged and now complete: RFC 058 is frozen with **no** open measurement, the
+schema mechanic is Option A′ per Amendment 3, and S1-S4 are authorized as written.
+
 ## 1. Summary
 
 RFC 047 §2.2 states the problem class and binds it to "every user-facing document **and every
@@ -523,8 +599,10 @@ fixtures move with it in this slice, so exactly one grammar is live", citing RFC
 Measurement on 2026-12-03 falsified both halves: **48** of 61 fixtures are at schema 3, and three
 contracts are live rather than one, because `schema_version` selects a fixture contract rather
 than naming a format generation. A1.1 records what each contract requires and carries the three
-options with their costs. **No schema mechanic is authorized until the owner chooses.** The rest
-of S1 is unaffected.
+options with their costs. ~~**No schema mechanic is authorized until the owner chooses.**~~ **The
+owner chose Option A′ on 2026-12-04 and it is authorized — see `## 0.3 Amendment 3`.** The key is
+`fixture_contract`, with values `baseline`, `cache` and `constrained`. The rest of S1 is
+unaffected.
 
 ### 4.2 S2 — symmetry becomes a validation dimension
 
@@ -591,8 +669,9 @@ format instead of a second parser that drifts from it.
 
 ### 4.5 What must be measured before design freeze
 
-Named so the freeze is not taken on inference. **Four of the five are measured and closed, on
-2026-12-03; item 3 is the one that remains, and it is the one that matters.** Two of the four
+Named so the freeze is not taken on inference. ~~**Four of the five are measured and closed, on
+2026-12-03; item 3 is the one that remains, and it is the one that matters.**~~ **All five are now
+measured and closed; item 3 closed on 2026-12-04 — see `## 0.4 Amendment 4`.** Two of the four
 closures changed this RFC rather than confirming it, which is the argument for taking them before
 the freeze rather than during implementation.
 
@@ -616,8 +695,10 @@ the freeze rather than during implementation.
    §4.3.** The payload budget is set by `DimensionMismatch { lhs: u32, rhs: u32 }`: a `u32` pair
    fits the 16-byte cap, a `usize` pair does not. §4.3 now rests on the payload-minimalism
    convention rather than on a size claim that was false.
-3. **`size-budget` and `panic-audit` at the device profiles after S2 — and the budget will probably
-   say nothing, which is the finding.** Measured thresholds:
+3. ~~`size-budget` and `panic-audit` at the device profiles after S2 — and the budget will
+   probably say nothing, which is the finding.~~ **Measured 2026-12-04, closed, and the
+   mechanism was right while the implication was wrong — see `## 0.4 Amendment 4`.** Measured
+   thresholds:
    `xtask/src/checks/size_budget.rs` holds `DEVICE_TARGET = "thumbv7em-none-eabihf"`,
    `REFERENCE_BASELINE_BYTES = 10_736`, `REFERENCE_DELTA_FRACTION = 0.10` over `.text` and
    `.rodata`, measured on `device-size-reference` instantiated at `REFERENCE_N = 8`,
@@ -628,10 +709,13 @@ the freeze rather than during implementation.
    emits almost no instantiated code. **S2 is opt-in, so unless `device-size-reference` calls the
    validation path, S2 adds zero instantiated bytes and the budget passes without having measured
    anything.** A green `size-budget` would then be evidence about the reference build, not about
-   S2 — the same unasserted-assertion shape as the items in the scope file §1.6. **So the
-   measurement to take is first whether the reference instantiates the new code at all**, and if it
-   does not, either the reference exercises the validation path or this RFC states plainly that the
-   device cost of S2 is unmeasured. `panic-audit` and `zero-bleed` are not vacuous this way and
+   S2 — the same unasserted-assertion shape as the items in the scope file §1.6. ~~**So the
+   measurement to take is first whether the reference instantiates the new code at all**, and if
+   it does not, either the reference exercises the validation path or this RFC states plainly
+   that the device cost of S2 is unmeasured.~~ **Neither branch is needed — see
+   `## 0.4 Amendment 4`.** The validation types are consumed only by `loeres-cluster`, which
+   `zero_bleed.rs:24` already forbids `loeres-device` from depending on, so S2 cannot reach the
+   device path at all. `panic-audit` and `zero-bleed` are not vacuous this way and
    stand as written.
 4. ~~That `MatrixAccess` can present a flat row-major buffer without allocation.~~ **Measured,
    closed, and it strengthened §4.1.** `MatrixAccess` is an accessor — `dims()`,
