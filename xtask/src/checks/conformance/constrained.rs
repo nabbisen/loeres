@@ -446,13 +446,19 @@ impl ConstrainedFixture {
             )?;
         }
         self.validate_objective_form(n)?;
-        if smoke {
+        if smoke && !self.uses_general_objective_form() {
+            // RFC 058 Amendment 6: this identity requirement is a property of
+            // smoke's diagonal-sourced fixtures specifically (their pinned
+            // optima are Euclidean projections, which holds only for Q = I),
+            // not of smoke as a suite — the one general-form fixture's
+            // optimum is derived by active-set enumeration instead (see its
+            // own header) and is exempt.
             let (q, _) = self.objective_matrices();
             let is_identity =
                 (0..n).all(|i| (0..n).all(|j| q[i * n + j] == if i == j { 1.0 } else { 0.0 }));
             expect(
                 is_identity,
-                "the effective quadratic term must be the identity matrix in smoke: its closed-form optima are Euclidean projections, which holds only for Q = I",
+                "the effective quadratic term must be the identity matrix in smoke outside the general form: its closed-form optima are Euclidean projections, which holds only for Q = I",
             )?;
         } else if let Some(diag) = &self.problem.quadratic_diag {
             // Outside smoke the expected values come from an exact active-set
@@ -569,8 +575,6 @@ impl ConstrainedFixture {
     /// Whether `Q` came from the general form rather than `quadratic_diag`
     /// (RFC 058 S2: asymmetry is representable only in the general form, so
     /// `quadratic_diag`-sourced problems report symmetry `NotApplicable`).
-    /// Test-only: nothing in the runner itself needs to branch on this today.
-    #[cfg(test)]
     pub(super) fn uses_general_objective_form(&self) -> bool {
         self.problem.quadratic.is_some()
     }
@@ -1072,6 +1076,7 @@ fn compare_feasibility(
 
 #[cfg(test)]
 mod tests {
+    use super::super::load_constrained_fixtures;
     use super::*;
 
     fn fixture_from(
@@ -1328,6 +1333,49 @@ mod tests {
         assert_eq!(
             symmetry_coverage_of(&sugar),
             Ok(loeres::validation::SymmetryCoverage::NotApplicable)
+        );
+    }
+
+    fn load_general_q_fixture() -> ConstrainedFixture {
+        load_constrained_fixtures("smoke")
+            .unwrap()
+            .into_iter()
+            .find(|f| f.fixture_id == "qp-linear-2d-general-q-001")
+            .expect("the general-q fixture must be in the smoke corpus")
+    }
+
+    /// RFC 058 Amendment 6, §5 proof 3: the real general-`Q` fixture reports
+    /// symmetry `Checked`, not `NotApplicable` — the first, and (per the
+    /// corpus invariant above) only, fixture for which that is true.
+    #[test]
+    fn the_real_general_q_fixture_reports_symmetry_checked() {
+        let f = load_general_q_fixture();
+        assert!(f.uses_general_objective_form());
+        assert_eq!(
+            symmetry_coverage_of(&f),
+            Ok(loeres::validation::SymmetryCoverage::Checked)
+        );
+    }
+
+    /// RFC 058 Amendment 6, §5 proof 4: transpose-breaking the real
+    /// fixture's `Q` (so `q[0*n+1] != q[1*n+0]`) is refused with
+    /// `UnsupportedProblemStructure` — the first time S2's check has had
+    /// anything real to catch, since every other constrained fixture's `Q`
+    /// is diagonal and a diagonal matrix cannot be asymmetric.
+    #[test]
+    fn an_asymmetric_mutation_of_the_real_general_q_fixture_is_refused() {
+        let mut f = load_general_q_fixture();
+        let mut q = f.problem.quadratic.clone().unwrap();
+        let (row0_col1, row1_col0) = (1, 2); // n = 2: q[0*n+1], q[1*n+0]
+        assert_eq!(
+            q[row0_col1], q[row1_col0],
+            "the real fixture's Q must start symmetric"
+        );
+        q[row0_col1] += 1.0;
+        f.problem.quadratic = Some(q);
+        assert_eq!(
+            symmetry_coverage_of(&f),
+            Err(loeres::SolverError::UnsupportedProblemStructure)
         );
     }
 }

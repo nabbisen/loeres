@@ -366,6 +366,7 @@ const REQUIRED_CONSTRAINED: &[&str] = &[
     "qp-linear-2d-zero-row-001",
     "qp-linear-2d-trust-skip-001",
     "qp-linear-2d-hot-loop-nan-001",
+    "qp-linear-2d-general-q-001",
 ];
 
 const REQUIRED_SMOKE: &[&str] = &[
@@ -1531,18 +1532,22 @@ mod tests {
         }
         assert_eq!(counts.get("baseline").copied().unwrap_or(0), 4);
         assert_eq!(counts.get("cache").copied().unwrap_or(0), 9);
-        assert_eq!(counts.get("constrained").copied().unwrap_or(0), 48);
-        assert_eq!(counts.values().sum::<u32>(), 61);
+        assert_eq!(counts.get("constrained").copied().unwrap_or(0), 49);
+        assert_eq!(counts.values().sum::<u32>(), 62);
     }
 
-    /// RFC 058 S2 proof, freeze item 5: baseline/cache fixtures are always
-    /// diagonal-sourced by construction (no general-form key exists for
-    /// them), and every constrained fixture in the corpus is diagonal-sourced
-    /// too — so symmetry coverage is `NotApplicable` for all 61. A different
-    /// count means S1's translation is not doing what §4.1 says; this asserts
-    /// the number rather than adjusting it.
+    /// RFC 058 S2 proof, freeze item 5 as RFC 058 Amendment 6 restates it:
+    /// baseline/cache fixtures are always diagonal-sourced by construction
+    /// (no general-form key exists for them), and every constrained fixture
+    /// in the corpus is diagonal-sourced **except the one general-form
+    /// fixture Amendment 6 authorizes** — so the invariant is that every
+    /// diagonal-sourced fixture is symmetry-`NotApplicable`, every
+    /// general-form fixture is `Checked`, and the general-form set has
+    /// exactly one member. Asserting the total alone (62) would pass even if
+    /// the wrong fixture were `Checked`; asserting the split (61 / 1) is what
+    /// actually proves S1's translation reached the corpus.
     #[test]
-    fn every_fixture_in_the_corpus_is_symmetry_not_applicable() {
+    fn every_fixture_in_the_corpus_has_the_symmetry_coverage_its_objective_form_implies() {
         let baseline_and_cache = load_fixtures("smoke").unwrap().len();
         let mut general_form = 0u32;
         let mut diagonal_sourced = 0u32;
@@ -1556,10 +1561,14 @@ mod tests {
             }
         }
         assert_eq!(
-            general_form, 0,
-            "a general-form fixture would be symmetry-Checked, not NotApplicable"
+            general_form, 1,
+            "RFC 058 Amendment 6 authorizes exactly one general-form fixture"
         );
         assert_eq!(baseline_and_cache as u32 + diagonal_sourced, 61);
+        assert_eq!(
+            baseline_and_cache as u32 + diagonal_sourced + general_form,
+            62
+        );
     }
 
     /// RFC 058 A′ proof R1: a fixture declaring `fixture_contract = "cache"`

@@ -98,9 +98,12 @@ validation types it would need are already forbidden to `loeres-device` by
 corpus or in `loeres-cluster`'s production solve paths calls it today. A
 sugar-form (`quadratic_diag`-sourced) fixture reports symmetry coverage
 `NotApplicable`, never `Checked` — asymmetry is unrepresentable in that form,
-so there is nothing to check. Every one of the 61 real fixtures in this corpus
-is `NotApplicable` today, because none yet uses the general form (RFC 058
-§4.5 item 5).
+so there is nothing to check. 61 of the 62 real fixtures in this corpus are
+`NotApplicable`; the one exception is `qp-linear-2d-general-q-001.toml` (RFC
+058 Amendment 6), the one real fixture using the general form, which is
+`Checked` (RFC 058 §4.5 item 5, as Amendment 6 restates it: every
+diagonal-sourced fixture `NotApplicable`, every general-form fixture
+`Checked`, and the general-form set has exactly one member).
 
 An optional `[expected] infeasibility_evidence` asserts the kernels' heuristic hint
 (RFC 034 Amendment 2) on every path. A fixture states it only where the geometry makes the
@@ -157,9 +160,11 @@ contract exercising it, nor can a fixture carry a key the specification does
 not define for its contract (RFC 058 §4.4, amended to be keyed by contract
 rather than globally per Amendment 1.2). `xtask/src/checks/conformance/spec_keys.rs`
 measures the real corpus's key set per contract and asserts it against a
-hand-maintained specification list in both directions; its own doc comment
-explains why `quadratic`/`linear` (RFC 058 S1) are absent from the
-`constrained` specification today.
+hand-maintained specification list in both directions. `problem.quadratic`
+and `problem.linear` (RFC 058 S1's general objective form) entered the
+`constrained` specification under RFC 058 Amendment 6, once
+`qp-linear-2d-general-q-001.toml` became the one real fixture exercising
+them.
 
 **Superseding RFC 017 §11.4, as to the key's name and spelling only (RFC 058
 A3.2).** RFC 017 froze `schema_version = 2` for the cache contract and RFC 013

@@ -5,12 +5,13 @@
 //!
 //! The three `*_SPEC` lists below were not written from memory: they are the
 //! measured union of every dotted key path [`flatten_keys`] finds across the
-//! real corpus, grouped by [`FixtureContract`]. `quadratic`/`linear` (RFC 058
-//! S1's general objective form) are deliberately **absent** from
-//! `CONSTRAINED_SPEC` — no fixture in the corpus exercises them today, and
-//! §4.4 is explicit that a key cannot enter the specification without one
-//! that does. The twin-minimiser proof in `constrained.rs` builds its
-//! general-form fixture only in memory for exactly this reason.
+//! real corpus, grouped by [`FixtureContract`]. `problem.quadratic` and
+//! `problem.linear` (RFC 058 S1's general objective form) entered
+//! `CONSTRAINED_SPEC` under RFC 058 Amendment 6, once
+//! `conformance/smoke/qp-linear-2d-general-q-001.toml` became the one real
+//! fixture exercising them — §4.4 is explicit that a key cannot enter the
+//! specification without a fixture of that contract exercising it, and that
+//! fixture is why these two now may.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -55,7 +56,7 @@ const BASELINE_SPEC: &[&str] = &[
 ];
 
 /// The constrained contract's specification (RFC 027 S4 + RFC 058 S1's sugar
-/// form; the general form is not here — see the module doc).
+/// form and, since Amendment 6, its general form — see the module doc).
 const CONSTRAINED_SPEC: &[&str] = &[
     "config",
     "config.max_iterations",
@@ -82,7 +83,9 @@ const CONSTRAINED_SPEC: &[&str] = &[
     "problem.constraint_matrix",
     "problem.constraint_rhs",
     "problem.initial",
+    "problem.linear",
     "problem.lower",
+    "problem.quadratic",
     "problem.quadratic_diag",
     "problem.upper",
     "problem_class",
@@ -205,24 +208,19 @@ mod tests {
         );
     }
 
-    /// RFC 058 §4.4's own example: a key cannot enter the specification
-    /// without a fixture of that contract exercising it. `quadratic`/`linear`
-    /// are real grammar (RFC 058 S1) but no corpus fixture uses them yet, so
-    /// they must be absent from both sides — proving this test would catch a
-    /// spec/corpus drift, not just pass vacuously.
+    /// RFC 058 §4.4's own example, inverted by Amendment 6: a key cannot
+    /// enter the specification without a fixture of that contract exercising
+    /// it, and `qp-linear-2d-general-q-001.toml` is now that fixture for
+    /// `problem.quadratic`/`problem.linear` — so both keys must now be
+    /// present on both sides, not absent. Before Amendment 6 this test
+    /// asserted the opposite; the name changes with the state, not quietly.
     #[test]
-    fn the_general_objective_form_keys_are_absent_from_both_spec_and_corpus() {
+    fn the_general_objective_form_keys_are_present_in_both_spec_and_corpus() {
         let spec = spec_set(CONSTRAINED_SPEC);
         let corpus = corpus_keys().constrained;
         for key in ["problem.quadratic", "problem.linear"] {
-            assert!(
-                !spec.contains(key),
-                "{key} must not be in the specification yet"
-            );
-            assert!(
-                !corpus.contains(key),
-                "{key} must not be in the real corpus yet"
-            );
+            assert!(spec.contains(key), "{key} must be in the specification");
+            assert!(corpus.contains(key), "{key} must be in the real corpus");
         }
     }
 }
