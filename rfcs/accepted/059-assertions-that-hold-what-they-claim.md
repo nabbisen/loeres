@@ -110,6 +110,71 @@ S1's core repair, S2's refusal to claim local hash verification, S3's fallback, 
 §6 stand as frozen. No measurement touched the premise that the three gate repairs are one class,
 which §8 still records as the thing a reviewer might weigh differently.
 
+## 0.2 Amendment 2 (2026-12-04)
+
+Made while Accepted, under RFC 000's in-place-amendment rule, **after the first implementation and
+before it is accepted**. Evidence: architect review 141, which measured the implementation at
+`d9bc715`.
+**Amendments 1 and 2 must both be named in the Status line when this file moves to `rfcs/done/`.**
+
+**This amendment corrects an architect error, not an implementation one.** The implementer built
+exactly what Amendment 1's §3.1 specified, then measured that the specification does not do what it
+claims and reported it. The claim was mine.
+
+### A2.1 The per-entry test does not hold `REQUIRED_FILES`' membership, and cannot
+
+Amendment 1 rewrote §3.1 to follow `EXAMPLE_REGISTRY`'s tests and asserted the result "still cannot
+be satisfied by deletion". **Measured: deleting an entry from `REQUIRED_FILES` deletes an iteration
+from the per-entry loop, and every test still passes.** The constant's membership is asserted by
+nothing, exactly as before.
+
+**Why the precedent does not transfer.** `xtask/src/checks/doc_currency.rs:2117-2133`'s
+`registry_symmetry_findings` is **bidirectional against the real filesystem** — it reports a
+registered name with no directory *and* a directory that is not registered — and production feeds
+it `example_directories_at(root)` (`:2044-2048`). So deleting an `EXAMPLE_REGISTRY` entry makes a
+real directory unregistered and **the gate fails**. Membership is held by the gate against reality;
+the tests only prove the gate's two directions work. I read the tests and inferred the mechanism
+instead of reading the production call, which is the same error class as RFC 058's §4.1.
+
+`require_release_inputs` holds only the required→tracked direction, and **must not** hold the
+reverse: most tracked files are not release inputs. No shaping of the per-entry test can therefore
+carry membership.
+
+**What the per-entry test does buy, and it stays.** It proves the predicate covers *every* entry it
+holds, so an implementation that silently skipped some would fail. That is a real improvement on
+the reflexive test it replaced. It is simply not what §2.1 describes, and §3.1 now says so.
+
+**Honest consequence:** `.github/workflows/no-std.yml`'s omission — the defect that occasioned this
+slice — **could recur silently** under the first implementation. §2.1's "11 of the 12 entries are
+asserted by nothing" remains true of membership until A2.2 lands.
+
+### A2.2 What closes it: the workflow subset has a reality to compare against
+
+**Every file in `.github/workflows/` must appear in `REQUIRED_FILES`.** That is the precedent's
+real mechanism — a constant checked against the filesystem — and it would have caught the original
+omission automatically, with no list to remember. It is justified by the reasoning the
+`release-page.yml` and `no-std.yml` comments already give: a workflow absent from an extraction is
+a release defect, so every workflow is a release input. The assertion runs where the other release
+inputs are checked, and names the unlisted file.
+
+**The remaining entries have no filesystem class** — `Cargo.toml`, `Cargo.lock`, `LICENSE`,
+`NOTICE`, `TERMS_OF_USE.md`, `CHANGELOG.md`, `docs/book.toml`, `rfcs/README.md`,
+`conformance/README.md`. For these, **this RFC states plainly that their membership is held by
+nothing**, rather than inventing a filesystem rule that would be false (not every `*.md` is a
+release input). Naming an unheld claim is this RFC's own thesis applied to itself; a later slice may
+take an independent list if the risk is judged worth the duplicated maintenance.
+
+### A2.3 Monotonicity and authorization
+
+**Monotonicity (roadmap §1.5).** None of the six rules is engaged: `xtask` assertions only, no
+frozen core trait, no `alloc`, no orchestration moved into core, no dynamic dispatch. No published
+crate carries `xtask`, whose `Cargo.toml:10` is `publish = false`.
+
+**Authorization.** A2.2 is authorized for implementation under the owner's 2026-12-04 freeze of
+this RFC: it repairs a slice already in scope rather than adding one, and the design here replaces
+text that was defective rather than extending the RFC's reach. The corrections handoff carries it
+together with review 141's F2 and F3.
+
 ## 1. Summary
 
 Four repairs and one tool, each measured in §2. Three of the four are **the same defect**: an
@@ -246,14 +311,19 @@ Two parts, and the second is the one that matters.
 
    S1 is that shape generalized from `.skip(1)` to **every index in turn**: for each entry,
    remove exactly that one and require `require_release_inputs` to fail, with the message naming
-   the removed path. Such a test cannot be satisfied by shrinking the constant, which is precisely
-   the property the current test lacks. **The dev team should copy `registry_symmetry_*` rather
+   the removed path. ~~Such a test cannot be satisfied by shrinking the constant, which is
+   precisely the property the current test lacks.~~ **False — corrected by `## 0.2 Amendment 2`.**
+   It proves the predicate covers every entry it holds, which is worth having, but it does **not**
+   hold the constant's membership: deleting an entry deletes an iteration. **The dev team should copy `registry_symmetry_*` rather
    than invent a shape**, and the fixture may be derived from the constant for the baseline — what
    must not be derived from it is the *expectation*.
 
-An independent literal list was this RFC's first proposal, and the precedent is better: it costs
-no duplicated maintenance and still cannot be satisfied by deletion, because the per-entry removal
-is what carries the assertion.
+~~An independent literal list was this RFC's first proposal, and the precedent is better: it
+costs no duplicated maintenance and still cannot be satisfied by deletion, because the per-entry
+removal is what carries the assertion.~~ **This paragraph was wrong and `## 0.2 Amendment 2`
+replaces it.** The `EXAMPLE_REGISTRY` precedent holds its constant's membership through the
+**gate**, bidirectionally against the filesystem — not through its tests — and
+`require_release_inputs` has no such reverse direction. A2.1 defines what actually closes §2.1.
 
 ### 3.2 S2 — `tool_gate` checks the version it names, or stops naming it
 
