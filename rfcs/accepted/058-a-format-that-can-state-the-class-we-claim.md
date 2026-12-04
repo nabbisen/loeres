@@ -437,6 +437,87 @@ error rather than a budget negotiation.
 **Authorization.** Unchanged and now complete: RFC 058 is frozen with **no** open measurement, the
 schema mechanic is Option A′ per Amendment 3, and S1-S4 are authorized as written.
 
+## 0.5 Amendment 5 (2026-12-04)
+
+**Defect.** Two of my own, both found during review of the implementation: A4.4's property-F
+reasoning covered S2 but not S3, and the implementation handoff's §8 item 2 cited a convention that
+does not apply to the predicate it was applied to. **Change.** A4.4 is extended to S3's public
+surface; the handoff item is struck and corrected in place. **Reason.** The implementation is
+accepted (review 143), and an accepted slice must not rest on an argument that covered only part of
+what shipped.
+
+### A5.1 Property F extends to S3, which A4.4 did not anticipate
+
+A4.4 argued property **F** for S2's `ValidationScope::SYMMETRY` bit and `require_symmetric`. It did
+not consider S3, because the handoff left S3's placement open and I did not foresee that the
+placement would be **forced**.
+
+It is forced: `crates/loeres/src/error.rs:16` carries `#[non_exhaustive]` on `pub enum SolverError`,
+which blocks exhaustive matching from outside the defining crate. S3's "no producible refusal goes
+unnamed" direction is enforced *by* match exhaustiveness, so the match can only live inside
+`crates/loeres`. The implementer's first draft, in `xtask`, failed to compile with `E0004`.
+
+So RFC 058 lands **two** new public symbols in a published crate, not one:
+`crates/loeres/src/lib.rs:33` exports `require_symmetric` and `:37` exports
+`refusal_vocabulary_case`. **A4.4's position extends to both and is not weakened by the second:**
+neither is reachable from `loeres-device` or either backend, neither runs in a solve loop, both are
+opt-in, and the device path measures 10 728 bytes against the 10 736 pinned baseline after the real
+implementation. The device path's guarantees are unchanged in substance, which is what F protects.
+
+**What does change is the public API of `loeres`,** which is a stability obligation rather than a
+device-budget question. A minor release permits additive public API (Semver 2.0.0 clause 7), and
+`0.26.0` is a minor, so the obligation is incurred legitimately — but it is incurred, and A4.4 did
+not say so.
+
+### A5.2 The handoff's §8 item 2 was wrong, and the error class is a repeat
+
+Handoff §8 item 2 required "numerical parity across all 61 fixtures within `epsilon = 1e-5`". The
+corpus pins `solution_abs` at **six distinct values from `1e-8` to `1e-4`**, and `1e-4` is *looser*
+than `1e-5`, so the corpus's own tolerances do not establish a uniform `1e-5`, and nothing in the
+tree measures one.
+
+**Root cause: a convention lifted out of its context.** The `1e-5` is `rfcs/README.md`'s
+"Mechanical checks required before moving an RFC" — a cross-check that moving an RFC changes no
+numbers. I applied it to per-fixture solver accuracy, a different predicate.
+
+**This is the fourth instance of one error class in this RFC's lifetime:** A1.1's misapplied RFC
+048/053 citation, A1.1's `61` reused from a different predicate, A2.1's file count assembled rather
+than measured, and now this. The first three were figures; this one is a *rule*, which widens the
+class — the lesson is not only "measure what you assert" but "re-read a convention's own statement
+of scope before citing it as a requirement."
+
+**The implementer refused to resolve it silently and was right to.** They flagged the tension,
+asserted what the tree can support, and declined to build uninstructed instrumentation. The handoff
+item is struck and corrected in place.
+
+### A5.3 The corpus half of §2.2's defect remains open — the owner's decision
+
+§2.2 stated the defect in two halves. **Closed:** the format can now state a general `Q`, and a
+general-form problem solves to its sugar twin's minimiser through the real device path. **Open:**
+all 48 constrained fixtures still write `quadratic_diag`, so the corpus still cannot express the
+class — and `spec_keys` now correctly *forbids* adding a general-form fixture without its paired
+specification entry, since S4's purpose is that the two move together.
+
+This is RFC 058's own scope choice, not an implementation shortfall: §4.5 item 5's prediction of
+**61** symmetry-`NotApplicable` fixtures only holds if no general-form fixture is added, and the
+handoff required that figure. **Whether `0.26.0` should also ship one general-`Q` fixture is the
+owner's call.** Cost: an exact rational optimum derived by active-set enumeration for a correlated
+Hessian (the corpus's standing evidentiary bar), the paired `CONSTRAINED_SPEC` entry, and an
+amendment moving §4.5 item 5's figure. Benefit: the corpus stops claiming a class no fixture
+exercises. Recorded rather than decided.
+
+### A5.4 No gate records a published crate's public API — follow-up, not this slice
+
+`xtask/src/checks/public_api.rs` is a **token scan**: it forbids `Vec<`, `String`, `std::`,
+`alloc::`, `dyn ` and two error names in the edge crates' public source. It does not record *which*
+symbols are public, so this slice widened `loeres`'s API by two symbols with every gate green and
+nothing to report it. **Pre-existing and not introduced here**, but it is a claim with no gate in a
+project that cares about semver and about APIs users cannot misread. Candidate for a later slice.
+
+**Authorization.** Unchanged. RFC 058's implementation is accepted at `6e424da` (review 143); the
+RFC stays in `rfcs/accepted/` until `0.26.0` is cut, when its Status line must name all five
+amendments.
+
 ## 1. Summary
 
 RFC 047 §2.2 states the problem class and binds it to "every user-facing document **and every

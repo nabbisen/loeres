@@ -229,7 +229,14 @@ cargo xtask check
 report, as separate asserted numbers rather than prose:
 
 1. the contract partition — **4 / 9 / 48**;
-2. numerical parity across all 61 fixtures within `epsilon = 1e-5`;
+2. ~~numerical parity across all 61 fixtures within `epsilon = 1e-5`~~ — **this item was
+   wrong; corrected 2026-12-04 by architect review 143 §2 and RFC 058 Amendment 5.** The
+   corpus pins `solution_abs` at six values from `1e-8` to `1e-4`, and `1e-4` is *looser*
+   than `1e-5`, so the corpus's own tolerances do not establish a uniform `1e-5`. The `1e-5`
+   came from `rfcs/README.md`'s RFC-move checklist and does not apply to per-fixture solver
+   accuracy. **What to assert instead:** that every fixture file's numeric content is
+   unchanged (`git diff --numstat` over all 61), and that the suite passes each fixture at
+   its own pre-existing tolerance;
 3. the symmetry-`NotApplicable` count — expected **61**.
 
 Cap concurrency: `CARGO_BUILD_JOBS=8`, `RUST_TEST_THREADS=8`. `bc` is not installed on this
