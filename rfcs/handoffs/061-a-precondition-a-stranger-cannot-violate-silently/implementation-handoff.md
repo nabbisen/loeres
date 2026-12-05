@@ -2,7 +2,9 @@
 
 **From.** architect. **Date.** 2026-12-05. **RFC.** [`rfcs/accepted/061-a-precondition-a-stranger-cannot-violate-silently.md`](../../accepted/061-a-precondition-a-stranger-cannot-violate-silently.md) (Accepted, design frozen 2026-12-05, **Amendment 1 2026-12-05 — read it first**).
 
-**Read RFC 061 §0.1 Amendment 1 before §7.** It withdraws §7's second corpus fixture and records the
+**Read RFC 061 §0.2 Amendment 2 first, then §0.1 Amendment 1.** Amendment 2 corrects a frozen
+normative predicate and adds pivoting — the design below is the amended one, and architect review
+146 explains why. **Read RFC 061 §0.1 Amendment 1 before §7.** It withdraws §7's second corpus fixture and records the
 first fixture's verified values. §7 as originally written would have you build corpus machinery this
 release does not authorize.
 
@@ -22,6 +24,11 @@ times because its steps were read rather than checked.
    `MetricScalar: OrderedScalar` (`:151`) with `abs`, `epsilon`, `lte_tolerance`;
    `AdvancedNumericalScalar: DivisibleScalar + MetricScalar` (`:175`) with
    `checked_sqrt`/`checked_ln`/`checked_exp`.
+   **`MetricScalar::epsilon()` returns machine epsilon**: `scalar/primitive.rs:111` is
+   `<$t>::EPSILON`, `scalar/fixed_point.rs:359` is `Self(1)` (one ULP). **Its doc comment in
+   `scalar.rs` claims "not necessarily primitive machine epsilon", which is false for both
+   implementors — correct that comment as part of this slice** (Amendment 2 A2.1). **Do not rename
+   the method.**
 2. `MatrixAccess::Scalar` is bound **`BaseScalar`** (`access/matrix.rs:22`). `require_symmetric`
    (`:112`) works at that tier only because `!=` needs just `PartialEq`.
 3. `Q32<FRAC_BITS>` (`scalar/fixed_point.rs:139`) implements `BaseScalar` (`:266`), `PartialOrd`
@@ -68,7 +75,17 @@ where
 In `crates/loeres/src/access/matrix.rs` beside `require_symmetric`, re-exported at the crate root as
 `require_symmetric` is (`lib.rs:30-37`).
 
-**`LDLᵗ`, not Cholesky, and the bound is forced** — fact 1 and fact 3. Cholesky needs `checked_sqrt`,
+**`LDLᵗ` with symmetric diagonal pivoting** — pivot on the largest remaining diagonal (Amendment 2
+A2.3). **Unpivoted is not acceptable:** measured, it leaves pivots 5× to 107× further negative on
+singular matrices, and error growth without pivoting is unbounded. Pivoting needs only `abs` and an
+ordering, both on `MetricScalar`, so the bound does not move.
+
+**Swap rows and columns physically in the workspace; do not build a permutation array.** A
+permutation needs `usize` slots, which a `&mut [S]` workspace cannot hold — and this function
+returns a verdict, not a factor, so it does not need one. **That is why the `n*n` boundary below
+still holds** (Amendment 2 A2.4).
+
+**Not Cholesky, and the bound is forced** — fact 1 and fact 3. Cholesky needs `checked_sqrt`,
 which would bound this at `AdvancedNumericalScalar` and leave **`Q32` — the embedded case — with no
 PSD check at all**. `LDLᵗ` needs divide, multiply, subtract, `abs` and one comparison.
 
@@ -97,8 +114,14 @@ stretch, say so rather than transcribing the table.**
 Accept iff every pivot `dᵢ` satisfies
 
 ```text
-dᵢ ≥ -( S::epsilon() · maxᵢ |Qᵢᵢ| )
+dᵢ ≥ -( n · S::epsilon() · maxᵢ |Qᵢᵢ| )
 ```
+
+**The `n` is not decoration and it is the correction Amendment 2 A2.2 made to a frozen sentence.**
+Without it the tolerance is one machine epsilon while `LDLᵗ` round-off grows with dimension, and a
+**10×10 rank-7 singular PSD matrix is refused** — the class RFC 047 §2.2 admits. Measured: the
+smallest multiple of `ε·maxᵢ|Qᵢᵢ|` that accepts every sampled singular PSD case is ≈ **8.8**, so
+`n` carries margin.
 
 **`ε` is `MetricScalar::epsilon()` for the scalar in use — not a literal constant, and not a caller
 parameter.** A normative `1e-8` would be **exactly zero** in `Q32` (fact 3: `SCALE = 1 << FRAC_BITS`),
@@ -164,6 +187,18 @@ boundary and carries **no convergence guarantee**; it is **not** "divergent". Ar
 corrected A6.4 for exactly that overstatement, and the overstatement reached a tracked corpus file
 because it was transcribed faithfully. **Do not repeat the shape of that error in this header.**
 
+### 5.1 A second fixture is owed, because the one above cannot fail the predicate
+
+`Q = [[1,1],[1,1]]` factorizes **exactly** in binary: pivots `[1.0, 0.0]`, and `0.0 ≥ -ε·1.0` holds
+for **any** `ε ≥ 0`. **It therefore accepts under the tightest possible tolerance and cannot detect
+the defect Amendment 2 A2.2 fixed.** It stays — it is the definiteness/semidefiniteness
+discriminator — but it is not evidence about the tolerance.
+
+**Add a second singular-PSD fixture whose factorization is *not* exact in binary floating point**,
+so the corpus exercises the tolerance. Derive its optimum in exact rationals and pin it with the
+box, as §5's was. **Report the trailing pivot you measure**, so the tolerance can be checked against
+a real number rather than against the argument for it.
+
 ## 6. The refusal is a unit test, not a fixture
 
 `Q = [[1,2],[2,1]]`: eigenvalues `3` and `-1`, `LDLᵗ` pivots `1` and `-3`.
@@ -187,6 +222,13 @@ because RFC 058 added none either (fact 6). **Do not add one.**
 6. **`ALL` includes the new bit**, asserted as a value, **and the count of live bits asserted as a
    number** so a later addition cannot pass silently.
 7. **Unit invariance:** scaling `Q` by a positive constant does not change the verdict.
+7b. **Randomized differential test** (Amendment 2 A2.6): over many seeds, dimensions and rank
+   deficiencies, every constructed singular PSD matrix is **accepted** and every constructed
+   indefinite matrix is **refused**. Report **counts**. The tolerance currently rests on a scaling
+   argument plus eight matrices, and the absence of this test is why A2.2's defect reached a frozen
+   RFC.
+7c. **Pivoting is proven, not asserted:** show a singular PSD case the **unpivoted** factorization
+   refuses and the **pivoted** one accepts.
 8. **§4's coupling held:** state the **single SHA** carrying both the check and RFC 047 Amendment 2.
 9. **Device cost re-measured:** state `.text+.rodata` and the headroom against the **11809** limit.
 
@@ -199,8 +241,9 @@ because RFC 058 added none either (fact 6). **Do not add one.**
   `IllConditioned` and `SingularMatrix` stay unused by this path.
 - **No new dependency.** `libm` stays reserved and inert.
 - **No kernel change** — RFC 058 A6.3 measured that none is needed.
-- **No rename of `MetricScalar::epsilon()`**, however tempting after reading RFC 061 §10.2. It is
-  deferred to the owner at §11.2.
+- **No rename of `MetricScalar::epsilon()`.** Closed by Amendment 2 A2.1: the name is **accurate**,
+  since both implementors return machine epsilon or its ULP analogue. **Correct its doc comment,
+  which is false, and leave the name alone.**
 
 ## 9. Verification
 

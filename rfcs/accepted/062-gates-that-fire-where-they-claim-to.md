@@ -173,10 +173,15 @@ Recorded so they do not evaporate.
    measured, and `rust-toolchain.toml` pins `stable`, while a source-level approximation would
    commit §1's defect in the gate guarding semver. **First open item after `0.27.0`**, and it needs
    a design before it needs a release.
-2. **`MetricScalar::epsilon()`'s provisional name**, per RFC 061 §11.2. RFC 001 §3.6's naming
-   condition was never discharged, its "before the first public release" deadline has passed, and
-   RFC 061 §4 now makes the name load-bearing. The owner's call; recommendation is to decide it
-   separately from `0.27.0`.
+2. **`MetricScalar::epsilon()`'s provisional name — CLOSED 2026-12-05, not open.** Architect
+   review 146 measured that both implementors return machine epsilon (`<$t>::EPSILON`) or its ULP
+   analogue (`Q32` → `Self(1)`), so RFC 001 §3.6's condition — users confusing it with *primitive
+   machine epsilon* — **cannot be triggered**: the name is accurate. **Not renamed**; the
+   `default_tolerance()` recommendation is withdrawn as it would have made the name less truthful.
+   What *is* wrong is `scalar.rs`'s doc comment claiming "not necessarily primitive machine
+   epsilon", false for every implementor, and its correction belongs to **RFC 061** (Amendment 2
+   A2.1), not here. Recorded because the deferral was announced in this list and must not read as
+   still owed.
 3. **The long-parked set**, `release-0.26.0/cut-plan.md` §9 item 6, eleven items. Strongest
    candidates for `0.28.0`: the **moving `channel = "stable"` pin**, which sits oddly beside RFC
    046's SHA-pinned tools, and **`Carries RFCs` unverified**, another property-B gap in the release

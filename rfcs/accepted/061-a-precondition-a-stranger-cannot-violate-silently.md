@@ -86,6 +86,116 @@ corrected A6.4 earns its keep**, and the step must come from `λ_max` with a str
 the boundary, which carries no convergence guarantee; it is not "divergent". A6.4's own history is
 why that distinction is spelled out rather than left to the writer.
 
+## 0.2 Amendment 2 (2026-12-05)
+
+Made while Accepted, **before any implementation begins**, on architect review 146, which the owner
+requested by asking what the blocker on renaming `MetricScalar::epsilon()` was and then
+*"Review it carefully with my fundamental philosophy."* **The rename question was concealing two
+defects in this RFC**, and the measurement that found them happened only because the owner pushed
+on a cost I had asserted rather than measured.
+
+### A2.1 `MetricScalar::epsilon()` is not renamed — the name is accurate
+
+Measured: `scalar/primitive.rs:111` is `fn epsilon() -> Self { <$t>::EPSILON }` for `f32` and `f64`,
+and `scalar/fixed_point.rs:359` is `Self(1)` — one ULP, the Q-format analogue. **It *is* machine
+epsilon.**
+
+RFC 001 §3.6 conditioned its rename on users "confus[ing] it with primitive machine epsilon".
+**There is nothing to confuse**, so the condition is **discharged by measurement rather than by
+rename**, and §11.2's deferral is closed. My recommendation of `default_tolerance()` is withdrawn:
+it would have made the name *less* truthful and hidden from a reader that the value is the scalar
+type's tightest representable quantum.
+
+**The real defect is the doc comment.** `scalar.rs`'s `epsilon` comment says "not necessarily
+primitive machine epsilon", which is **false for every implementor in the tree** — a property-**G**
+claim no gate checks, the same shape review 145 §3 found at `documentation-convention.md:137`.
+**Correcting it is in this RFC's scope**, since the implementer is editing that file anyway.
+
+### A2.2 §4's predicate was too tight, and refused the class it exists to accept
+
+**This corrects a frozen normative sentence.** §4 as first written:
+
+> ~~`dᵢ ≥ -( S::epsilon() · maxᵢ |Qᵢᵢ| )`~~
+
+With `S::epsilon()` being one machine epsilon (A2.1), that tolerance does not grow with dimension
+while `LDLᵗ` round-off does. Simulated on singular PSD `Q = AᵗA` in `f64`:
+
+| `n` | rank | min pivot | `-ε·maxᵢ|Qᵢᵢ|` | struck predicate |
+|---|---|---|---|---|
+| 8 | 6 | `-8.88e-16` | `-1.99e-15` | ACCEPT |
+| **10** | **7** | **`-9.50e-14`** | **`-3.06e-15`** | **REFUSE** |
+| **24** | **18** | **`-4.26e-14`** | **`-6.39e-15`** | **REFUSE** |
+
+**A 10×10 rank-7 singular PSD matrix was refused** — exactly the class RFC 047 §2.2 admits and
+exactly why §2 and the PSD scope file's decision 2 rejected the strict `> 0` test. The struck
+predicate reproduced the defect it was designed to avoid, one order of dimension up.
+
+**The predicate is restated as:**
+
+```text
+dᵢ ≥ -( n · S::epsilon() · maxᵢ |Qᵢᵢ| )
+```
+
+where `n` is the matrix order. Measured: across the sampled matrices the smallest multiple of
+`ε·maxᵢ|Qᵢᵢ|` accepting every singular PSD case is **≈ 8.8**, so `n` carries margin, and the
+scaling matches the `O(n·u·‖Q‖)` growth expected of the pivoted factorization. **Eight matrices at
+one seed is corroboration, not a bound** — hence A2.6.
+
+Everything else in §4 stands: `ε` is still `MetricScalar::epsilon()` and not a literal or a caller
+parameter, and scaling by `maxᵢ|Qᵢᵢ|` still carries the unit invariance of proof 7.
+
+### A2.3 §3's `LDLᵗ` requires symmetric diagonal pivoting
+
+§3 named `LDLᵗ` and said nothing about pivoting. Without it, error growth on a singular matrix is
+unbounded. Measured, same matrices, pivoting on the largest remaining diagonal:
+
+| `n` | rank | unpivoted | pivoted | gain |
+|---|---|---|---|---|
+| 10 | 7 | `-1.81e-14` | `-1.69e-16` | ~107× |
+| 32 | 24 | `-1.62e-13` | `-1.00e-14` | ~16× |
+| 48 | 30 | `-4.53e-13` | `-9.11e-14` | ~5× |
+
+**Diagonal pivoting is the standard for semidefinite matrices and is stable.** It needs only `abs`
+and an ordering, both already on `MetricScalar`, so **§3's bound is unchanged**.
+
+**Pivoting alone does not fix A2.2** — with bare `ε` the pivoted factorization still refused 3 of 8
+cases. **Both changes are required; neither suffices.**
+
+### A2.4 §3's workspace stays `n*n`, and the reason is load-bearing
+
+Pivoting must track exchanges, and an explicit permutation needs `n` slots of **`usize`**, which a
+`&mut [S]` workspace **cannot hold**. It does not need one: this function returns a **verdict, not
+a factor**, so it swaps rows and columns **physically** in the workspace copy and discards the
+permutation. **So §3's `n*n` and its `WorkspaceTooSmall` boundary survive unchanged.**
+
+**If a later RFC wants the factorization returned, the signature changes** — recorded here so that
+is a decision rather than a discovery.
+
+### A2.5 §7's fixture cannot fail the predicate, so a second one is owed
+
+`Q = [[1,1],[1,1]]` factorizes **exactly** in binary: pivots `[1.0, 0.0]`, and `0.0 ≥ -ε·1.0` holds
+for **any** `ε ≥ 0`. **So that fixture accepts under the tightest possible tolerance and would have
+shipped A2.2's defect green**, with a conformance fixture asserting the opposite of the behaviour
+users would meet.
+
+Same shape as §4.5 item 3 of RFC 058, where a green `size-budget` was going to be evidence about a
+path the build never exercised. **A fixture that cannot fail the predicate is not evidence about the
+predicate.**
+
+Amendment 1 A1.2's fixture **stands** — it is still the definiteness/semidefiniteness discriminator
+and its values are still correct. **A second singular-PSD fixture is owed whose factorization is
+*not* exact in binary floating point**, so the corpus can actually exercise the tolerance. Its
+values must be derived in exact rationals and its expected solution pinned by the box, as A1.2's
+was.
+
+### A2.6 §9 gains a randomized differential test
+
+The tolerance in A2.2 rests on a scaling argument plus eight matrices. **§9 gains a proof:** a
+randomized differential test over many seeds, dimensions and rank deficiencies, asserting that
+every constructed singular PSD matrix is **accepted** and every constructed indefinite matrix is
+**refused**, reported as counts. This is the method architect reviews 141 and 144 used, and its
+absence is why A2.2 reached a frozen RFC.
+
 ## 1. The gap
 
 RFC 047 §2.2 states the problem class normatively and binds it to every user-facing document and
@@ -190,8 +300,12 @@ stated normatively rather than caller-supplied.
 **The normative predicate.** Let `S` be the scalar in use. Accept iff every pivot `dᵢ` satisfies
 
 ```text
-dᵢ ≥ -( S::epsilon() · maxᵢ |Qᵢᵢ| )
+dᵢ ≥ -( n · S::epsilon() · maxᵢ |Qᵢᵢ| )
 ```
+
+**Amendment 2 A2.2 restated this predicate in place.** It first read
+`dᵢ ≥ -( S::epsilon() · maxᵢ |Qᵢᵢ| )`, without the `n`, which **refused singular PSD matrices from
+`n = 10`** — the class §2.2 admits. The `n` is not decoration.
 
 **`ε` is `MetricScalar::epsilon()` for the scalar in use — not a literal constant.** Decision 2's
 wording, "`ε` named normatively", taken as a single number **is not implementable**, and the PSD
@@ -368,7 +482,14 @@ moves with it and its meaning does not change.
 - **No equality constraints, no free variables**, per §2.2.
 - **No sixth published crate, no `[[bin]]`, no new dependency.**
 
-### 11.2 Deferred: whether `MetricScalar::epsilon()` should be renamed
+### 11.2 Closed by Amendment 2: `MetricScalar::epsilon()` is not renamed
+
+> **Resolved 2026-12-05 by architect review 146.** The name is **accurate** — both implementors
+> return machine epsilon or its ULP analogue — so RFC 001 §3.6's condition cannot be triggered and
+> is discharged by measurement. **The doc comment is corrected instead**, and it is in this RFC's
+> scope. The text below is kept as the record of the deferral and of the recommendation
+> (`default_tolerance()`) that the measurement **withdrew**.
+
 
 §10.2 establishes that RFC 001 §3.6's naming condition was never discharged, its deadline has
 passed, and the collision it warned about has already cost this project one defect. `0.27.0` now
