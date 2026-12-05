@@ -266,3 +266,44 @@ commit index comes up short, or retry past the window — and choosing between t
 distribution, which one observation does not give. **Whoever takes this must measure that first**;
 the 120s figure in the table above is a single sample and would be the wrong basis for a new
 constant.
+
+### 6.4 The RFC index silently dropped 63% of RFC 061's summary — **my defect, fixed; the gate is `0.28.0`**
+
+Found while deriving this cut's facts from the files rather than from the conversation, which is the
+only reason it was found at all.
+
+**The defect.** `rfcs/README.md:94`, RFC 061's index row, contained `max|Qᵢᵢ|` with **unescaped**
+bars. The index table's header declares **4** columns (`:32`, `| RFC | Title | Status | Notes |`);
+that row parsed as **6**. GitHub-flavoured markdown truncates a row to its header's column count, so
+**2829 characters — 63% of the summary — rendered nowhere**, and the visible remainder ended
+mid-word at "the right first half".
+
+**Measured scope.** It was the **only** malformed row in the file, and **no row anywhere in the
+index used an escaped `\|`** — RFC 061's summary is the first to need one, which is why no
+convention existed to follow. Fixed by escaping both bars; the row now parses as 4 cells and the
+file has zero malformed rows.
+
+**No gate caught it.** `check-rfcs` validates status lines, index-status agreement, link targets and
+amendment headings, and it **passed on every run while this row was broken** — including the runs
+that gated RFC 061's own three amendments. The one document whose purpose is to let a reader find
+the RFCs is the one not asserted to be readable. That is RFC 062's thesis, found inside the index
+itself.
+
+**How this was verified, because the first two attempts were wrong.** My initial check counted cells
+with a plain `split("|")`, which counts escaped bars the renderer ignores, and my file-wide scan
+used a separator pattern that cannot match `|---:|---|---|---|` — so it reported "0 malformed rows"
+**vacuously**, having examined none. The working method **proved the detector fires before trusting
+its silence**: it found `(line 94, expected 4, got 6)` on the unfixed file, and only then was its
+`0` on the fixed file worth anything. A detector whose negative result has not been earned is worth
+less than no detector, because it is believed.
+
+**Disposition.** The row is fixed now — a tracked document rendering wrongly is a defect, not a
+scope question. The **assertion** belongs in `check-rfcs` (every table row carries its header's cell
+count, counting unescaped bars only) and is scheduled for **`0.28.0`** with §6.3, on the same
+reasoning: `0.27.0`'s implementation is accepted and complete, and this is ~10 lines that should go
+through the ordinary cycle rather than be swept in after acceptance.
+
+**The interim risk is real and is covered by a cut-plan step, not by hope.** The next edit to this
+index is the cut itself, which rewrites both RFCs' rows to move them to `done/` — the exact moment
+the defect would recur. **The cut plan therefore carries a step that re-runs the self-tested cell
+count after the index is edited**, and that step is not optional.
