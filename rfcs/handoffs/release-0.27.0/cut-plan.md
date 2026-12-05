@@ -235,6 +235,33 @@ Runs only after §6 step 14 is green.
    lockfiles, apex `This tree`.
 6. **(check)** `cargo xtask check` exit 0, 21 PASS. Commit, push, watch CI.
 
+### 7.1 Correction, 2026-12-05 at execution — §7 item 1 implied an omission the gate refuses
+
+Item 1 said to add `; published to crates.io` "**only if** publication actually happened", which
+reads as *omit the clause when it did not*. **`doc-currency` refuses that**, by name:
+
+```text
+RELEASE TABLE: `0.27.0`'s status line's final clause is neither `published to crates.io`
+nor `not published to crates.io`: `released (tagged 2026-12-05, distributed 2026-12-05)`
+```
+
+The clause is **mandatory in both directions**; the repo's unpublished releases word it
+`; not published to crates.io` (`CHANGELOG.md:1160`, `:1252`). Corrected to:
+
+```text
+**Release status:** released (tagged 2026-12-05, distributed 2026-12-05); not published to crates.io
+```
+
+**Why the assertion reads the final clause rather than searching for a substring** is recorded in
+`CHANGELOG.md:662`: `not published to crates.io` *contains* `published to crates.io`, so a naive
+derivation reads an unpublished release as published. That is RFC 062's own defect class — a check
+whose predicate is narrower than its wording — caught here by a gate that was already precise.
+
+**Four of this plan's steps were wrong at execution** (§6.1's six omissions, the empty CHANGELOG
+body, the `done/` period conflict, and this clause), against §1's ten facts which all held. **The
+asymmetry is the lesson: §1 was measured, §6 and §7 were written.** The next cut plan should carry
+its step list as measured expectations too, not only its position facts.
+
 ## 8. Risks
 
 | Risk | Severity | Mitigation |

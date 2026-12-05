@@ -11,9 +11,13 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.27.0] — 2026-12-05 — A precondition a stranger cannot violate silently
+## [0.27.1] — unreleased
 
 **Release status:** unreleased
+
+## [0.27.0] — 2026-12-05 — A precondition a stranger cannot violate silently
+
+**Release status:** released (tagged 2026-12-05, distributed 2026-12-05); not published to crates.io
 
 **The precondition `0.26.0` said callers own is now one they can ask about.** That release closed
 symmetry and said plainly that positive semidefiniteness "remains unverified, and that is a
