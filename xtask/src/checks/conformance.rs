@@ -372,6 +372,7 @@ const REQUIRED_CONSTRAINED: &[&str] = &[
     "qp-linear-2d-general-q-001",
     "qp-linear-2d-psd-singular-discriminator-001",
     "qp-linear-2d-psd-singular-tolerance-001",
+    "qp-linear-2d-psd-singular-negative-pivot-001",
 ];
 
 const REQUIRED_SMOKE: &[&str] = &[
@@ -1537,24 +1538,25 @@ mod tests {
         }
         assert_eq!(counts.get("baseline").copied().unwrap_or(0), 4);
         assert_eq!(counts.get("cache").copied().unwrap_or(0), 9);
-        assert_eq!(counts.get("constrained").copied().unwrap_or(0), 51);
-        assert_eq!(counts.values().sum::<u32>(), 64);
+        assert_eq!(counts.get("constrained").copied().unwrap_or(0), 52);
+        assert_eq!(counts.values().sum::<u32>(), 65);
     }
 
     /// RFC 058 S2 proof, freeze item 5 as RFC 058 Amendment 6 restates it:
     /// baseline/cache fixtures are always diagonal-sourced by construction
     /// (no general-form key exists for them), and every constrained fixture
     /// in the corpus is diagonal-sourced **except the general-form fixtures
-    /// Amendment 6 and RFC 061 S5/S5.1 authorize** — so the invariant is
-    /// that every diagonal-sourced fixture is symmetry-`NotApplicable`,
-    /// every general-form fixture is `Checked`, and the general-form set has
-    /// exactly the three members those two authorizations license: Amendment
-    /// 6's correlated-`Q` fixture, and RFC 061's singular-discriminator and
-    /// singular-tolerance fixtures (both PSD and singular, so still
-    /// non-diagonal by construction — a diagonal `Q` cannot be
-    /// rank-deficient off a coordinate axis). Asserting the total alone (64)
+    /// Amendment 6 and RFC 061 S5/S5.1/Amendment 3 A3.1 authorize** — so the
+    /// invariant is that every diagonal-sourced fixture is
+    /// symmetry-`NotApplicable`, every general-form fixture is `Checked`,
+    /// and the general-form set has exactly the four members those
+    /// authorizations license: Amendment 6's correlated-`Q` fixture, RFC
+    /// 061's singular-discriminator and singular-tolerance fixtures, and
+    /// Amendment 3's singular-negative-pivot fixture (all PSD and singular,
+    /// so still non-diagonal by construction — a diagonal `Q` cannot be
+    /// rank-deficient off a coordinate axis). Asserting the total alone (65)
     /// would pass even if the wrong fixtures were `Checked`; asserting the
-    /// split (61 / 3) is what actually proves S1's translation reached the
+    /// split (61 / 4) is what actually proves S1's translation reached the
     /// corpus for all of them.
     #[test]
     fn every_fixture_in_the_corpus_has_the_symmetry_coverage_its_objective_form_implies() {
@@ -1587,13 +1589,14 @@ mod tests {
             }
         }
         assert_eq!(
-            general_form, 3,
-            "RFC 058 Amendment 6 and RFC 061 S5/S5.1 together authorize exactly three general-form fixtures"
+            general_form, 4,
+            "RFC 058 Amendment 6, RFC 061 S5/S5.1 and RFC 061 Amendment 3 A3.1 together \
+             authorize exactly four general-form fixtures"
         );
         assert_eq!(baseline_and_cache as u32 + diagonal_sourced, 61);
         assert_eq!(
             baseline_and_cache as u32 + diagonal_sourced + general_form,
-            64
+            65
         );
     }
 

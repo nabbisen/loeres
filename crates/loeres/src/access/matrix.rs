@@ -197,6 +197,18 @@ fn flat_set<S: BaseScalar>(
 /// whose residue rounded to a nonzero float). Otherwise, dividing by a pivot
 /// already known to be safely nonzero is unconditional.
 ///
+/// **This row bound has a limit, measured and accepted, not an oversight**
+/// (RFC 061 Amendment 3 A3.2): because it inherits a square root, it admits
+/// indefiniteness of order `√(n·ε)·maxᵢ|Qᵢᵢ|` — not the tighter `n·ε·maxᵢ|Qᵢᵢ|`
+/// the pivot tolerance above gives — when **two or more diagonals vanish
+/// together**. A sharper bound against the companion diagonal `aⱼⱼ` instead
+/// of `maxᵢ|Qᵢᵢ|` was measured rather than assumed and is worse: 0 false
+/// accepts either way on 1000 random indefinite matrices, but the sharper
+/// bound false-refuses 215 of 1000 random singular PSD matrices against this
+/// one's 0 — the same mistake A2.2 avoided by measuring first. RFC 047
+/// §2.2's mandatory `lo ≤ x ≤ hi` keeps the feasible set compact, so a
+/// residue of that order cannot produce unbounded descent.
+///
 /// Opt-in: nothing calls this automatically, and it never runs inside a
 /// solve loop, exactly as [`require_symmetric`] does not.
 ///

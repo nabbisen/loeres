@@ -599,6 +599,80 @@ fn require_positive_semidefinite_proof_7b_randomized_differential_test() {
     assert_eq!(refused_indefinite, SEEDS);
 }
 
+#[test]
+fn require_positive_semidefinite_proof_7d_second_negative_family_reaches_the_row_bound_branch() {
+    // RFC 061 Amendment 3 A3.3: proof 7b's indefinite family forces one
+    // diagonal negative, and pivoting selects the largest diagonal **by
+    // magnitude** first, so that entry is refused by the pivot predicate
+    // directly — the row-bound branch (the near-zero-pivot path documented
+    // in `require_positive_semidefinite`'s doc comment, under "A near-zero
+    // pivot needs its row checked") is never entered by that family. This
+    // second family forces it: `[[1,0,0],[0,0,δ],[0,δ,0]]`, eigenvalues
+    // `1, +δ, -δ` — indefinite for any `δ > 0`, with the two zero diagonals
+    // pivoted last, landing the verdict on the row-bound check against the
+    // off-diagonal `δ`.
+    //
+    // Amendment 3 A3.2 documents this bound's limit as admitting
+    // indefiniteness of order `√(n·ε)·maxᵢ|Qᵢᵢ|`, not the pivot
+    // tolerance's tighter `n·ε·maxᵢ|Qᵢᵢ|`. The assertion below matches that
+    // documented boundary rather than claiming perfection: refused above
+    // it, accepted below it.
+    const N: usize = 3;
+    let tolerance = (N as f64) * f64::EPSILON * 1.0_f64; // max|Qii| = 1
+    let crossover = tolerance.sqrt();
+
+    let verdict_for = |delta: f64| -> bool {
+        let q = [1.0_f64, 0.0, 0.0, 0.0, 0.0, delta, 0.0, delta, 0.0];
+        let v = MatrixView::from_row_major(&q, N, N).unwrap();
+        let mut ws = [0.0_f64; N * N];
+        require_positive_semidefinite(&v, &mut ws) == Ok(())
+    };
+
+    // Well below the documented order: accepted (the row bound's admitted
+    // false accept — measured and documented, not a defect).
+    let well_below = crossover * 1e-6;
+    assert!(
+        verdict_for(well_below),
+        "delta={well_below:e} is far inside the documented bound and must be accepted"
+    );
+
+    // Well above it: refused.
+    let well_above = crossover * 1e6;
+    assert!(
+        !verdict_for(well_above),
+        "delta={well_above:e} is far outside the documented bound and must be refused"
+    );
+
+    // Measure the actual crossover of the real implementation by binary
+    // search, and report it: the boundary the doc comment now describes,
+    // not assumed from the row-bound formula alone.
+    let (mut lo, mut hi) = (0.0_f64, 1.0_f64); // verdict_for(lo)=true, verdict_for(hi)=false
+    assert!(verdict_for(lo));
+    assert!(!verdict_for(hi));
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        if mid == lo || mid == hi {
+            break;
+        }
+        if verdict_for(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    eprintln!(
+        "proof 7d: measured crossover in [{lo:e}, {hi:e}]; documented order sqrt(n*eps*max|Qii|) = {crossover:e}"
+    );
+    // The measured crossover must be the same order of magnitude as the
+    // documented bound (within roughly one decade), not an exact match —
+    // the row-bound predicate's own floating-point evaluation of `delta *
+    // delta` versus `tolerance` has its own rounding near the boundary.
+    assert!(
+        (lo / crossover) > 0.1 && (lo / crossover) < 10.0,
+        "measured crossover {lo:e} is not within an order of magnitude of the documented {crossover:e}"
+    );
+}
+
 /// Natural-order (unpivoted) `LDLᵗ`, returning the most negative diagonal
 /// pivot encountered. Test-only: the real `require_positive_semidefinite`
 /// always pivots (RFC 061 Amendment 2 A2.3); this exists solely to prove
@@ -680,4 +754,40 @@ fn require_positive_semidefinite_proof_7c_pivoting_changes_the_verdict() {
         unpivoted < -tolerance,
         "attempt {attempt}: unpivoted={unpivoted} tolerance={tolerance}"
     );
+}
+
+#[test]
+fn require_positive_semidefinite_proof_8_accepts_a_negative_trailing_pivot_inside_the_band() {
+    // RFC 061 Amendment 3 A3.1: the discriminator fixture's trailing pivot
+    // is exactly 0, and the tolerance fixture's is +2.22e-16 — positive —
+    // so neither discriminates the sign A2.2's minus exists for. This
+    // matrix (conformance/smoke/qp-linear-2d-psd-singular-negative-pivot-
+    // 001.toml's `Q`) has a NEGATIVE trailing pivot inside the band:
+    // exactly singular PSD in exact rational arithmetic (Q = (1/3) u uᵗ,
+    // u = (3,19)), with `361/3` written as the nearest f64,
+    // `120.33333333333333`.
+    let q = [3.0_f64, 19.0, 19.0, 361.0 / 3.0];
+    assert_eq!(q[3].to_bits(), 120.33333333333333_f64.to_bits());
+    let v = MatrixView::from_row_major(&q, 2, 2).unwrap();
+    let mut ws = [0.0_f64; 4];
+    assert_eq!(require_positive_semidefinite(&v, &mut ws), Ok(()));
+
+    // Measured against the actual pivoted algorithm (|120.33..| > |3|
+    // pivots index 1 first): d1 = 120.33333333333333,
+    // d2 = 3 - (19/d1)*19 = -4.440892098500626e-16, strictly inside
+    // -(2 * f64::EPSILON * 120.33333333333333). A strict `d > 0` pivot
+    // test would reject this matrix; the shipped predicate accepts it —
+    // the opposite trailing-pivot sign from proof 1's discriminator.
+    let d1 = q[3];
+    let l = q[1] / d1;
+    let d2 = q[0] - l * q[1];
+    assert_eq!(d2, -4.440892098500626e-16_f64);
+    assert!(
+        d2 < 0.0,
+        "a strict positivity test would wrongly reject this singular PSD matrix, but so \
+         would a predicate that only ever saw a non-negative trailing pivot be untested \
+         against the sign it exists to admit"
+    );
+    let tolerance = 2.0_f64 * f64::EPSILON * d1;
+    assert!(d2 >= -tolerance, "d2={d2} tolerance={tolerance}");
 }
