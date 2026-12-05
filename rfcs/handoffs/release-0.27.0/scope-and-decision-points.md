@@ -221,3 +221,48 @@ names (`readme_quick_start`, `stale_release`, `captured_example`) and reported f
 FUNCTION FOUND". All four exist under different names. **That near-miss would have become a false
 claim in this file** had I not re-run it against the real inventory; the dev team should take the
 table above as measured, and anything they cannot resolve as my error before it is the tree's.
+
+### 6.3 `watch-runs` trusts one eventually-consistent index — measured, **not** `0.27.0` scope
+
+Found while verifying `722b020` (review 149's own commit), so the measurement is incidental rather
+than sought, and it is **one observation, from which no threshold should be derived**.
+
+**What happened.** `cargo xtask watch-runs 722b020…` reported
+`FAIL: the following expected workflow(s) never registered within 120s: msrv`, twice, minutes apart.
+The `msrv` run existed throughout: `gh run list --workflow msrv.yml` returned run `47495406368`
+with a `headSha` byte-identical to the commit. Timeline, measured:
+
+| Time (UTC) | `gh run list --commit` | `gh run list --workflow msrv.yml` |
+|---|---|---|
+| `07:42:36` | run created (per the workflow index) | `msrv` queued |
+| `07:44`–`07:48`, four checks | `ci`, `no-std` only — **`msrv` absent** | `msrv` queued |
+| `07:53:39` | — | `msrv` `in_progress` |
+| `07:54:11` | — | `msrv` `completed/success` |
+| after completion | all three present | — |
+
+All three workflows concluded `success`. **The commit index caught up; nothing was ever broken in
+CI.** `watch-runs`' registration window is `120s` (`xtask/src/checks/watch_runs.rs:30`), against a
+commit-index lag that here exceeded **six minutes**.
+
+**It failed in the safe direction, and that must be said before the defect is.**
+`missing_registrations` (`watch_runs.rs:236`) treats an absent run as FAIL, never as success, so an
+unindexed run **cannot** be read as green. I first wrote this up as reopening the hazard
+`parse_sha`'s doc comment attributes to RFC 059 S5.1 point 4 — a failing run read as "nothing
+failed". **That was my overstatement and it is withdrawn**: the short-SHA case silently matched
+*zero* runs, which reads as success; an omitted run reads as FAIL. Opposite directions.
+
+**So the real cost is narrower.** A release-critical gate emits a FAIL whose text —
+"never registered" — asserts something measurably untrue, and the operator's reasonable next step is
+a hand-rolled query that **no gate covers**. That is exactly what I did today to verify `722b020`,
+and a gate that trains its operator to step around it is a worse failure than a slow one.
+
+**Disposition: not this release.** `0.27.0` is implementation-complete; adding this would reopen a
+closed scope for an operational annoyance that did not block the verification it interrupted.
+**Candidate for `0.28.0`**, alongside §2.3's long-parked set, and a fair one because it touches the
+same release machinery as the `channel = "stable"` pin.
+
+**Not prescribing a remedy.** Two shapes are plausible — cross-check the per-workflow index when the
+commit index comes up short, or retry past the window — and choosing between them needs the lag's
+distribution, which one observation does not give. **Whoever takes this must measure that first**;
+the 120s figure in the table above is a single sample and would be the wrong basis for a new
+constant.
