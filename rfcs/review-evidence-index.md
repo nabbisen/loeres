@@ -228,6 +228,8 @@ separate, reviewed pass.
 | `144` | 2026-12-04 | rfc058 correlated q fixture architect review | `2cde5d1b08b6ee6c5350eb658dc3f822ddb2e4314873ded2362ff7528bc489f6` | `architect` |✓ |
 | `145` | 2026-12-05 | rfc060 readme installable minor architect review | `f1483a2c5b7956d3ca86649f1747ed932922ba0383172c90186ba9ff28bfca83` | `architect` |✓ |
 | `146` | 2026-12-05 | epsilon rename and rfc061 tolerance architect review | `5102a51a70b55c81aa174f90fd6067d5fcba96a566971ade0217e81699a11952` | `architect` |✓ |
+| `147` | 2026-12-05 | rfc061 implementation architect review | `16a35e46de46b93c6345c7821e18b1fc63f439bbcc7479d8c938d7005311ec0b` | `architect` |  |
+| `148` | 2026-12-05 | rfc062 implementation architect review | `f19a1f35d219c1d52863560102d67e5315bc4eccf040ee78e96b26efc6628b6a` | `architect` |  |
 | `—` | — | loeres rfc009 architect design review v1 | `d80d14533252eae46b7198abcaeceeb1e9dec1389cb0becc61118b03f027bedc` | `unrecorded` |  |
 | `—` | — | loeres rfc009 impl decision and patch review v1 | `80908d7680c8d5ce14be6553b7c25e0e7ab51f96c5817a54591ef908073f16ca` | `unrecorded` |  |
 | `—` | — | loeres rfc010 xtask verification governance review v0.1 | `d017955a2f268118a1d2457c89178d1400f6061ba15d06f52c95f2ac081cdc20` | `unrecorded` |  |
