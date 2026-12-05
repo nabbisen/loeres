@@ -46,14 +46,19 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 | `0.26.0` | 2026-12-05 | 001-046, 048-060 |
 | `0.27.0` | 2026-12-05 | 001-046, 048-062 |
 
-**What is on crates.io.** The newest published version of every Loeres crate is `0.26.0`,
-published on 2026-12-05, carrying RFCs 001-046, 048-060 including the constrained
-quadratic-program contract (RFC 027). `0.26.0` is the first release whose declarative problem
-format can state a **general `Q`** rather than only a diagonal one, and the first to offer a
-symmetry check: `ValidationScope::SYMMETRY`, `require_symmetric` and `refusal_vocabulary_case`
-are its library-visible additions, and `require_symmetric` refusing an asymmetric `Q` is the
-behaviour that makes it a minor. **Positive semidefiniteness remains unverified** — a caller
-precondition, stated in §2.2's problem class and checked nowhere.
+**What is on crates.io.** The newest published version of every Loeres crate is `0.27.0`,
+published on 2026-12-05, carrying RFCs 001-046, 048-062 including the constrained
+quadratic-program contract (RFC 027). `0.27.0` is the first release in which **positive
+semidefiniteness is checkable**: `require_positive_semidefinite` joins `require_symmetric`, and a
+`Q` with no minimum is refused with `UnsupportedProblemStructure` rather than answered. It is an
+`LDLᵗ` test with symmetric pivoting, bounded `DivisibleScalar + MetricScalar` so the fixed-point
+`Q32` path gets the same verdict as `f64`, and it is **opt-in and never runs inside a solve
+loop** — a caller who does not ask for it sees no behavioural change. Its one documented limit:
+the near-zero-pivot row bound admits indefiniteness of order `√(n·ε)·maxᵢ|Qᵢᵢ|` when two or more
+diagonals vanish together, which RFC 047 §2.2's mandatory box keeps from producing unbounded
+descent. `0.26.0` before it is the first release whose declarative problem format can state a
+**general `Q`** rather than only a diagonal one, adding `ValidationScope::SYMMETRY`,
+`require_symmetric` and `refusal_vocabulary_case`.
 `0.25.2` changes **no library code at all** — RFC 057 moved this project's own release machinery
 out of its gated CI workflow — so its packaged source is `0.25.1`'s apart from version strings,
 and upgrading from `0.25.1` cannot change what a caller compiles against. In `0.25.1`,

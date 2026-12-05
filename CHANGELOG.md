@@ -17,7 +17,7 @@ from `0.20.2` onward say which of the two hold.
 
 ## [0.27.0] — 2026-12-05 — A precondition a stranger cannot violate silently
 
-**Release status:** released (tagged 2026-12-05, distributed 2026-12-05); not published to crates.io
+**Release status:** released (tagged 2026-12-05, distributed 2026-12-05); published to crates.io
 
 **The precondition `0.26.0` said callers own is now one they can ask about.** That release closed
 symmetry and said plainly that positive semidefiniteness "remains unverified, and that is a
