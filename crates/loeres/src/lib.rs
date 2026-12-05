@@ -30,7 +30,7 @@ pub mod validation;
 pub use access::{
     ContiguousMatrixAccess, ContiguousVectorAccess, ContiguousVectorAccessMut, MatrixAccess,
     MatrixAccessMut, MatrixView, MatrixViewMut, VectorAccess, VectorAccessMut, VectorView,
-    VectorViewMut, require_symmetric,
+    VectorViewMut, require_positive_semidefinite, require_symmetric,
 };
 pub use diagnostic::{DiagnosticCode, DiagnosticSnapshot};
 pub use dimension::{Dim2, DimensionKind};

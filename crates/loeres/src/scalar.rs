@@ -153,8 +153,9 @@ pub trait MetricScalar: OrderedScalar {
     fn abs(self) -> Self;
 
     /// The scalar type's default numerical tolerance unit for Loeres algorithms
-    /// (not necessarily primitive machine epsilon). Solvers may require explicit
-    /// tolerance configuration instead. *Provisional name (RFC 001 §3.6).*
+    /// — machine epsilon for the primitive floats, one ULP for `Q32` (RFC 061
+    /// Amendment 2 A2.1: both implementors measured; the name is accurate and
+    /// stays). Solvers may require explicit tolerance configuration instead.
     fn epsilon() -> Self;
 
     /// `|self| <= tolerance`. The caller must pass a finite, nonnegative

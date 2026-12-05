@@ -11,6 +11,10 @@ fn scope_bits_are_distinct() {
     assert_ne!(ValidationScope::PROBLEM_CONFIG, ValidationScope::PRELOOP);
     assert_ne!(ValidationScope::FINITE, ValidationScope::PRELOOP);
     assert_ne!(ValidationScope::PRELOOP, ValidationScope::SYMMETRY);
+    assert_ne!(
+        ValidationScope::SYMMETRY,
+        ValidationScope::POSITIVE_SEMIDEFINITE
+    );
     assert_eq!(ValidationScope::empty(), ValidationScope::EMPTY);
 }
 
@@ -36,18 +40,32 @@ fn scope_union_intersect_contains() {
 #[test]
 fn all_is_release_local_composition() {
     // ALL is composed from the current bits, not assumed to be 0xff.
-    // RFC 058 S2 adds SYMMETRY to this release's composition.
+    // RFC 058 S2 adds SYMMETRY; RFC 061 S3 adds POSITIVE_SEMIDEFINITE.
     assert_eq!(
         ValidationScope::ALL,
         ValidationScope::FINITE
             .union(ValidationScope::PROBLEM_CONFIG)
             .union(ValidationScope::PRELOOP)
             .union(ValidationScope::SYMMETRY)
+            .union(ValidationScope::POSITIVE_SEMIDEFINITE)
     );
     assert!(ValidationScope::ALL.contains(ValidationScope::FINITE));
     assert!(ValidationScope::ALL.contains(ValidationScope::PROBLEM_CONFIG));
     assert!(ValidationScope::ALL.contains(ValidationScope::PRELOOP));
     assert!(ValidationScope::ALL.contains(ValidationScope::SYMMETRY));
+    assert!(ValidationScope::ALL.contains(ValidationScope::POSITIVE_SEMIDEFINITE));
+}
+
+#[test]
+fn all_has_exactly_five_live_bits_this_release() {
+    // RFC 061 S3's "live-bit-count-as-number" proof: `ALL`'s live bit count
+    // is a number, measured, not assumed -- distinct from merely containing
+    // each named constant (`all_is_release_local_composition`, above),
+    // which would not catch an accidental extra bit.
+    let count = (0..u8::BITS)
+        .filter(|&bit| ValidationScope::ALL.contains(ValidationScope(1 << bit)))
+        .count();
+    assert_eq!(count, 5);
 }
 
 #[test]

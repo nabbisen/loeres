@@ -30,11 +30,18 @@ impl ValidationScope {
     pub const PRELOOP: Self = Self(0b0000_0100);
     /// `Q` symmetry coverage (RFC 058 S2).
     pub const SYMMETRY: Self = Self(0b0000_1000);
+    /// `Q` positive-semidefiniteness coverage (RFC 061 S3).
+    pub const POSITIVE_SEMIDEFINITE: Self = Self(0b0001_0000);
     /// All validation dimensions **known to this release** — composed from the
     /// current bits, not a forever-complete claim. Later RFCs that add a
     /// dimension redefine `ALL` for their release.
-    pub const ALL: Self =
-        Self(Self::FINITE.0 | Self::PROBLEM_CONFIG.0 | Self::PRELOOP.0 | Self::SYMMETRY.0);
+    pub const ALL: Self = Self(
+        Self::FINITE.0
+            | Self::PROBLEM_CONFIG.0
+            | Self::PRELOOP.0
+            | Self::SYMMETRY.0
+            | Self::POSITIVE_SEMIDEFINITE.0,
+    );
 
     /// The empty scope.
     pub const fn empty() -> Self {

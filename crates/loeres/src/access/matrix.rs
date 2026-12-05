@@ -10,7 +10,7 @@
 use super::dim_u32;
 use crate::dimension::{Dim2, DimensionKind};
 use crate::error::SolverError;
-use crate::scalar::BaseScalar;
+use crate::scalar::{BaseScalar, DivisibleScalar, MetricScalar};
 
 /// Read access to a two-dimensional array of scalars, independent of layout.
 ///
@@ -119,6 +119,194 @@ pub fn require_symmetric<M: MatrixAccess>(m: &M) -> Result<(), SolverError> {
         for j in (i + 1)..cols {
             if m.get(i, j)? != m.get(j, i)? {
                 return Err(SolverError::UnsupportedProblemStructure);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `a[i * n + j]`, or [`SolverError::InternalInvariantViolation`] if a prior
+/// invariant [`require_positive_semidefinite`] maintains (every index it
+/// forms here is `< n`) did not hold — a library bug, failed closed rather
+/// than panicked, exactly as `checked_offset` does for [`MatrixView`].
+#[inline]
+fn flat_get<S: BaseScalar>(a: &[S], i: usize, j: usize, n: usize) -> Result<S, SolverError> {
+    a.get(i * n + j)
+        .copied()
+        .ok_or(SolverError::InternalInvariantViolation)
+}
+
+/// Write `value` at `a[i * n + j]`, under the same invariant as [`flat_get`].
+#[inline]
+fn flat_set<S: BaseScalar>(
+    a: &mut [S],
+    i: usize,
+    j: usize,
+    n: usize,
+    value: S,
+) -> Result<(), SolverError> {
+    match a.get_mut(i * n + j) {
+        Some(slot) => {
+            *slot = value;
+            Ok(())
+        }
+        None => Err(SolverError::InternalInvariantViolation),
+    }
+}
+
+/// Refuse an indefinite `Q` and accept a positive semidefinite one, possibly
+/// **singular** (RFC 061 S1) — the other half of §2.2's precondition
+/// [`require_symmetric`] does not check. `O(n²)` `LDLᵗ` with symmetric
+/// diagonal pivoting over a caller-provided `n*n` scratch workspace.
+///
+/// **Pivoting is required, not an optimization**: RFC 061 Amendment 2 A2.3
+/// measured unpivoted `LDLᵗ` leaving pivots 5× to 107× further negative than
+/// pivoted on singular matrices. Pivot on the largest remaining diagonal
+/// magnitude, swapping rows and columns **physically** in the workspace — a
+/// permutation array would need `usize` slots a `&mut [S]` cannot hold, and
+/// is unneeded because this returns a verdict, not a factor (Amendment 2
+/// A2.4). `n*n`, not more: this is the one place this check costs a caller
+/// something (RFC 061 §10.1).
+///
+/// **Symmetry is a precondition of this check, not re-checked by it.**
+/// [`require_symmetric`] exists for that; `LDLᵗ` over an asymmetric matrix is
+/// meaningless. Two checks, two names.
+///
+/// A pivot `d` is accepted iff `d ≥ -(n · S::epsilon() · maxᵢ|Qᵢᵢ|)` (RFC 061
+/// Amendment 2 A2.2): scaled by `n` because round-off growth with dimension
+/// would otherwise refuse the singular-but-PSD class this check exists to
+/// accept (an unscaled tolerance refused a real 10×10 rank-7 singular PSD
+/// matrix), and scaled by `maxᵢ|Qᵢᵢ|` so the verdict is invariant to the
+/// units `Q` is written in.
+///
+/// **A near-zero pivot needs its row checked, not just skipped.** For a
+/// positive semidefinite matrix, a zero diagonal entry forces its entire row
+/// to zero (the `2×2` principal-minor determinant `aₖₖaᵢᵢ - aₖᵢ² ≥ 0`
+/// collapses to `-aₖᵢ² ≥ 0` when `aₖₖ = 0`, which holds only at `aₖᵢ = 0`).
+/// A pivot within the tolerance band above — including a pivot that is
+/// exactly zero, or one landed on only by floating-point cancellation from
+/// an earlier step — is treated as "nothing left to eliminate" **only**
+/// after every remaining entry `aₖⱼ` in its row passes the same Cauchy–
+/// Schwarz-derived bound (`aₖⱼ² ≤ tolerance · maxᵢ|Qᵢᵢ|`, chosen to avoid a
+/// square root, which this tier's bound does not provide): large enough to
+/// pass is proof the matrix was never semidefinite at this tolerance, small
+/// enough is exactly the rounding residue a genuinely singular PSD matrix
+/// leaves behind (RFC 061 Amendment 2 A2.6 found this the hard way — a
+/// construction treating "the numerator happens to be exactly zero" as the
+/// only safe skip condition wrongly refused real rank-deficient matrices
+/// whose residue rounded to a nonzero float). Otherwise, dividing by a pivot
+/// already known to be safely nonzero is unconditional.
+///
+/// Opt-in: nothing calls this automatically, and it never runs inside a
+/// solve loop, exactly as [`require_symmetric`] does not.
+///
+/// # Errors
+/// [`SolverError::InvalidDimension`] if `m` is not square.
+/// [`SolverError::WorkspaceTooSmall`] if `workspace.len() < n*n`.
+/// [`SolverError::UnsupportedProblemStructure`] if a pivot is negative beyond
+/// the tolerance above, or a near-zero pivot's row fails the bound above —
+/// an indefinite matrix is not a problem in the class this checks for, the
+/// same variant [`require_symmetric`] uses for "not a problem in the class
+/// this checks for" (RFC 058 §4.3's convention: prefer an existing variant
+/// over a new one).
+/// [`SolverError::Overflow`] if a pivot division overflows, propagated
+/// unchanged from [`DivisibleScalar::checked_div`] — the only remaining way
+/// it can fail, since every division here divides by a pivot already proven
+/// safely nonzero.
+pub fn require_positive_semidefinite<M, S>(m: &M, workspace: &mut [S]) -> Result<(), SolverError>
+where
+    M: MatrixAccess<Scalar = S>,
+    S: DivisibleScalar + MetricScalar,
+{
+    let dims = m.dims();
+    let (rows, cols) = (dims.rows, dims.cols);
+    if rows != cols {
+        return Err(SolverError::InvalidDimension);
+    }
+    let n = rows;
+    let required = n.checked_mul(n).ok_or(SolverError::InvalidDimension)?;
+    if workspace.len() < required {
+        return Err(SolverError::WorkspaceTooSmall);
+    }
+    let a = &mut workspace[..required];
+    for i in 0..n {
+        for j in 0..n {
+            flat_set(a, i, j, n, m.get(i, j)?)?;
+        }
+    }
+
+    let mut max_diag = S::zero();
+    for i in 0..n {
+        let d = flat_get(a, i, i, n)?.abs();
+        if d > max_diag {
+            max_diag = d;
+        }
+    }
+    // `n * S::epsilon()`, by repeated addition — `BaseScalar` has no
+    // integer-literal constructor beyond `zero`/`one`.
+    let mut n_epsilon = S::zero();
+    for _ in 0..n {
+        n_epsilon = n_epsilon.add(S::epsilon());
+    }
+    let tolerance = n_epsilon.mul(max_diag);
+    let refuse_below = tolerance.neg();
+
+    for k in 0..n {
+        // Pivot: the largest remaining diagonal magnitude (Amendment 2
+        // A2.3). Ties keep the lowest index.
+        let mut pivot_row = k;
+        let mut pivot_mag = flat_get(a, k, k, n)?.abs();
+        for i in (k + 1)..n {
+            let mag = flat_get(a, i, i, n)?.abs();
+            if mag > pivot_mag {
+                pivot_mag = mag;
+                pivot_row = i;
+            }
+        }
+        if pivot_row != k {
+            // Swap rows `k`/`pivot_row`, then columns `k`/`pivot_row` — a
+            // symmetric permutation, physically in the workspace (A2.4): no
+            // permutation array is built or returned.
+            for j in 0..n {
+                let (lhs, rhs) = (flat_get(a, k, j, n)?, flat_get(a, pivot_row, j, n)?);
+                flat_set(a, k, j, n, rhs)?;
+                flat_set(a, pivot_row, j, n, lhs)?;
+            }
+            for i in 0..n {
+                let (lhs, rhs) = (flat_get(a, i, k, n)?, flat_get(a, i, pivot_row, n)?);
+                flat_set(a, i, k, n, rhs)?;
+                flat_set(a, i, pivot_row, n, lhs)?;
+            }
+        }
+
+        let d = flat_get(a, k, k, n)?;
+        if d < refuse_below {
+            return Err(SolverError::UnsupportedProblemStructure);
+        }
+
+        if d.abs() <= tolerance {
+            // See the function doc: a pivot this close to zero cannot be
+            // safely divided by. Accept it as "nothing left to eliminate"
+            // only once every remaining entry in its row is small enough
+            // that a genuinely semidefinite matrix could have left it there
+            // as rounding residue.
+            let bound = tolerance.mul(max_diag);
+            for j in (k + 1)..n {
+                let entry = flat_get(a, k, j, n)?;
+                if entry.mul(entry) > bound {
+                    return Err(SolverError::UnsupportedProblemStructure);
+                }
+            }
+            continue;
+        }
+
+        for i in (k + 1)..n {
+            let numerator = flat_get(a, i, k, n)?;
+            let l = numerator.checked_div(d)?;
+            for j in (k + 1)..n {
+                let pivot_row_entry = flat_get(a, k, j, n)?;
+                let current = flat_get(a, i, j, n)?;
+                flat_set(a, i, j, n, current.sub(l.mul(pivot_row_entry)))?;
             }
         }
     }

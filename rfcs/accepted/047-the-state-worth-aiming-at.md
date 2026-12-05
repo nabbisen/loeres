@@ -53,6 +53,32 @@ not its direction.
 problem-class statement — which RFC 058 was written to honour — is unchanged. This RFC remains
 **Accepted (design frozen 2026-10-29)**; Phases IV-VI remain unimplemented.
 
+## 0.2 Amendment 2 (2026-12-05)
+
+**Defect.** §2.2's precondition clause said `Q` symmetric positive semidefinite is "an unverified
+caller precondition" when positive semidefiniteness was checkable nowhere in the tree — true when
+written, stale the moment `require_positive_semidefinite` ships. **Change.** §2.2's precondition
+clause is struck and restated in place. **Reason.** Property **G** turns property **B** on this
+project's own documents, so a false present-tense claim here is the thing this RFC itself forbids.
+RFC 061 §6 requires this amendment to land in the **same commit** as the check it describes:
+amending early would describe a check that does not yet exist, amending late would leave the
+struck sentence live a moment longer than the fact it misdescribed.
+
+### A2.1 §2.2's precondition clause, restated
+
+The struck-and-restated sentence is in `## 2.2` itself, not duplicated here, per Amendment 1's own
+convention. In full: `Q` symmetric and positive semidefinite, each checkable on request
+(`require_symmetric`, RFC 058 S2; `require_positive_semidefinite`, RFC 061 S1), neither checked by
+default.
+
+### A2.2 Scope of this amendment
+
+§2.2's precondition clause only. The problem class itself does not change: `Q` is still a general
+`n × n` matrix, still required finite, symmetric and positive semidefinite. What changes is that
+both conjuncts are now checkable on request rather than unverifiable; neither is checked by
+default. No other RFC 047 section is touched. This RFC remains **Accepted (design frozen
+2026-10-29)**; Phases IV-VI remain unimplemented.
+
 ## 1. Why a destination needs to be tracked
 
 This project's evidence apparatus is unusually complete and points inward. Twenty gates, a
@@ -111,8 +137,11 @@ where exactly that defect was found and removed).
 Settled from the trait set in `crates/loeres/src/problem.rs` rather than from intent (architect
 review 114 §2.1):
 
-> **Minimize `f(x) = ½xᵀQx + cᵀx` subject to `lo ≤ x ≤ hi` and `Ax ≤ b`, with all data finite
-> and `Q` symmetric positive semidefinite as an unverified caller precondition. There are no
+> **Minimize `f(x) = ½xᵀQx + cᵀx` subject to `lo ≤ x ≤ hi` and `Ax ≤ b`, with all data finite and**
+> ~~**`Q` symmetric positive semidefinite as an unverified caller precondition.**~~
+> **Superseded 2026-12-05 by RFC 061 — see `## 0.2 Amendment 2`.** **`Q` symmetric and positive
+> semidefinite, each checkable on request (`require_symmetric`, RFC 058 S2;
+> `require_positive_semidefinite`, RFC 061 S1) and neither checked by default. There are no
 > equality constraints and no free variables.**
 
 `Q` is a general `n × n` matrix, not a diagonal one. `m` may be zero. Equality constraints and

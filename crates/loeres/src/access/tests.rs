@@ -6,7 +6,7 @@
 use crate::access::{
     ContiguousMatrixAccess, ContiguousVectorAccess, ContiguousVectorAccessMut, MatrixAccess,
     MatrixAccessMut, MatrixView, MatrixViewMut, VectorAccess, VectorAccessMut, VectorView,
-    VectorViewMut, require_symmetric,
+    VectorViewMut, require_positive_semidefinite, require_symmetric,
 };
 use crate::dimension::{Dim2, DimensionKind};
 use crate::error::SolverError;
@@ -381,4 +381,303 @@ fn require_symmetric_accepts_a_zero_extent_matrix() {
     let empty: [f64; 0] = [];
     let v = MatrixView::from_row_major(&empty, 0, 0).unwrap();
     assert_eq!(require_symmetric(&v), Ok(()));
+}
+
+// ---------------------------------------------------------------------------
+// `require_positive_semidefinite` (RFC 061 S1)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn require_positive_semidefinite_proof_1_accepts_the_singular_discriminator() {
+    // Q = [[1,1],[1,1]]: eigenvalues 2 and 0, PSD and singular (RFC 061
+    // Amendment 1 A1.2). LDLᵗ pivots are d1 = 1, d2 = 1 - (1/1)*1 = 0
+    // exactly -- the discriminator between definiteness and
+    // semidefiniteness.
+    let q = [1.0_f64, 1.0, 1.0, 1.0];
+    let v = MatrixView::from_row_major(&q, 2, 2).unwrap();
+    let mut ws = [0.0_f64; 4];
+    assert_eq!(require_positive_semidefinite(&v, &mut ws), Ok(()));
+
+    // A strict `> 0` pivot test would reject it: the second pivot is
+    // exactly 0, and `0.0 <= 0.0` (what a strict test's rejection branch
+    // would see) holds.
+    let d2 = 1.0_f64 - (1.0_f64 / 1.0_f64) * 1.0_f64;
+    assert_eq!(d2, 0.0);
+    assert!(
+        d2 <= 0.0,
+        "a strict positivity test would wrongly reject this singular PSD matrix"
+    );
+}
+
+#[test]
+fn require_positive_semidefinite_proof_2_refuses_the_indefinite_case() {
+    // Q = [[1,2],[2,1]]: eigenvalues 3 and -1. LDLᵗ pivots d1=1, d2=1-2*2=-3.
+    let q = [1.0_f64, 2.0, 2.0, 1.0];
+    let v = MatrixView::from_row_major(&q, 2, 2).unwrap();
+    let mut ws = [0.0_f64; 4];
+    assert_eq!(
+        require_positive_semidefinite(&v, &mut ws),
+        Err(SolverError::UnsupportedProblemStructure)
+    );
+}
+
+#[test]
+fn require_positive_semidefinite_refuses_a_zero_diagonal_with_a_nonzero_off_diagonal() {
+    // Q = [[0,1],[1,0]]: both diagonals exactly zero, so `max_diag` and the
+    // tolerance are both exactly zero too, and the lone off-diagonal entry
+    // is nonzero -- the row-bound check this function's doc comment
+    // describes (`aₖⱼ² ≤ tolerance · maxᵢ|Qᵢᵢ|`, here `1 ≤ 0`) is what
+    // catches this, not `checked_div`'s zero-denominator guard: a PSD
+    // matrix's diagonal can never be negative or force a nonzero neighbor
+    // (x = e₀ gives x^T Q x = 0, consistent; but the 2x2 principal minor
+    // `Q₀₀Q₁₁ - Q₀₁² = -1 < 0` proves indefiniteness directly).
+    let q = [0.0_f64, 1.0, 1.0, 0.0];
+    let v = MatrixView::from_row_major(&q, 2, 2).unwrap();
+    let mut ws = [0.0_f64; 4];
+    assert_eq!(
+        require_positive_semidefinite(&v, &mut ws),
+        Err(SolverError::UnsupportedProblemStructure)
+    );
+}
+
+#[cfg(feature = "fixed-point-hooks")]
+#[test]
+fn require_positive_semidefinite_proof_3_is_instantiable_over_q32_not_advanced_numerical() {
+    // `Q32` implements `DivisibleScalar` and `MetricScalar` but not
+    // `AdvancedNumericalScalar` (scalar/fixed_point.rs's own tier-
+    // disposition table). This test compiling and passing at all is §3's
+    // central claim -- the bound is `DivisibleScalar + MetricScalar`, not
+    // `AdvancedNumericalScalar` -- asserted by the type system rather than
+    // believed.
+    use crate::scalar::{BaseScalar, Q32};
+    type Q = Q32<16>;
+
+    let q = [
+        Q::from_f64(1.0),
+        Q::from_f64(1.0),
+        Q::from_f64(1.0),
+        Q::from_f64(1.0),
+    ];
+    let v = MatrixView::from_row_major(&q, 2, 2).unwrap();
+    let mut ws = [Q::zero(); 4];
+    assert_eq!(require_positive_semidefinite(&v, &mut ws), Ok(()));
+
+    let qi = [
+        Q::from_f64(1.0),
+        Q::from_f64(2.0),
+        Q::from_f64(2.0),
+        Q::from_f64(1.0),
+    ];
+    let vi = MatrixView::from_row_major(&qi, 2, 2).unwrap();
+    let mut wsi = [Q::zero(); 4];
+    assert_eq!(
+        require_positive_semidefinite(&vi, &mut wsi),
+        Err(SolverError::UnsupportedProblemStructure)
+    );
+}
+
+#[test]
+fn require_positive_semidefinite_proof_4_workspace_boundary_is_pinned_both_sides() {
+    let q = [1.0_f64, 1.0, 1.0, 1.0];
+    let v = MatrixView::from_row_major(&q, 2, 2).unwrap();
+
+    let mut too_small = [0.0_f64; 3];
+    assert_eq!(
+        require_positive_semidefinite(&v, &mut too_small),
+        Err(SolverError::WorkspaceTooSmall)
+    );
+
+    let mut exact = [0.0_f64; 4];
+    assert_eq!(require_positive_semidefinite(&v, &mut exact), Ok(()));
+}
+
+#[test]
+fn require_positive_semidefinite_refuses_a_non_square_matrix() {
+    let q = [1.0_f64, 2.0, 3.0, 4.0, 5.0, 6.0];
+    let v = MatrixView::from_row_major(&q, 2, 3).unwrap();
+    let mut ws = [0.0_f64; 36];
+    assert_eq!(
+        require_positive_semidefinite(&v, &mut ws),
+        Err(SolverError::InvalidDimension)
+    );
+}
+
+#[test]
+fn require_positive_semidefinite_accepts_a_zero_extent_matrix() {
+    let empty: [f64; 0] = [];
+    let v = MatrixView::from_row_major(&empty, 0, 0).unwrap();
+    let mut ws: [f64; 0] = [];
+    assert_eq!(require_positive_semidefinite(&v, &mut ws), Ok(()));
+}
+
+#[test]
+fn require_positive_semidefinite_proof_7_verdict_is_invariant_to_the_units_q_is_written_in() {
+    let psd = [1.0_f64, 1.0, 1.0, 1.0];
+    let psd_scaled = [1000.0_f64, 1000.0, 1000.0, 1000.0];
+    let indefinite = [1.0_f64, 2.0, 2.0, 1.0];
+    let indefinite_scaled = [1000.0_f64, 2000.0, 2000.0, 1000.0];
+
+    for q in [psd, psd_scaled] {
+        let v = MatrixView::from_row_major(&q, 2, 2).unwrap();
+        let mut ws = [0.0_f64; 4];
+        assert_eq!(require_positive_semidefinite(&v, &mut ws), Ok(()), "{q:?}");
+    }
+    for q in [indefinite, indefinite_scaled] {
+        let v = MatrixView::from_row_major(&q, 2, 2).unwrap();
+        let mut ws = [0.0_f64; 4];
+        assert_eq!(
+            require_positive_semidefinite(&v, &mut ws),
+            Err(SolverError::UnsupportedProblemStructure),
+            "{q:?}"
+        );
+    }
+}
+
+#[test]
+fn require_positive_semidefinite_proof_7b_randomized_differential_test() {
+    // RFC 061 Amendment 2 A2.6: the tolerance in S2 rests on a scaling
+    // argument plus eight matrices in the RFC's own measurement table; its
+    // absence is why that defect reached a frozen RFC. This constructs,
+    // over many seeds, dimensions and rank deficiencies, singular PSD
+    // matrices (via Q = A*Aᵗ, rank < n) that must all be accepted, and
+    // indefinite matrices (the same construction with one diagonal entry
+    // forced negative -- provable without an eigendecomposition, since a
+    // PSD matrix's diagonal can never be negative: x = eᵢ gives
+    // xᵗQx = Qᵢᵢ) that must all be refused.
+    let mut state: u64 = 0x2545_F491_4F6C_DD1D;
+    let mut next = move || {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((state >> 11) as f64) / ((1u64 << 53) as f64)
+    };
+
+    const SEEDS: usize = 500;
+    let mut accepted_singular_psd = 0usize;
+    let mut refused_indefinite = 0usize;
+
+    for seed in 0..SEEDS {
+        let n = 2 + (seed % 5); // dimensions 2..=6
+        let rank = (1 + seed % (n - 1).max(1)).clamp(1, n - 1); // 1..n, strictly < n
+
+        let mut a = vec![0.0_f64; n * rank];
+        for v in a.iter_mut() {
+            *v = next() * 4.0 - 2.0;
+        }
+        let mut q = vec![0.0_f64; n * n];
+        for i in 0..n {
+            for j in 0..n {
+                let mut sum = 0.0_f64;
+                for k in 0..rank {
+                    sum += a[i * rank + k] * a[j * rank + k];
+                }
+                q[i * n + j] = sum;
+            }
+        }
+
+        let v = MatrixView::from_row_major(&q, n, n).unwrap();
+        let mut ws = vec![0.0_f64; n * n];
+        match require_positive_semidefinite(&v, &mut ws) {
+            Ok(()) => accepted_singular_psd += 1,
+            Err(e) => panic!("seed {seed}: n={n} rank={rank}: singular PSD Q refused: {e:?}"),
+        }
+
+        let flip = seed % n;
+        q[flip * n + flip] = -10.0 - next() * 5.0;
+        let vi = MatrixView::from_row_major(&q, n, n).unwrap();
+        let mut wsi = vec![0.0_f64; n * n];
+        match require_positive_semidefinite(&vi, &mut wsi) {
+            Err(SolverError::UnsupportedProblemStructure) => refused_indefinite += 1,
+            other => panic!(
+                "seed {seed}: n={n} rank={rank} flip={flip}: indefinite Q not refused as \
+                 UnsupportedProblemStructure: {other:?}"
+            ),
+        }
+    }
+
+    assert_eq!(accepted_singular_psd, SEEDS);
+    assert_eq!(refused_indefinite, SEEDS);
+}
+
+/// Natural-order (unpivoted) `LDLᵗ`, returning the most negative diagonal
+/// pivot encountered. Test-only: the real `require_positive_semidefinite`
+/// always pivots (RFC 061 Amendment 2 A2.3); this exists solely to prove
+/// that pivoting is necessary, by constructing a case the unpivoted version
+/// refuses and the pivoted, real implementation accepts.
+fn unpivoted_min_pivot(q: &[f64], n: usize) -> f64 {
+    let mut a = q.to_vec();
+    let mut min_pivot = f64::INFINITY;
+    for k in 0..n {
+        let d = a[k * n + k];
+        if d < min_pivot {
+            min_pivot = d;
+        }
+        for i in (k + 1)..n {
+            let numerator = a[i * n + k];
+            if numerator == 0.0 || d == 0.0 {
+                continue;
+            }
+            let l = numerator / d;
+            for j in (k + 1)..n {
+                a[i * n + j] -= l * a[k * n + j];
+            }
+        }
+    }
+    min_pivot
+}
+
+#[test]
+fn require_positive_semidefinite_proof_7c_pivoting_changes_the_verdict() {
+    // RFC 061 Amendment 2 A2.3: pivoting is necessary, not merely
+    // preferred. Searches, over seeds at the n=10/rank=7 scale the RFC's
+    // own measurement table used, for a singular PSD instance whose
+    // unpivoted trailing pivot falls outside the tolerance while the real,
+    // pivoted implementation accepts the identical matrix.
+    let mut state: u64 = 0xD1B5_4A32_D192_ED03;
+    let mut next = move || {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((state >> 11) as f64) / ((1u64 << 53) as f64)
+    };
+
+    const N: usize = 10;
+    const RANK: usize = 7;
+
+    let mut found = None;
+    for attempt in 0..500 {
+        let mut a = [0.0_f64; N * RANK];
+        for v in a.iter_mut() {
+            *v = next() * 4.0 - 2.0;
+        }
+        let mut q = [0.0_f64; N * N];
+        for i in 0..N {
+            for j in 0..N {
+                let mut sum = 0.0_f64;
+                for k in 0..RANK {
+                    sum += a[i * RANK + k] * a[j * RANK + k];
+                }
+                q[i * N + j] = sum;
+            }
+        }
+        let max_diag = (0..N).map(|i| q[i * N + i].abs()).fold(0.0_f64, f64::max);
+        let tolerance = (N as f64) * f64::EPSILON * max_diag;
+        let unpivoted = unpivoted_min_pivot(&q, N);
+
+        let v = MatrixView::from_row_major(&q, N, N).unwrap();
+        let mut ws = [0.0_f64; N * N];
+        let pivoted_accepts = require_positive_semidefinite(&v, &mut ws) == Ok(());
+
+        if unpivoted < -tolerance && pivoted_accepts {
+            found = Some((attempt, unpivoted, tolerance));
+            break;
+        }
+    }
+
+    let (attempt, unpivoted, tolerance) =
+        found.expect("no instance in 500 attempts showed unpivoted refusing while pivoted accepts");
+    assert!(
+        unpivoted < -tolerance,
+        "attempt {attempt}: unpivoted={unpivoted} tolerance={tolerance}"
+    );
 }
