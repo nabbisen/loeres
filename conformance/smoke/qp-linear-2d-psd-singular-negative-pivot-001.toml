@@ -42,11 +42,33 @@ variant = "solve"
 # -5.34387349186242e-14 (n=2, eps=f64::EPSILON, max|Qii| = 120.33...).
 # d2 is strictly negative and strictly inside the band: a strict `d > 0`
 # pivot test REJECTS this matrix; `require_positive_semidefinite`'s
-# `d >= -tolerance` predicate ACCEPTS it. (Note: d1*d2 as actually computed
-# by the pivoted algorithm is -5.343873...e-14, a different floating-point
-# path from the naive/mul_add determinants above -- all three facts are
-# independently true and not in tension: there is no single "the" f64
-# determinant once more than one rounding path exists.)
+# `d >= -tolerance` predicate ACCEPTS it.
+#
+# Architect review 149 N2: the band (-5.34387349186242e-14) and d1*d2
+# (-5.343873...e-14, see below) print as nearly the same number, which
+# reads as this fixture sitting on the acceptance boundary. It does not.
+# d2 is exactly -2*f64::EPSILON here, and the band is n*eps*max|Qii| =
+# 2*eps*d1 for this n=2 instance, so d1*d2 = d1*(-2*eps) = -(2*eps*d1) =
+# -tolerance EXACTLY -- an algebraic identity of this construction (d2 =
+# -2*eps, n = 2), not evidence of proximity to the boundary. The actual
+# acceptance comparison is on d2 alone against -tolerance: |d2| = 2*eps
+# versus tolerance = 2*eps*d1, a margin of d1 ~= 120.33, i.e. d2 sits
+# roughly 120x inside the band, not at its edge.
+#
+# Architect review 149 N3: d1*d2 as actually computed by the pivoted
+# algorithm is -5.343873...e-14, a different floating-point rounding path
+# from the naive/mul_add determinants above. There IS a single exact
+# determinant of this exact f64-stored matrix -- -1/70368744177664 =
+# -1.4210854715202004e-14, itself exactly representable in f64 (the value
+# the mul_add/exact-rational evaluation recovers) -- but THREE distinct
+# floating-point APPROXIMATIONS to it, one per evaluation path: the naive
+# formula's 0.0 (double-rounding cancellation), the single-rounding
+# mul_add's exact -1.4210854715202004e-14, and the pivoted algorithm's own
+# d1*d2, -5.343873...e-14 (a third rounding path, through the intermediate
+# multiplier l and a subtraction). All three are approximations of the one
+# true value, not three different "true" determinants; they disagree with
+# each other because they round differently, not because the determinant
+# itself is ambiguous.
 #
 # c = (-3/2, 0): with Q singular, Qx = -c has a solution only if -c lies in
 # Q's range (span of (3,19)); -c = (3/2, 0) is not parallel to (3,19), so no

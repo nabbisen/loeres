@@ -463,9 +463,203 @@ fn check_documentation_convention_citations(errors: &mut Vec<String>) {
     errors.extend(findings);
 }
 
+/// Whether `path` has `rfcs` immediately followed by `done` among its
+/// normal components — `rfcs/done/`, in any form `collect_md` returns it
+/// (e.g. prefixed with `./`). RFC 063 Amendment 1 A1.1: this is S3's
+/// domain, not an exemption from it — `doc-currency` asserts that
+/// *current* documents are current, and a frozen historical record in
+/// `rfcs/done/` makes no claim about the present. A table's own rendering
+/// claims nothing about now, which is why this scoping does not follow
+/// `doc_currency.rs`'s other `done/`-inclusive checks (phase references,
+/// which claim something exists *now* and so deliberately do read
+/// `done/` — a different axis, per A1.1).
+fn is_under_rfcs_done(path: &Path) -> bool {
+    let names: Vec<&str> = path
+        .components()
+        .filter_map(|c| match c {
+            std::path::Component::Normal(n) => n.to_str(),
+            _ => None,
+        })
+        .collect();
+    names.windows(2).any(|w| w == ["rfcs", "done"])
+}
+
+/// One table row's cells, splitting on **unescaped** `|` only (RFC 063
+/// facts 5/6: a bar inside a code span still splits a cell — GFM's table
+/// extension splits rows into cells before any inline/code-span parsing
+/// runs — but a backslash-escaped `\|` does not split, regardless of where
+/// it sits). A single optional leading and trailing `|` frame the row per
+/// GFM and are stripped before splitting, not counted as cell boundaries
+/// themselves. Returns `None` for a line with no `|` at all, so an
+/// ordinary horizontal rule (`---`) is never mistaken for a one-cell
+/// delimiter row.
+fn table_row_cells(line: &str) -> Option<Vec<String>> {
+    let trimmed = line.trim();
+    if !trimmed.contains('|') {
+        return None;
+    }
+    let mut body = trimmed;
+    if let Some(rest) = body.strip_prefix('|') {
+        body = rest;
+    }
+    if let Some(rest) = body.strip_suffix('|') {
+        body = rest;
+    }
+    let mut cells = Vec::new();
+    let mut current = String::new();
+    let mut backslashes = 0usize;
+    for ch in body.chars() {
+        if ch == '\\' {
+            backslashes += 1;
+            current.push(ch);
+        } else if ch == '|' && backslashes % 2 == 0 {
+            cells.push(std::mem::take(&mut current));
+            backslashes = 0;
+        } else {
+            current.push(ch);
+            backslashes = 0;
+        }
+    }
+    cells.push(current);
+    Some(cells)
+}
+
+/// Whether one delimiter-row cell is well-formed: optional leading and
+/// trailing `:`, at least one `-` between them, nothing else.
+fn is_delimiter_cell(cell: &str) -> bool {
+    let chars: Vec<char> = cell.trim().chars().collect();
+    if chars.is_empty() {
+        return false;
+    }
+    let mut lo = 0;
+    let mut hi = chars.len();
+    if chars[lo] == ':' {
+        lo += 1;
+    }
+    if hi > lo && chars[hi - 1] == ':' {
+        hi -= 1;
+    }
+    lo < hi && chars[lo..hi].iter().all(|&c| c == '-')
+}
+
+fn is_delimiter_row(cells: &[String]) -> bool {
+    !cells.is_empty() && cells.iter().all(|c| is_delimiter_cell(c))
+}
+
+fn is_fence_delimiter(line: &str) -> bool {
+    let t = line.trim_start();
+    t.starts_with("```") || t.starts_with("~~~")
+}
+
+/// RFC 063 S3: every GFM table's rows carry the cell count their header
+/// does — mode A (header/delimiter cell count disagree: the whole table
+/// renders as a paragraph of literal pipes) and mode B (a body row has a
+/// different cell count than its header: the row renders truncated,
+/// silently dropping content past the header's column count) are both
+/// asserted here, over one pass of the file's lines. Skips fenced code
+/// blocks (fact/A2.6: GFM renders no table inside a fence, so an example
+/// table *shown* in a fence, as this very check's own test vectors are,
+/// must not be flagged). One finding per cause: a bad header is reported
+/// once and its body rows are not compared against it at all (a broken
+/// header makes every following row "mismatch" by construction, which is
+/// not new information — RFC 058 architect review 123 F1 and RFC 063 fact
+/// 7/A2.3 both record a check that cascaded one cause into many findings).
+fn table_findings_in(path: &Path, source: &str) -> Vec<String> {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut findings = Vec::new();
+    let mut in_fence = false;
+    let mut i = 0usize;
+    while i < lines.len() {
+        let line = lines[i];
+        if is_fence_delimiter(line) {
+            in_fence = !in_fence;
+            i += 1;
+            continue;
+        }
+        if in_fence {
+            i += 1;
+            continue;
+        }
+        if i + 1 < lines.len() {
+            if let (Some(header_cells), Some(delim_cells)) =
+                (table_row_cells(line), table_row_cells(lines[i + 1]))
+            {
+                if is_delimiter_row(&delim_cells) {
+                    if header_cells.len() != delim_cells.len() {
+                        findings.push(format!(
+                            "{}:{}: table header has {} cell(s), its delimiter row has {} \
+                             (mode A, renders no table at all) -- {:?}",
+                            path.display(),
+                            i + 1,
+                            header_cells.len(),
+                            delim_cells.len(),
+                            line.trim()
+                        ));
+                        i += 2;
+                        continue;
+                    }
+                    let header_count = header_cells.len();
+                    let mut j = i + 2;
+                    while j < lines.len() {
+                        let body_line = lines[j];
+                        if body_line.trim().is_empty() || is_fence_delimiter(body_line) {
+                            break;
+                        }
+                        let Some(body_cells) = table_row_cells(body_line) else {
+                            break;
+                        };
+                        if body_cells.len() != header_count {
+                            findings.push(format!(
+                                "{}:{}: table row has {} cell(s), its header has {} \
+                                 (mode B, renders truncated) -- {:?}",
+                                path.display(),
+                                j + 1,
+                                body_cells.len(),
+                                header_count,
+                                body_line.trim()
+                            ));
+                        }
+                        j += 1;
+                    }
+                    i = j;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    findings
+}
+
+/// `root`-parameterized so a test can pass the real repository root
+/// (`cargo test`'s working directory is the crate directory, not the repo
+/// root `cargo xtask` runs from — a test that scanned `"."` under `cargo
+/// test` would walk zero files and pass vacuously, exactly the failure
+/// mode RFC 063 §2.3 item 5 exists to rule out).
+fn table_cell_findings_under(root: &Path) -> Vec<String> {
+    let mut paths = Vec::new();
+    link_audit::collect_md(root, &mut paths);
+    let mut findings = Vec::new();
+    for path in paths {
+        if is_under_rfcs_done(&path) {
+            continue;
+        }
+        let Ok(source) = fs::read_to_string(&path) else {
+            continue;
+        };
+        findings.extend(table_findings_in(&path, &source));
+    }
+    findings
+}
+
+fn table_cell_findings() -> Vec<String> {
+    table_cell_findings_under(Path::new("."))
+}
+
 fn validate_repository() -> Vec<String> {
     let mut errors = Vec::new();
     check_documentation_convention_citations(&mut errors);
+    errors.extend(table_cell_findings());
     let expected_release = workspace_release_marker(&mut errors);
     // Derived once and threaded to both callers (RFC 052 corrections §4):
     // `rfcs/done/` is read by `fs::read_dir` exactly once per run, and a
@@ -1620,30 +1814,6 @@ fn newest_published_version(changelog: &str) -> (Option<String>, Vec<String>) {
     (newest, findings)
 }
 
-/// RFC 059 S3: how many *released* versions' publication clause is `not
-/// published to crates.io` — the figure the release page's "N releases of
-/// this project were distributed and never published" sentence used to
-/// hold as a literal (`release_gate/package.rs`). Reuses `is_published`'s
-/// fail-closed clause check per version, the same filter
-/// `newest_published_version` applies, rather than a second parser over the
-/// same two literals; a malformed status line's own reason propagates
-/// (`?`) instead of being silently excluded from the count.
-pub(crate) fn unpublished_released_count(changelog: &str) -> Result<usize, String> {
-    let mut count = 0;
-    for version in changelog_heading_versions(changelog) {
-        let released = parse_changelog_release_status(changelog, &version)
-            .map(|status| status == "released")
-            .unwrap_or(false);
-        if !released {
-            continue;
-        }
-        if !is_published(changelog, &version)? {
-            count += 1;
-        }
-    }
-    Ok(count)
-}
-
 /// The `**What is on crates.io.**` paragraph's text, up to the next blank
 /// line.
 fn crates_io_paragraph(source: &str) -> Option<&str> {
@@ -2462,15 +2632,16 @@ mod tests {
     use super::{
         BTreeSet, DOCUMENTATION_CONVENTION_CITATIONS, DestinationPhase, changelog_marks_released,
         citation_findings, current_before_historical, implemented_scope_at, import_model_findings,
-        index_status_matches, major_minor, newest_published_version, numbered_rfc_file,
-        parse_changelog_release_status, parse_design_freeze, parse_ordinary_apex_currency,
-        phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
-        phase_state_findings, readme_requirement_findings, release_table_findings, render_scope,
-        retired_conditional_prose_in, stale_phrases_in, suitability_claim_docs,
-        suitability_claim_findings_in, unpublished_released_count,
+        index_status_matches, is_under_rfcs_done, major_minor, newest_published_version,
+        numbered_rfc_file, parse_changelog_release_status, parse_design_freeze,
+        parse_ordinary_apex_currency, phase_numeral_sequence_findings, phase_reference_findings,
+        phase_rfc_findings, phase_state_findings, readme_requirement_findings,
+        release_table_findings, render_scope, retired_conditional_prose_in, stale_phrases_in,
+        suitability_claim_docs, suitability_claim_findings_in, table_cell_findings_under,
+        table_findings_in,
     };
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn valid_apex(last_reconciled: &str, this_tree: &str) -> String {
@@ -2652,67 +2823,6 @@ mod tests {
         assert!(changelog_marks_released(&source, "0.20.2").is_ok());
         assert!(changelog_marks_released(&source, "0.20.3").is_err());
         assert!(changelog_marks_released(&source, "0.20.1").is_err());
-    }
-
-    /// RFC 059 S3/§6 mutation proof 5's fixture: five released versions,
-    /// each ending `not published to crates.io`, plus one `unreleased` and
-    /// one `withdrawn candidate` entry that must not be counted.
-    fn five_unpublished_changelog() -> String {
-        let mut source =
-            String::from("## [0.25.4] — unreleased\n**Release status:** unreleased\n\n");
-        for (version, date) in [
-            ("0.25.3", "2026-12-03"),
-            ("0.25.2", "2026-12-02"),
-            ("0.25.1", "2026-12-01"),
-            ("0.25.0", "2026-11-24"),
-            ("0.24.2", "2026-10-31"),
-        ] {
-            source.push_str(&format!(
-                "## [{version}] — {date} — note\n**Release status:** released (tagged {date}, \
-                 distributed {date}); not published to crates.io\n\n"
-            ));
-        }
-        source.push_str(
-            "## [0.20.1] — 2026-07-17 — withdrawn\n**Release status:** withdrawn candidate\n",
-        );
-        source
-    }
-
-    #[test]
-    fn unpublished_released_count_matches_the_five_fixture() {
-        assert_eq!(
-            unpublished_released_count(&five_unpublished_changelog()).unwrap(),
-            5
-        );
-    }
-
-    #[test]
-    fn unpublished_released_count_ignores_unreleased_and_withdrawn_entries() {
-        let source = valid_changelog();
-        // `valid_changelog()`'s one `released` entry carries no publication
-        // clause at all, so counting it would need it to fail closed rather
-        // than silently miscount — asserted by the next test, not this one.
-        assert!(unpublished_released_count(&source).is_err());
-    }
-
-    #[test]
-    fn unpublished_released_count_rises_to_six_with_a_sixth_unpublished_line() {
-        let mut source = five_unpublished_changelog();
-        source.insert_str(
-            0,
-            "## [0.25.5] — 2026-12-04 — a sixth\n**Release status:** released (tagged \
-             2026-12-04, distributed 2026-12-04); not published to crates.io\n\n",
-        );
-        assert_eq!(unpublished_released_count(&source).unwrap(), 6);
-    }
-
-    #[test]
-    fn unpublished_released_count_fails_closed_on_a_third_publication_phrasing() {
-        let source = "## [0.20.2] — note\n\
-             **Release status:** released (tagged 2026-07-22, distributed 2026-07-22); \
-             pending crates.io review\n";
-        let error = unpublished_released_count(source).unwrap_err();
-        assert!(error.contains("0.20.2"), "{error}");
     }
 
     #[test]
@@ -4157,5 +4267,178 @@ mod tests {
             findings[0].contains("this_function_does_not_exist"),
             "{findings:?}"
         );
+    }
+
+    // -----------------------------------------------------------------
+    // RFC 063 S3: table cell counts (the self-test vectors are
+    // `rfcs/handoffs/063-…/implementation-handoff.md` §5.1, reproduced
+    // here as data rather than as a second implementation per §5.1's own
+    // closing instruction)
+    // -----------------------------------------------------------------
+
+    /// §5.1 vector 1: a body row with more cells than its header — the
+    /// detector must be proved to fire, by count, not merely "find
+    /// something" (RFC 063 §2.3 item 5; `0.27.0` shipped two checks that
+    /// examined nothing and reported zero).
+    #[test]
+    fn mode_b_a_body_row_with_excess_cells_is_exactly_one_finding() {
+        let source = "| a | b |\n|---|---|\n| x | y | z |\n";
+        let findings = table_findings_in(Path::new("t.md"), source);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("mode B"), "{findings:?}");
+    }
+
+    /// §5.1 vector 2: a header whose cell count disagrees with its
+    /// delimiter row — mode A, which destroys the whole table (RFC 063
+    /// §2.3 item 6: a check that only catches mode B would have passed
+    /// `effectiveness.md`). Exactly one finding, not one per downstream
+    /// row (RFC 063 fact 7/A2.3; architect review 123 F1).
+    #[test]
+    fn mode_a_a_header_delimiter_mismatch_is_exactly_one_finding() {
+        let source = "| c | d | e |\n|---|---|\n| 1 | 2 |\n";
+        let findings = table_findings_in(Path::new("t.md"), source);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("mode A"), "{findings:?}");
+    }
+
+    /// §5.1 vector 3, "the regression that matters": a cell whose
+    /// content carries a backslash-escaped bar inside a code span must
+    /// not be flagged — a naive `split('|')` (or one that masks code
+    /// spans and then still counts raw bars) reports this as a
+    /// mismatch; `0.27.0` shipped that exact mistake twice in one
+    /// afternoon.
+    #[test]
+    fn a_correctly_escaped_bar_inside_a_code_span_is_zero_findings() {
+        let source = "| bound | refusals |\n|---|---|\n| `tolerance · max\\|Qᵢᵢ\\|` | 0 |\n";
+        let findings = table_findings_in(Path::new("t.md"), source);
+        assert_eq!(findings.len(), 0, "{findings:?}");
+    }
+
+    /// RFC 063 fact 5/6: a *plain*, unescaped bar inside a code span
+    /// still splits the cell — this is `docs/src/effectiveness.md`'s
+    /// original defect before its fix added the backslashes. Without
+    /// this behaviour the check would have passed the exact row that
+    /// motivated it.
+    #[test]
+    fn an_unescaped_bar_inside_a_code_span_still_splits_the_cell() {
+        let source = "| a | b |\n|---|---|\n| `x|y` | 0 |\n";
+        let findings = table_findings_in(Path::new("t.md"), source);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("mode B"), "{findings:?}");
+    }
+
+    /// RFC 063 A2.6: GFM renders no table inside a fence, so an example
+    /// table *shown* in one — exactly what this handoff's own §5.1 does
+    /// — must not be flagged. This is the only false positive the
+    /// architect's detector ever produced, found by applying it to the
+    /// document that specifies it.
+    #[test]
+    fn a_malformed_table_inside_a_fenced_code_block_is_not_flagged() {
+        let source = "```text\n| c | d | e |\n|---|---|\n| 1 | 2 |\n```\n";
+        let findings = table_findings_in(Path::new("t.md"), source);
+        assert_eq!(findings.len(), 0, "{findings:?}");
+    }
+
+    /// Independent body-row mismatches under one valid header are
+    /// independent causes, not one cascading defect — "one finding per
+    /// cause" must not collapse genuinely distinct rows into either 1
+    /// or (the bug this guards against) every row after the first.
+    #[test]
+    fn two_independent_mismatched_body_rows_are_two_findings() {
+        let source = "| a | b |\n|---|---|\n| x | y | z |\n| p | q |\n| m | n | o |\n";
+        let findings = table_findings_in(Path::new("t.md"), source);
+        assert_eq!(findings.len(), 2, "{findings:?}");
+    }
+
+    /// A table with two or more columns whose header and delimiter agree
+    /// renders correctly and must report nothing — the ordinary case,
+    /// checked so the above vectors are not the only passing input.
+    #[test]
+    fn a_well_formed_table_is_zero_findings() {
+        let source =
+            "prose\n\n| a | b | c |\n|---|---|---|\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n\nmore prose\n";
+        let findings = table_findings_in(Path::new("t.md"), source);
+        assert_eq!(findings.len(), 0, "{findings:?}");
+    }
+
+    /// An ordinary horizontal rule or setext-heading underline (`---`,
+    /// no pipe) must never be mistaken for a one-cell delimiter row —
+    /// `table_row_cells` requires at least one `|` precisely to prevent
+    /// this.
+    #[test]
+    fn a_horizontal_rule_is_never_mistaken_for_a_delimiter_row() {
+        let source = "Some Heading\n---\n\nMore text\n\n---\n\nEven more text\n";
+        let findings = table_findings_in(Path::new("t.md"), source);
+        assert_eq!(findings.len(), 0, "{findings:?}");
+    }
+
+    #[test]
+    fn is_under_rfcs_done_matches_only_the_done_folder() {
+        assert!(is_under_rfcs_done(Path::new(
+            "./rfcs/done/000-rfc-lifecycle-policy.md"
+        )));
+        assert!(is_under_rfcs_done(Path::new(
+            "rfcs/done/061-a-precondition-a-stranger-cannot-violate-silently.md"
+        )));
+        assert!(!is_under_rfcs_done(Path::new(
+            "rfcs/handoffs/063-claims-held-where-they-are-made/implementation-handoff.md"
+        )));
+        assert!(!is_under_rfcs_done(Path::new("docs/src/effectiveness.md")));
+        assert!(!is_under_rfcs_done(Path::new(
+            "rfcs/accepted/063-claims-held-where-they-are-made.md"
+        )));
+    }
+
+    /// RFC 063 Amendment 1 A1.1: `rfcs/done/` is excluded by design, so
+    /// the real tree's current-facing markdown — everything this scan
+    /// actually reaches — must report zero findings. `rfcs/done/` itself
+    /// is proved, separately and by hand against fact 4, to still hold
+    /// its three known, out-of-scope malformed files; this test is the
+    /// regression guard for everything S3 *does* cover.
+    #[test]
+    fn the_real_current_facing_tree_has_no_malformed_table() {
+        // `cargo test`'s working directory is `xtask/`, not the repo root
+        // `cargo xtask doc-currency` runs from — resolve the real root so
+        // this scans the real tree rather than passing vacuously over an
+        // empty one (exactly the `0.27.0` failure mode this slice exists
+        // to rule out, and the one this test itself first shipped with).
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("xtask's manifest dir has a parent")
+            .to_path_buf();
+        let findings = table_cell_findings_under(&root);
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    /// The same scan, over the real `rfcs/done/` tree with the exclusion
+    /// bypassed, pinned to RFC 063 fact 4/A2.5's measured state: exactly
+    /// four findings across exactly three files, all under `rfcs/done/`.
+    /// If this test ever sees a finding outside `rfcs/done/`, or a
+    /// different count, that is this check's own scope or counting
+    /// logic drifting — stop and report, per the handoff's own
+    /// instruction, rather than updating the number to match.
+    #[test]
+    fn rfcs_done_still_holds_exactly_the_four_known_findings() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("xtask's manifest dir has a parent")
+            .join("rfcs/done");
+        let mut paths = Vec::new();
+        super::link_audit::collect_md(&root, &mut paths);
+        let mut findings = Vec::new();
+        for path in paths {
+            let Ok(source) = fs::read_to_string(&path) else {
+                continue;
+            };
+            findings.extend(table_findings_in(&path, &source));
+        }
+        assert_eq!(findings.len(), 4, "{findings:?}");
+        let mut files: Vec<String> = findings
+            .iter()
+            .filter_map(|f| f.split(':').next().map(str::to_owned))
+            .collect();
+        files.sort();
+        files.dedup();
+        assert_eq!(files.len(), 3, "{findings:?}");
     }
 }

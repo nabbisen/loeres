@@ -618,8 +618,12 @@ fn require_positive_semidefinite_proof_7d_second_negative_family_reaches_the_row
     // documented boundary rather than claiming perfection: refused above
     // it, accepted below it.
     const N: usize = 3;
-    let tolerance = (N as f64) * f64::EPSILON * 1.0_f64; // max|Qii| = 1
-    let crossover = tolerance.sqrt();
+    // Amendment 3 A3.2 / `matrix.rs:202` documents the order as
+    // `√(n·ε)·max|Qᵢᵢ|`, not `√(n·ε·max|Qᵢᵢ|)` — architect review 149 N1:
+    // the two coincide only at `max|Qᵢᵢ| = 1`, which is what this family
+    // uses, so this test alone cannot tell them apart. The next test,
+    // `proof_7e`, uses `max|Qᵢᵢ| != 1` to exercise the distinction.
+    let crossover = (N as f64 * f64::EPSILON).sqrt() * 1.0_f64; // max|Qii| = 1
 
     let verdict_for = |delta: f64| -> bool {
         let q = [1.0_f64, 0.0, 0.0, 0.0, 0.0, delta, 0.0, delta, 0.0];
@@ -670,6 +674,63 @@ fn require_positive_semidefinite_proof_7d_second_negative_family_reaches_the_row
     assert!(
         (lo / crossover) > 0.1 && (lo / crossover) < 10.0,
         "measured crossover {lo:e} is not within an order of magnitude of the documented {crossover:e}"
+    );
+}
+
+#[test]
+fn require_positive_semidefinite_proof_7e_the_row_bound_scales_with_max_qii_not_its_square_root() {
+    // Architect review 149 N1: proof 7d's family has `max|Qii| = 1`, where
+    // `√(n·ε)·max` and `√(n·ε·max)` are numerically identical, so that test
+    // cannot distinguish the documented formula (Amendment 3 A3.2,
+    // `matrix.rs:202`) from the wrong one a careless transcription would
+    // write instead. This test scales the same family's lone nonzero
+    // diagonal to `max = 10000`, where the two formulas differ by two
+    // orders of magnitude, and measures which one the real crossover
+    // actually tracks.
+    const N: usize = 3;
+    const MAX_QII: f64 = 10_000.0;
+    let documented = (N as f64 * f64::EPSILON).sqrt() * MAX_QII; // √(n·ε)·max
+    let wrong_formula = (N as f64 * f64::EPSILON * MAX_QII).sqrt(); // √(n·ε·max)
+    assert!(
+        (documented / wrong_formula) > 10.0,
+        "the two formulas must differ by more than a decade for this test to tell them apart: \
+         documented={documented:e}, wrong={wrong_formula:e}"
+    );
+
+    let verdict_for = |delta: f64| -> bool {
+        let q = [MAX_QII, 0.0, 0.0, 0.0, 0.0, delta, 0.0, delta, 0.0];
+        let v = MatrixView::from_row_major(&q, N, N).unwrap();
+        let mut ws = [0.0_f64; N * N];
+        require_positive_semidefinite(&v, &mut ws) == Ok(())
+    };
+
+    let (mut lo, mut hi) = (0.0_f64, MAX_QII); // verdict_for(lo)=true, verdict_for(hi)=false
+    assert!(verdict_for(lo));
+    assert!(!verdict_for(hi));
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        if mid == lo || mid == hi {
+            break;
+        }
+        if verdict_for(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    eprintln!(
+        "proof 7e: measured crossover in [{lo:e}, {hi:e}]; documented √(n·ε)·max = {documented:e}; \
+         √(n·ε·max) = {wrong_formula:e}"
+    );
+    assert!(
+        (lo / documented) > 0.1 && (lo / documented) < 10.0,
+        "measured crossover {lo:e} is not within an order of magnitude of the documented {documented:e}"
+    );
+    assert!(
+        (lo / wrong_formula) < 0.1 || (lo / wrong_formula) > 10.0,
+        "measured crossover {lo:e} is within an order of magnitude of the formula the \
+         documentation explicitly rejects ({wrong_formula:e}) — this test would not have caught \
+         N1's transcription error"
     );
 }
 

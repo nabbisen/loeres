@@ -46,9 +46,51 @@ pub fn run(args: &[String]) -> bool {
     for finding in &spec_findings {
         eprintln!("  SPEC/CORPUS: {finding}");
     }
-    let ok = fixtures_ok && spec_findings.is_empty();
+    // RFC 063 S2: RFC 058 A6.5's symmetry-coverage invariant, moved here
+    // from `#[cfg(test)]`-only for the same reason.
+    let symmetry_findings = symmetry_coverage_mismatches();
+    for finding in &symmetry_findings {
+        eprintln!("  SYMMETRY: {finding}");
+    }
+    let ok = fixtures_ok && spec_findings.is_empty() && symmetry_findings.is_empty();
     eprintln!("[conformance] {}", if ok { "PASS" } else { "FAIL" });
     ok
+}
+
+/// RFC 058 A6.5's invariant — every diagonal-sourced fixture
+/// symmetry-`NotApplicable`, every general-form one `Checked` — as
+/// findings named by fixture rather than a panic, so `run()` (RFC 063 S2)
+/// and the `#[cfg(test)]` assertion below check the same real predicate.
+/// "It must keep failing by fixture name. A boolean here is a regression
+/// even if it is green" (RFC 063 §2.3's own wording for this slice).
+fn symmetry_coverage_mismatches() -> Vec<String> {
+    use loeres::validation::SymmetryCoverage;
+
+    let mut findings = Vec::new();
+    for suite in ["smoke", "extended", "adversarial"] {
+        let fixtures = match load_constrained_fixtures(suite) {
+            Ok(fixtures) => fixtures,
+            Err(e) => {
+                findings.push(format!("{suite}: {e}"));
+                continue;
+            }
+        };
+        for fixture in fixtures {
+            let expected = if fixture.uses_general_objective_form() {
+                SymmetryCoverage::Checked
+            } else {
+                SymmetryCoverage::NotApplicable
+            };
+            let actual = constrained::symmetry_coverage_of(&fixture);
+            if actual != Ok(expected) {
+                findings.push(format!(
+                    "{}: objective form implies {expected:?}, symmetry_coverage_of returned {actual:?}",
+                    fixture.fixture_id
+                ));
+            }
+        }
+    }
+    findings
 }
 
 fn parse_suite(args: &[String]) -> Option<Suite> {
@@ -1558,6 +1600,13 @@ mod tests {
     /// would pass even if the wrong fixtures were `Checked`; asserting the
     /// split (61 / 4) is what actually proves S1's translation reached the
     /// corpus for all of them.
+    ///
+    /// RFC 063 S2: the per-fixture half of this invariant (every fixture's
+    /// real `symmetry_coverage_of` against what its objective form
+    /// implies) is also held by `symmetry_coverage_mismatches()`, called
+    /// from `run()` — so `[conformance] PASS` covers it, not only `cargo
+    /// test`. The corpus-shape counts below (4 / 61 / 65) stay test-only;
+    /// they pin this corpus's composition, not the invariant itself.
     #[test]
     fn every_fixture_in_the_corpus_has_the_symmetry_coverage_its_objective_form_implies() {
         use loeres::validation::SymmetryCoverage;
@@ -1598,6 +1647,26 @@ mod tests {
             baseline_and_cache as u32 + diagonal_sourced + general_form,
             65
         );
+    }
+
+    /// RFC 063 S2: `symmetry_coverage_mismatches()` is clean over the real
+    /// corpus — the same conclusion the panicking test above reaches, now
+    /// reachable from `run()`. Guarded against the "examined nothing,
+    /// reported zero" failure mode (RFC 063 fact 5/S3 item 5): a clean,
+    /// empty result is worth nothing unless fixtures were actually
+    /// visited, so this also pins the visited count to the real 65.
+    #[test]
+    fn symmetry_coverage_mismatches_is_empty_and_the_scan_was_not_vacuous() {
+        let mut visited = 0usize;
+        for suite in ["smoke", "extended", "adversarial"] {
+            visited += load_constrained_fixtures(suite).unwrap().len();
+        }
+        // The "constrained" contract total (52), not the 65-fixture whole
+        // corpus — `load_constrained_fixtures` never visits the
+        // baseline/cache fixtures `load_fixtures` does.
+        assert_eq!(visited, 52, "the scan visited an unexpected fixture count");
+        let findings = symmetry_coverage_mismatches();
+        assert!(findings.is_empty(), "{findings:?}");
     }
 
     /// RFC 058 A′ proof R1: a fixture declaring `fixture_contract = "cache"`

@@ -1085,11 +1085,12 @@ fn compare_feasibility(
 /// `NotApplicable` for a `quadratic_diag`-sourced one, where asymmetry is
 /// unrepresentable by construction. Not production wiring: nothing in the
 /// solve path calls this, by design (RFC 058 §4.2 — never inside the solve
-/// loop, only where a caller asks). `pub(super)` (rather than nested inside
-/// `mod tests` below) so RFC 062 S4's corpus-wide invariant, in
-/// `conformance.rs`'s own test module, can call the same real check instead
-/// of re-deriving it from `uses_general_objective_form()` alone.
-#[cfg(test)]
+/// loop, only where a caller asks). `pub(super)`, not `#[cfg(test)]`: RFC
+/// 062 S4's corpus-wide invariant, in `conformance.rs`'s own test module,
+/// calls the same real check instead of re-deriving it from
+/// `uses_general_objective_form()` alone, and RFC 063 S2 moves that same
+/// invariant into `conformance::run()`'s runtime path, which needs this
+/// reachable outside `cfg(test)` too.
 pub(super) fn symmetry_coverage_of(
     f: &ConstrainedFixture,
 ) -> Result<loeres::validation::SymmetryCoverage, loeres::SolverError> {

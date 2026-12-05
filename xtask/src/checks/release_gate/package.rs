@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use super::{Candidate, TrackedEntry, run_candidate_suite};
-use crate::checks::doc_currency::{parse_changelog_release_status, unpublished_released_count};
+use crate::checks::doc_currency::parse_changelog_release_status;
 
 const CHANGELOG_PATH: &str = "CHANGELOG.md";
 const WORKFLOWS_DIR: &str = ".github/workflows";
@@ -640,14 +640,6 @@ fn render_release_notes(
         &candidate.version,
     )?];
     if let Some(digests) = digests {
-        // RFC 059 S3: derived from CHANGELOG.md's own release-status lines
-        // (the same predicate `doc-currency` clause 5 already parses, reused
-        // rather than a second parser) instead of a literal — a hardcoded
-        // count stayed true only while every future release was also
-        // published, which made publication (RFC 021 §7's separately
-        // authorized, optional, owner's action) compulsory on pain of the
-        // page falsifying itself the first time it was not.
-        let unpublished_count = unpublished_released_count(changelog_source)?;
         blocks.push(format!(
             "## Verifying this release\n\n\
              The identity of this release's source is the SHA-256 of its **uncompressed** tar\n\
@@ -662,8 +654,7 @@ fn render_release_notes(
              compressed archive hashed `{archive}`, and that value is not expected to\n\
              reproduce elsewhere.\n\n\
              This page records distribution, not publication. Whether this version is on\n\
-             crates.io is stated in `CHANGELOG.md`; {unpublished_count} releases of this project\n\
-             were distributed and never published.",
+             crates.io is stated in `CHANGELOG.md`.",
             uncompressed = digests.uncompressed,
             version = candidate.version,
             archive = digests.archive,
@@ -1115,6 +1106,32 @@ mod tests {
         assert!(notes.contains("git archive --format=tar 0.20.1 | sha256sum"));
         assert!(notes.contains(&format!("hashed `{}`", "c".repeat(64))));
         assert!(!notes.contains("Release status"), "{notes}");
+    }
+
+    /// RFC 063 S1: the "N releases ... were distributed and never
+    /// published" sentence is deleted, not left to be silently
+    /// re-introduced — it was a claim that went false the moment any
+    /// later release published, on an immutable page (RFC 063 §1.1). A
+    /// deletion with no guard is a deletion that comes back.
+    #[test]
+    fn release_notes_state_no_unpublished_release_count() {
+        let source = "## [0.20.1] — note\n\n\
+             **Release status:** released (tagged 2026-01-01, distributed 2026-01-01); \
+             not published to crates.io\n\n\
+             Body.\n";
+        let notes = render_release_notes(
+            &candidate(CandidateRef::LocalDryRun),
+            source,
+            Some(&digests(&"c".repeat(64), &"d".repeat(64))),
+            &tools(),
+        )
+        .expect("notes render");
+        assert!(!notes.contains("never published"), "{notes}");
+        assert!(!notes.contains("distributed and"), "{notes}");
+        assert!(
+            notes.contains("records distribution, not publication"),
+            "{notes}"
+        );
     }
 
     #[test]
