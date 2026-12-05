@@ -15,6 +15,54 @@ from `0.20.2` onward say which of the two hold.
 
 **Release status:** unreleased
 
+**The precondition `0.26.0` said callers own is now one they can ask about.** That release closed
+symmetry and said plainly that positive semidefiniteness "remains unverified, and that is a
+precondition rather than an oversight". It is now checkable: `require_positive_semidefinite` is
+available alongside `require_symmetric`, and a `Q` with no minimum is refused with
+`UnsupportedProblemStructure` instead of answered. The two together are why this is a minor — a
+caller can call a function that did not exist before.
+
+**The check is opt-in and never runs inside a solve loop**, exactly as symmetry is. A caller who
+does not ask for it sees no behavioural change, and no kernel gained a check. What changes for a
+caller who does ask is that a non-PSD Hessian now produces an error where previously it produced a
+confidently converged answer to a problem with no minimum.
+
+**It is an `LDLᵗ` factorisation with symmetric diagonal pivoting, and the algorithm follows from
+the scalar family rather than from preference.** A Cholesky test would have needed a square root,
+and `Q32` fixed-point does not implement `AdvancedNumericalScalar` — so Cholesky would have left
+every embedded caller with no PSD check at all. `require_positive_semidefinite` is bounded
+`DivisibleScalar + MetricScalar`, which `Q32` satisfies, so the embedded and hosted paths get the
+same verdict from the same code. Pivoting is by largest remaining |diagonal| with physical row and
+column swaps, which keeps the workspace at `n·n` rather than needing a permutation vector.
+
+**The acceptance predicate is scaled, not absolute.** A pivot is accepted when
+`dᵢ ≥ −(n · S::epsilon() · maxᵢ|Qᵢᵢ|)`. A bare `ε` was measured refusing genuinely singular PSD
+matrices from `n = 10` upward — the kind of matrix a rank-deficient least-squares problem produces
+— so the bound carries `n` and the matrix's own scale, making the verdict invariant to the units
+`Q` is written in. The tolerance is `MetricScalar::epsilon()` rather than a literal because no
+literal is representable across both `f64` and `Q32`.
+
+**One limit is documented rather than hidden.** A near-zero pivot needs its row checked, not just
+skipped, and that row bound inherits a square root: it admits indefiniteness of order
+`√(n·ε)·maxᵢ|Qᵢᵢ|` when two or more diagonals vanish together, which is looser than the pivot
+tolerance itself. A sharper bound against the companion diagonal was **measured rather than
+assumed and is worse** — it false-refused 215 of 1000 random singular PSD matrices against this
+one's zero — so the looser bound shipped deliberately. RFC 047 §2.2's mandatory `lo ≤ x ≤ hi`
+keeps the feasible set compact, so a residue of that order cannot produce unbounded descent.
+
+**`MetricScalar::epsilon()` keeps its name.** RFC 001 §3.6 had required a rename before the first
+public release *if* users were found to confuse it with machine epsilon. Both implementations were
+read: `f32`/`f64` return `EPSILON` and `Q32` returns one ULP, so the name is accurate and the
+rename would have made it wrong. Its doc comment, which claimed the value was "not necessarily
+machine epsilon", was the actual defect and is corrected.
+
+**Separately, the gates now fire where they claim to.** Five assertion messages named a predicate
+broader than the one they checked — a gate that says "every fixture" while checking one is a
+claim a reader cannot audit. Each is narrowed to what it tests or widened to test what it says, and
+a new assertion resolves every row of the documentation convention's gate list to a real function,
+so the document listing the project's assertions is itself asserted. It landed inside an
+existing gate rather than as a new one, so the suite is unchanged at 20 named gates.
+
 ## [0.26.0] — 2026-12-05 — A format that can state the class we claim
 
 **Release status:** released (tagged 2026-12-05, distributed 2026-12-05); published to crates.io
