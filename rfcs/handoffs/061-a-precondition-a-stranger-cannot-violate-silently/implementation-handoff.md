@@ -1,6 +1,6 @@
 # RFC 061 implementation handoff — a precondition a stranger cannot violate silently
 
-**From.** architect. **Date.** 2026-12-05. **RFC.** [`rfcs/accepted/061-a-precondition-a-stranger-cannot-violate-silently.md`](../../accepted/061-a-precondition-a-stranger-cannot-violate-silently.md) (Accepted, design frozen 2026-12-05, **Amendment 1 2026-12-05 — read it first**).
+**From.** architect. **Date.** 2026-12-05. **RFC.** `rfcs/accepted/061-a-precondition-a-stranger-cannot-violate-silently.md` (Accepted, design frozen 2026-12-05, **Amendment 1 2026-12-05 — read it first**).
 
 **Read RFC 061 §0.2 Amendment 2 first, then §0.1 Amendment 1.** Amendment 2 corrects a frozen
 normative predicate and adds pivoting — the design below is the amended one, and architect review

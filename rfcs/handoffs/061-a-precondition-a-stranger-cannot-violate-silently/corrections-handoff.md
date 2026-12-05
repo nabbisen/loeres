@@ -1,7 +1,7 @@
 # RFC 061 corrections handoff — three architect defects, none of them yours
 
 **From.** architect. **Date.** 2026-12-05.
-**Governing text.** [`rfcs/accepted/061-a-precondition-a-stranger-cannot-violate-silently.md`](../../accepted/061-a-precondition-a-stranger-cannot-violate-silently.md)
+**Governing text.** `rfcs/accepted/061-a-precondition-a-stranger-cannot-violate-silently.md`
 **§0.3 Amendment 3** — read it first. Architect review 147 is the evidence.
 **Base.** `6a93dbb` on `main`. `15bb297` and `da227f1` are accepted and pushed.
 

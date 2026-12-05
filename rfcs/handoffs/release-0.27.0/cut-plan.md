@@ -173,6 +173,48 @@ that only assert are marked **(check)**; they produce no edit and must not be sk
     `gh run list --workflow <name>.yml` filtered on the **full 40-character SHA from
     `git rev-parse`**, never a hand-typed one.
 
+### 6.1 Correction, 2026-12-05 at execution — **this §6 was incomplete, and `release-0.26.0`'s was the authority**
+
+Executing against `release-0.26.0/cut-plan.md` §6 exposed **six steps this plan omitted**. §1's rule
+("any disagreement with this file is this file's error") applied to the step list itself, which is
+the fourth consecutive cut where §6 was the weak section. What was missing, now done:
+
+1. **The apex `Implemented scope` field.** Step 8 moved only `This tree`. The seven apex blocks also
+   carry `Implemented scope: **RFCs 001-046, 048-0NN**.`, which had to go `048-060` → **`048-062`**,
+   byte-identical across all seven. **Omitting it would have shipped a tree claiming RFCs 061 and
+   062 were unimplemented while their files sat in `done/`.**
+2. **`cargo deny fetch all` before gating.** `supply-chain` reads the crates.io index and the
+   advisory database, so a local PASS is only as current as those are. On 2026-12-03 a stale local
+   index passed at exit 0 while `ci` failed `3e95fc0` with `error[yanked]` on
+   `pin-project-lite 0.2.17`; the tagged run's conclusion is the release predicate (RFC 057 S1).
+   Run here: `cargo-deny 0.20.2`, both commands exit 0.
+3. **The lockfile diff's shape must be verified, not assumed.** Measured: **27 insertions, 27
+   deletions across 8 files, every changed line one of our own five crates' version strings** and
+   zero third-party movement — the same shape `0.24.2` and `0.25.0` produced.
+4. **Recompute the RFC 028 anchor by hand, three ways** — archive bytes, `gunzip -c <archive> |
+   sha256sum`, `git archive --format=tar <rev> | sha256sum`. The last two must agree, and that value
+   is what the release page states.
+5. **Read the rendered `RELEASE_NOTES.md` before tagging.** `render_release_notes` copies the
+   CHANGELOG entry verbatim, so a deictic self-reference that reads correctly in the CHANGELOG is
+   wrong on the page (`release-0.25.1/cut-plan.md` §5.1 — a defect only a hand-read caught).
+6. **An annotated, signed tag, confirmed to peel to the intended revision**, and **the tagged
+   `release.yml` run watched to success before any `distributed` claim** (RFC 021 §7), then the
+   `release page` job — only then is the page a fact rather than an expectation.
+
+**One convention conflict, resolved by reading rather than by precedence.** `release-0.26.0`'s §6
+step 1 states the `done/` Status takes a trailing period. **RFC 000:265-271's canonical form has
+none** (`**Status.** Implemented (v1.4.0)`), and the three newest zero-amendment RFCs — 048, 050,
+051 — carry none either. Both forms pass every gate, which only read the leading `Implemented`
+token. Resolved as: RFC 061 reads `Implemented (v0.27.0). Amendments 1-3 were made while Accepted,
+under RFC 000's in-place-amendment rule.` — where the period is sentence punctuation, matching
+058/059/060 — and RFC 062 reads a bare `Implemented (v0.27.0)`, matching RFC 000 and 048/050/051.
+
+**A seventh item, found by step 5's check rather than by this plan.** Three handoffs linked their
+governing text as `[`rfcs/accepted/06N-…`](../../accepted/06N-…)`, which the `done/` move broke.
+The established practice — RFCs 058, 059 and 060's handoffs — is a **plain code span with no
+markdown link**, which is why none of theirs ever broke and why the historical `accepted/` path
+stays accurate. Converted to match, rather than repointed to `done/`.
+
 ## 7. The post-release commit — **also claims, also checked**
 
 Runs only after §6 step 14 is green.

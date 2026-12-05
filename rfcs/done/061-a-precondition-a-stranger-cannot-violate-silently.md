@@ -1,6 +1,6 @@
 # RFC 061 - A Precondition A Stranger Cannot Violate Silently
 
-**Status.** Accepted (design frozen 2026-12-05)
+**Status.** Implemented (v0.27.0). Amendments 1-3 were made while Accepted, under RFC 000's in-place-amendment rule.
 
 **Author tier.** `architect`.
 

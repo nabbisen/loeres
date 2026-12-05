@@ -5,9 +5,9 @@ Scope: RFC roadmap, implementation sprint ordering, verification gates, and mile
 Calendar policy: No calendar dates or duration estimates. All progress is gated by design acceptance and automated validation.
 
 > **Release currency metadata.**
-> This tree: **0.26.1**.
+> This tree: **0.27.0**.
 > Last reconciled repository release: **0.26.0**.
-> Implemented scope: **RFCs 001-046, 048-060**.
+> Implemented scope: **RFCs 001-046, 048-062**.
 >
 > Milestones 1 and 2 are complete. Milestone 3 has implemented dynamic
 > dense/CSR storage, orchestration, one dynamic projected-first-order kernel,

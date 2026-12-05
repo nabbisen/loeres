@@ -1,6 +1,6 @@
 # RFC 062 - Gates That Fire Where They Claim To
 
-**Status.** Accepted (design frozen 2026-12-05)
+**Status.** Implemented (v0.27.0)
 
 **Author tier.** `architect`.
 

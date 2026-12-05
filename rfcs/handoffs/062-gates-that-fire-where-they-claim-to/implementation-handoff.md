@@ -1,6 +1,6 @@
 # RFC 062 implementation handoff — gates that fire where they claim to
 
-**From.** architect. **Date.** 2026-12-05. **RFC.** [`rfcs/accepted/062-gates-that-fire-where-they-claim-to.md`](../../accepted/062-gates-that-fire-where-they-claim-to.md) (Accepted, design frozen 2026-12-05).
+**From.** architect. **Date.** 2026-12-05. **RFC.** `rfcs/accepted/062-gates-that-fire-where-they-claim-to.md` (Accepted, design frozen 2026-12-05).
 
 **Scope.** `xtask` and one `docs/src/` page. **No published crate is touched.** RFC 061 is the other
 half of `0.27.0` and is independent of this one — they may land in either order.
