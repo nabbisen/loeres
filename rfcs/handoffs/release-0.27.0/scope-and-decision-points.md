@@ -131,7 +131,7 @@ branches with a required check, the deictic self-reference class, `T4`-`T7`'s de
 temptation: a release that carries everything cheap is an accumulation, not a decision, and the
 `0.26.0` cut has just demonstrated what happens when a plan carries lines nobody re-derived.
 
-Two of them deserve naming as the strongest candidates for `0.28.0`: **the moving `stable` pin**,
+Two of them deserve naming as the strongest candidates for `0.27.1`: **the moving `stable` pin**,
 which sits oddly beside RFC 046's SHA-pinned tools, and **`Carries RFCs` unverified**, which is
 another property-B gap in the release table.
 
@@ -258,7 +258,7 @@ and a gate that trains its operator to step around it is a worse failure than a 
 
 **Disposition: not this release.** `0.27.0` is implementation-complete; adding this would reopen a
 closed scope for an operational annoyance that did not block the verification it interrupted.
-**Candidate for `0.28.0`**, alongside §2.3's long-parked set, and a fair one because it touches the
+**Candidate for `0.27.1`**, alongside §2.3's long-parked set, and a fair one because it touches the
 same release machinery as the `channel = "stable"` pin.
 
 **Not prescribing a remedy.** Two shapes are plausible — cross-check the per-workflow index when the
@@ -267,7 +267,7 @@ distribution, which one observation does not give. **Whoever takes this must mea
 the 120s figure in the table above is a single sample and would be the wrong basis for a new
 constant.
 
-### 6.4 The RFC index silently dropped 63% of RFC 061's summary — **my defect, fixed; the gate is `0.28.0`**
+### 6.4 The RFC index silently dropped 63% of RFC 061's summary — **my defect, fixed; the gate is `0.27.1`**
 
 Found while deriving this cut's facts from the files rather than from the conversation, which is the
 only reason it was found at all.
@@ -299,7 +299,7 @@ less than no detector, because it is believed.
 
 **Disposition.** The row is fixed now — a tracked document rendering wrongly is a defect, not a
 scope question. The **assertion** belongs in `check-rfcs` (every table row carries its header's cell
-count, counting unescaped bars only) and is scheduled for **`0.28.0`** with §6.3, on the same
+count, counting unescaped bars only) and is scheduled for **`0.27.1`** with §6.3, on the same
 reasoning: `0.27.0`'s implementation is accepted and complete, and this is ~10 lines that should go
 through the ordinary cycle rather than be swept in after acceptance.
 
@@ -308,7 +308,7 @@ index is the cut itself, which rewrites both RFCs' rows to move them to `done/` 
 the defect would recur. **The cut plan therefore carries a step that re-runs the self-tested cell
 count after the index is edited**, and that step is not optional.
 
-**Addendum, measured while writing the cut plan.** The `0.28.0` assertion needs two properties my
+**Addendum, measured while writing the cut plan.** The `0.27.1` assertion needs two properties my
 first detector lacked, both found by running it on the cut plan I had just written:
 
 1. **Per-table scoping with header detection.** A row immediately followed by a separator is its
@@ -322,3 +322,15 @@ first detector lacked, both found by running it on the cut plan I had just writt
 release-table row inside double-backtick spans parsed as 7 cells against a 3-column header — the
 same mistake as `rfcs/README.md:94`, made again within the hour, in the document whose §5 item 6
 warns against it. **That is the measurement that justifies gating this rather than trusting care.**
+
+### 6.5 Correction 2026-12-05 — the deferred items' target is `0.27.1`, not `0.28.0`
+
+§6.3 and §6.4 above scheduled their assertions for "`0.28.0`", written before the next release's
+scope existed. That scope (`../release-0.27.1/scope-and-decision-points.md`) adds **no callable**,
+so by `docs/src/development.md:370-382` the next release is the **patch already on `main`** —
+`0.27.1`. The references are corrected in place; the items themselves are unchanged.
+
+**Why this is recorded rather than silently edited:** naming a future release by guessing its
+number is how a document ends up asserting two incompatible things, which is what the next scope
+file did in its own §4 until this correction. A deferred item should name **what must be true
+before it lands**, not a version number nobody has decided yet.

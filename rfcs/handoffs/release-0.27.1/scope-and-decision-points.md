@@ -1,4 +1,4 @@
-# Release `0.28.0` — scope and decision points
+# Release `0.27.1` — scope and decision points
 
 **Status.** Drafted 2026-12-05 at `1813e56`, immediately after `0.27.0` was distributed.
 **Not authorized.** Scoping and scheduling are the architect's; authorizing is the owner's.
@@ -146,7 +146,7 @@ the reproducibility question, the silent `pre-push` hook, `CAPTURED_EXAMPLES`'s 
    deleted because I had parked it for the owner before measuring, which is the habit
    `check-the-tree-before-parking-a-question` exists to stop.
 3. **Does the public-API design start now?** A design slice produces an RFC and no code, and would
-   force the `channel = "stable"` decision with it. Declining keeps `0.28.0` small and measured;
+   force the `channel = "stable"` decision with it. Declining keeps this release small and measured;
    accepting starts the heaviest open item while its coupling is understood.
 4. **`0.27.0`'s live page** — whether I correct its count by hand via `gh release edit`, as was
    done for `0.26.0`'s title line, or leave it for S1 to make correct going forward. **Editing a
@@ -154,10 +154,14 @@ the reproducibility question, the silent `pre-push` hook, `CAPTURED_EXAMPLES`'s 
 
 ## 4. What this release does *not* change
 
-- No kernel, no solver behaviour, no new `SolverError` variant, no public API addition. **On the
-  current scope `0.28.0` is a patch, not a minor** — S1–S4 fix, measure and document. The version
-  follows from the slices (`docs/src/development.md:370-382`), so if the owner takes §3 item 3 and
-  it adds a callable, the placeholder moves then and not before.
+- No kernel, no solver behaviour, no new `SolverError` variant, no public API addition. **S1-S4 fix,
+  measure and document, so this release is the patch already on `main`: `0.27.1`.**
+  `docs/src/development.md:370-382` decides the version by what the slices do, and none of these
+  adds a callable. **Corrected 2026-12-05, before any of it was executed:** this file and its
+  directory were first written as `release-0.28.0` while this same paragraph said the scope was a
+  patch — two incompatible claims in one document, and exactly the reader-confusion defect §0
+  test 4 exists to catch. If §3 item 3 is taken and it adds a callable, the placeholder moves then
+  and the directory is renamed with it, not before.
 - **Nothing publishes.** Publication stays separately authorized and irreversible.
 
 ## 5. What I will measure before drafting any RFC
