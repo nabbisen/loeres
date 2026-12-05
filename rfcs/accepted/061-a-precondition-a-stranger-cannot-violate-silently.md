@@ -1,0 +1,314 @@
+# RFC 061 - A Precondition A Stranger Cannot Violate Silently
+
+**Status.** Accepted (design frozen 2026-12-05)
+
+**Author tier.** `architect`.
+
+**Governing scoping.** Authorized by the owner on 2026-12-05 ("Authorized."), on the four decisions
+at [`rfcs/handoffs/psd-precondition/scope-and-decision-points.md`](../handoffs/psd-precondition/scope-and-decision-points.md)
+§4 and the three slices at [`rfcs/handoffs/release-0.27.0/scope-and-decision-points.md`](../handoffs/release-0.27.0/scope-and-decision-points.md)
+§4. RFC 061 is `0.27.0`'s reason; RFC 062 is the rest of `0.27.0`.
+
+**Target release: `0.27.0`.** One new public function and one new `ValidationScope` bit in a
+published crate are "new, backward compatible functionality … introduced to the public API", which
+**Semver 2.0.0 clause 7** makes a MINOR. The `0.26.1` placeholder the `0.26.0` cut opened is
+superseded.
+
+## 1. The gap
+
+RFC 047 §2.2 states the problem class normatively and binds it to every user-facing document and
+every front door:
+
+> Minimize `f(x) = ½xᵀQx + cᵀx` subject to `lo ≤ x ≤ hi` and `Ax ≤ b`, with all data finite and
+> **`Q` symmetric positive semidefinite as an unverified caller precondition**.
+
+After RFC 058, **symmetry is checkable** (`require_symmetric`, `ValidationScope::SYMMETRY`) and
+**positive semidefiniteness is checkable nowhere**. `crates/` contains no PSD test of any kind.
+
+**What that costs a caller.** Hand the solver a symmetric `Q` with a negative eigenvalue. The
+objective is unbounded below along that eigenvector, so the problem has no minimum. The kernels do
+not notice: the projected gradient step runs, the iterate slides until it hits a box face or the
+iteration cap, and the solver **returns a converged-looking answer to a question that has none**.
+The caller receives coordinates and a status, with nothing marking them meaningless.
+
+**Why "it is documented" is not an answer.** §2.2 says *unverified*, so nothing is hidden and
+nothing is false. But a precondition a stranger cannot be stopped from violating is the weakest
+form of *safe and secure* available, and RFC 058 §8 already recorded symmetry as "the right first
+half" — this RFC is the second half, not a new idea.
+
+**Why it is a minor and not a patch.** `require_positive_semidefinite` and
+`ValidationScope::POSITIVE_SEMIDEFINITE` are new public symbols, and `ValidationScope::ALL` gains a
+bit, so a caller asking for `ALL` gets a refusal they did not get at `0.26.0` — on a problem that
+was always outside the stated class, but a new refusal nonetheless.
+
+## 2. What "positive semidefinite" must mean here
+
+**§2.2 says semidefinite, not definite, and the difference is the whole design.** A PSD `Q` may be
+**singular**: a zero eigenvalue is admitted. `Q = [[1,1],[1,1]]` is PSD, singular, and a perfectly
+ordinary least-squares Hessian for two perfectly correlated predictors.
+
+So the check must **accept** singular `Q` and refuse only genuine indefiniteness. A strict
+"every pivot `> 0`" test is positive *definiteness*, refuses a class §2.2 admits, and would
+contradict the normative sentence — which is why §4's decision 2 rejected it.
+
+## 3. S1 — the check
+
+```rust
+pub fn require_positive_semidefinite<M, S>(
+    m: &M,
+    workspace: &mut [S],
+) -> Result<(), SolverError>
+where
+    M: MatrixAccess<Scalar = S>,
+    S: DivisibleScalar + MetricScalar;
+```
+
+**Placement.** `crates/loeres/src/access/matrix.rs`, beside `require_symmetric`, and re-exported at
+the crate root as `require_symmetric` is (`lib.rs:30-37`).
+
+**The bound is forced, not chosen.** Measured in the PSD scope file §6.1:
+
+- `BaseScalar` is `Copy + Clone + PartialEq + Sized` with `zero one add sub mul neg is_zero`. It
+  has **no division and no ordering** — `PartialEq`, not `PartialOrd`. `MatrixAccess::Scalar` is
+  bound `BaseScalar` (`access/matrix.rs:22`), under which a pivot can neither be divided by nor
+  compared to zero. **`require_symmetric` works at that tier only because `!=` needs just
+  `PartialEq`.**
+- `Q32<FRAC_BITS>` implements `BaseScalar`, `PartialOrd`, `OrderedScalar`, `FiniteScalar`,
+  `DivisibleScalar` and `MetricScalar` — and **not `AdvancedNumericalScalar`**, whose
+  `checked_sqrt`/`ln`/`exp` are out of scope for the fixed-point baseline (RFC 041 §4).
+
+**Therefore `LDLᵗ`, not Cholesky.** Cholesky needs `checked_sqrt`, which would bound this check at
+`AdvancedNumericalScalar` and leave **the fixed-point scalar family — the embedded case — with no
+PSD check at all**. `LDLᵗ` needs divide, multiply, subtract, `abs` and a comparison, so it bounds at
+`DivisibleScalar + MetricScalar`, which is exactly `AdvancedNumericalScalar`'s own supertrait set.
+**The scalar family decided the algorithm.**
+
+**The workspace, and why it is not a wart.** `LDLᵗ` needs `O(n²)` mutable scratch and `loeres` is
+`no_std` with no allocator, so the scratch is the caller's. `workspace.len() < n*n` returns
+`SolverError::WorkspaceTooSmall`, whose own doc comment is "the caller-provided workspace cannot
+hold the required scratch state" — the variant exists for exactly this. **This is the one place
+this RFC costs the user something** (§10.1).
+
+**Refusals, all existing variants — no new one.**
+
+| Condition | Refusal | Why |
+|---|---|---|
+| `m` not square | `InvalidDimension` | identical to `require_symmetric` |
+| `workspace` too small | `WorkspaceTooSmall` | its documented purpose |
+| a pivot fails §4's predicate | `UnsupportedProblemStructure` | `require_symmetric`'s own variant for "not a problem in the class this checks for" |
+| a division overflows | `Overflow` | propagated from `checked_div`, not reinterpreted |
+
+**No new `SolverError` variant**, so RFC 058 S3's both-direction refusal-vocabulary assertion and
+`refusal_vocabulary_case` are untouched. This follows RFC 058 §4.3's prefer-an-existing-variant
+convention rather than re-arguing it.
+
+**Symmetry is a precondition of this check, not a part of it.** `LDLᵗ` on an asymmetric matrix is
+meaningless, and `require_symmetric` already exists. This function **does not** re-check symmetry:
+it documents that symmetry is assumed and names `require_symmetric`. Two checks, two names, each
+doing one thing — the alternative is one function with two failure meanings behind one variant.
+
+**It never runs inside a solve loop**, exactly as `require_symmetric` does not.
+
+## 4. S2 — the tolerance predicate
+
+A floating-point `LDLᵗ` needs a threshold, and the threshold is user-visible because it decides
+which borderline matrices are refused. Decision 2 authorized a **scaled tolerance** with `ε`
+stated normatively rather than caller-supplied.
+
+**The normative predicate.** Let `S` be the scalar in use. Accept iff every pivot `dᵢ` satisfies
+
+```text
+dᵢ ≥ -( S::epsilon() · maxᵢ |Qᵢᵢ| )
+```
+
+**`ε` is `MetricScalar::epsilon()` for the scalar in use — not a literal constant.** Decision 2's
+wording, "`ε` named normatively", taken as a single number **is not implementable**, and the PSD
+scope file §6.2 measures why: `Q32`'s resolution is `SCALE = 1 << FRAC_BITS`
+(`scalar/fixed_point.rs:144`), so a normative `1e-8` is **exactly zero** in the fixed-point type and
+the predicate would silently collapse into the strict form decision 2 rejected. A per-type `ε` is
+the only form that holds across the implemented family.
+
+`MetricScalar::epsilon()` is already defined as "the scalar type's default numerical tolerance unit
+for Loeres algorithms (not necessarily primitive machine epsilon)". So this honours decision 2's
+intent exactly — scaled, stated, not caller-supplied — while adding **no new public constant and no
+new concept for a reader to learn**. `maxᵢ |Qᵢᵢ|` uses `MetricScalar::abs`.
+
+**Scaling by `maxᵢ |Qᵢᵢ|` rather than by `1`** makes the predicate invariant to the units `Q` is
+written in: a Hessian in metres and the same Hessian in millimetres must get the same verdict.
+
+**A measured consequence for fixed-point.** `Q32::checked_div` returns `Overflow` rather than
+silently saturating (RFC 041 §0.3), so a near-zero pivot on `Q32` **refuses** rather than producing
+a garbage factor. The fixed-point path is safe here by construction, not by tolerance.
+
+**§10.2 discloses a dependency this predicate carries** and does not hide it in an appendix.
+
+## 5. S3 — the validation dimension
+
+```rust
+pub const POSITIVE_SEMIDEFINITE: Self = Self(0b0001_0000);
+```
+
+`ValidationScope`'s live bits are `FINITE 0b0000_0001`, `PROBLEM_CONFIG 0b0000_0010`,
+`PRELOOP 0b0000_0100`, `SYMMETRY 0b0000_1000` (`validation.rs:26-32`), so **`0b0001_0000` is the
+next free bit**. `ALL` is recomposed to include it, which `ALL`'s own doc comment already
+licenses: *"composed from the current bits, not a forever-complete claim. Later RFCs that add a
+dimension redefine `ALL` for their release."* **This is the documented mechanism, not an exception
+to it** — RFC 058 §2.5's finding that `ValidationScope` is not the defect still holds.
+
+## 6. S4 — RFC 047 §2.2, amended at implementation
+
+Decision 3 authorized amending **at implementation, in the same commit as the check**. Once a check
+exists, "unverified caller precondition" is stale; until one exists, it is **true**. So:
+
+- Amending **early** would make §2.2 describe a check that does not exist — the false-claim
+  direction this project forbids.
+- Amending **in the same commit** opens no falsehood window in either direction.
+
+RFC 047 is in `accepted/`, so in-place **Amendment 2** is available under RFC 000's rule. The
+amendment restates §2.2's precondition clause only: `Q` symmetric positive semidefinite, with
+symmetry and semidefiniteness **both checkable on request and neither checked by default**. The
+problem class itself does not change, and no other RFC 047 section is touched.
+
+**This is a single-commit coupling, and the implementation handoff must say so**, because splitting
+it is the one way to produce a false normative sentence here.
+
+## 7. The corpus
+
+**No existing fixture can express the case this check exists to accept.**
+`xtask/src/checks/conformance/constrained.rs:470` requires `"quadratic_diag must be finite and
+> 0"`, so the sugar form cannot carry a singular `Q`, and the general form RFC 058 S1 added is the
+prerequisite — now in place.
+
+This RFC owes **one fixture** whose `Q` is symmetric, PSD and **singular**: a zero eigenvalue,
+accepted by §4's predicate, refused by a strict test. The natural instance is
+`Q = [[1,1],[1,1]]`, whose eigenvalues are `2` and `0`.
+
+**The optimum must be derived in exact rationals before the fixture is written**, per the method
+architect reviews 141 and 144 used, and a singular `Q` makes the minimiser **non-unique** along the
+null direction — which is precisely why the fixture is worth having and why its expected values
+need care. If box bounds do not pin a unique minimiser, the fixture must constrain them so they do;
+a conformance fixture cannot assert a point when a set is correct.
+
+**A second fixture is owed for the refusal side**: a symmetric indefinite `Q` that
+`require_positive_semidefinite` must reject. `Q = [[1,2],[2,1]]` has eigenvalues `3` and `-1`.
+
+## 8. What must not change
+
+- **No kernel change.** RFC 058 A6.3 measured that `problem.rs:106-110`'s `gradient_into` is
+  already a general mat-vec and the device step guard at `solve/constrained.rs:406-435` is already
+  correct for a correlated `Q`. This RFC adds an opt-in front-of-loop check and touches no kernel.
+- **No default behaviour change.** A caller who does not ask for `POSITIVE_SEMIDEFINITE` and does
+  not call the function sees exactly `0.26.0`'s behaviour.
+- **No new dependency** in any published crate. `libm` stays reserved and inert.
+- **The device path.** RFC 058 A4.3/A4.4 measured that an opt-in validation path the device
+  reference never calls contributes **zero** instantiated bytes, and `zero_bleed.rs:24` forbids
+  `loeres-device -> loeres-cluster`. `size-budget`'s headroom is **1081 bytes of an 11809 limit**,
+  which catches accidental reachability.
+- **`xtask/target-profiles.toml`** and `CHANGELOG.md` history: untouched, as in RFC 058 A3.1.
+
+## 9. Proofs the implementation must produce
+
+Numbers, not prose — RFC 059's standard.
+
+1. **The singular case is accepted.** `require_positive_semidefinite` returns `Ok` for
+   `Q = [[1,1],[1,1]]`, and a strict `> 0` pivot test would reject it. Assert both.
+2. **The indefinite case is refused**, with `UnsupportedProblemStructure` specifically.
+3. **The bound holds at the measured tier.** A test instantiates the check over a
+   `DivisibleScalar + MetricScalar` scalar that is **not** `AdvancedNumericalScalar` — `Q32` — so
+   §3's central claim is asserted by the type system rather than believed.
+4. **`WorkspaceTooSmall` is returned for `workspace.len() == n*n - 1`**, and `Ok` at exactly
+   `n*n`, so the boundary is pinned on both sides.
+5. **The refusal vocabulary is unchanged.** `SolverError` still has **13** variants and
+   `refusal_vocabulary_case`'s both-direction assertion passes unmodified.
+6. **`ALL` includes the new bit**, asserted as a value, and the count of live bits is asserted as a
+   number so a later addition cannot pass silently.
+7. **Unit invariance:** scaling `Q` by a positive constant does not change the verdict.
+8. **§6's coupling held:** RFC 047 §2.2's amendment and the check are in **one commit**. State the
+   SHA.
+
+## 10. Where this RFC may be wrong, and what it leans on
+
+### 10.1 The workspace parameter is a real cost to users, and it was weighed
+
+`require_positive_semidefinite(&m, &mut ws)` is not the clean parallel of `require_symmetric(&m)`,
+so one idea has two API shapes. That is a genuine cost against the owner's standing requirement
+that APIs not confuse.
+
+It was accepted because the confusion cost is **bounded and nameable** — one extra parameter, in a
+crate that already has `WorkspaceTooSmall` and caller-provided scratch as an established idiom —
+while the safety cost is **unbounded and silent**. And the option that preserves the clean
+signature, a cheap sufficient test such as diagonal dominance, was **measured** to refuse ordinary
+correlation matrices: a 3×3 equicorrelation matrix at `r = 0.6` has eigenvalues `2.2, 0.4, 0.4`, is
+PSD, and fails weak diagonal dominance. That buys the nice signature by making the library wrong
+for real problems, which inverts the objective.
+
+### 10.2 This freezes a predicate on a name the tree calls provisional, and the obligation behind it was never discharged
+
+`MetricScalar::epsilon()`'s doc comment says *"Provisional name (RFC 001 §3.6)"*. RFC 001 §3.6 is
+more specific than that:
+
+> RFC 001 accepts `epsilon()` only as a provisional name (a candidate replacement is
+> `algorithmic_epsilon()`); if RFC 006 or RFC 013 finds that users confuse it with primitive machine
+> epsilon, **the name must be changed before the first public release**.
+
+**Measured 2026-12-05:** RFC 006's and RFC 013's only uses of "epsilon" are the conformance
+**parity tolerance** `epsilon = 1e-5` (`006:227`, `013:180`) — a different object entirely.
+`algorithmic_epsilon` appears **nowhere** in `rfcs/` or `crates/` except RFC 001 itself. So neither
+RFC ever examined the question §3.6 delegated to them, and **the deadline passed**: the project has
+published through `0.26.0`.
+
+**Worse, the hazard §3.6 named has already materialised inside this project.** "Epsilon" now denotes
+two different things in its own documents — the parity tolerance and the scalar tolerance unit — and
+that collision produced a real defect: RFC 058 A5.2 records the architect demanding a uniform
+`epsilon = 1e-5` for fixture tolerances, a figure taken from the RFC-move checklist and applied to
+the wrong predicate. **The confusion RFC 001 predicted for users happened to the architect.**
+
+**What this RFC does about it: discloses and proceeds, and does not rename.** RFC 001 is in
+`rfcs/done/`, never amended, so §3.6's condition cannot be discharged in place; and renaming a
+public trait method is a **breaking change to a published crate's API**, which is neither in
+`0.27.0`'s authorized scope nor something to slip into an RFC about a different subject. §4's
+predicate therefore **follows the name**: if `epsilon()` is ever renamed, this predicate's text
+moves with it and its meaning does not change.
+
+**This is raised as a decision for the owner in §11.2, not resolved here.**
+
+### 10.3 Two places I may simply be wrong
+
+- **§7's claim that box bounds can pin a unique minimiser for a singular `Q`** is asserted from the
+  geometry, not yet from a derivation. If the exact-rational work shows otherwise, the fixture's
+  shape changes and §7 is the section that was wrong.
+- **§3's table routes a failed pivot to `UnsupportedProblemStructure`** by parallel with
+  `require_symmetric`. But that variant's own doc comment reads "well-formed but unsupported by
+  the selected **solver/profile**", which is a narrower idea than "outside the problem class". The
+  parallel with `require_symmetric` is what justifies it; if the implementer finds that variant's
+  documented meaning does not stretch, **say so rather than transcribing this table** — RFC 058
+  A6.4 and RFC 060 A1.1 are both cases where the implementer catching my wording was the only
+  reason a false claim did not ship.
+
+## 11. Non-goals, and one decision deferred to the owner
+
+### 11.1 Non-goals
+
+- **No front door.** RFC 047 Phases IV-VI stay unimplemented; RFC 058 §6's "contract only" holds.
+- **No PSD check by default**, and no check inside a solve loop.
+- **No conditioning or rank diagnostics.** `IllConditioned` and `SingularMatrix` stay unused by this
+  path: a PSD-but-singular `Q` is **accepted**, not flagged.
+- **No equality constraints, no free variables**, per §2.2.
+- **No sixth published crate, no `[[bin]]`, no new dependency.**
+
+### 11.2 Deferred: whether `MetricScalar::epsilon()` should be renamed
+
+§10.2 establishes that RFC 001 §3.6's naming condition was never discharged, its deadline has
+passed, and the collision it warned about has already cost this project one defect. `0.27.0` now
+builds a frozen normative predicate on that name.
+
+**This is the owner's call, with costs both ways.** Renaming to `algorithmic_epsilon()` is a
+**breaking change to a published trait method** — in `0.x` that rides a minor, so it *could* ride
+`0.27.0`, but it would change code for every caller implementing `MetricScalar` and it is not in
+what was authorized. Leaving it makes the provisional name permanent in practice, in a project
+whose stated objective is that users not be confused, and this RFC's §4 makes it load-bearing.
+
+**My recommendation is to leave it for `0.27.0` and decide it separately**, because bundling a
+user-visible rename into the release that adds the check would mean a caller debugging a new PSD
+refusal also has a renamed method to contend with. It is listed in RFC 062 §6 as an open item so it
+does not evaporate.
