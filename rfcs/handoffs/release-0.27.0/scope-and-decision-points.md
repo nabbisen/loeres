@@ -307,3 +307,18 @@ through the ordinary cycle rather than be swept in after acceptance.
 index is the cut itself, which rewrites both RFCs' rows to move them to `done/` — the exact moment
 the defect would recur. **The cut plan therefore carries a step that re-runs the self-tested cell
 count after the index is edited**, and that step is not optional.
+
+**Addendum, measured while writing the cut plan.** The `0.28.0` assertion needs two properties my
+first detector lacked, both found by running it on the cut plan I had just written:
+
+1. **Per-table scoping with header detection.** A row immediately followed by a separator is its
+   own table's header, not a row of the previous table. Without this the detector reported the cut
+   plan's `| The slice | Next release |` and `| Risk | Severity | Mitigation |` as malformed — two
+   **false positives** out of three findings. A gate with that ratio gets stepped around, which
+   §6.3 already names as the worse failure.
+2. **Unescaped-bar counting only**, since `\|` is a literal to the renderer.
+
+**And the detector immediately found one real defect in the cut plan itself**: a cell quoting a
+release-table row inside double-backtick spans parsed as 7 cells against a 3-column header — the
+same mistake as `rfcs/README.md:94`, made again within the hour, in the document whose §5 item 6
+warns against it. **That is the measurement that justifies gating this rather than trusting care.**
