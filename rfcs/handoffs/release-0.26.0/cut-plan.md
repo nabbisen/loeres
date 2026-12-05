@@ -221,66 +221,76 @@ it claims the smallest possible next release. Opening at `0.27.0` instead would 
 minor nobody has scoped. If the next release turns out to be a minor, its cut carries the bump —
 which is exactly the cost §4 just paid, and it is the cheaper mistake of the two.
 
-## 7.1 The first cut attempt was withdrawn — 2026-12-04, withdrawn 2026-12-05
+## 7.1 Closed — `0.26.0` distributed and published 2026-12-05, after one withdrawn attempt
 
-**`0.26.0` was tagged, distributed, and then withdrawn on the owner's instruction.** The tag
-(`9573e11`, peeling to `2a9e3e0`), its signature, the remote ref and the GitHub release page were
-all deleted on 2026-12-05. `0.26.0` is **not distributed**; `CHANGELOG.md`'s
-`**Release status:** unreleased` is true, and RFC 000's conditional-`done/` paragraph (§"Before
-RFC 021's external predicate `P` succeeds") makes RFC 058's and 059's `Implemented (v0.26.0).`
-Status lines legitimate while undistributed — they mean "staged for this exact release predicate",
-not "shipped".
+**This cut is complete.** `0.26.0` is tagged (`51ff3f0`), distributed, and **published to
+crates.io** — all five crates, verified present in the registry index rather than from `cargo`'s
+own output. The post-release commit landed in full at `468749b`. Kept as the record of how it got
+there, because the route is the lesson.
 
-**The owner authorized the withdrawal and a later re-tag of the same name**, on the ground that
-there was no production use. **RFC 021's boundary (RFC 019 §:373-378) says a created tag is
-immutable and that an incident may not be "repaired by moving the tag", and RFC 000:219 says a
-created tag "is never moved, rewritten, or reused".** Reusing `0.26.0` therefore departs from a
-`done/` RFC, and is recorded here rather than left as a silent precedent: **it is an owner-authorized
-exception for a pre-production, pre-1.0 library with no consumers, not a new rule.** Measured before
-deleting: the release carried **no assets**, so no artifact could have been consumed.
+### 7.1.1 The first attempt, and its withdrawal
 
-### 7.1.1 Why the first attempt could not complete: three gate assertions form a chain
+Tagged 2026-12-04 at `2a9e3e0`, distributed, then **withdrawn on the owner's instruction** on
+2026-12-05: tag `9573e11`, its signature, the remote ref and the release page all deleted, on the
+ground that there was no production use. Measured before deleting: the release carried **no
+assets**, so no artifact could have been consumed.
 
-Each was found by running the gate, and each message is quoted:
+**RFC 021's boundary (RFC 019 §:373-378) says a created tag is immutable and that an incident may
+not be "repaired by moving the tag"; RFC 000:219 says a created tag "is never moved, rewritten, or
+reused."** Reusing `0.26.0` departed from a `done/` RFC. It was an **owner-authorized exception for
+a pre-production, pre-1.0 library with no consumers**, recorded here rather than left as a silent
+precedent.
 
-1. `README VERSION: README.md:25 \`loeres-cluster\` requires \`0.25\`, expected the released minor
-   \`0.26\`` (and `:26`, `:29`, `:30`). `doc-currency` clause 1 derives `README.md`'s dependency
-   requirement from `Last reconciled`'s `MAJOR.MINOR`, so **§7's "`README.md` is not touched" and
-   its `Last reconciled` → `0.26.0` contradict each other.** Both lines came from
-   `release-0.25.2/cut-plan.md`, where the minor did not move; this is the first minor since
-   RFC 049 S4 existed, so the coupling had never fired.
-2. `RELEASE TABLE: docs/src/specifications.md's last row is \`0.26.0\`, but the apex block's last
-   reconciled release is \`0.25.2\`` — the table's last row must equal `Last reconciled`.
-3. `RELEASE TABLE: CHANGELOG.md marks \`0.26.0\` released, but docs/src/specifications.md's table
-   has no row for it` — the mirror of (2).
+**The second cut was far smaller than §6 describes**, because the withdrawal deleted the tag and
+page but **not the content commit**. RFCs 058 and 059 were already in `done/`, the six `Cargo.toml`
+strings and all eight lockfiles were already at `0.26.0`. Only RFC 060 and the scope string
+remained. **Re-deriving the state from the tree rather than from the plan was the whole job.**
 
-**So the chain is forced: marking `0.26.0` released requires a table row, which requires
-`Last reconciled = 0.26.0`, which requires the README to advertise `0.26`** — a minor crates.io
-does not have. RFC 049 §3.1 chose `Last reconciled` precisely to stop that: the README must
-"always name a minor a user can actually install", and keying it to an unpublished version means
-"the gate would be enforcing a wrong instruction".
+### 7.1.2 Why the first attempt's post-release commit could not complete
 
-### 7.1.2 The defect is RFC 049's premise, and §3.1 never contemplated this case
+Three assertions chained, each found by running the gate:
 
-§3.1 weighed two candidates — `workspace.package.version` and `Last reconciled` — and chose the
-second because *reconciled* implied *installable*. It did not consider a third, because when it was
-written released and published always coincided. Five earlier releases were distributed and never
-published, but all predate RFC 049 S4. `doc_currency.rs` already computes **`newest_published`**,
-"the newest version CHANGELOG.md marks published to crates.io", for the release-table paragraph
-assertion. **Keying clause 1 on that instead would make the README correct whether or not a release
-is published**, and would have let this cut complete in one commit.
+```text
+README VERSION: README.md:25 `loeres-cluster` requires `0.25`, expected the released minor `0.26`
+RELEASE TABLE: docs/src/specifications.md's last row is `0.26.0`, but the apex block's last
+  reconciled release is `0.25.2`
+RELEASE TABLE: CHANGELOG.md marks `0.26.0` released, but docs/src/specifications.md's table has
+  no row for it
+```
 
-This is not overturning a deliberated choice; it resolves a case §3.1 did not reach. RFC 049 is in
-`rfcs/done/` and cannot be amended, so it needs a short superseding RFC — **the fix the re-cut waits
-on.**
+Marking a version released forced a table row, which forced `Last reconciled` to name it, which
+forced `README.md` to advertise a minor crates.io did not have — the precise failure RFC 049 §3.1
+rejected `workspace.package.version` to avoid. **§7's "`README.md` is not touched" and its
+`Last reconciled` → `0.26.0` had always contradicted each other**; both were carried from
+`release-0.25.2/cut-plan.md`, where the minor did not move, and this was the first minor since
+RFC 049 S4 existed, so the coupling had never fired. **The gate caught it; the plan did not.**
 
-### 7.1.3 What the re-cut must do differently
+### 7.1.3 How it was resolved, and what RFC 060 bought
 
-The cut commit's content was sound and the gate passed on it; nothing in §6 steps 1-8 needs
-rework beyond re-dating. The re-cut lands the clause-1 fix **before** the tag, so that the single
-post-release commit in §7 can complete without publication, and so `0.26.0` names a tree whose own
-gate carries the fix. §7's two wrong lines stand corrected: `Last reconciled` → `0.26.0` **and**
-`README.md` **stays at `0.25`** until something is published at `0.26`.
+**RFC 060** rekeyed clause 1 from `Last reconciled` to `newest_published_version`, so the README
+names what a user can *install* rather than what the repository has *released*. Then publication
+was authorized, and with `0.26.0` on crates.io all three assertions hold at once: `Last reconciled`
+`0.26.0`, the table's `0.26.0` row, and a README at `0.26` that resolves.
+
+**RFC 060 still earned its place even though publication followed.** It is why the cut no longer
+*depends* on publication in either direction: had the owner declined, the post-release commit would
+have completed anyway with the README correctly left at `0.25`. The two were coupled by accident,
+not by design.
+
+### 7.1.4 Corrections this cut forced, for the next one to inherit
+
+- **§6 step 1 was wrong three times** — about RFC 058's amendment count (six, not five), about RFC
+  060 carrying none (it carries Amendment 1), and about the heading total (nine). It is corrected,
+  but the durable lesson is that **§6 and §7 are claims, not bookkeeping**, and §1's
+  check-each-at-execution rule should have covered them from the start.
+- **The CHANGELOG heading inherited `2026-12-04`** from the withdrawn attempt while the real tag
+  and distribution were `2026-12-05`. Heading, status line and the table's `Shipped` cell are all
+  `2026-12-05`; `release_table_shipped_is_distributed` checks that cell against the **distributed**
+  date, not the tagged one. The posted page, rendered from the tagged tree, carried the stale date
+  in its title line and was corrected in place — a one-line edit, anchor untouched.
+- **`docs/src/documentation-convention.md:137`** said the README names "the released minor",
+  false after RFC 060 S1, in a user-facing page **no gate reads** (it is outside `APEX_DOCS`).
+  Corrected; the absence of a gate over it is open for `0.27.0` (architect review 145 §6).
 
 ## 8. Risks
 
