@@ -359,8 +359,113 @@ pub fn run() -> bool {
     ok
 }
 
+/// RFC 062 S6: `docs/src/documentation-convention.md`'s "What is checked and
+/// what is guidance" table (its `Site` column), cross-checked here rather
+/// than trusted — a row's citation can rot the same way `:137` did between
+/// RFC 060's merge and architect review 145 finding it. `(file, function)`,
+/// both the implementer's independent re-measurement against the tree, not
+/// a transcription of the row text. A line number is deliberately not part
+/// of this: it would be the exact citation style §4 of the same document
+/// calls out as rot-prone.
+const DOCUMENTATION_CONVENTION_CITATIONS: &[(&str, &str, &str)] = &[
+    (
+        "README length 100-200 lines",
+        "doc_currency.rs",
+        "readme_length_findings",
+    ),
+    (
+        "README Quick Start equals the marked example region, byte-for-byte",
+        "doc_currency.rs",
+        "readme_example_findings",
+    ),
+    (
+        "Marked region under 20 lines",
+        "doc_currency.rs",
+        "marked_region",
+    ),
+    (
+        "README dependency requirement names the newest published minor",
+        "doc_currency.rs",
+        "check_readme_requirements",
+    ),
+    (
+        "The release table and the crates.io paragraph agree with CHANGELOG.md and the apex block",
+        "doc_currency.rs",
+        "check_release_table",
+    ),
+    (
+        "A docs/src/ link resolves inside docs/src/",
+        "link_audit.rs",
+        "book_boundary_findings",
+    ),
+    (
+        "No stale release phrases or release notes in current-facing docs",
+        "doc_currency.rs",
+        "stale_phrases_in",
+    ),
+    (
+        "Each example builds, runs, and is dependency-isolated",
+        "examples.rs",
+        "example_findings",
+    ),
+    (
+        "Captured output in the book matches the run",
+        "examples.rs",
+        "captured_output_findings",
+    ),
+    (
+        "Every registered captured example has a marked block",
+        "examples.rs",
+        "captured_blocks",
+    ),
+];
+
+/// RFC 062 S6 proof: this is a **citation-resolves** check, not a
+/// prose-matches-behaviour check (RFC 047 anti-goal B) — it only asserts
+/// that the named function still exists in the named file, which is what a
+/// rename or deletion breaks and what `:137` going stale actually was. A
+/// free function of `citations` (rather than reading the module constant
+/// directly) so a test can feed it a deliberately broken row without
+/// touching the real table.
+fn citation_findings(citations: &[(&str, &str, &str)]) -> Vec<String> {
+    // `CARGO_MANIFEST_DIR` (compile-time, absolute) rather than a CWD-relative
+    // path: `cargo xtask check` runs from the repo root, but `cargo test`
+    // does not, and this function is called from both.
+    let checks_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/checks");
+    let mut findings = Vec::new();
+    for (row, file, function) in citations {
+        let path = checks_dir.join(file);
+        match fs::read_to_string(&path) {
+            Ok(source) => {
+                if !source.contains(&format!("fn {function}(")) {
+                    findings.push(format!(
+                        "documentation-convention.md row `{row}`: citation `{file} {function}` does not resolve"
+                    ));
+                }
+            }
+            Err(e) => findings.push(format!(
+                "documentation-convention.md row `{row}`: cannot read {}: {e}",
+                path.display()
+            )),
+        }
+    }
+    findings
+}
+
+fn check_documentation_convention_citations(errors: &mut Vec<String>) {
+    let findings = citation_findings(DOCUMENTATION_CONVENTION_CITATIONS);
+    if findings.is_empty() {
+        eprintln!(
+            "  documentation-convention.md: all {} claim-table citations resolve",
+            DOCUMENTATION_CONVENTION_CITATIONS.len()
+        );
+    }
+    errors.extend(findings);
+}
+
 fn validate_repository() -> Vec<String> {
     let mut errors = Vec::new();
+    check_documentation_convention_citations(&mut errors);
     let expected_release = workspace_release_marker(&mut errors);
     // Derived once and threaded to both callers (RFC 052 corrections §4):
     // `rfcs/done/` is read by `fs::read_dir` exactly once per run, and a
@@ -2355,12 +2460,12 @@ fn table_symmetry_findings(directories: &[String], label: &str, table: &str) -> 
 #[cfg(test)]
 mod tests {
     use super::{
-        BTreeSet, DestinationPhase, changelog_marks_released, current_before_historical,
-        implemented_scope_at, import_model_findings, index_status_matches, major_minor,
-        newest_published_version, numbered_rfc_file, parse_changelog_release_status,
-        parse_design_freeze, parse_ordinary_apex_currency, phase_numeral_sequence_findings,
-        phase_reference_findings, phase_rfc_findings, phase_state_findings,
-        readme_requirement_findings, release_table_findings, render_scope,
+        BTreeSet, DOCUMENTATION_CONVENTION_CITATIONS, DestinationPhase, changelog_marks_released,
+        citation_findings, current_before_historical, implemented_scope_at, import_model_findings,
+        index_status_matches, major_minor, newest_published_version, numbered_rfc_file,
+        parse_changelog_release_status, parse_design_freeze, parse_ordinary_apex_currency,
+        phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
+        phase_state_findings, readme_requirement_findings, release_table_findings, render_scope,
         retired_conditional_prose_in, stale_phrases_in, suitability_claim_docs,
         suitability_claim_findings_in, unpublished_released_count,
     };
@@ -4018,5 +4123,39 @@ mod tests {
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert!(findings[0].contains("VI"), "{findings:?}");
         assert!(findings[0].contains('M'), "{findings:?}");
+    }
+
+    /// RFC 062 S6 proof: the claim table is a count of ten, and every
+    /// citation in it resolves against the real tree — re-measured here,
+    /// not trusted from the row text, the same discipline §5's own
+    /// "measured twice" note asks of the citation author.
+    #[test]
+    fn all_ten_documentation_convention_citations_resolve() {
+        assert_eq!(DOCUMENTATION_CONVENTION_CITATIONS.len(), 10);
+        let findings = citation_findings(DOCUMENTATION_CONVENTION_CITATIONS);
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    /// RFC 062 S6 proof: a citation naming a function that does not exist
+    /// is refused, with a finding that names the row — not a silent pass,
+    /// and not a finding that only an implementer reading the source could
+    /// trace back to which row broke.
+    #[test]
+    fn a_broken_citation_produces_a_finding_naming_its_row() {
+        let broken: &[(&str, &str, &str)] = &[(
+            "a deliberately fictitious row",
+            "doc_currency.rs",
+            "this_function_does_not_exist",
+        )];
+        let findings = citation_findings(broken);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("a deliberately fictitious row"),
+            "{findings:?}"
+        );
+        assert!(
+            findings[0].contains("this_function_does_not_exist"),
+            "{findings:?}"
+        );
     }
 }

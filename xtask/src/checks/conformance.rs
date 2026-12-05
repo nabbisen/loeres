@@ -26,7 +26,6 @@ mod constrained;
 mod difficulty;
 #[cfg(test)]
 mod reference;
-#[cfg(test)]
 mod spec_keys;
 
 const CORPUS: &str = "conformance";
@@ -37,10 +36,19 @@ pub fn run(args: &[String]) -> bool {
         return false;
     };
     eprintln!("[conformance] suite: {}", suite.as_str());
-    match suite {
+    let fixtures_ok = match suite {
         Suite::Smoke => run_smoke(),
         Suite::Extended | Suite::Adversarial => run_constrained_suite(suite),
+    };
+    // RFC 062 S3: the specification-vs-corpus key assertion, moved here from
+    // `#[cfg(test)]`-only so `[conformance] PASS` covers it.
+    let spec_findings = spec_keys::findings();
+    for finding in &spec_findings {
+        eprintln!("  SPEC/CORPUS: {finding}");
     }
+    let ok = fixtures_ok && spec_findings.is_empty();
+    eprintln!("[conformance] {}", if ok { "PASS" } else { "FAIL" });
+    ok
 }
 
 fn parse_suite(args: &[String]) -> Option<Suite> {
@@ -86,7 +94,6 @@ fn run_smoke() -> bool {
         Ok(fixtures) => fixtures,
         Err(e) => {
             eprintln!("  ! {e}");
-            eprintln!("[conformance] FAIL");
             return false;
         }
     };
@@ -111,7 +118,6 @@ fn run_smoke() -> bool {
         Ok(fixtures) => fixtures,
         Err(e) => {
             eprintln!("  ! {e}");
-            eprintln!("[conformance] FAIL");
             return false;
         }
     };
@@ -131,7 +137,6 @@ fn run_smoke() -> bool {
         }
     }
     summary.print();
-    eprintln!("[conformance] {}", if ok { "PASS" } else { "FAIL" });
     ok
 }
 
@@ -144,7 +149,6 @@ fn run_constrained_suite(suite: Suite) -> bool {
         Ok(fixtures) => fixtures,
         Err(e) => {
             eprintln!("  ! {e}");
-            eprintln!("[conformance] FAIL");
             return false;
         }
     };
@@ -166,7 +170,6 @@ fn run_constrained_suite(suite: Suite) -> bool {
         }
     }
     summary.print();
-    eprintln!("[conformance] {}", if ok { "PASS" } else { "FAIL" });
     ok
 }
 
@@ -1555,16 +1558,32 @@ mod tests {
     /// corpus for all of them.
     #[test]
     fn every_fixture_in_the_corpus_has_the_symmetry_coverage_its_objective_form_implies() {
+        use loeres::validation::SymmetryCoverage;
+
         let baseline_and_cache = load_fixtures("smoke").unwrap().len();
         let mut general_form = 0u32;
         let mut diagonal_sourced = 0u32;
         for suite in ["smoke", "extended", "adversarial"] {
             for fixture in load_constrained_fixtures(suite).unwrap() {
-                if fixture.uses_general_objective_form() {
+                let expected = if fixture.uses_general_objective_form() {
                     general_form += 1;
+                    SymmetryCoverage::Checked
                 } else {
                     diagonal_sourced += 1;
-                }
+                    SymmetryCoverage::NotApplicable
+                };
+                // RFC 058 A6.5: the implication actually checked, per fixture
+                // — not merely that the forms were counted (RFC 062 S4). A
+                // fixture whose real `symmetry_coverage_of` disagrees with
+                // what its own objective form implies fails by name, not as
+                // part of a total two fixtures moving in opposite
+                // directions could still pass.
+                assert_eq!(
+                    constrained::symmetry_coverage_of(&fixture),
+                    Ok(expected),
+                    "{}: objective form implies {expected:?}",
+                    fixture.fixture_id
+                );
             }
         }
         assert_eq!(

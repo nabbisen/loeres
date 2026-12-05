@@ -129,24 +129,30 @@ revision it was read at, and only where no symbol exists.
 
 ## 5. What is checked and what is guidance
 
-| Rule | Enforced by |
-|---|---|
-| README length 100–200 lines | `doc-currency` |
-| README Quick Start equals the marked example region, byte-for-byte | `doc-currency` |
-| Marked region under 20 lines | `doc-currency` |
-| README dependency requirement names the newest **published** minor, never a wildcard | `doc-currency` |
-| The release table and the crates.io paragraph agree with `CHANGELOG.md` and the apex block | `doc-currency` |
-| A `docs/src/` link resolves inside `docs/src/` | `link-audit` |
-| No stale release phrases or release notes in current-facing docs | `doc-currency` |
-| Each example builds, runs, and is dependency-isolated | `examples` gate |
-| Captured output in the book matches the run | `examples` gate, via the `example-output` marker |
-| Every registered captured example has a marked block | `examples` gate |
-| An **unmarked** block that shows output | Review only — not enforced |
-| A citation names a section or symbol, not a line | Review only — not enforced |
-| The four criteria for an example | Review |
-| "Which problem and for whom" in an example | Review |
-| The workflow rule in §4 | Review |
-| Prose quality (§1) | Review |
+A `Site` cites the function that checks the row, so a reader (and RFC 062 S6's
+gate) can find it with `grep` rather than a line number that the next edit
+moves. The gate asserts the citation **resolves** — that the named function
+still exists — not that the row's wording still describes it accurately;
+that remains a review matter (§1).
+
+| Rule | Enforced by | Site |
+|---|---|---|
+| README length 100–200 lines | `doc-currency` | `readme_length_findings` |
+| README Quick Start equals the marked example region, byte-for-byte | `doc-currency` | `readme_example_findings` |
+| Marked region under 20 lines | `doc-currency` | `marked_region` |
+| README dependency requirement names the newest **published** minor, never a wildcard | `doc-currency` | `check_readme_requirements` |
+| The release table and the crates.io paragraph agree with `CHANGELOG.md` and the apex block | `doc-currency` | `check_release_table` |
+| A `docs/src/` link resolves inside `docs/src/` | `link-audit` | `book_boundary_findings` |
+| No stale release phrases or release notes in current-facing docs | `doc-currency` | `stale_phrases_in` |
+| Each example builds, runs, and is dependency-isolated | `examples` gate | `example_findings` |
+| Captured output in the book matches the run | `examples` gate, via the `example-output` marker | `captured_output_findings` |
+| Every registered captured example has a marked block | `examples` gate | `captured_blocks` |
+| An **unmarked** block that shows output | Review only — not enforced | — |
+| A citation names a section or symbol, not a line | Review only — not enforced | — |
+| The four criteria for an example | Review | — |
+| "Which problem and for whom" in an example | Review | — |
+| The workflow rule in §4 | Review | — |
+| Prose quality (§1) | Review | — |
 
 The guidance rows are not gates. A coverage rule for examples, asserting that
 every kernel has one, is deliberately not enforced. If coverage later drifts,

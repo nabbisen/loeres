@@ -164,21 +164,62 @@ fn corpus_keys() -> CorpusKeys {
     keys
 }
 
-fn assert_key_sets_match(contract: &str, spec: &BTreeSet<String>, corpus: &BTreeSet<String>) {
-    assert!(
-        !corpus.is_empty(),
-        "{contract}: no fixture found — wrong corpus root?"
-    );
+/// Both-direction mismatches between a specification and the real corpus
+/// keys found for one contract, as finding strings rather than a panic —
+/// shared by the `#[cfg(test)]` assertions below and by [`findings`], which
+/// the `conformance` runtime gate calls (RFC 062 S3).
+fn key_set_mismatches(
+    contract: &str,
+    spec: &BTreeSet<String>,
+    corpus: &BTreeSet<String>,
+) -> Vec<String> {
+    if corpus.is_empty() {
+        return vec![format!("{contract}: no fixture found — wrong corpus root?")];
+    }
+    let mut findings = Vec::new();
     let spec_only: Vec<_> = spec.difference(corpus).collect();
+    if !spec_only.is_empty() {
+        findings.push(format!(
+            "{contract}: the specification defines keys no fixture uses: {spec_only:?}"
+        ));
+    }
     let corpus_only: Vec<_> = corpus.difference(spec).collect();
-    assert!(
-        spec_only.is_empty(),
-        "{contract}: the specification defines keys no fixture uses: {spec_only:?}"
-    );
-    assert!(
-        corpus_only.is_empty(),
-        "{contract}: fixtures use keys the specification does not define: {corpus_only:?}"
-    );
+    if !corpus_only.is_empty() {
+        findings.push(format!(
+            "{contract}: fixtures use keys the specification does not define: {corpus_only:?}"
+        ));
+    }
+    findings
+}
+
+#[cfg(test)]
+fn assert_key_sets_match(contract: &str, spec: &BTreeSet<String>, corpus: &BTreeSet<String>) {
+    let findings = key_set_mismatches(contract, spec, corpus);
+    assert!(findings.is_empty(), "{}", findings.join("; "));
+}
+
+/// RFC 062 S3: the same both-direction, per-contract comparison the
+/// `#[cfg(test)]` tests below assert, available to the `conformance`
+/// runtime gate so `[conformance] PASS` actually covers what a reader takes
+/// it to cover, rather than only `cargo test`. Re-reads the corpus exactly
+/// as [`corpus_keys`] always has — RFC 062 §2.3 measured this corpus at
+/// 100K, where that cost is not worth sharing with what `conformance`
+/// already parsed, and withdrew the refactor rather than asking for it here.
+pub(super) fn findings() -> Vec<String> {
+    let keys = corpus_keys();
+    let mut out = Vec::new();
+    out.extend(key_set_mismatches(
+        "baseline",
+        &spec_set(BASELINE_SPEC),
+        &keys.baseline,
+    ));
+    out.extend(key_set_mismatches("cache", &cache_spec(), &keys.cache));
+    out.extend(key_set_mismatches(
+        "constrained",
+        &spec_set(CONSTRAINED_SPEC),
+        &keys.constrained,
+    ));
+    out
 }
 
 #[cfg(test)]

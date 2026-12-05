@@ -546,6 +546,16 @@ impl ConstrainedFixture {
                         linear.len()
                     ));
                 }
+                // RFC 062 S5: finiteness, not positivity — a general `Q` is
+                // not diagonal, so a negative off-diagonal entry (e.g.
+                // `[[2,-1],[-1,2]]`, positive definite) is ordinary and must
+                // stay accepted; only a non-finite entry is a defect here.
+                if !quadratic.iter().all(|q| q.is_finite()) {
+                    return Err(format!("{id}: quadratic must be finite"));
+                }
+                if !linear.iter().all(|c| c.is_finite()) {
+                    return Err(format!("{id}: linear must be finite"));
+                }
                 Ok(())
             }
         }
@@ -1070,6 +1080,30 @@ fn compare_feasibility(
     Ok(CategoryResult::Pass)
 }
 
+/// RFC 058 S2: the coverage a caller who *does* request symmetry would
+/// record — `Checked` with the check actually run for a general-form `Q`,
+/// `NotApplicable` for a `quadratic_diag`-sourced one, where asymmetry is
+/// unrepresentable by construction. Not production wiring: nothing in the
+/// solve path calls this, by design (RFC 058 §4.2 — never inside the solve
+/// loop, only where a caller asks). `pub(super)` (rather than nested inside
+/// `mod tests` below) so RFC 062 S4's corpus-wide invariant, in
+/// `conformance.rs`'s own test module, can call the same real check instead
+/// of re-deriving it from `uses_general_objective_form()` alone.
+#[cfg(test)]
+pub(super) fn symmetry_coverage_of(
+    f: &ConstrainedFixture,
+) -> Result<loeres::validation::SymmetryCoverage, loeres::SolverError> {
+    use loeres::validation::SymmetryCoverage;
+    if f.uses_general_objective_form() {
+        let (q, _) = f.objective_matrices();
+        let view = loeres::MatrixView::from_row_major(&q, f.dimension, f.dimension)?;
+        loeres::require_symmetric(&view)?;
+        Ok(SymmetryCoverage::Checked)
+    } else {
+        Ok(SymmetryCoverage::NotApplicable)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Host property test: projection output satisfies the constraints
 // ---------------------------------------------------------------------------
@@ -1280,26 +1314,6 @@ mod tests {
         }
     }
 
-    /// RFC 058 S2: the coverage a caller who *does* request symmetry would
-    /// record — `Checked` with the check actually run for a general-form `Q`,
-    /// `NotApplicable` for a `quadratic_diag`-sourced one, where asymmetry is
-    /// unrepresentable by construction. Not production wiring: nothing in the
-    /// solve path calls this, by design (RFC 058 §4.2 — never inside the solve
-    /// loop, only where a caller asks).
-    fn symmetry_coverage_of(
-        f: &ConstrainedFixture,
-    ) -> Result<loeres::validation::SymmetryCoverage, loeres::SolverError> {
-        use loeres::validation::SymmetryCoverage;
-        if f.uses_general_objective_form() {
-            let (q, _) = f.objective_matrices();
-            let view = loeres::MatrixView::from_row_major(&q, f.dimension, f.dimension)?;
-            loeres::require_symmetric(&view)?;
-            Ok(SymmetryCoverage::Checked)
-        } else {
-            Ok(SymmetryCoverage::NotApplicable)
-        }
-    }
-
     /// RFC 058 S2 proof: an asymmetric `Q` is refused when symmetry coverage
     /// is requested, and a symmetric one is accepted.
     #[test]
@@ -1334,6 +1348,43 @@ mod tests {
             symmetry_coverage_of(&sugar),
             Ok(loeres::validation::SymmetryCoverage::NotApplicable)
         );
+    }
+
+    /// RFC 062 S5 proof: a negative off-diagonal in a general-form `Q` is
+    /// ordinary (`[[2,-1],[-1,2]]` is positive definite) and must stay
+    /// accepted — the finiteness check this slice adds is not a positivity
+    /// check in disguise.
+    #[test]
+    fn a_general_form_fixture_with_a_negative_off_diagonal_is_accepted() {
+        let mut general = fixture_from(2, 1, vec![1.0, 1.0], vec![1.0], vec![0.0, 0.0], 1e-12);
+        general.problem.quadratic_diag = None;
+        general.problem.center = None;
+        general.problem.quadratic = Some(vec![2.0, -1.0, -1.0, 2.0]);
+        general.problem.linear = Some(vec![0.0, 0.0]);
+        assert!(general.validate_objective_form(2).is_ok());
+    }
+
+    /// RFC 062 S5 proof: a non-finite entry in a general-form `Q` or `c` is
+    /// refused — the gap this slice closes (the branch previously checked
+    /// only lengths).
+    #[test]
+    fn a_general_form_fixture_with_a_non_finite_entry_is_refused() {
+        let mut general = fixture_from(2, 1, vec![1.0, 1.0], vec![1.0], vec![0.0, 0.0], 1e-12);
+        general.problem.quadratic_diag = None;
+        general.problem.center = None;
+        general.problem.quadratic = Some(vec![2.0, -1.0, -1.0, f64::NAN]);
+        general.problem.linear = Some(vec![0.0, 0.0]);
+        let err = general
+            .validate_objective_form(2)
+            .expect_err("a NaN quadratic entry must be refused");
+        assert!(err.contains("quadratic must be finite"), "{err}");
+
+        general.problem.quadratic = Some(vec![2.0, -1.0, -1.0, 2.0]);
+        general.problem.linear = Some(vec![0.0, f64::INFINITY]);
+        let err = general
+            .validate_objective_form(2)
+            .expect_err("an infinite linear entry must be refused");
+        assert!(err.contains("linear must be finite"), "{err}");
     }
 
     fn load_general_q_fixture() -> ConstrainedFixture {

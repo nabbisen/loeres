@@ -92,3 +92,67 @@ fn usage() {
         eprintln!("  {c}");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::IMPLEMENTED;
+    use std::collections::BTreeSet;
+
+    /// Every `Some("...")` command string the dispatch `match` in `main`
+    /// actually routes, maintained by hand beside it. Rust gives no way to
+    /// enumerate a `match`'s string-literal patterns at compile time, so
+    /// this list and the match arms above are two independent sources of
+    /// truth; this test is what notices when they drift (RFC 062 S1).
+    const DISPATCHED: &[&str] = &[
+        "check",
+        "release-gate",
+        "zero-bleed",
+        "no-std",
+        "check-rfcs",
+        "feature-matrix",
+        "target-profiles",
+        "panic-audit",
+        "check-public-api",
+        "size-budget",
+        "supply-chain",
+        "unsafe-audit",
+        "conformance",
+        "doc-currency",
+        "examples",
+        "review-evidence",
+        "link-audit",
+        "differential",
+        "published-metadata",
+        "doc-build",
+        "bench",
+        "bench-baseline",
+        "throughput",
+        "lp",
+        "watch-runs",
+    ];
+
+    #[test]
+    fn implemented_and_the_dispatch_match_are_symmetric() {
+        let implemented: BTreeSet<&str> = IMPLEMENTED.iter().copied().collect();
+        let dispatched: BTreeSet<&str> = DISPATCHED.iter().copied().collect();
+        let listed_but_unroutable: Vec<_> = implemented.difference(&dispatched).collect();
+        let routable_but_unlisted: Vec<_> = dispatched.difference(&implemented).collect();
+        assert!(
+            listed_but_unroutable.is_empty(),
+            "in IMPLEMENTED but no dispatch arm routes it: {listed_but_unroutable:?}"
+        );
+        assert!(
+            routable_but_unlisted.is_empty(),
+            "a dispatch arm routes it but IMPLEMENTED does not list it: {routable_but_unlisted:?}"
+        );
+        // A set comparison alone passes when a duplicate in one raw list
+        // cancels an omission in the same list — the count is what a
+        // symmetric pair of mistakes cannot survive.
+        assert_eq!(
+            IMPLEMENTED.len(),
+            DISPATCHED.len(),
+            "IMPLEMENTED and DISPATCHED must have the same length, not just the same set"
+        );
+        assert_eq!(IMPLEMENTED.len(), 25);
+    }
+}

@@ -168,10 +168,31 @@ fn mdbook_dest_dir(suite: &str) -> String {
     format!("target/xtask-book/{suite}")
 }
 
+/// RFC 062 S2: `package::workflow_files_are_required_inputs` is cheap, reads
+/// only `.github/workflows`, and has nothing release-specific about it, so a
+/// developer running `check` deserves the same answer `release-gate` gives
+/// rather than discovering a missing workflow file only at release time.
+/// Stays in `release_preflight` too — a release must not depend on anyone
+/// having run `check` first — so this is one definition, reached from both.
+fn workflow_files_check() -> bool {
+    match package::workflow_files_are_required_inputs(Path::new(".github/workflows")) {
+        Ok(()) => true,
+        Err(error) => {
+            eprintln!("  WORKFLOW FILES: {error}");
+            false
+        }
+    }
+}
+
 fn run_developer_named(name: &str) -> bool {
     eprintln!("[{name}] running RFC 010 aggregate gates");
     let results = [
         ("host-check", GateKind::Enforced, basic::run()),
+        (
+            "workflow-files-required",
+            GateKind::Enforced,
+            workflow_files_check(),
+        ),
         ("zero-bleed", GateKind::Enforced, zero_bleed::run()),
         ("no-std", GateKind::Enforced, no_std::run()),
         ("feature-matrix", GateKind::Enforced, feature_matrix::run()),
@@ -599,6 +620,48 @@ mod tests {
         parse_stable_version, parse_tracked_manifest, validate_archive_path,
         validate_intended_binding, validate_remote_push_urls, validate_remote_tag_listing,
     };
+
+    /// The source of one file, up to (not including) its own `#[cfg(test)]`
+    /// module — every file in this tree puts that module last, so this is
+    /// "the non-test source" without needing a real Rust parser.
+    fn non_test_source(path: &str) -> String {
+        let full = std::fs::read_to_string(path)
+            .unwrap_or_else(|error| panic!("cannot read {path}: {error}"));
+        match full.split_once("#[cfg(test)]") {
+            Some((before, _)) => before.to_owned(),
+            None => full,
+        }
+    }
+
+    /// RFC 062 S2 proof 2: `workflow_files_are_required_inputs` is reachable
+    /// from both `check` (via `workflow_files_check`) and `release-gate`
+    /// (via `release_preflight`), from one definition — asserted by
+    /// non-test call-site count, the method architect review 145 used to
+    /// verify RFC 060 S2 structurally rather than from a report.
+    #[test]
+    fn workflow_files_are_required_inputs_is_called_from_both_check_and_release_gate() {
+        let manifest_dir = env!("CARGO_MANIFEST_DIR");
+        let combined = non_test_source(&format!("{manifest_dir}/src/checks/release_gate.rs"))
+            + &non_test_source(&format!(
+                "{manifest_dir}/src/checks/release_gate/package.rs"
+            ));
+        let total = combined
+            .matches("workflow_files_are_required_inputs(")
+            .count();
+        let definitions = combined
+            .matches("fn workflow_files_are_required_inputs(")
+            .count();
+        assert_eq!(
+            definitions, 1,
+            "expected exactly one definition of workflow_files_are_required_inputs"
+        );
+        let call_sites = total - definitions;
+        assert_eq!(
+            call_sites, 2,
+            "workflow_files_are_required_inputs must be called from exactly two non-test \
+             sites (check's path and release-gate's path), found {call_sites}"
+        );
+    }
 
     #[test]
     fn the_book_is_built_under_target_never_into_the_developer_path() {
