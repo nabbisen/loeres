@@ -371,6 +371,18 @@ fn validate_repository() -> Vec<String> {
         implemented_scope.as_deref(),
         &mut errors,
     );
+    // RFC 060 S2: `newest_published_version` is called exactly once per run
+    // and threaded to both consumers (the README requirement's clause 1,
+    // and the release table's crates.io paragraph clause) — a second call
+    // would duplicate `is_published`'s fail-closed findings in the report.
+    let newest_published = match read_required(CHANGELOG_PATH, &mut errors) {
+        Some(changelog) => {
+            let (newest_published, publication_findings) = newest_published_version(&changelog);
+            errors.extend(publication_findings);
+            newest_published
+        }
+        None => None,
+    };
     check_rfc_index(&mut errors);
     check_root_roadmap(&mut errors);
     check_book_navigation(&mut errors);
@@ -379,11 +391,12 @@ fn validate_repository() -> Vec<String> {
     check_suitability_claims(&mut errors);
     check_conditional_current_prose(&mut errors);
     check_readme_landing(&mut errors);
-    check_readme_requirements(last_reconciled.as_deref(), &mut errors);
+    check_readme_requirements(newest_published.as_deref(), &mut errors);
     check_import_model_requirements(&mut errors);
     check_release_table(
         last_reconciled.as_deref(),
         implemented_scope.as_deref(),
+        newest_published.as_deref(),
         &mut errors,
     );
     check_phase_sequence(&mut errors);
@@ -421,9 +434,12 @@ fn workspace_release_marker(errors: &mut Vec<String>) -> Option<String> {
 }
 
 /// Returns the apex block's `Last reconciled repository release` field, raw
-/// and without a `v` prefix — the value `check_readme_requirements` (RFC 049
-/// S4) binds its `MAJOR.MINOR` requirement to, so it is parsed once here
-/// rather than a second time there.
+/// and without a `v` prefix — the release-table assertions' own lineage
+/// value (RFC 052 §3), parsed once here rather than a second time there.
+/// RFC 060 S1 moved `check_readme_requirements`'s (RFC 049 S4) binding off
+/// this value and onto `newest_published_version`'s result instead: which
+/// releases the documents are reconciled to is a different question from
+/// what a user can install.
 fn check_apex_currency(
     expected_release: Option<&str>,
     scope: Option<&str>,
@@ -1027,19 +1043,27 @@ const CRATE_README_PATHS: &[&str] = &[
     "crates/loeres-device/README.md",
 ];
 
-/// RFC 049 S4: `README.md`'s dependency requirement names the released
-/// minor (clause 1), and no requirement site in `README.md` or any
-/// `crates/*/README.md` may be a wildcard (clause 2) — `deny.toml:49`'s own
-/// rule, applied to what a user is told to write rather than only to what
-/// this workspace compiles. `last_reconciled` is the apex block's raw field
-/// (`0.24.0`), reduced to `MAJOR.MINOR` (`0.24`) here — the single site of
-/// that derivation — before being passed to the pure predicate below. It is
-/// `None` when the apex block itself failed to parse; clause 1 is then
-/// skipped (a second, derived complaint would be noise over an error
-/// `check_apex_currency` already reported) and clause 2 still runs, since it
-/// needs no version.
-fn check_readme_requirements(last_reconciled: Option<&str>, errors: &mut Vec<String>) {
-    let expected_minor = last_reconciled.and_then(major_minor);
+/// RFC 049 S4, clause 1's source corrected by RFC 060 S1: `README.md`'s
+/// dependency requirement names the newest **published** minor (clause 1),
+/// and no requirement site in `README.md` or any `crates/*/README.md` may
+/// be a wildcard (clause 2) — `deny.toml:49`'s own rule, applied to what a
+/// user is told to write rather than only to what this workspace compiles.
+/// `newest_published` is `newest_published_version`'s result (the newest
+/// `CHANGELOG.md` heading that is both released and published, already
+/// computed once by the caller), reduced to `MAJOR.MINOR` (`0.24`) here —
+/// the single site of that derivation — before being passed to the pure
+/// predicate below.
+///
+/// `newest_published` is `None` for two different reasons, both of which
+/// skip clause 1 (RFC 060 S3): `CHANGELOG.md` itself could not be read, in
+/// which case a second, derived complaint would be noise over the
+/// `MISSING/UNREADABLE` error the caller already reported; or
+/// `CHANGELOG.md` read fine but nothing in it is marked both released and
+/// published, in which case there is no installable minor to name and
+/// asserting one would invent it. **Clause 2 still runs in both cases** —
+/// it needs no version.
+fn check_readme_requirements(newest_published: Option<&str>, errors: &mut Vec<String>) {
+    let expected_minor = newest_published.and_then(major_minor);
     if let Some(readme) = read_required(README_PATH, errors) {
         errors.extend(readme_requirement_findings(
             README_PATH,
@@ -1109,6 +1133,7 @@ const RELEASE_TABLE_SEPARATOR: &str = "|---|---|---|";
 fn check_release_table(
     last_reconciled: Option<&str>,
     implemented_scope: Option<&str>,
+    newest_published: Option<&str>,
     errors: &mut Vec<String>,
 ) {
     let Some(specifications) = read_required(RELEASE_TABLE_PATH, errors) else {
@@ -1122,6 +1147,7 @@ fn check_release_table(
         &changelog,
         last_reconciled,
         implemented_scope,
+        newest_published,
     ));
 }
 
@@ -1130,12 +1156,17 @@ fn check_release_table(
 /// `last_reconciled` and `implemented_scope` are `None` when the apex block
 /// itself already failed to parse; the clauses that need them are then
 /// skipped rather than raising a second, derived complaint (the same rule
-/// RFC 049 S4 applies).
+/// RFC 049 S4 applies). `newest_published` is RFC 060 S2's threaded value —
+/// the caller's single call to `newest_published_version` — passed to
+/// clause 5 (`release_table_crates_io_paragraph`) instead of letting it
+/// call `newest_published_version` a second time, which would duplicate
+/// `is_published`'s fail-closed findings in the report.
 fn release_table_findings(
     specifications: &str,
     changelog: &str,
     last_reconciled: Option<&str>,
     implemented_scope: Option<&str>,
+    newest_published: Option<&str>,
 ) -> Vec<String> {
     // RFC 052 corrections §3 (F3): a header that cannot be found is one
     // finding, not twelve derived ones. The other clauses need rows to say
@@ -1158,8 +1189,8 @@ fn release_table_findings(
     ));
     findings.extend(release_table_crates_io_paragraph(
         specifications,
-        changelog,
         &rows,
+        newest_published,
     ));
     findings
 }
@@ -1520,19 +1551,21 @@ fn crates_io_paragraph(source: &str) -> Option<&str> {
 
 /// Clause 5: the crates.io paragraph names the newest *published* version
 /// (not `last_reconciled`) and that version's own row's `Carries RFCs`.
+/// `newest_published` is the caller's single, already-computed call to
+/// `newest_published_version` (RFC 060 S2) — this function must not call
+/// it again, which would duplicate `is_published`'s fail-closed findings.
 fn release_table_crates_io_paragraph(
     specifications: &str,
-    changelog: &str,
     rows: &[(String, String, String)],
+    newest_published: Option<&str>,
 ) -> Vec<String> {
-    let (newest_published, publication_findings) = newest_published_version(changelog);
-    let mut findings = publication_findings;
+    let mut findings = Vec::new();
     let Some(newest_published) = newest_published else {
         findings
             .push("RELEASE TABLE: CHANGELOG.md names no version published to crates.io".to_owned());
         return findings;
     };
-    let Some((_, _, carries)) = rows.iter().find(|(v, _, _)| v == &newest_published) else {
+    let Some((_, _, carries)) = rows.iter().find(|(v, _, _)| v.as_str() == newest_published) else {
         findings.push(format!(
             "RELEASE TABLE: `{newest_published}` is the newest version CHANGELOG.md marks \
              published to crates.io, but {RELEASE_TABLE_PATH}'s table has no row for it"
@@ -1592,7 +1625,7 @@ fn readme_requirement_findings(
             if value != expected_minor {
                 findings.push(format!(
                     "README VERSION: {path}:{line} `{crate_name}` requires `{value}`, expected \
-                     the released minor `{expected_minor}`"
+                     the newest published minor `{expected_minor}`"
                 ));
             }
         }
@@ -2323,10 +2356,11 @@ fn table_symmetry_findings(directories: &[String], label: &str, table: &str) -> 
 mod tests {
     use super::{
         BTreeSet, DestinationPhase, changelog_marks_released, current_before_historical,
-        implemented_scope_at, import_model_findings, index_status_matches, numbered_rfc_file,
-        parse_changelog_release_status, parse_design_freeze, parse_ordinary_apex_currency,
-        phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
-        phase_state_findings, readme_requirement_findings, release_table_findings, render_scope,
+        implemented_scope_at, import_model_findings, index_status_matches, major_minor,
+        newest_published_version, numbered_rfc_file, parse_changelog_release_status,
+        parse_design_freeze, parse_ordinary_apex_currency, phase_numeral_sequence_findings,
+        phase_reference_findings, phase_rfc_findings, phase_state_findings,
+        readme_requirement_findings, release_table_findings, render_scope,
         retired_conditional_prose_in, stale_phrases_in, suitability_claim_docs,
         suitability_claim_findings_in, unpublished_released_count,
     };
@@ -3322,6 +3356,7 @@ mod tests {
             &release_table_valid_changelog(),
             Some("0.24.0"),
             Some("RFCs 001-044"),
+            Some("0.24.0"),
         );
         assert!(findings.is_empty(), "{findings:?}");
     }
@@ -3335,6 +3370,7 @@ mod tests {
             &release_table_valid_changelog(),
             Some("0.24.0"),
             Some("RFCs 001-044"),
+            Some("0.24.0"),
         );
         assert!(
             findings
@@ -3355,6 +3391,7 @@ mod tests {
             &release_table_valid_changelog(),
             Some("0.24.0"),
             Some("RFCs 001-044"),
+            Some("0.24.0"),
         );
         assert!(
             findings
@@ -3375,6 +3412,7 @@ mod tests {
             &release_table_valid_changelog(),
             Some("0.24.0"),
             Some("RFCs 001-044"),
+            Some("0.24.0"),
         );
         assert!(
             findings
@@ -3397,6 +3435,7 @@ mod tests {
             &release_table_valid_changelog(),
             Some("0.24.0"),
             Some("RFCs 001-044"),
+            Some("0.24.0"),
         );
         assert!(
             findings
@@ -3413,6 +3452,7 @@ mod tests {
             &release_table_valid_changelog(),
             Some("0.23.0"),
             Some("RFCs 001-044"),
+            Some("0.24.0"),
         );
         assert!(
             findings
@@ -3432,6 +3472,7 @@ mod tests {
             &release_table_valid_changelog(),
             Some("0.24.0"),
             Some("RFCs 001-052"),
+            Some("0.24.0"),
         );
         assert!(findings.is_empty(), "{findings:?}");
     }
@@ -3443,6 +3484,7 @@ mod tests {
             &release_table_valid_changelog(),
             Some("0.24.0"),
             Some("RFCs 001-040"),
+            Some("0.24.0"),
         );
         assert!(
             findings
@@ -3463,6 +3505,7 @@ mod tests {
             &release_table_valid_changelog(),
             Some("0.24.0"),
             Some("RFCs 001-044"),
+            Some("0.24.0"),
         );
         assert!(
             findings
@@ -3479,6 +3522,7 @@ mod tests {
             &release_table_valid_changelog(),
             Some("0.24.0"),
             Some("RFCs 001-040, 042-044"),
+            Some("0.24.0"),
         );
         assert!(findings.is_empty(), "{findings:?}");
     }
@@ -3496,6 +3540,7 @@ mod tests {
             &release_table_valid_changelog(),
             Some("0.24.0"),
             Some("RFCs 001-044"),
+            Some("0.24.0"),
         );
         assert!(
             findings
@@ -3516,6 +3561,7 @@ mod tests {
             &release_table_valid_changelog(),
             Some("0.24.0"),
             Some("RFCs 001-044"),
+            Some("0.24.0"),
         );
         assert!(
             findings.iter().any(|f| f.contains("malformed row")),
@@ -3525,13 +3571,18 @@ mod tests {
 
     /// RFC 052 corrections §5's six required branches. The twelve tests
     /// above are unedited, per §7.
+    ///
+    /// RFC 060 S1/S2 moved `newest_published_version`'s own call out of
+    /// `release_table_crates_io_paragraph` and up to the caller both
+    /// consumers share; this test moves with it; below,
+    /// `release_table_crates_io_paragraph_names_the_value_it_is_given`
+    /// covers clause 5's own comparison against a passed-in value.
     #[test]
-    fn release_table_crates_io_names_the_newest_published_not_the_newest_released() {
+    fn newest_published_version_selects_the_newest_published_not_the_newest_released() {
         // Architect review 119 F1 as a test: `0.24.0` is the newest
-        // *released* version but (here) not published; clause 5 must
-        // demand the paragraph name `0.23.0`, the newest version that
-        // *is* published, not accept the paragraph's claim of `0.24.0`
-        // just because `0.24.0` is the newest release.
+        // *released* version but (here) not published; the function must
+        // select `0.23.0`, the newest version that *is* published, not
+        // `0.24.0` just because `0.24.0` is the newest release.
         let changelog = release_table_valid_changelog().replace(
             "## [0.24.0] — 2026-10-08\n\
              **Release status:** released (tagged 2026-10-08, distributed 2026-10-08); \
@@ -3540,11 +3591,95 @@ mod tests {
              **Release status:** released (tagged 2026-10-08, distributed 2026-10-08); not \
              published to crates.io\n\n",
         );
+        let (newest, findings) = newest_published_version(&changelog);
+        assert_eq!(newest, Some("0.23.0".to_owned()), "{findings:?}");
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    /// RFC 060 proof 2, end to end through S1's new source: with `0.26.0`
+    /// published, a README still at `0.25` is reported, naming the crate
+    /// and the site — clause 1 still catches a stale README once its
+    /// source is `newest_published_version` rather than `last_reconciled`.
+    #[test]
+    fn clause_one_end_to_end_catches_a_readme_stale_against_the_newest_published_version() {
+        let changelog = "## [0.26.0] — 2026-12-05\n\
+             **Release status:** released (tagged 2026-12-05, distributed 2026-12-05); \
+             published to crates.io\n\n"
+            .to_owned();
+        let (newest_published, findings) = newest_published_version(&changelog);
+        assert_eq!(newest_published, Some("0.26.0".to_owned()), "{findings:?}");
+        assert!(findings.is_empty(), "{findings:?}");
+
+        let expected_minor = newest_published.as_deref().and_then(major_minor);
+        let readme = "```toml\nloeres-cluster = { version = \"0.25\" }\n```\n";
+        let findings = readme_requirement_findings("README.md", readme, expected_minor.as_deref());
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("README.md:2"), "{findings:?}");
+        assert!(findings[0].contains("loeres-cluster"), "{findings:?}");
+        assert!(findings[0].contains("0.26"), "{findings:?}");
+    }
+
+    /// RFC 060 proof 3, end to end: with nothing marked published, clause 1
+    /// is skipped (S3's second `None` meaning) but clause 2 still catches a
+    /// wildcard requirement in the same README.
+    #[test]
+    fn clause_one_end_to_end_skips_when_nothing_is_published_and_clause_two_still_runs() {
+        let changelog = "## [0.26.0] — 2026-12-05\n\
+             **Release status:** released (tagged 2026-12-05, distributed 2026-12-05); not \
+             published to crates.io\n\n"
+            .to_owned();
+        let (newest_published, findings) = newest_published_version(&changelog);
+        assert_eq!(newest_published, None, "{findings:?}");
+        assert!(findings.is_empty(), "{findings:?}");
+
+        let expected_minor = newest_published.as_deref().and_then(major_minor);
+        let readme = "```toml\nloeres-device = { version = \"0.x\" }\n```\n";
+        let findings = readme_requirement_findings("README.md", readme, expected_minor.as_deref());
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("wildcard"), "{findings:?}");
+        assert!(
+            !findings[0].contains("expected"),
+            "clause 1 must stay skipped, not fire alongside clause 2: {findings:?}"
+        );
+    }
+
+    /// RFC 060 proof 5, in its own literal numbers: `0.25.2` published and
+    /// `0.26.0` released-not-published — `expected_minor` must be `0.25`,
+    /// the published-but-older version, not `0.26` just because `0.26.0`
+    /// is the newer release.
+    #[test]
+    fn proof_five_published_older_beats_released_newer_unpublished() {
+        let changelog = "## [0.26.0] — 2026-12-05\n\
+             **Release status:** released (tagged 2026-12-05, distributed 2026-12-05); not \
+             published to crates.io\n\n\
+             ## [0.25.2] — 2026-12-03\n\
+             **Release status:** released (tagged 2026-12-03, distributed 2026-12-03); \
+             published to crates.io\n\n"
+            .to_owned();
+        let (newest_published, findings) = newest_published_version(&changelog);
+        assert_eq!(newest_published, Some("0.25.2".to_owned()), "{findings:?}");
+        assert!(findings.is_empty(), "{findings:?}");
+        let expected_minor = newest_published.as_deref().and_then(major_minor);
+        assert_eq!(expected_minor, Some("0.25".to_owned()));
+    }
+
+    #[test]
+    fn release_table_crates_io_paragraph_names_the_value_it_is_given() {
+        // Clause 5 no longer computes `newest_published` itself (RFC 060
+        // S2); this pins its own comparison against whatever value its
+        // caller threads in, independent of `newest_published_version`.
+        let specifications = release_table_valid_specifications().replace(
+            "The newest published version of every Loeres crate is `0.24.0`, published on \
+             2026-10-08. It carries RFCs 001-044.",
+            "The newest published version of every Loeres crate is `0.22.0`, published on \
+             2026-09-24. It carries RFCs 001-034.",
+        );
         let findings = release_table_findings(
-            &release_table_valid_specifications(),
-            &changelog,
+            &specifications,
+            &release_table_valid_changelog(),
             Some("0.24.0"),
             Some("RFCs 001-044"),
+            Some("0.23.0"),
         );
         assert!(
             findings
@@ -3563,6 +3698,7 @@ mod tests {
             &changelog,
             Some("0.24.0"),
             Some("RFCs 001-044"),
+            None,
         );
         assert!(
             findings
@@ -3573,7 +3709,11 @@ mod tests {
     }
 
     #[test]
-    fn release_table_crates_io_fails_closed_on_an_unrecognized_publication_clause() {
+    fn newest_published_version_fails_closed_on_an_unrecognized_publication_clause() {
+        // Moved from `release_table_findings` (RFC 060 S2): the finding is
+        // `is_published`'s own, raised inside `newest_published_version`
+        // itself now that its sole consumer is the caller that computes it
+        // once, not `release_table_crates_io_paragraph`.
         let changelog = release_table_valid_changelog().replace(
             "## [0.22.0] — 2026-09-24\n\
              **Release status:** released (tagged 2026-09-24, distributed 2026-09-24); not \
@@ -3582,17 +3722,59 @@ mod tests {
              **Release status:** released (tagged 2026-09-24, distributed 2026-09-24); \
              published on request\n\n",
         );
-        let findings = release_table_findings(
-            &release_table_valid_specifications(),
-            &changelog,
-            Some("0.24.0"),
-            Some("RFCs 001-044"),
-        );
+        let (newest, findings) = newest_published_version(&changelog);
+        assert_eq!(newest, Some("0.24.0".to_owned()), "{findings:?}");
+        assert_eq!(findings.len(), 1, "{findings:?}");
         assert!(
             findings
                 .iter()
                 .any(|f| f.contains("0.22.0") && f.contains("neither")),
             "{findings:?}"
+        );
+    }
+
+    /// RFC 060 S2 / proof 4: calling `newest_published_version` once and
+    /// threading only its *value* (never its findings) to both consumers
+    /// must not duplicate the unparseable-clause finding. A careless S2 —
+    /// recomputing it inside either consumer — would report it twice; this
+    /// asserts the count, not mere presence (a `contains` check also
+    /// passes on a duplicate).
+    #[test]
+    fn newest_published_is_computed_once_and_its_finding_does_not_duplicate_across_consumers() {
+        let changelog = release_table_valid_changelog().replace(
+            "## [0.22.0] — 2026-09-24\n\
+             **Release status:** released (tagged 2026-09-24, distributed 2026-09-24); not \
+             published to crates.io\n\n",
+            "## [0.22.0] — 2026-09-24\n\
+             **Release status:** released (tagged 2026-09-24, distributed 2026-09-24); \
+             published on request\n\n",
+        );
+        let (newest_published, publication_findings) = newest_published_version(&changelog);
+
+        let expected_minor = newest_published.as_deref().and_then(major_minor);
+        let readme_findings = readme_requirement_findings(
+            "README.md",
+            "```toml\nloeres = { version = \"0.24\" }\n```\n",
+            expected_minor.as_deref(),
+        );
+        let release_findings = release_table_findings(
+            &release_table_valid_specifications(),
+            &changelog,
+            Some("0.24.0"),
+            Some("RFCs 001-044"),
+            newest_published.as_deref(),
+        );
+
+        let occurrences = publication_findings
+            .iter()
+            .chain(readme_findings.iter())
+            .chain(release_findings.iter())
+            .filter(|f| f.contains("0.22.0") && f.contains("neither"))
+            .count();
+        assert_eq!(
+            occurrences, 1,
+            "publication={publication_findings:?} readme={readme_findings:?} \
+             release={release_findings:?}"
         );
     }
 
@@ -3613,6 +3795,7 @@ mod tests {
             &changelog,
             Some("0.24.0"),
             Some("RFCs 001-044"),
+            Some("0.24.0"),
         );
         assert!(
             findings
@@ -3637,6 +3820,7 @@ mod tests {
             &changelog,
             Some("0.24.0"),
             Some("RFCs 001-044"),
+            Some("0.24.0"),
         );
         assert!(
             findings
@@ -3657,6 +3841,7 @@ mod tests {
             &release_table_valid_changelog(),
             Some("0.24.0"),
             Some("RFCs 001-044"),
+            Some("0.24.0"),
         );
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert!(findings[0].contains("no table header"), "{findings:?}");
