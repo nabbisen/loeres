@@ -147,6 +147,20 @@ another property-B gap in the release table.
 
 ## 4. Decisions, each the owner's
 
+> **AUTHORIZED 2026-12-05.** The owner authorized all four as recommended. Resolved:
+> **(1)** PSD's four decisions as recommended — recorded against each one at
+> `rfcs/handoffs/psd-precondition/scope-and-decision-points.md` §4; **(2) S2 rides along**;
+> **(3) S3 rides along**, in §1.3's citation-resolving form and no stronger;
+> **(4) the public-API snapshot stays excluded** — §2.1's exclusion is accepted, so it is **not**
+> in `0.27.0` and remains the first open item after it.
+>
+> **Decision 4 was the one I offered to have overruled, and it was not.** The gap in §2.1 is
+> therefore known, accepted and unguarded for at least one more release: no gate records a published
+> crate's public surface, so the next minor's semver correctness again rests on review rather than
+> on an assertion. That is the standing risk this authorization accepts, stated here so the next cut
+> inherits it rather than rediscovering it.
+
+
 1. **PSD's four decisions**, at `rfcs/handoffs/psd-precondition/scope-and-decision-points.md` §4.
    My recommendations there: **option B**, a **scaled tolerance with `ε` named normatively**,
    **amend RFC 047 §2.2 at implementation**, and **`0.27.0`**.
@@ -170,3 +184,40 @@ another property-B gap in the release table.
 - **S2 item 3:** whether moving S4 into the `conformance` run path measurably lengthens the gate.
 - **S3:** whether all ten rows can carry a resolvable citation, or whether some claims have no
   single site — in which case the row, not the gate, is what needs rewriting.
+
+## 6. Measured 2026-12-05, after authorization and before any RFC
+
+### 6.1 S2 item 3 costs nothing measurable
+
+`spec_keys.rs:143 corpus_keys()` re-reads the corpus itself — `fs::read_to_string` per fixture
+across `smoke`, `extended` and `adversarial`. The whole corpus is **100K** (25 files in `smoke`), so
+moving S4 into the `conformance` run path adds a tens-of-kilobytes read. **No measurable gate
+cost**, and the §1.2 concern is withdrawn. Worth one note in the RFC: it re-reads rather than
+sharing what `conformance` already parsed, which is fine at this size and would not be at ten times
+it.
+
+### 6.2 S3 is feasible — all ten rows resolve to a real site
+
+Every row of `docs/src/documentation-convention.md:134-143` maps to a non-test function:
+
+| Row | Site |
+|---|---|
+| `:134` README length | `doc_currency.rs:966 readme_length_findings` |
+| `:135` Quick Start byte-for-byte | `doc_currency.rs:978 readme_example_findings` |
+| `:136` marked region under 20 lines | `doc_currency.rs:1016 marked_region` |
+| `:137` newest **published** minor | `doc_currency.rs:1065 check_readme_requirements` |
+| `:138` table and paragraph agree | `doc_currency.rs check_release_table` |
+| `:139` book-internal links | `link_audit.rs:52 book_boundary_findings` |
+| `:140` no stale release phrases | `doc_currency.rs:837 stale_phrases_in` |
+| `:141` examples build and isolate | `examples.rs:344 example_findings` |
+| `:142` captured output matches | `examples.rs:268 captured_output_findings` |
+| `:143` registered example has a block | `examples.rs:225 captured_blocks` |
+
+**No row needs rewriting**, which §5 raised as the alternative outcome. The citation-resolving gate
+of §1.3 is implementable as specified.
+
+**A caution for the handoff, from how this was measured.** My first pass searched for invented
+names (`readme_quick_start`, `stale_release`, `captured_example`) and reported four rows with "NO
+FUNCTION FOUND". All four exist under different names. **That near-miss would have become a false
+claim in this file** had I not re-run it against the real inventory; the dev team should take the
+table above as measured, and anything they cannot resolve as my error before it is the tree's.

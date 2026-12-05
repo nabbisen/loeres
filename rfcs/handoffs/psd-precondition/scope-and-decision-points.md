@@ -134,6 +134,17 @@ and the alternative is refusing valid problems forever.
 
 ## 4. Decisions, each the owner's
 
+> **AUTHORIZED 2026-12-05.** The owner authorized this file's four decisions as recommended,
+> together with `rfcs/handoffs/release-0.27.0/scope-and-decision-points.md` §4. Resolved:
+> **(1) option B** — a factorization with caller-supplied workspace; **(2) scaled tolerance**,
+> with `ε` named **normatively** rather than caller-supplied; **(3) amend RFC 047 §2.2
+> at implementation**, in the same commit as the check, so no falsehood window opens in either
+> direction; **(4) `0.27.0`**, riding with that file's S2 and S3.
+>
+> This file is now the authorized basis for an RFC, not a proposal. §5's measurements are owed
+> **before** the RFC is drafted, and the RFC — not this file — is where the design is frozen.
+
+
 **1. Which option.** A / B / C / D, with §2's costs. My recommendation is **B**.
 
 **2. The tolerance predicate, if B.** A floating-point factorization needs a threshold, and the
@@ -169,3 +180,71 @@ rather than the `0.26.1` placeholder the `0.26.0` cut opens. Whether it rides al
   `sqrt` in a `no_std` scalar family.
 - **The borderline fixtures a PSD check needs**, including the first singular-PSD instance, since
   fact 2 says the corpus has none.
+
+## 6. Measured 2026-12-05, after authorization and before any RFC
+
+§5's measurements are done. **They do not change the authorized direction — option B stands — but
+they settle two details that §4 left open, and one of them would have shipped a false normative
+sentence had the RFC been drafted from §4 alone.**
+
+### 6.1 `LDLᵗ` is forced, not preferred — Cholesky would silently exclude the device family
+
+The scalar hierarchy in `crates/loeres/src/scalar.rs`:
+
+```text
+BaseScalar : Copy + Clone + PartialEq + Sized   zero one add sub mul neg is_zero   (:65)
+OrderedScalar : BaseScalar + PartialOrd                                            (:92)
+FiniteScalar : BaseScalar                                                          (:118)
+DivisibleScalar : BaseScalar                    division                           (:134)
+MetricScalar : OrderedScalar                    abs, epsilon, lte_tolerance        (:151)
+AdvancedNumericalScalar : DivisibleScalar + MetricScalar   checked_sqrt/ln/exp      (:175)
+```
+
+**`BaseScalar` has neither division nor ordering** — it is `PartialEq`, not `PartialOrd`. So a PSD
+check cannot be written at the access-trait level at all: `MatrixAccess::Scalar` is bound
+`BaseScalar` (`access/matrix.rs:22`), under which a pivot cannot be divided by **or compared to
+zero**.
+
+`Q32<FRAC_BITS>` implements `BaseScalar` (`:266`), `PartialOrd` (`:302`), `OrderedScalar` (`:309`),
+`FiniteScalar` (`:321`), `DivisibleScalar` (`:338`) and `MetricScalar` (`:352`) — and **explicitly
+not `AdvancedNumericalScalar`**, whose own header says `checked_sqrt`/`ln`/`exp` "need real
+numerical algorithms for a fixed-point representation (a lookup table, CORDIC, or similar) — that
+is 'a general fixed-point arithmetic library', explicitly out of scope for this baseline (RFC 041
+§4)".
+
+**Therefore:** Cholesky needs `checked_sqrt`, so it would bound the check at
+`AdvancedNumericalScalar` and **the fixed-point scalar family — the embedded case — would have no
+PSD check at all**. `LDLᵗ` needs only divide, multiply, subtract, `abs` and a comparison, so it
+bounds at **`DivisibleScalar + MetricScalar`**, which is exactly `AdvancedNumericalScalar`'s own
+supertrait set and which `Q32` satisfies. The algorithm is decided by the scalar family, not by
+taste.
+
+A side benefit, measured: `Q32::checked_div` returns `Overflow` rather than silently saturating
+(`fixed_point.rs` header, RFC 041 §0.3), so a near-zero pivot on fixed-point **refuses** instead of
+producing a garbage factor.
+
+### 6.2 `ε` must not be a named constant — `MetricScalar::epsilon()` already exists
+
+**Decision 2 as authorized says "`ε` named normatively". Taken literally as a single constant, that
+is not implementable.** `Q32`'s resolution is `SCALE = 1 << FRAC_BITS` (`fixed_point.rs:144`), so for
+a coarse `FRAC_BITS` a normative `1e-8` **is exactly zero** in the fixed-point type — the predicate
+would silently degrade to the strict form that §4 decision 2 rejects for contradicting §2.2's class.
+
+`MetricScalar::epsilon()` (`scalar.rs:151+`) is already defined as "the scalar type's default
+numerical tolerance unit for Loeres algorithms (not necessarily primitive machine epsilon)".
+**So the normative statement is "`ε` is `MetricScalar::epsilon()` for the scalar in use", not a
+literal.** This honours decision 2's intent exactly — scaled, stated, not caller-supplied — adds
+**no new public constant**, and introduces no new concept for a reader to learn.
+
+**One dependency to disclose:** that method's doc comment says *"Provisional name (RFC 001 §3.6)"*.
+Making it carry a normative predicate leans on a provisional name. The RFC must either
+de-provisionalise it or state plainly that the predicate follows the name if it changes. **I will
+not quietly build a frozen design on a name the tree calls provisional.**
+
+### 6.3 The corpus still has no singular-PSD fixture, and cannot express one
+
+`conformance/.../constrained.rs:470` requires `"quadratic_diag must be finite and > 0"`, so **no
+existing fixture can represent a singular-but-PSD `Q`** — the exact class §2.2 admits and the scaled
+tolerance exists to accept. The RFC owes a fixture whose `Q` is PSD with a zero eigenvalue, which
+means the general-`Q` form RFC 058 shipped is a prerequisite that is now in place. This is design
+work for the RFC, not a blocker.
