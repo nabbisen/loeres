@@ -147,8 +147,15 @@ choice is user-visible because it decides which borderline matrices are refused.
 
 **3. Whether RFC 047 §2.2 is amended now or on implementation.** Fact 1: checking PSD makes
 "unverified caller precondition" stale. 047 is in `accepted/`, so in-place Amendment 2 is available.
-The cost of deferring is a normative sentence that is false for one release; the cost of amending
-early is an amendment describing a check that does not exist yet.
+
+*Corrected 2026-12-05: this decision was mis-costed when first written.* It claimed deferring
+leaves "a normative sentence that is false for one release". **It does not.** §2.2's "unverified
+caller precondition" is **true for as long as nothing verifies it**, so an amendment landing in the
+same commit as the check leaves no falsehood window. The real costs are the other way round:
+amending **now** makes §2.2 describe a check that does not exist, which is the false-claim direction
+this project actually forbids; amending **at implementation** costs only that the two edits must not
+be separated. **So this decision is thinner than I presented it, and the answer is
+amend-at-implementation** unless the owner wants §2.2 to carry the intent early.
 
 **4. The release.** A new public symbol plus a `ValidationScope` bit is a **minor**, so `0.27.0`
 rather than the `0.26.1` placeholder the `0.26.0` cut opens. Whether it rides alone or with other
