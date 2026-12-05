@@ -196,6 +196,111 @@ every constructed singular PSD matrix is **accepted** and every constructed inde
 **refused**, reported as counts. This is the method architect reviews 141 and 144 used, and its
 absence is why A2.2 reached a frozen RFC.
 
+## 0.3 Amendment 3 (2026-12-05)
+
+Made while Accepted, **after the implementation was accepted** by architect review 147 (commit
+`15bb297`, on `main` at `6a93dbb`). **All three items are architect defects, not the
+implementer's**, and none required holding the implementation.
+
+### A3.1 A2.5 asked for the wrong fixture property; here is the right one, derived
+
+**A2.5 required a second fixture whose "factorization is *not* exact in binary floating point".
+That is necessary and not sufficient.** The fixture shipped under it,
+`qp-linear-2d-psd-singular-tolerance-001.toml`, has a trailing pivot of **`+2.22e-16` — positive** —
+so a strict `dᵢ > 0` test accepts it too and it does not discriminate. It does exercise the
+`|d| ≤ tolerance` near-zero branch, so it is not idle; it simply is not evidence about the **sign**
+A2.2's minus exists for.
+
+**The property that matters is a negative trailing pivot inside the band.** Measured: of the
+singular PSD `2×2` rationals `[[a,b],[b,b²/a]]` with `a`, `b` exactly representable, **120 leave a
+negative `f64` trailing pivot**. One more fixture is owed, fully derived here so none of it is
+re-derived downstream:
+
+```text
+Q  = [[3, 19], [19, 361/3]]        row-major, general `quadratic` form (RFC 058 S1)
+c  = (-3/2, 0)                     `linear`
+lo = (0, 0)      hi = (1, 1)
+x* = (1/2, 0)    f* = -3/8
+```
+
+- **Exactly singular PSD in rational arithmetic.** `det = 3·(361/3) − 361 = 0`, and
+  `Q = (1/3)·u·uᵗ` with `u = (3, 19)`, so `Q` is **rank 1** with null direction `(19, −3)`.
+- **Its `f64` image is *indefinite*, and the header must say so.** `361/3` rounds to
+  `120.33333333333333`, which is **below** `361/3`, so the matrix the solver actually reads has exact
+  determinant **`−1.421085e-14`**. **Do not write that the `f64` matrix is PSD — it is not.** It is
+  the rounding image of a PSD matrix, and admitting it is exactly what the tolerance is for.
+- **The discriminator, measured.** Pivoting selects `(1,1)` first (`120.33 > 3`):
+  `d₁ = 120.33333333333333`, **`d₂ = −4.440892098500626e-16`**. The band is
+  `−n·ε·max|Qᵢᵢ| = −5.343873e-14`.
+
+  | test | verdict |
+  |---|---|
+  | strict `dᵢ > 0` | **REJECT** |
+  | A2.2's `dᵢ ≥ −(n·ε·max|Qᵢᵢ|)` | **ACCEPT** |
+
+- **The optimum is exactly representable**, deliberately: `c₀ = −3/2`, `x₀* = 1/2` and `f* = −3/8`
+  are all exact in `f64`, so only `Q₁₁` carries rounding. Gradient at `x*` is `(0, 19/2)`: `x₀` is
+  **interior** with a zero component, `x₁` at its lower bound with `19/2 > 0`. Unique, because
+  `c·(19,−3) = −57/2 ≠ 0` makes `f` strictly decreasing along one null direction; confirmed by an
+  exact-rational grid scan over `[0,1]²`.
+- **A6.4's trap does *not* bite here, and the header must not pretend it does.**
+  `λ_max = trace = 370/3 ≈ 123.33` (rank 1) and `2·max|Qᵢᵢ| = 722/3 ≈ 240.67`, so
+  `λ_max < 2·max|Qᵢᵢ|` and the corpus's diagonal convention `1/max|Qᵢᵢ| ≈ 0.00831` **is strictly
+  inside** the band `α < 2/λ_max ≈ 0.01622`. **Use the ordinary convention** and say that the trap
+  does not apply to this instance — the opposite situation to
+  `qp-linear-2d-psd-singular-discriminator-001.toml`, where it does.
+
+### A3.2 The row bound's limit is documented, and no code change is asked for
+
+Neither this RFC nor its handoff specified near-zero-pivot handling; the implementer designed it and
+said so. The shipped bound refuses when `aₖⱼ² > tolerance · max|Qᵢᵢ|`, which inherits a square root,
+so it admits indefiniteness up to `≈ √(n·ε)·max|Qᵢᵢ|` when **two or more diagonals vanish
+together**. Measured:
+
+```text
+Q = [[1,0,0],[0,0,d],[0,d,0]]    symmetric; eigenvalues 1, +d, -d  -> INDEFINITE for any d > 0
+tolerance = n*eps*max|Qii| = 6.661e-16
+d = 1e-6  -> REFUSE (row bound)
+d = 1e-8  -> ACCEPT     eigenvalue -1e-8, ~1e7 outside the band this RFC states
+```
+
+**The obvious sharper bound was measured and is worse.** Cauchy–Schwarz against the companion
+diagonal `aⱼⱼ` rather than `max|Qᵢᵢ|`:
+
+| bound | false refusals, 1000 random singular PSD | false accepts, 1000 random indefinite |
+|---|---|---|
+| **shipped** | **0** | **0** |
+| companion-diagonal | **215** | 0 |
+
+**So the implementation is better than the alternative this amendment would otherwise have
+prescribed, and it stands unchanged.** Prescribing the sharper bound from the reasoning alone would
+have traded a constructed false accept for a 21.5% false-refusal rate on ordinary rank-deficient
+Gram matrices — the same mistake A2.2 made, avoided only because the remedy was simulated before
+being demanded.
+
+**What is owed is the doc comment, under property B.** `require_positive_semidefinite`'s comment
+states its refusal conditions correctly but not the **limit** of the row bound. It must record that
+a near-zero pivot's row bound admits indefiniteness of order `√(n·ε)·max|Qᵢᵢ|` when several
+diagonals vanish together, that this is **measured and accepted** rather than an oversight, and that
+RFC 047 §2.2's mandatory `lo ≤ x ≤ hi` keeps the feasible set compact so such a residue cannot
+produce unbounded descent.
+
+### A3.3 Proof 7b's indefinite family cannot reach the branch it most needed to test
+
+Proof 7b builds indefinite matrices as `Q = A·Aᵗ` with **one diagonal entry forced negative**.
+Pivoting selects the largest diagonal **by magnitude**, so that entry is chosen early and refused by
+the pivot predicate: **the row-bound branch is never entered.** The branch written to fix the
+implementer's own first defect is therefore exercised by exactly one hand-written case,
+`[[0,1],[1,0]]`, which sits outside A3.2's window — which is why 500 seeds passed with the window
+open.
+
+**Proof 7b gains a second negative family:** matrices whose diagonals are **all** near zero with
+constructed off-diagonal residue, the `[[1,0,0],[0,0,δ],[0,δ,0]]` shape, swept across `δ`.
+
+**The assertion must match A3.2's documented limit, not exceed it.** A test asserting that every
+such matrix is refused would claim more than the function delivers and would fail. Assert the
+**boundary**: refused above the documented order, accepted below it.
+
 ## 1. The gap
 
 RFC 047 §2.2 states the problem class normatively and binds it to every user-facing document and
