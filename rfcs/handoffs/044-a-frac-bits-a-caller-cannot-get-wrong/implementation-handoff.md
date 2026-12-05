@@ -165,7 +165,7 @@ the detail; this is the list.
    assumption named. The four numbers you already have support a stronger claim than
    "consistent with" — the onset precision brackets `max|λ|` per cap:
 
-   | sweep cap | clean at | first misses at | ⇒ `max|λ|` |
+   | sweep cap | clean at | first misses at | ⇒ `max\|λ\|` |
    | ---: | ---: | ---: | --- |
    | 1000 | `20` (max 2048) | `21` (max 1024) | **`(1024, 2048]`** |
    | 300 | `21` (max 1024) | `22` (max 512) | **`(512, 1024]`** |

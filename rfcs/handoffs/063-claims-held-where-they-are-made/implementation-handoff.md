@@ -1,7 +1,15 @@
 # RFC 063 implementation handoff — claims held where they are made
 
-**RFC.** `rfcs/accepted/063-claims-held-where-they-are-made.md`, Accepted (design frozen
-2026-12-05), Amendment 1 same day. **All four slices are authorized.** No decision is outstanding.
+**From.** architect. **Date.** 2026-12-06. **RFC.**
+`rfcs/accepted/063-claims-held-where-they-are-made.md` (Accepted, design frozen 2026-12-05,
+**Amendment 1 2026-12-05 — read it first**).
+
+**Implementation authorized by the owner on 2026-12-06 ("Authorized.").** All four slices. No
+decision is outstanding; A1 struck the one RFC 063 originally carried.
+
+**Read RFC 063 §0.1 Amendment 1 before §3 of the RFC.** A1 strikes §3's decision point, rescopes
+S3 to current-facing markdown, and reorders the slices. §3 as originally written would have you
+wait on an owner decision that no longer exists.
 
 **Release.** `0.27.1`, a patch. Nothing here may change anything a caller can call.
 
@@ -9,17 +17,22 @@
 live on a published page; S1 second because its consequence arrives at the next release that waits
 before publishing.
 
-## 0. Facts already measured — re-derive none of these
+## 0. Facts already measured
 
 RFC 063 §0 carries twelve. These are the ones you will reach for, plus what changed after the
-freeze.
+freeze. Each was measured on 2026-12-06 at `b29abe95794e7464f64666e896127615bff11949`.
+
+**Check any you rely on; do not trust this table at execution time.** That is not boilerplate:
+`release-0.26.0/cut-plan.md` §6 was wrong four times, and `release-0.27.0/cut-plan.md` §6 omitted
+six steps, because their steps were read rather than checked. Facts 3 and 4 in particular describe
+a tree state that any later commit can invalidate.
 
 | # | Fact |
 |---|---|
 | 1 | `link_audit::collect_md` (`xtask/src/checks/link_audit.rs:110`) walks markdown already, skipping `.git`, `.git-exclude`, `target`. `doc_currency.rs:2161` already calls it. **Use it. Add no traversal.** |
 | 2 | Two render failure modes, measured through `mdbook`: **mode A**, header cell count ≠ delimiter cell count, renders **no table at all**; **mode B**, a body row with excess cells renders truncated mid-content |
-| 3 | **Both in-scope defect sites are already fixed** on `main` — `docs/src/effectiveness.md:86` and `rfcs/handoffs/061-…/corrections-handoff.md:80`. The tree is clean for S3 |
-| 4 | Exactly **three** malformed files remain, all `rfcs/done/` (`006`, `034`, `061`), which A1.1 scopes **out** |
+| 3 | **All three in-scope defect sites are already fixed** on `main` — `docs/src/effectiveness.md:86`, `rfcs/handoffs/061-…/corrections-handoff.md:80` and `rfcs/handoffs/044-a-frac-bits-a-caller-cannot-get-wrong/implementation-handoff.md:168`. The third was found only when the detector was rebuilt to flag mode A (RFC 063 A2.1); the tree is clean for S3 |
+| 4 | Exactly **three** malformed files remain, all `rfcs/done/`: `006:253`, `034:181`, and `061` **twice** at `:123` and `:239`. A1.1 scopes them out. Four findings in three files |
 | 5 | A bar inside a code span **still splits a table cell**. Do **not** reuse `mask_code_spans` |
 | 6 | A backslash does **not** escape inside a code span. Never write a nested `` \` `` to show a bar; put the escaped bar inside one plain code span, as `effectiveness.md:86` now does |
 | 7 | Escaping is needed **only inside tables**. `corrections-handoff.md:16` holds the same notation in a list item and is **correct unescaped** — a blanket replace is a defect |
@@ -50,7 +63,18 @@ header. Required, each from something measured:
    examined nothing and reported zero.
 6. **Also assert mode A specifically** — a header/delimiter mismatch. It is the mode that destroys
    the whole table and the mode that reached a user, and a check that only catches mode B would
-   have passed `effectiveness.md`.
+   have passed `effectiveness.md`. **This is not hypothetical:** the architect's first detector
+   omitted mode A, reported a clean verdict on 198 files, and missed a sixth site entirely
+   (RFC 063 A2.1). Treat a detector proved to fire as still unproven in *scope*.
+7. **Skip fenced code blocks.** GFM renders no table inside a fence, so a document that *shows*
+   an example table — this handoff's own §5.1 does — must not be flagged for it. Found by applying
+   the detector to this handoff: it reported two findings against §5.1's vectors, which are
+   **false positives**. That is the only false positive this check has produced, and it was
+   produced by the specification's own example.
+8. **Report one finding per cause, not per affected row.** A bad header makes every row after it
+   mismatch; the first detector reported 7 findings for `done/034`'s single defect. Architect
+   review 123 F1 settled this when a stray numeral produced 994 individually-true findings for one
+   cause.
 
 **What S3 does not do** (RFC 063 §4): it does not validate inline markup. §0.1 records a real
 defect with **correct cell counts** that this check passes by design. Do not widen it; that is a
@@ -106,6 +130,39 @@ It must keep failing **by fixture name**. A boolean here is a regression even if
 4. Whether `unpublished_released_count` survived S1, and the measurement that decided it (§2).
 5. The `conformance` gate's wall clock after S2, against the 243-266 ms baseline (fact 9).
 6. The public API **byte-identical**: this is a patch.
+
+## 5.1 The self-test vectors, as data rather than as a second implementation
+
+The architect's Python detector is **deliberately not tracked**. Once S3 lands, a second
+implementation of the same check is dead code, and this project removes unused code rather than
+keeping it. What is durable is the specification in §1 plus these vectors — reproduce them as Rust
+tests:
+
+```text
+mode B (a body row with more cells than its header) -- expect exactly 1 finding:
+    | a | b |
+    |---|---|
+    | x | y | z |
+
+mode A (a header whose cell count disagrees with its delimiter row) -- expect exactly 1 finding:
+    | c | d | e |
+    |---|---|
+    | 1 | 2 |
+
+a correctly escaped cell -- expect 0 findings, and this is the regression that matters:
+    | bound | refusals |
+    |---|---|
+    | `tolerance · max\|Qᵢᵢ\|` | 0 |
+```
+
+The third vector is the one to get right: a check that counts raw bars reports a false positive on
+it, and the architect shipped that error twice in one afternoon during `0.27.0`.
+
+**Why this section exists at all.** The architect's first detector lived only in a scratchpad, was
+cleared overnight, and the rebuild found a site the original had missed (RFC 063 A2.1) — because
+the rebuild was written against A1's specification while the original predated it. The durable
+lesson is that **the specification, not the script, is the instrument**. If your Rust check and
+these vectors disagree, the disagreement is the finding: report it rather than adjusting either.
 
 ## 6. Out of scope
 

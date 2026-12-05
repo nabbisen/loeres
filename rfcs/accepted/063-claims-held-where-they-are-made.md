@@ -75,6 +75,58 @@ escalation as the defect, which is the correct reading.
 
 S1, S2, S3 and S4 are now **all** authorized, and the implementation handoff is unblocked in full.
 
+## 0.2 Amendment 2 (2026-12-06) — fact 7 was measured with too weak an instrument
+
+**Implementation was authorized on 2026-12-06 ("Authorized."). Re-running the detector before
+handing off falsified two of §0's own figures.** The scratchpad copy had been cleared overnight, so
+it was rebuilt — and rebuilt to A1's specification, which §1 item 6 requires: it now flags **mode
+A**, a header whose cell count disagrees with its delimiter row, as its own finding. The original
+did not. The corrected measurement:
+
+| | Fact 7 said | Actually |
+|---|---|---|
+| Files | 5 | **6** |
+| Distinct defect sites | 5 | **6** |
+| Rows reported | 14 | **5 findings**, one per cause |
+
+**A2.1 A sixth site, missed entirely, and in scope.**
+`rfcs/handoffs/044-a-frac-bits-a-caller-cannot-get-wrong/implementation-handoff.md:168` holds
+`⇒ \`max|λ|\`` in an indented table's header — mode A, so **the whole table is destroyed**, and it
+is a handoff rather than an RFC in `done/`, so A1.1's scoping puts it **in scope**. Fixed in this
+commit. Fact 3 and the handoff's fact 4 are corrected accordingly.
+
+**A2.2 `rfcs/done/061` has two sites, not one.** §0.1 named only the header. The second is
+`:239`, a mode-B row: `| A2.2's \`dᵢ ≥ −(n·ε·max|Qᵢᵢ|)\` | **ACCEPT** |`, 4 cells against a
+2-cell header, so its verdict column is cut. It remains out of scope under A1.1.
+
+**A2.3 §0.1's line number for `done/061` was wrong: the header is at `:123`, not `:124`.** The old
+detector reported the *rows downstream* of the bad header (`:125`-`:127`) and not the header
+itself, which is also why fact 7's row count was inflated — 7 of the 14 were `done/034`'s single
+header defect counted once per following row. One finding per cause is the correct behaviour, and
+architect review 123 F1 already established it in this repository when a stray numeral produced
+994 individually-true findings for one cause.
+
+**A2.4 What this does and does not change.** No conclusion moves: the defect class, A1.1's
+scoping, the user-facing site and the resolution all stand. What moves is the arithmetic in a fact
+table the implementer was told to rely on — which is the failure mode
+`release-0.27.0/cut-plan.md` §6.1 recorded, now caught before handoff rather than after. **The
+lesson is about the instrument, not the firing:** the original detector was proved to fire and its
+positives were all genuine, yet its *scope* silently excluded mode A, so its clean verdict on 198
+files was weaker than it read. A detector that is proved to fire can still be proved to fire on the
+wrong class.
+
+**A2.6 The detector does produce one class of false positive, and the specification's own example
+produced it.** Fact 7's "zero detector false positives" held for the 203-file scan but is **not a
+property of the check**: applying it to the implementation handoff flagged two rows inside §5.1's
+fenced example vectors. GFM renders no table inside a fence, so both were false. S3's specification
+gains a seventh requirement — **skip fenced code blocks** — and the handoff records that the only
+false positive ever observed came from a document *showing* an example table, which any
+documentation-currency check will meet. This is the third defect found by applying the check to the
+document that specifies it; the first two are in §0.1 and A2.1.
+
+**A2.5 Fact 4 holds again at this commit**, re-measured after A2.1's fix: exactly **3** malformed
+files, all in `rfcs/done/`, which A1.1 scopes out.
+
 ## 0. Pre-measured facts
 
 The implementer re-derives none of these. Each was measured on `3399771` (`main`, clean, 21 PASS)
@@ -88,24 +140,29 @@ unless stated.
 | 4 | The conformance corpus is **65 fixtures / 107 551 bytes** across `smoke` (28 / 39 794), `extended` (6 / 11 920), `adversarial` (31 / 55 837) | `wc -c` |
 | 5 | The `conformance` gate runs in **243-266 ms** (3 runs, steady 243-244) | `date +%s%N` either side |
 | 6 | So S2's re-read is **~1%** of the gate. `0.27.0` §6.1's "tens of kilobytes" understated the corpus **~2.7x** by counting `smoke` only; the conclusion survived, the figure did not | 4 and 5 |
-| 7 | **14 malformed table rows across 5 files**, tracing to **5 unescaped-bar sites**, with **zero detector false positives** | detector, all 203 tracked `.md` |
+| 7 | **6 unescaped-bar sites across 6 files**, with **no false positive in that scan** (but see A2.6 — fenced example tables are a real false-positive class the scan happened not to contain). Corrected by Amendment 2; as frozen this row said 14 rows across 5 files, which counted rows downstream of a bad header and missed mode A entirely | detector, all 203 tracked `.md` |
 | 8 | Of 203 tracked `.md`, **145 contain a table row**, so the check has real coverage rather than scanning mostly prose | `grep -qE '^\|'` per file |
 | 9 | `link_audit::collect_md` (`xtask/src/checks/link_audit.rs:110`) already walks markdown, skipping `.git`, `.git-exclude` and `target`; `doc_currency.rs:2161` already calls it | read |
 | 10 | So S3 needs **no new gate and no new traversal** | 9 |
 | 11 | `mask_code_spans` must **not** be reused by S3: a bar inside a code span still splits a GFM table cell, so masking code spans would hide the real defect | RFC 061's own index row, 0.27.0 |
 | 12 | No gate would object to editing a `done/` RFC: `check-rfcs` inspects amendment **headings** only, and escaping a bar adds none | `check_rfcs.rs`, read |
 
-### 0.1 The five defect sites
+### 0.1 The six defect sites
+
+**Corrected by Amendment 2**: six sites across six files, not five across five, and
+`done/061`'s header is at `:123`. Statuses are as of 2026-12-06.
 
 | Site | Kind | What renders |
 |---|---|---|
-| `docs/src/effectiveness.md:86` | **header** holding `largest \|solver iterate − exact optimum\|` | 6 cells against a 4-cell separator, in a **user-facing book page** |
-| `rfcs/done/006-deterministic-solver-kernel.md:253` | row `max_i \|x_next[i] - x[i]\|` | 4 cells against a 2-cell header; tail dropped |
-| `rfcs/done/034-infeasibility-detection.md:181` | **header** holding `max\|λ\|` and `max\|Δλ\|` | 7 cells against a 3-cell separator |
-| `rfcs/done/061-a-precondition-a-stranger-cannot-violate-silently.md:124` | **header** holding `-ε·maxᵢ\|Qᵢᵢ\|` | 7 cells against 5-cell rows |
-| `rfcs/handoffs/061-…/corrections-handoff.md:80` | row holding `tolerance · max\|Qᵢᵢ\|` | 5 cells against a 3-cell header |
+| `docs/src/effectiveness.md:86` | **header** holding `largest \|solver iterate − exact optimum\|` | mode A in a **user-facing book page** — rendered as a paragraph of literal pipes. **Fixed 2026-12-05**, render-verified |
+| `rfcs/done/006-deterministic-solver-kernel.md:253` | row `max_i \|x_next[i] - x[i]\|` | mode B: cut mid-expression, losing `<= tolerance`. Out of scope (A1.1) |
+| `rfcs/done/034-infeasibility-detection.md:181` | **header** holding `max\|λ\|` and `max\|Δλ\|` | mode A: whole table destroyed. Out of scope (A1.1) |
+| `rfcs/done/061-a-precondition-a-stranger-cannot-violate-silently.md:123` | **header** holding `-ε·maxᵢ\|Qᵢᵢ\|` | mode A: 7 cells against a 5-cell delimiter — **whole table destroyed**. Out of scope (A1.1) |
+| `rfcs/handoffs/061-…/corrections-handoff.md:80` | row holding `tolerance · max\|Qᵢᵢ\|` | mode B. **Fixed 2026-12-05.** Its `:16` holds the same notation in a list item and is **correct unescaped** |
+| `rfcs/done/061-…:239` | row holding `dᵢ ≥ −(n·ε·max\|Qᵢᵢ\|)` | mode B, **found only by Amendment 2's detector**: 4 cells against 2, verdict column cut. Out of scope (A1.1) |
+| `rfcs/handoffs/044-a-frac-bits-a-caller-cannot-get-wrong/implementation-handoff.md:168` | **header** holding `⇒ max\|λ\|` in an indented table | mode A, whole table destroyed. **Missed by the original detector**; in scope, **fixed 2026-12-06** |
 
-Three are the architect's own (`061` twice, and `034`'s header predates but was cited in 061's
+Four are the architect's own (`061` three times counting `:239`, and `034`'s header predates but was cited in 061's
 lineage). The pattern is **always** absolute-value notation, which is unsurprising in a numerical
 project and is the reason a gate is the right remedy rather than care.
 
