@@ -14,8 +14,8 @@ contributors edit those documents directly; readers can browse them here.
 This is the one home for release currency. The README links here (RFC 035 §3.3).
 
 > **Release currency metadata.**
-> This tree: **0.26.0**.
-> Last reconciled repository release: **0.25.2**.
+> This tree: **0.26.1**.
+> Last reconciled repository release: **0.26.0**.
 > Implemented scope: **RFCs 001-046, 048-060**.
 >
 
@@ -43,15 +43,16 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 | `0.25.0` | 2026-11-24 | 001-046, 048-055 |
 | `0.25.1` | 2026-12-01 | 001-046, 048-056 |
 | `0.25.2` | 2026-12-03 | 001-046, 048-057 |
+| `0.26.0` | 2026-12-05 | 001-046, 048-060 |
 
-**What is on crates.io.** The newest published version of every Loeres crate is `0.25.2`,
-published on 2026-12-03, carrying RFCs 001-046, 048-057 including the constrained
-quadratic-program contract (RFC 027). **This tree is ahead of the registry.** It is `0.26.0` and
-carries RFCs 058 and 059, whose library-visible additions are `ValidationScope::SYMMETRY`,
-`require_symmetric` and `refusal_vocabulary_case`. Publication is authorized separately from
-distribution (RFC 021 §7), so a distributed release is not by itself on crates.io: a caller
-installing from the registry today receives `0.25.2` and will not see the symmetry validation
-dimension. The releases below `0.26.0` describe the published library.
+**What is on crates.io.** The newest published version of every Loeres crate is `0.26.0`,
+published on 2026-12-05, carrying RFCs 001-046, 048-060 including the constrained
+quadratic-program contract (RFC 027). `0.26.0` is the first release whose declarative problem
+format can state a **general `Q`** rather than only a diagonal one, and the first to offer a
+symmetry check: `ValidationScope::SYMMETRY`, `require_symmetric` and `refusal_vocabulary_case`
+are its library-visible additions, and `require_symmetric` refusing an asymmetric `Q` is the
+behaviour that makes it a minor. **Positive semidefiniteness remains unverified** — a caller
+precondition, stated in §2.2's problem class and checked nowhere.
 `0.25.2` changes **no library code at all** — RFC 057 moved this project's own release machinery
 out of its gated CI workflow — so its packaged source is `0.25.1`'s apart from version strings,
 and upgrading from `0.25.1` cannot change what a caller compiles against. In `0.25.1`,
