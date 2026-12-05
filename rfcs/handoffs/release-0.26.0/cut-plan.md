@@ -137,13 +137,14 @@ Read these before executing. Each is a real failure mode of `doc-currency`, not 
      amended provisions shipped.
    - `rfcs/accepted/059-assertions-that-hold-what-they-claim.md` → `rfcs/done/`, Status line naming
      **both** amendments (`Amendments 1 and 2`).
-   - `rfcs/accepted/060-a-readme-that-names-an-installable-minor.md` → `rfcs/done/`. **It carries
-     no amendments**, so its Status line needs no amendment clause — and must not invent one.
+   - `rfcs/accepted/060-a-readme-that-names-an-installable-minor.md` → `rfcs/done/`, Status line
+     naming **Amendment 1** (`Amendment 1`). *(Corrected 2026-12-05: this step said RFC 060 carries
+     no amendments. Architect review 145 added one — see RFC 060 `## 0.1 Amendment 1`.)*
    - All three `rfcs/README.md` rows moved to the Done table.
    - Status spelling becomes `Implemented (v0.26.0).` — **with** the trailing period, unlike an
      `Accepted` line, which must not have one (`parse_design_freeze` strips `)` and nothing else).
    - `check-rfcs` enforces that every `0.N Amendment` heading in a `done/` file is named by that
-     file's Status line. **Six plus two plus zero is eight** headings to name; miscounting fails the
+     file's Status line. **Six plus two plus one is nine** headings to name; miscounting fails the
      gate. The accepted range form (`Amendments 1-6`) is what `amendments_named_in_status` reads.
 2. **Apex `Implemented scope` → `RFCs 001-046, 048-060`** in all seven `APEX_DOCS`,
    byte-identical, **and** `This tree` → `0.26.0` in the same seven. `Last reconciled` stays

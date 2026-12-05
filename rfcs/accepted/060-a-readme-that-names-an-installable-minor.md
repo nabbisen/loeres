@@ -19,6 +19,66 @@ and 060. Nothing here changes a published crate: the whole change is inside `xta
 **Supersedes RFC 049 §3.1 as to clause 1's source field only.** Everything else in RFC 049 S4 —
 clause 2, the failure-message shape, the exempt paths — stands unchanged.
 
+## 0.1 Amendment 1 (2026-12-05)
+
+**Defect.** Three of my own, all surfaced by the implementation and reported rather than absorbed
+(architect review 145). **Change.** S3's framing is corrected in place, §4's scope enumeration gains
+the site it missed, and §5's proof 1 recipe is qualified. **Reason.** The implementation is correct
+and §8 predicted two of these; leaving them would make this RFC's own text the stale claim.
+
+### A1.1 S3's "acquires a second meaning" is wrong — the first meaning is *replaced*
+
+S3 reads: *"Today `None` means the apex block failed to parse … After S1, `None` **also** means
+nothing in `CHANGELOG.md` is marked published."* **After S1 there is no remaining path from the apex
+block to clause 1 at all** — the value is sourced entirely from `newest_published_version(changelog)`,
+independent of `check_apex_currency`. So the apex-parse reason cannot recur, and `None` does not
+*acquire* a second meaning; it **exchanges** one for another.
+
+The two reasons after S1 are: **`CHANGELOG.md` could not be read**, where `read_required` has
+already reported `MISSING/UNREADABLE` and a derived complaint would be noise — this preserves the
+*character* S3 wanted, a hard already-reported error — or **`CHANGELOG.md` read fine and nothing in
+it is marked both released and published**, a legitimate absence with no installable minor to name.
+Clause 2 still runs for both, as S3 says.
+
+**Had the implementer transcribed S3 literally, the shipped doc comment would have claimed a `None`
+reason that cannot occur** — the same shape as RFC 058 A6.4, where my overstatement reached a
+fixture header. This time it was caught, because the handoff's §7 item 6 asked for exactly this and
+the implementer flagged it as a rewording rather than absorbing it.
+
+### A1.2 §4's scope enumeration missed a current-facing document
+
+§4 lists what must not change and names only code sites. It missed
+**`docs/src/documentation-convention.md:137`**, whose gate table read *"README dependency
+requirement names **the released minor**, never a wildcard | `doc-currency`"* — false after S1, in a
+user-facing book page. **No gate covers it:** `documentation-convention.md` is not one of
+`doc_currency.rs:20-28`'s seven `APEX_DOCS`, so the tree stayed green while the sentence went
+stale. Corrected by the architect in review 145's commit; `docs/src/verification.md:45` was checked
+and is **not** stale, describing `doc-currency` generically.
+
+This is the gap §8 said to expect: *"my §4 scope enumeration may miss a fourth coupling, exactly as
+the `0.26.0` plan's §7 did."* It did. **It is not a defect in the implementation** — the handoff
+named `xtask/src/checks/doc_currency.rs` as the only file to edit and §5 forbade doc edits, so the
+implementer's search was correctly scoped to what it was given, and §6 says so accurately.
+
+### A1.3 §5 proof 1's recipe collides with the tree's own `This tree`
+
+Proof 1 says to set the seven apex docs' `Last reconciled` to `0.26.0`. The tree's `This tree`
+field **already reads `0.26.0`**, prepared for the withdrawn cut's re-tag, so the recipe makes the
+two equal — which RFC 024 Amendment 1 rejects independently (architect review 036 B3: equality is
+never valid). Running it literally therefore produces seven unrelated `APEX METADATA` findings.
+
+**The implementer's reading was correct**: clause 1 no longer reads the apex block, so the apex
+block's own validity cannot affect what proof 1 measures, and the absence of any `README VERSION`
+finding is the proof. Recorded here so the next reader of proof 1 is not misled; when the `0.26.0`
+re-cut's apex edits land, `This tree` moves to `0.26.1` and the collision disappears.
+
+### A1.4 Consequence for the re-cut
+
+This RFC now carries **one amendment**, so `rfcs/handoffs/release-0.26.0/cut-plan.md` §6 step 1 —
+which this review's commit corrects — must name it when RFC 060 moves to `rfcs/done/`. The heading
+count `check-rfcs` enforces becomes **six plus two plus one is nine**, not the eight that step
+asserted.
+
 ## 1. The defect, measured
 
 The `0.26.0` cut could not complete its post-release commit. Three `doc-currency` assertions form a

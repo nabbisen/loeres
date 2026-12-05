@@ -134,7 +134,7 @@ revision it was read at, and only where no symbol exists.
 | README length 100–200 lines | `doc-currency` |
 | README Quick Start equals the marked example region, byte-for-byte | `doc-currency` |
 | Marked region under 20 lines | `doc-currency` |
-| README dependency requirement names the released minor, never a wildcard | `doc-currency` |
+| README dependency requirement names the newest **published** minor, never a wildcard | `doc-currency` |
 | The release table and the crates.io paragraph agree with `CHANGELOG.md` and the apex block | `doc-currency` |
 | A `docs/src/` link resolves inside `docs/src/` | `link-audit` |
 | No stale release phrases or release notes in current-facing docs | `doc-currency` |
