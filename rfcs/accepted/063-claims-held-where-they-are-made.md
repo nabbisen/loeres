@@ -17,6 +17,64 @@ that runs it, S3 adds a gate assertion, and S4 corrects a test's tolerance formu
 header and a doc comment. The public API is untouched, so `0.27.1` is a patch by
 `docs/src/development.md:370-382`'s own rule.
 
+## 0.1 Amendment 1 (2026-12-05)
+
+**§3's decision point is struck. It should never have been one, and the owner said so.**
+
+Asked what the decision was *for* — "Any issue, concern or risk?" — I measured the render
+behaviour I had been describing from the GFM spec, and found two distinct failure modes where §1.3
+had implied one:
+
+| Mode | Shape | Renders |
+|---|---|---|
+| **A** | header cell count ≠ delimiter cell count | **no table at all** — a paragraph of literal pipes |
+| **B** | a body row has more cells than the header | table renders, row **cut mid-content** |
+
+Measured through `mdbook` (the renderer this repository ships its book with), not reasoned from the
+spec. `docs/src/effectiveness.md:86`, `rfcs/done/034:181` and `rfcs/done/061:124` are mode A;
+`rfcs/done/006:253` and `061/corrections-handoff.md:80` are mode B, where `done/006`'s row loses
+the convergence criterion mid-expression — `Convergence on iterate change, \`max_i` and the
+`<= tolerance` is gone.
+
+**What this changed.** One site is user-facing: `docs/src/effectiveness.md` is a published book
+page, and the accuracy table backing this project's own effectiveness claims renders as a line of
+pipes. **It needs no decision**, is not in `done/`, and A1.3 fixes it. The three `done/` sites reach
+no user, no shipped artifact and no gate.
+
+**A1.1 The resolution, which needs no rule narrowed.** S3 is scoped to **current-facing** markdown,
+excluding `rfcs/done/`. This is the check's natural domain rather than an exemption: `doc-currency`
+asserts that current documents are current, and a frozen historical record makes no claim about the
+present. The precedent cuts this way rather than against it — `doc_currency.rs:1922-1923`
+deliberately **includes** `done/` for phase references, because a phase reference claims something
+must exist *now*, and exempting `done/` would have exempted the citations that motivated RFC 053. A
+table's own rendering claims nothing about now. **Different axis**, so including `done/` there does
+not oblige including it here.
+
+`rfcs/done/000-rfc-lifecycle-policy.md:235` is therefore untouched, un-narrowed and uninterpreted,
+and §3's options A, B and C are all withdrawn.
+
+**A1.2 The residual risk, stated rather than dissolved.** Three `done/` tables stay degraded on
+GitHub, and the sharpest case is `done/061`: its destroyed table is the simulation evidence for why
+the struck predicate was rejected — the justification for what `0.27.0` shipped. The mitigation is
+that §0.1 now records all five sites **with their correct notation spelled out**, so the content is
+recoverable from a tracked file. Escaping those bars stays available as a later owner decision; this
+scoping does not foreclose it.
+
+**A1.3 S3's in-scope fixes.** Two sites are in scope and are fixed by S3 in the same slice as the
+assertion, because the assertion fails until they are: `docs/src/effectiveness.md:86` (mode A,
+user-facing, the reason this amendment exists) and
+`rfcs/handoffs/061-…/corrections-handoff.md:80` (mode B). A handoff is historical but is **not** an
+RFC in `done/`, so 000:235 does not reach it.
+
+**A1.4 The error worth recording, which is mine.** I parked a question answerable from the source
+and asked the owner to interpret his own rule, when the charter of the gate I was specifying
+already answered it. **This is the second time in this release cycle** — `0.27.0` §6.1 recorded the
+first. The pattern both times: I reached for the owner's authority where a measurement or a doc
+comment was sufficient. The owner's reply, "Understood. Fix it. Then proceed.", treats the
+escalation as the defect, which is the correct reading.
+
+S1, S2, S3 and S4 are now **all** authorized, and the implementation handoff is unblocked in full.
+
 ## 0. Pre-measured facts
 
 The implementer re-derives none of these. Each was measured on `3399771` (`main`, clean, 21 PASS)
@@ -152,31 +210,13 @@ otherwise the corrected formula is still untested. Fix N2's header with one clau
 coincidence as an artifact and stating the ~120x margin. Fix N3's sentence to distinguish the
 exact determinant from the computed set.
 
-## 3. The open decision, which is the owner's
+## 3. Scope: current-facing markdown
 
-**Three of the five S3 sites are in `rfcs/done/`**, and
-`rfcs/done/000-rfc-lifecycle-policy.md:235` says: *"An RFC in `done/` is never amended in place —
-it is superseded by a new RFC."* RFC 025 restates it and `check-rfcs` enforces its accountability
-half.
-
-S3 **cannot land** until this is resolved, because the new assertion fails on those three files.
-That coupling is real, not rhetorical.
-
-| Option | What it costs | What it buys |
-|---|---|---|
-| **A. Escape the bars in the three `done/` files** | A precedent that `done/` bytes may change for non-semantic repair. Precedents erode; the next caller of this precedent will argue a wording fix is also non-semantic | Three frozen records render what their text already says. No exemption list. S3 lands clean |
-| **B. Exempt `done/` from S3** | Three design records permanently display less than they contain — including RFC 061, the governing document for the PSD check just published — and a standing exemption, which is the debt shape the owner's philosophy rejects | The lifecycle rule stays absolute, with no judgement call about what counts as semantic |
-| **C. Supersede them** | Three new RFCs whose entire content is "the table in RFC 00N renders wrong". Ceremony far exceeding the defect; the owner withdrew a tag rather than accept comparable ceremony once already | Literal compliance with 000:235 by its own stated remedy |
-
-**My recommendation is A, and I want to be precise about why it is not simply rule-breaking.**
-000:235 forbids *amending* — changing what an RFC says. Escaping a bar changes no claim: the source
-text is already correct and complete, and it is the **renderer** that drops content. The edit makes
-the display match bytes that are not themselves in question, which is nearer to fixing a mojibake
-than to amending a design. Fact 12 records that no gate disagrees.
-
-But 000:235 is the owner's rule, its wording is absolute, and I am not entitled to narrow it by
-interpretation. **A is not authorized by this RFC.** S1, S2 and S4 are; S3's implementation waits
-on the owner's answer, and `0.27.1` can cut without S3 if the answer is slow.
+**Superseded by Amendment 1, which struck this section's decision point.** S3 asserts over
+current-facing markdown and excludes `rfcs/done/`, on the reasoning in A1.1: `doc-currency`'s
+charter is currency, and a frozen record makes no claim about the present. The two in-scope defect
+sites are fixed by S3 itself (A1.3). `rfcs/done/000-rfc-lifecycle-policy.md:235` is untouched and
+unnarrowed, and nothing here awaits an owner decision.
 
 ## 4. Non-goals
 
@@ -202,6 +242,8 @@ RFC is frozen with **no measurement outstanding**, which RFC 058 could not claim
 
 ## 6. Implementation handoff
 
-To be written against this RFC once the owner answers §3. Order: **S1 → S2 → S4 → S3**, with S3
-last because it is the only slice gated on a decision, and S1 first because it is the one with a
-user-visible consequence if the next release waits.
+`rfcs/handoffs/063-claims-held-where-they-are-made/implementation-handoff.md`. Order:
+**S3 → S1 → S2 → S4**, revised by Amendment 1. S3 is now **first**, not last: it is no longer
+gated on a decision, and it is the only slice with a defect already live on a published page
+(`docs/src/effectiveness.md`, A1.3). S1 follows because its consequence arrives at the next
+release that waits before publishing. S2 and S4 are internal and last.

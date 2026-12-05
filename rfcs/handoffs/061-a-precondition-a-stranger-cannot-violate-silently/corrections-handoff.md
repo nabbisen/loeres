@@ -77,7 +77,7 @@ d = 1e-8  -> ACCEPT      eigenvalue -1e-8, ~1e7 outside the stated band
 
 | bound | false refusals, 1000 random singular PSD | false accepts, 1000 random indefinite |
 |---|---|---|
-| **yours** (`tolerance · max|Qᵢᵢ|`) | **0** | **0** |
+| **yours** (`tolerance · max\|Qᵢᵢ\|`) | **0** | **0** |
 | companion diagonal `aⱼⱼ` | **215** | 0 |
 
 **So the logic stays exactly as you wrote it.** Had I prescribed the sharper bound from reasoning

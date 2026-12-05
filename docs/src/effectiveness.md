@@ -83,7 +83,7 @@ randomized optimality oracle that needs no second solver — for a convex QP, a 
 its gradient makes a non-negative inner product with every feasible direction, which can be
 checked directly without trusting another implementation.
 
-| `n` | `m` | `off` | largest `|solver iterate − exact optimum|` |
+| `n` | `m` | `off` | largest `\|solver iterate − exact optimum\|` |
 |---:|---:|---:|---:|
 | 4 | 2 | 0.50 | `1.4e-10` |
 | 8 | 4 | 0.50 | `1.6e-10` |
