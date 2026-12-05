@@ -16,7 +16,7 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 > **Release currency metadata.**
 > This tree: **0.26.0**.
 > Last reconciled repository release: **0.25.2**.
-> Implemented scope: **RFCs 001-046, 048-059**.
+> Implemented scope: **RFCs 001-046, 048-060**.
 >
 
 > **Publication status.** A repository release is *distributed* when its tag is

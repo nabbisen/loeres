@@ -1,6 +1,6 @@
 # RFC 060 - A README That Names An Installable Minor
 
-**Status.** Accepted (design frozen 2026-12-05)
+**Status.** Implemented (v0.26.0). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule.
 
 **Author tier.** `architect`.
 

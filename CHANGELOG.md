@@ -70,7 +70,14 @@ corpus in both directions, per contract. No published crate reads these files.
 For developers, `cargo xtask watch-runs <sha>` waits for every workflow that triggers on a push to
 `main` and fails closed unless every run for every expected workflow completed successfully.
 
-RFCs 058 and 059, with architect reviews 141, 142, 143 and 144.
+Also for developers, `doc-currency`'s README assertion now names the newest version this
+project has **published** rather than the newest it has released. The two had always
+coincided, so the distinction was invisible until this release: the dependency snippet a
+reader copies must resolve against crates.io, which a released-but-unpublished version does
+not. The check reads the same `CHANGELOG.md` publication clause the release table already
+trusts, so no second source of truth was introduced.
+
+RFCs 058, 059 and 060, with architect reviews 141, 142, 143, 144 and 145.
 
 ## [0.25.2] — 2026-12-03 — The release run is the gate's verdict
 
