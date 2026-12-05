@@ -1,0 +1,172 @@
+# Release `0.27.0` — scope and decision points
+
+**Author tier.** `architect`. **Date:** 2026-12-05. **Status.** Awaiting owner decisions at §4.
+**Requested.** *"Scope 0.27 carefully with my fundamental philosophy kept in mind."*
+
+**Nothing here is authorized.** `0.26.0` is released and published; the tree is at `0.26.1`
+(`rfcs/handoffs/release-0.26.0/cut-plan.md` §7.1 is closed).
+
+## 0. The philosophy, applied as a test rather than quoted
+
+The owner's standing objective: **finally clean, safe and secure, robust and sophisticated**, and
+**APIs and UI/UX such that users are not confused or misled**. Used here as four tests each
+candidate must pass, and it **cuts against two candidates**, which is the point of applying it
+rather than citing it:
+
+- It **admits** PSD (§1.1) on *safe and secure*, over a real objection from *not confusing*.
+- It **admits** §1.2 and §1.3 on *robust* and *clean*, cheaply.
+- It **rejects** a public-API snapshot in this release (§2.1) — the only sound mechanism costs a
+  moving toolchain dependency, which fails *clean* worse than the gap fails *robust*.
+- It **rejects** scope-by-accumulation: the long-parked set is not swept in because a release
+  carrying everything cheap is not a careful release (§2.3).
+
+## 1. Proposed scope
+
+### 1.1 S1 — the PSD precondition *(the release's reason)*
+
+**Fully scoped already** in `rfcs/handoffs/psd-precondition/scope-and-decision-points.md`; not
+duplicated here. Four decisions stand at that file's §4 and this release's shape depends on them.
+
+**Why it is the reason for a minor.** After `0.26.0`, symmetry is checked on request and **PSD is
+checked nowhere**. A caller hands the solver a symmetric `Q` with a negative eigenvalue; the
+problem has no minimum; the kernels iterate, hit a box face or the cap, and **return a confident
+answer to a question with no answer**. RFC 047 §2.2 states the precondition and calls it
+*unverified*, so nothing is being hidden — but a documented precondition that a stranger cannot be
+stopped from violating is the weakest form of *safe and secure* available.
+
+**The philosophy's objection, stated rather than waved past.** PSD needs a factorization, so it
+needs `O(n²)` mutable scratch, which a `no_std` crate without an allocator cannot conjure. The
+signature stops being a parallel of `require_symmetric(&M)` and gains a workspace parameter. **That
+is a genuine *users-not-confused* cost**: one idea, two API shapes.
+
+**Why safety wins here.** The confusion cost is **bounded and nameable** — one extra parameter, in
+a crate that already has `WorkspaceTooSmall` and `MatrixAccessMut` for exactly this idiom. The
+safety cost is **unbounded and silent** — a wrong answer with no diagnostic. And the alternative
+that preserves the clean signature (a cheap sufficient test) was **measured** to refuse ordinary
+correlation matrices, so it buys the clean API by making the library wrong for real problems. That
+trade is the opposite of the owner's objective.
+
+**This is also why PSD's decision 2 matters more than it looks.** Taking `ε` as a caller parameter
+would be a second confusion cost *and* a safety hole — it lets a caller tune a bad problem into
+acceptance. Naming `ε` normatively keeps one concept and one answer.
+
+### 1.2 S2 — assertions that fire where they claim to
+
+Five items, one theme, all small. Property **B** is *no claim without a gate*; each of these is a
+gate or a test whose **name or PASS line claims more than it checks**.
+
+| # | Site | What it claims vs. does | Source |
+|---|---|---|---|
+| 1 | `xtask/src/main.rs:14` `IMPLEMENTED`, used `:91` | the list and the dispatch `match` are not asserted symmetric, so one can gain a command the other lacks | RFC 059 deferred |
+| 2 | `release_gate.rs:229` `workflow_files_are_required_inputs` | fires **only** under `release-gate`, never under `check`, so a developer's `check` passes on a tree it would refuse | review 142 §4.1 — **my placement** |
+| 3 | `spec_keys.rs:189,198` S4's spec-vs-corpus tests | live in `#[cfg(test)]`, so **`[conformance] PASS` does not cover them** | review 143 §6.3 |
+| 4 | `conformance.rs:1550` the corpus-wide symmetry test | its name says "has the symmetry coverage its objective form implies"; the body counts **forms** and never evaluates coverage | review 144 §6.1 |
+| 5 | `constrained.rs` the `(false, true)` objective branch | general-form fixtures get length checks only; diagonal ones get `is_finite() && > 0` | review 144 §6.2 |
+
+**Philosophy.** *Robust*, and directly property B: a `PASS` line that overstates its coverage is
+the one defect class this project's whole machinery exists to prevent, and item 2 is **mine**.
+Items 1-4 change no behaviour, only where an assertion runs and what its name says. Item 5 adds a
+finiteness check; note the sugar rule does **not** generalise — a positive-definite `Q` may have
+negative off-diagonals, so only the finiteness half transfers.
+
+**Cost:** small, and no public API moves. **Risk:** item 3 may reveal that moving S4 into the gate
+path lengthens `conformance`; measure before committing to it.
+
+### 1.3 S3 — the document that lists the assertions is itself unasserted
+
+`docs/src/documentation-convention.md:134-143` is a **ten-row table**, each row claiming a named
+gate checks a named thing. **No gate reads that file** — it is outside `doc_currency.rs:20-28`'s
+seven `APEX_DOCS`. Architect review 145 §3 found row `:137` had been false since RFC 060 S1 shipped,
+with every gate green.
+
+**The mechanism, and why a weak one is right here.** Prose cannot be machine-checked against
+behaviour. What *can* be checked is a **citation**: each row names the source site that implements
+its claim, and a gate asserts every citation resolves. That does not prove a row's wording is
+accurate; it **fails when the underlying assertion is renamed, moved or deleted**, which is exactly
+how `:137` went stale. Claiming more than that would repeat S2's defect in a new place.
+
+**Philosophy.** *Clean*, and property **G** — property B turned on this project's own
+current-facing documents. A document whose entire purpose is to enumerate the project's assertions
+is the last place a silent falsehood should be able to live.
+
+## 2. Deliberately excluded, with reasons
+
+### 2.1 A public-API snapshot — **excluded, and this is the hard call**
+
+**The gap is real and I have measured it** (architect review 143 §6.2 raised it). `public_api.rs` is a **token scan** —
+`FORBIDDEN_PUBLIC_TOKENS`, `FORBIDDEN_ERROR_TOKENS` — not a record of the public surface. Across
+the five published crates there are **~339 `pub` items** (`loeres` 112, `loeres-cluster` 138,
+`loeres-device` 35, `loeres-backend-static` 31, `loeres-backend-std` 23) and **no gate enumerates
+any of them**. `0.26.0` widened `loeres` by two symbols with all 21 gates green; it was correctly
+released as a minor **by my judgement, not by any assertion**.
+
+**Why it is excluded anyway.** The sound mechanism is a rustdoc-JSON snapshot, and I measured that
+it is **nightly-only**:
+
+```text
+$ cargo +stable rustdoc -p loeres -- -Z unstable-options --output-format json
+error: the option `Z` is only accepted on the nightly compiler
+```
+
+`rust-toolchain.toml` pins `channel = "stable"`. So this gate would introduce a **nightly
+dependency** — a moving toolchain — into a project that pins `cargo-deny` by **verified SHA-256**
+precisely to avoid moving tools (RFC 046). A source-level approximation in `xtask` avoids that but
+cannot see through re-exports, generics and trait impls, so it would **claim to record the public
+API while recording some of it** — S2's defect, newly minted, in the gate that guards semver.
+
+**So the philosophy rejects both available mechanisms**, and the honest position is that this needs
+a design before it needs a release. Carried as the **first open item after `0.27.0`**, not buried.
+
+### 2.2 RFC 047 Phases IV-VI, and any front door
+
+Unchanged non-goals. RFC 058 §6 settled "contract only, no front door" for `0.26.0` and nothing
+since reopens it. PSD is deliberately scoped to **not** need one (§1.1).
+
+### 2.3 The long-parked set
+
+`release-0.26.0/cut-plan.md` §9 item 6 lists eleven items — the moving `channel = "stable"` pin,
+branches with a required check, the deictic self-reference class, `T4`-`T7`'s definitional home,
+`Carries RFCs` unverified, `CAPTURED_EXAMPLES`/`PUBLISHED_CRATES` completeness, the silent
+`pre-push` hook, and the rest. **None is swept in.** Several are cheap, which is exactly the
+temptation: a release that carries everything cheap is an accumulation, not a decision, and the
+`0.26.0` cut has just demonstrated what happens when a plan carries lines nobody re-derived.
+
+Two of them deserve naming as the strongest candidates for `0.28.0`: **the moving `stable` pin**,
+which sits oddly beside RFC 046's SHA-pinned tools, and **`Carries RFCs` unverified**, which is
+another property-B gap in the release table.
+
+## 3. What this release does *not* change
+
+- **No published crate's behaviour**, except PSD's new opt-in refusal. S2 and S3 are `xtask` and
+  documentation; `xtask` is `publish = false`.
+- **No kernel change.** PSD's check never runs inside a solve loop, exactly as `require_symmetric`
+  does not.
+- **The device path.** Per RFC 058 A4.3's measurement, an opt-in check the device path never calls
+  contributes **zero bytes** to `device-size-reference`; headroom is 1081 bytes of an 11809 limit if
+  that ever changes.
+
+## 4. Decisions, each the owner's
+
+1. **PSD's four decisions**, at `rfcs/handoffs/psd-precondition/scope-and-decision-points.md` §4.
+   My recommendations there: **option B**, a **scaled tolerance with `ε` named normatively**,
+   **amend RFC 047 §2.2 at implementation**, and **`0.27.0`**.
+2. **Does S2 ride along?** Recommend **yes** — five small items, one theme, and item 2 is a defect
+   of my own placement. **Semver 2.0.0** clause 7 — the external specification's MINOR
+   clause, which ends "It MAY include patch level changes." — lets patch-level repairs ride
+   a minor, and RFC 059:12 is this project's own precedent for doing so in `0.26.0`. It is not
+   a project document: nothing under `docs/` defines a "clause 7".
+3. **Does S3 ride along?** Recommend **yes**, in the citation-resolving form of §1.3 and no
+   stronger.
+4. **Is excluding the public-API snapshot (§2.1) accepted?** This is the one exclusion I would
+   want overruled if the owner disagrees, because the gap is real and semver-relevant. Overruling it
+   means accepting a nightly toolchain in CI, or accepting an approximate gate that names itself
+   honestly as partial.
+
+## 5. What I will measure before drafting any RFC
+
+- **PSD:** `LDLᵗ` versus Cholesky for the `no_std` scalar family (`sqrt` avoidance), the value of
+  `ε`, and the first singular-PSD fixture — the corpus has none, since `constrained.rs:470`
+  requires `quadratic_diag > 0`.
+- **S2 item 3:** whether moving S4 into the `conformance` run path measurably lengthens the gate.
+- **S3:** whether all ten rows can carry a resolvable citation, or whether some claims have no
+  single site — in which case the row, not the gate, is what needs rewriting.
