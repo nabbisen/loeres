@@ -14,6 +14,78 @@ published crate are "new, backward compatible functionality … introduced to th
 **Semver 2.0.0 clause 7** makes a MINOR. The `0.26.1` placeholder the `0.26.0` cut opened is
 superseded.
 
+## 0.1 Amendment 1 (2026-12-05)
+
+Made while Accepted, under RFC 000's in-place-amendment rule, **before any implementation
+handoff** — RFC 058 Amendment 1's precedent. Three findings from deriving §7's fixtures, one of
+which corrects §7.
+
+### A1.1 §7's second fixture is withdrawn as a corpus fixture
+
+§7 said "a second fixture is owed for the refusal side". **Measured: the corpus cannot express it
+without machinery this release did not authorize.**
+
+- `constrained.rs:975-981` accepts exactly four expected-error values — `invalid-input`,
+  `non-finite-input`, `numerical-domain`, `overflow` — with `other => Fail("unknown expected
+  error")`.
+- **Every one of them is a refusal the solver performs by default.** `pfo-box-invalid-bound-001.toml`
+  refuses because the bound is invalid, not because a caller asked for a check.
+- `require_positive_semidefinite` is **opt-in**. For a fixture to assert its refusal, the runner
+  would have to opt in to the PSD scope *per fixture*, which is a new corpus field or convention —
+  and the corpus has none, because **RFC 058 did not add one either**: `symmetry_coverage_of`
+  (`constrained.rs:1289`) sits inside the `#[cfg(test)]` region that begins at `:1077`, so symmetry
+  coverage is **derived in a test helper, not declared in a fixture**.
+
+**So the refusal side is asserted as a unit test, which §9 proof 2 already required**, and the
+corpus gains **one** fixture, not two. `Q = [[1,2],[2,1]]` (eigenvalues `3` and `-1`, `LDLᵗ` pivots
+`1` and `-3`) remains the instance; it is a unit test's matrix, not a fixture's.
+
+**This also means RFC 061 adds no fixture key and no corpus field**, which §11.1's non-goals should
+have said and did not.
+
+### A1.2 Fixture 1 is derived, verified, and recorded here so no one re-derives it
+
+```text
+Q  = [[1, 1], [1, 1]]        symmetric; eigenvalues 2 and 0; PSD and SINGULAR
+c  = (-2, 0)
+lo = (0, 0)      hi = (1, 1)
+x* = (1, 0)      f* = -3/2
+```
+
+- **`LDLᵗ` pivots are `d₁ = 1`, `d₂ = 0` exactly.** A strict `> 0` test **rejects**; §4's scaled
+  predicate **accepts** (`0 ≥ -ε·1`). This fixture is therefore the discriminator between positive
+  *definiteness* and the *semi*definiteness §2.2 states — which is the whole reason it exists.
+- **The minimiser is unique**, by the parametric argument: for fixed `s = x₁+x₂`, `f = ½s² - 2x₁` is
+  minimised by taking `x₁` as large as the box allows, so `x₁ = min(1, s)`; both branches minimise
+  at `s = 1`, giving `(1, 0)`. Verified by an exact-rational scan.
+- **KKT is strictly active on both bounds.** The gradient at `x*` is `(-1, 1)`: `x₁` is at its upper
+  bound with `∂f/∂x₁ = -1 < 0`, `x₂` at its lower bound with `∂f/∂x₂ = 1 > 0`. **Non-degenerate**,
+  which matters because a singular `Q` plus a bound-degenerate optimum would make the fixture's
+  expected point an artefact of the tolerance.
+- **Simulated.** Projected gradient at `α = 1/2` reaches `(1, 0)` with `f = -3/2` from `(0,0)`,
+  `(1,1)`, `(½,½)` and `(0,1)`.
+
+Values stated in exact rationals, per the method architect reviews 141 and 144 used. §7's warning
+about a non-unique minimiser along the null direction was the right worry and `c = (-2, 0)` is what
+resolves it: `c₁ ≠ c₂` makes the objective strictly decreasing along the null direction `(1,-1)`, so
+the box corner pins the optimum instead of a segment being optimal.
+
+### A1.3 This is the first fixture where RFC 058 A6.4's trap actually bites
+
+For this `Q`: `λ_max = 2` and `maxᵢ Qᵢᵢ = 1`, so the convergent band is `α < 2/λ_max = 1` and the
+corpus's diagonal convention `α = 1/maxᵢ Qᵢᵢ` gives **exactly `1`** — **on the boundary, not
+strictly inside it**. A6.4's corrected condition is `λ_max ≥ 2·maxᵢ Qᵢᵢ`, and here `2 ≥ 2` holds
+with equality.
+
+**Architect review 144 corrected A6.4 for overstating this**, because for `0.26.0`'s correlated-`Q`
+fixture `3 < 4` and the diagonal rule was safely inside the band. **This fixture is where the
+corrected A6.4 earns its keep**, and the step must come from `λ_max` with a strict inequality:
+`step_scale = 1/2`, not `1/maxᵢ Qᵢᵢ`.
+
+**The fixture header must state this and must not overstate it** — the diagonal rule here is *at*
+the boundary, which carries no convergence guarantee; it is not "divergent". A6.4's own history is
+why that distinction is spelled out rather than left to the writer.
+
 ## 1. The gap
 
 RFC 047 §2.2 states the problem class normatively and binds it to every user-facing document and
