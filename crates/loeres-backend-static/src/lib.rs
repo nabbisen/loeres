@@ -19,6 +19,7 @@
 //! adds the owned wrappers; `static-views` adds advanced views (deferred,
 //! RFC 004 §7.2). Advanced views are not promoted to default in v0.x.
 #![cfg_attr(not(test), no_std)]
+#![forbid(unsafe_code)]
 
 #[cfg(feature = "owned-arrays")]
 #[cfg_attr(docsrs, doc(cfg(feature = "owned-arrays")))]

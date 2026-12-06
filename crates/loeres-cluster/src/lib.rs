@@ -31,6 +31,7 @@
 //! [`solve_constrained_projected_first_order_dyn`], the same kernel over a box
 //! and linear inequalities `Ax <= b` for a [`loeres::QuadraticProgram`], with its
 //! [`ClusterConstrainedJob`] adapter; the batch seam carries the status only.
+#![forbid(unsafe_code)]
 
 pub mod batch;
 pub mod gateway;

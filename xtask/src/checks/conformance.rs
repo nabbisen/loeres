@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use difficulty::{DifficultySummary, PathDifficulty};
-use loeres::validation::{TrustToken, TrustedByCaller, ValidationScope};
+use loeres::validation::{SymmetryCoverage, TrustToken, TrustedByCaller, ValidationScope};
 use loeres::{ContiguousVectorAccess, SolveStatus, SolverError, TerminationReason};
 use loeres_backend_static::array::FixedVector;
 use loeres_backend_std::DenseVector;
@@ -57,6 +57,32 @@ pub fn run(args: &[String]) -> bool {
     ok
 }
 
+/// The per-fixture comparison, pulled out as a pure function of its two
+/// real inputs (release 0.27.2 I4 / architect review 150 N1) so a test
+/// can drive all four `(uses_general_objective_form, symmetry_coverage_of)`
+/// combinations on literals. The prior version of `symmetry_coverage_mismatches`
+/// inlined this, with two tests that between them proved the scan was
+/// not vacuous but never fed it an actual mismatch — a clean result that
+/// had not earned itself, which is RFC 063's own subject recurring
+/// inside its own S2.
+fn symmetry_coverage_mismatch(
+    fixture_id: &str,
+    uses_general_objective_form: bool,
+    actual: Result<SymmetryCoverage, SolverError>,
+) -> Option<String> {
+    let expected = if uses_general_objective_form {
+        SymmetryCoverage::Checked
+    } else {
+        SymmetryCoverage::NotApplicable
+    };
+    if actual == Ok(expected) {
+        return None;
+    }
+    Some(format!(
+        "{fixture_id}: objective form implies {expected:?}, symmetry_coverage_of returned {actual:?}"
+    ))
+}
+
 /// RFC 058 A6.5's invariant — every diagonal-sourced fixture
 /// symmetry-`NotApplicable`, every general-form one `Checked` — as
 /// findings named by fixture rather than a panic, so `run()` (RFC 063 S2)
@@ -64,8 +90,6 @@ pub fn run(args: &[String]) -> bool {
 /// "It must keep failing by fixture name. A boolean here is a regression
 /// even if it is green" (RFC 063 §2.3's own wording for this slice).
 fn symmetry_coverage_mismatches() -> Vec<String> {
-    use loeres::validation::SymmetryCoverage;
-
     let mut findings = Vec::new();
     for suite in ["smoke", "extended", "adversarial"] {
         let fixtures = match load_constrained_fixtures(suite) {
@@ -76,17 +100,13 @@ fn symmetry_coverage_mismatches() -> Vec<String> {
             }
         };
         for fixture in fixtures {
-            let expected = if fixture.uses_general_objective_form() {
-                SymmetryCoverage::Checked
-            } else {
-                SymmetryCoverage::NotApplicable
-            };
             let actual = constrained::symmetry_coverage_of(&fixture);
-            if actual != Ok(expected) {
-                findings.push(format!(
-                    "{}: objective form implies {expected:?}, symmetry_coverage_of returned {actual:?}",
-                    fixture.fixture_id
-                ));
+            if let Some(finding) = symmetry_coverage_mismatch(
+                &fixture.fixture_id,
+                fixture.uses_general_objective_form(),
+                actual,
+            ) {
+                findings.push(finding);
             }
         }
     }
@@ -1654,7 +1674,12 @@ mod tests {
     /// reachable from `run()`. Guarded against the "examined nothing,
     /// reported zero" failure mode (RFC 063 fact 5/S3 item 5): a clean,
     /// empty result is worth nothing unless fixtures were actually
-    /// visited, so this also pins the visited count to the real 65.
+    /// visited, so this also pins the visited count — to **52**, the
+    /// "constrained" contract total this scan actually reaches, not the
+    /// 65-fixture whole corpus (release 0.27.2 I7: a prior version of
+    /// this comment said 65, three lines above its own `assert_eq!(52,
+    /// ...)` and the inline comment explaining why 52 is correct — RFC
+    /// 063's own defect class, inside RFC 063's own implementation).
     #[test]
     fn symmetry_coverage_mismatches_is_empty_and_the_scan_was_not_vacuous() {
         let mut visited = 0usize;
@@ -1667,6 +1692,57 @@ mod tests {
         assert_eq!(visited, 52, "the scan visited an unexpected fixture count");
         let findings = symmetry_coverage_mismatches();
         assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    /// Release 0.27.2 I4 / architect review 150 N1: the two tests above
+    /// prove the scan is not vacuous, but neither ever feeds it a real
+    /// mismatch, so a swallowed branch or an inverted comparison inside
+    /// `symmetry_coverage_mismatch` would still read `[conformance] PASS`.
+    /// All four `(uses_general_objective_form, symmetry_coverage_of)`
+    /// combinations, driven on literals: two agree and produce nothing,
+    /// two disagree and must fire, each naming the fixture.
+    #[test]
+    fn symmetry_coverage_mismatch_fires_on_exactly_the_two_wrong_combinations() {
+        assert!(
+            symmetry_coverage_mismatch(
+                "general-correctly-checked",
+                true,
+                Ok(SymmetryCoverage::Checked)
+            )
+            .is_none()
+        );
+        assert!(
+            symmetry_coverage_mismatch(
+                "diagonal-correctly-not-applicable",
+                false,
+                Ok(SymmetryCoverage::NotApplicable)
+            )
+            .is_none()
+        );
+
+        let wrong_not_applicable = symmetry_coverage_mismatch(
+            "general-wrongly-not-applicable",
+            true,
+            Ok(SymmetryCoverage::NotApplicable),
+        );
+        assert!(wrong_not_applicable.is_some());
+        assert!(
+            wrong_not_applicable
+                .unwrap()
+                .contains("general-wrongly-not-applicable"),
+            "a finding must name the fixture it is about"
+        );
+
+        let wrong_checked = symmetry_coverage_mismatch(
+            "diagonal-wrongly-checked",
+            false,
+            Ok(SymmetryCoverage::Checked),
+        );
+        assert!(wrong_checked.is_some());
+        assert!(
+            wrong_checked.unwrap().contains("diagonal-wrongly-checked"),
+            "a finding must name the fixture it is about"
+        );
     }
 
     /// RFC 058 A′ proof R1: a fixture declaring `fixture_contract = "cache"`

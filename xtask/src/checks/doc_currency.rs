@@ -1786,8 +1786,15 @@ pub(crate) fn is_published(changelog: &str, version: &str) -> Result<bool, Strin
 
 /// The newest (by `parse_version_triple`) *released* version whose
 /// publication clause is `published to crates.io` — published and
-/// released are independent (review 118 F3): five of this project's own
-/// releases were distributed and never published. The second return
+/// released are independent (review 118 F3): a release can be
+/// distributed and never published, and `CHANGELOG.md` is the record of
+/// which. Release 0.27.2 I3: a prior version of this comment hardcoded a
+/// tally here ("five of this project's own releases..."), the same claim
+/// `release_gate/package.rs`'s deleted sentence made, and for the same
+/// reason it went false at the next release distributed and not
+/// published. No gate holds this comment and it reaches no user, but the
+/// fix is the same: state the invariant, not a count nothing updates.
+/// The second return
 /// value is any fail-closed finding `is_published` raised along the way;
 /// every one of the released entries in the committed tree carries one of
 /// the two literals, so this is unreachable there and is exercised only by
@@ -2294,6 +2301,106 @@ fn phase_numeral_sequence_findings(phases: &[DestinationPhase]) -> Vec<String> {
     findings
 }
 
+/// A `done/` RFC's own `**Governing scoping.**` field, with every line it
+/// spans joined by a single space before any matching happens — the only
+/// field of this shape in the tree, RFC 058's, wraps the phase numeral
+/// onto its second line, and a line-at-a-time matcher would find nothing
+/// here and pass while asserting nothing (release 0.27.2 I1 item 3).
+fn governing_scoping_field(source: &str) -> Option<String> {
+    let start = source.find("**Governing scoping.**")?;
+    let rest = &source[start..];
+    let end = rest.find("\n\n").unwrap_or(rest.len());
+    Some(rest[..end].replace('\n', " "))
+}
+
+/// Every phase numeral a `Governing scoping` field names, via the same
+/// `Phase <roman-run>` reading `phase_references` already uses elsewhere
+/// in this file — only when the field also cites
+/// `rfcs/destination-sequence.md` by its own path, matching release
+/// 0.27.2 I1's own conjunction ("names `rfcs/destination-sequence.md`
+/// *and* a phase numeral"), so an RFC that mentions a phase in some other
+/// sense (RFC 049's "RFC 047 **Phase I**", with no citation of the
+/// sequence file in the same field) is not pulled into scope.
+fn governing_scoping_phase_numerals(field: &str) -> Vec<String> {
+    if !field.contains(DESTINATION_SEQUENCE_PATH) {
+        return Vec::new();
+    }
+    phase_references(field)
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Release 0.27.2 I1: the reverse direction of `phase_rfc_findings`, and
+/// deliberately not limited to `shipped` phases — a phase that
+/// *understates* what landed (`deferred`/`scheduled` claiming nothing)
+/// is exactly what `phase_rfc_findings`'s `shipped`-only early return
+/// cannot see, which is how `rfcs/destination-sequence.md` Phase III sat
+/// for two releases naming no RFC while RFC 058's own `Governing
+/// scoping` field reported landing three of its four elements. One
+/// finding per `(rfc, phase)` cause, naming the RFC's path, the phase
+/// numeral, and what that phase's `RFCs.` field actually holds.
+///
+/// **Coverage, measured rather than assumed from the handoff that scoped
+/// this:** of the 24 `rfcs/done/` files carrying a `Governing scoping`
+/// field, **two** name `rfcs/destination-sequence.md` and a phase
+/// numeral in that field — RFC 054 (`Phase II`) and RFC 058 (`Phase
+/// III`) — not the one the scoping handoff's own fact table stated
+/// before this was implemented. An RFC that takes a phase's work without
+/// declaring it in `Governing scoping` stays invisible to this check,
+/// because nothing connects them; this does not assert "all phase claims
+/// are now asserted."
+fn governing_scoping_findings(
+    files: &[(PathBuf, String)],
+    phases: &[DestinationPhase],
+) -> Vec<String> {
+    let mut findings = Vec::new();
+    for (path, source) in files {
+        if !is_under_rfcs_done(path) {
+            continue;
+        }
+        let Some(number) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(numbered_rfc_file)
+        else {
+            continue;
+        };
+        let Some(field) = governing_scoping_field(source) else {
+            continue;
+        };
+        // A field can name the same phase more than once in its own prose
+        // (RFC 058's does, twice) — one cause, one finding, not one per
+        // occurrence (architect review 123 F1's precedent).
+        let numerals: BTreeSet<String> = governing_scoping_phase_numerals(&field)
+            .into_iter()
+            .collect();
+        for numeral in numerals {
+            let phase = phases.iter().find(|phase| phase.numeral == numeral);
+            // Numeric comparison, not string equality: the `RFCs.` field
+            // keeps the file name's leading zero ("054"), which
+            // `numbered_rfc_file`'s `u32` does not.
+            let names_it = phase
+                .is_some_and(|phase| phase.rfcs.iter().any(|r| r.parse::<u32>() == Ok(number)));
+            if names_it {
+                continue;
+            }
+            let rfcs_field = match phase {
+                Some(phase) if !phase.rfcs.is_empty() => phase.rfcs.join(", "),
+                Some(_) => "—".to_owned(),
+                None => "no such phase".to_owned(),
+            };
+            findings.push(format!(
+                "GOVERNING SCOPING: {}'s Governing scoping field names Phase {numeral}, but \
+                 {DESTINATION_SEQUENCE_PATH}'s Phase {numeral} RFCs field holds `{rfcs_field}`, \
+                 not {number}",
+                path.display()
+            ));
+        }
+    }
+    findings
+}
+
 /// The RFC numbers present as files under `rfcs/done/`, by file name
 /// alone. A non-`NNN-slug.md` name is skipped silently here rather than
 /// reported: `implemented_scope` already reports that defect as its own
@@ -2341,6 +2448,7 @@ fn check_phase_sequence(errors: &mut Vec<String>) {
     if let Some(done_numbers) = done_rfc_numbers(errors) {
         errors.extend(phase_rfc_findings(&phases, &done_numbers));
     }
+    errors.extend(governing_scoping_findings(&files, &phases));
 }
 
 const EXAMPLES_INDEX_PATH: &str = "examples/README.md";
@@ -2631,14 +2739,15 @@ fn table_symmetry_findings(directories: &[String], label: &str, table: &str) -> 
 mod tests {
     use super::{
         BTreeSet, DOCUMENTATION_CONVENTION_CITATIONS, DestinationPhase, changelog_marks_released,
-        citation_findings, current_before_historical, implemented_scope_at, import_model_findings,
-        index_status_matches, is_under_rfcs_done, major_minor, newest_published_version,
-        numbered_rfc_file, parse_changelog_release_status, parse_design_freeze,
-        parse_ordinary_apex_currency, phase_numeral_sequence_findings, phase_reference_findings,
-        phase_rfc_findings, phase_state_findings, readme_requirement_findings,
-        release_table_findings, render_scope, retired_conditional_prose_in, stale_phrases_in,
-        suitability_claim_docs, suitability_claim_findings_in, table_cell_findings_under,
-        table_findings_in,
+        citation_findings, current_before_historical, governing_scoping_field,
+        governing_scoping_findings, governing_scoping_phase_numerals, implemented_scope_at,
+        import_model_findings, index_status_matches, is_under_rfcs_done, major_minor,
+        newest_published_version, numbered_rfc_file, parse_changelog_release_status,
+        parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
+        phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
+        phase_state_findings, readme_requirement_findings, release_table_findings, render_scope,
+        retired_conditional_prose_in, stale_phrases_in, suitability_claim_docs,
+        suitability_claim_findings_in, table_cell_findings_under, table_findings_in,
     };
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -4171,6 +4280,172 @@ mod tests {
         assert!(findings.is_empty(), "{findings:?}");
     }
 
+    /// Release 0.27.2 I1 item 3: the field must be read with its
+    /// continuation line joined, wrapped exactly as RFC 058's is — the
+    /// phase numeral on the second line, after a line break mid-sentence.
+    #[test]
+    fn governing_scoping_field_joins_a_wrapped_continuation_line() {
+        let source = "# RFC 999\n\n\
+             **Governing scoping.** RFC 047 properties **A**, **D** and **E**, and\n\
+             `rfcs/destination-sequence.md` Phase III, *the front door's contract*.\n\n\
+             The next paragraph, not part of the field.\n";
+        let field = governing_scoping_field(source).expect("field present");
+        assert!(field.contains("rfcs/destination-sequence.md"), "{field:?}");
+        assert!(field.contains("Phase III"), "{field:?}");
+        assert!(!field.contains('\n'), "{field:?}");
+        assert!(!field.contains("next paragraph"), "{field:?}");
+    }
+
+    #[test]
+    fn governing_scoping_phase_numerals_requires_both_the_path_and_a_numeral() {
+        // RFC 058's real shape: both present, in file-path-then-phase order.
+        assert_eq!(
+            governing_scoping_phase_numerals(
+                "RFC 047 properties A, D and E, and `rfcs/destination-sequence.md` Phase III, \
+                 the front door's contract."
+            ),
+            vec!["III".to_owned()]
+        );
+        // RFC 054's real shape: phase named before the path, reverse order —
+        // still in scope, since the spec's conjunction names no order.
+        assert_eq!(
+            governing_scoping_phase_numerals(
+                "This is **Phase II** of `rfcs/destination-sequence.md`, and it is the whole \
+                 of Phase II's work."
+            ),
+            vec!["II".to_owned(), "II".to_owned()]
+        );
+        // RFC 049's real shape: a phase named, but the sequence file's path
+        // is not cited in the same field — out of scope by the conjunction.
+        assert!(
+            governing_scoping_phase_numerals("RFC 047 Phase I — stop misdirecting.").is_empty()
+        );
+        // The path alone, no phase numeral named.
+        assert!(
+            governing_scoping_phase_numerals("See `rfcs/destination-sequence.md` for context.")
+                .is_empty()
+        );
+    }
+
+    /// Release 0.27.2 I1 item 4: a literal pair where a `done/` RFC claims
+    /// a phase and that phase's `RFCs.` field omits the RFC's number must
+    /// produce exactly one finding — a clean result has not been earned
+    /// until this fires.
+    #[test]
+    fn a_claimed_phase_that_does_not_name_the_rfc_back_fires_once() {
+        let files = vec![(
+            PathBuf::from("rfcs/done/099-a-literal-pair.md"),
+            "# RFC 099\n\n\
+             **Governing scoping.** `rfcs/destination-sequence.md` Phase V, the channel.\n\n\
+             Body.\n"
+                .to_owned(),
+        )];
+        let phases = vec![DestinationPhase {
+            numeral: "V".to_owned(),
+            state: "deferred".to_owned(),
+            rfcs: Vec::new(),
+        }];
+        let findings = governing_scoping_findings(&files, &phases);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("099"), "{findings:?}");
+        assert!(findings[0].contains("Phase V"), "{findings:?}");
+    }
+
+    /// Found live on the real tree while proving I1 fires: RFC 058's own
+    /// field names `Phase III` twice in its own prose (once introducing
+    /// it, once in "so Phase III's contract cannot be written on it"),
+    /// which the first version of `governing_scoping_findings` reported
+    /// as two findings for the one real cause — exactly architect review
+    /// 123 F1's mistake. A mismatched phase named twice in one field must
+    /// still produce exactly one finding.
+    #[test]
+    fn a_phase_named_twice_in_one_field_still_fires_once() {
+        let files = vec![(
+            PathBuf::from("rfcs/done/099-a-literal-pair.md"),
+            "# RFC 099\n\n\
+             **Governing scoping.** `rfcs/destination-sequence.md` Phase V, the channel. Also \
+             see Phase V's own remaining work below.\n\n\
+             Body.\n"
+                .to_owned(),
+        )];
+        let phases = vec![DestinationPhase {
+            numeral: "V".to_owned(),
+            state: "deferred".to_owned(),
+            rfcs: Vec::new(),
+        }];
+        let findings = governing_scoping_findings(&files, &phases);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+    }
+
+    #[test]
+    fn a_claimed_phase_that_does_name_the_rfc_back_passes() {
+        let files = vec![(
+            PathBuf::from("rfcs/done/099-a-literal-pair.md"),
+            "# RFC 099\n\n\
+             **Governing scoping.** `rfcs/destination-sequence.md` Phase V, the channel.\n\n\
+             Body.\n"
+                .to_owned(),
+        )];
+        let phases = vec![DestinationPhase {
+            numeral: "V".to_owned(),
+            state: "deferred".to_owned(),
+            rfcs: vec!["099".to_owned()],
+        }];
+        assert!(governing_scoping_findings(&files, &phases).is_empty());
+    }
+
+    #[test]
+    fn a_file_outside_rfcs_done_is_not_examined_even_if_it_names_a_phase() {
+        let files = vec![(
+            PathBuf::from("rfcs/handoffs/099-x/implementation-handoff.md"),
+            "**Governing scoping.** `rfcs/destination-sequence.md` Phase V, the channel.\n"
+                .to_owned(),
+        )];
+        let phases = vec![DestinationPhase {
+            numeral: "V".to_owned(),
+            state: "deferred".to_owned(),
+            rfcs: Vec::new(),
+        }];
+        assert!(governing_scoping_findings(&files, &phases).is_empty());
+    }
+
+    /// Release 0.27.2 I1 item 5: the real-tree coverage, asserted before
+    /// emptiness, in the shape of `conformance.rs`'s `visited == 52`. The
+    /// handoff's own fact table said this number was 1; measuring it
+    /// (rather than trusting the table, as its own §1 instructs) found
+    /// RFC 054 also names a phase in its `Governing scoping` field, so
+    /// the real figure is 2.
+    #[test]
+    fn governing_scoping_findings_examines_exactly_two_rfcs_on_the_real_tree_and_is_clean() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("xtask's manifest dir has a parent")
+            .to_path_buf();
+        let sequence_source =
+            fs::read_to_string(root.join("rfcs/destination-sequence.md")).expect("sequence file");
+        let phases = parse_destination_phases(&sequence_source);
+
+        let mut paths = Vec::new();
+        super::link_audit::collect_md(&root, &mut paths);
+        let files: Vec<(PathBuf, String)> = paths
+            .into_iter()
+            .filter(|path| is_under_rfcs_done(path))
+            .filter_map(|path| fs::read_to_string(&path).ok().map(|source| (path, source)))
+            .collect();
+
+        let examined = files
+            .iter()
+            .filter(|(_, source)| {
+                governing_scoping_field(source)
+                    .is_some_and(|field| !governing_scoping_phase_numerals(&field).is_empty())
+            })
+            .count();
+        assert_eq!(examined, 2, "expected RFC 054 and RFC 058 only");
+
+        let findings = governing_scoping_findings(&files, &phases);
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
     /// RFC 053 Amendment 1 clause 4 (corrections handoff C2)'s two
     /// required branches.
     #[test]
@@ -4406,6 +4681,21 @@ mod tests {
             .parent()
             .expect("xtask's manifest dir has a parent")
             .to_path_buf();
+        // Release 0.27.2 I5 / architect review 150 N2: asserting emptiness
+        // alone never distinguished "clean" from "root resolution broke
+        // and nothing was scanned" — the same vacuity hole the test above
+        // this one was once protected from only *indirectly*, by a
+        // sibling test's continued existence. Pin the examined count
+        // before asserting it is clean, in `conformance.rs`'s
+        // `assert_eq!(visited, 52, ...)` shape. This number drifts with
+        // ordinary markdown edits (it rose from 143 between review 150
+        // and this measurement, two new files from this very handoff
+        // among them) — re-measure it rather than incrementing it on
+        // faith.
+        let mut paths = Vec::new();
+        super::link_audit::collect_md(&root, &mut paths);
+        let examined = paths.iter().filter(|p| !is_under_rfcs_done(p)).count();
+        assert_eq!(examined, 145, "current-facing markdown file count drifted");
         let findings = table_cell_findings_under(&root);
         assert!(findings.is_empty(), "{findings:?}");
     }

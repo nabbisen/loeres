@@ -13,6 +13,7 @@
 //! CSR sparse matrix, all implementing the RFC 002 access contracts. Validation
 //! state is RFC 012-owned; this crate provides only ordinary construction
 //! checks and finite-scan helpers.
+#![forbid(unsafe_code)]
 
 #[cfg(feature = "dense")]
 #[cfg_attr(docsrs, doc(cfg(feature = "dense")))]

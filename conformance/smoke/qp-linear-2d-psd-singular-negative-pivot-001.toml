@@ -51,9 +51,10 @@ variant = "solve"
 # 2*eps*d1 for this n=2 instance, so d1*d2 = d1*(-2*eps) = -(2*eps*d1) =
 # -tolerance EXACTLY -- an algebraic identity of this construction (d2 =
 # -2*eps, n = 2), not evidence of proximity to the boundary. The actual
-# acceptance comparison is on d2 alone against -tolerance: |d2| = 2*eps
-# versus tolerance = 2*eps*d1, a margin of d1 ~= 120.33, i.e. d2 sits
-# roughly 120x inside the band, not at its edge.
+# acceptance verdict here is decided by d2 against -tolerance (every
+# pivot is tested; d2 is merely the binding one for this instance): |d2|
+# = 2*eps versus tolerance = 2*eps*d1, a margin of d1 ~= 120.33, i.e. d2
+# sits roughly 120x inside the band, not at its edge.
 #
 # Architect review 149 N3: d1*d2 as actually computed by the pivoted
 # algorithm is -5.343873...e-14, a different floating-point rounding path
