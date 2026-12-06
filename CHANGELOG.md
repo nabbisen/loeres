@@ -11,9 +11,13 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.27.1] — 2026-12-06 — Claims held where they are made
+## [0.27.2] — unreleased
 
 **Release status:** unreleased
+
+## [0.27.1] — 2026-12-06 — Claims held where they are made
+
+**Release status:** released (tagged 2026-12-06, distributed 2026-12-06); not published to crates.io
 
 **No library code changes, and no public API change.** The only file this release touches in any
 published crate is `crates/loeres/src/access/tests.rs`, which `crates/loeres/src/access.rs` declares
