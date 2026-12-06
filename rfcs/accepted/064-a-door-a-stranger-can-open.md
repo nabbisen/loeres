@@ -1,6 +1,6 @@
 # RFC 064 - A Door A Stranger Can Open
 
-**Status.** Proposed
+**Status.** Accepted (design frozen 2026-12-07)
 
 **Author tier.** `architect`.
 
@@ -9,8 +9,12 @@
 exit statuses and the door itself. The owner authorized
 `rfcs/handoffs/release-0.28.0/scope-and-decision-points.md`'s D1 and D2 on 2026-12-07: the front
 door is the next step, and the release carrying it is published. **Implementation is not
-authorized.** This RFC is in `rfcs/proposed/`, and Loeres uses RFC 000's five-folder variant, in
-which implementation may start only from `accepted/`.
+**The owner accepted this RFC on 2026-12-07.** It was drafted in `rfcs/proposed/` and moved to
+`rfcs/accepted/` in the same commit that recorded §9's four measurements, so the design is frozen
+with its facts measured rather than frozen first and amended afterwards — RFC 058 was frozen with
+one measurement open and carried six amendments, two of which falsified figures in a fact table
+its implementer had been told to rely on. Implementation is authorized from here, under RFC 000's
+five-folder variant.
 
 **This is a minor.** It adds a binary a user runs and one public function to `loeres`. Additive
 public API is permitted in a minor by Semver 2.0.0 clause 7, and it is a stability obligation
@@ -103,14 +107,20 @@ constraint_rhs = [10.0]
 
 - `lower`, `upper` — **required**, equal length, and that length **is** `n`.
 - `quadratic` (`n²`, flat row-major, RFC 058 S1's convention unchanged) with `linear` (`n`); **or**
-  the sugar `quadratic_diag` (`n`) with `center` (`n`), under RFC 058 S1's normative translation
+  the sugar `quadratic_diag` (`n`) with `center` (`n`) — **first-class, not a legacy path**: §9 M3
+  measured the sugar in **61** of 65 fixtures against the general form's **4** — under RFC 058 S1's
+  normative translation
   `Q = diag(quadratic_diag)`, `c = −(quadratic_diag ⊙ center)`. **Both forms present is refused**,
   per RFC 058 S1, which also fixes the objective-value convention the translation drops.
 - `constraint_matrix` with `constraint_rhs` — **both or neither**. `m` is `constraint_rhs`'s
   length; `constraint_matrix`'s length must be `m·n`.
 - `initial` — optional. Default **stated normatively**: the componentwise clamp of the zero vector
   into `[lower, upper]`. Deterministic, always inside the box, independent of the problem's scale.
-  Open against `Ax ≤ b` — §9 item 4.
+  **It need not satisfy `Ax ≤ b`, and the specification says so in the user's vocabulary.** §9 M4
+  measured that the default violates a linear row in **17 of the 52** fixtures that have both a box
+  and constraints — and that **16 of those 52 fixtures ship an `initial` of their own that is
+  equally infeasible, 12 of them expected to converge.** An infeasible start is ordinary here; the
+  projection is what makes it feasible. What the door must not do is imply the start was feasible.
 
 **There is no `dimension` key and no `constraints` key.** This is the sharpest single improvement
 over the corpus format and the reason is the owner's second objective directly: a redundant key is
@@ -148,6 +158,13 @@ word that matters, so:
 **When `step_scale` is absent, the door uses `suggested_step_scale` and prints the number together
 with where it came from.** The user is never left to infer which step produced their answer.
 
+**On status `1`, the door prints `projection_cap_hits`.** `suggested_step_scale`'s own doc comment
+names it as what tells the two non-convergence causes apart — *"nonzero for the former, zero for the
+latter"*, the projection's sweep cap against the outer iteration cap. §9 M4 measured that the
+default start is often infeasible against the linear rows, so the projection is doing real work on
+an ordinary run, and a user told only *"not converged"* could not tell which cap they hit or which
+`[config]` key to raise.
+
 **The case this RFC must decide rather than inherit.** An all-zero `Q` — a purely linear objective,
 an ordinary thing for a user to write — makes `suggested_step_scale` return
 `SolverError::NumericalDomain` **by design**, because with no curvature there is no stability upper
@@ -161,14 +178,24 @@ to converge or appear to, and neither failure would be visible to the user who w
 |---|---|---|
 | `0` | solved, and the convergence claim holds | the solve |
 | `1` | **not converged** — a first-class answer, not a failure of the tool | the solve, not `SolverError` |
-| `2` | **out of scope** | `refusal_class` |
-| `3` | **unrepresentable precision** | `refusal_class` |
-| `4` | **operational** | `refusal_class` |
-| `5` | **usage** — the command line itself was wrong, before any file was read | the door |
+| `2` | **usage** — the command line itself was wrong, before any file was read | `clap`, unoverridden |
+| `3` | **out of scope** | `refusal_class` |
+| `4` | **unrepresentable precision** | `refusal_class` |
+| `5` | **operational** | `refusal_class` |
 
-Contiguous, one meaning each, nothing negative and nothing at `255`. `sysexits`' `EX_USAGE = 64`
-was considered for the last row and rejected: mixing two numbering conventions in a six-row table
-is a question the table would make its reader ask.
+Contiguous, one meaning each, nothing negative and nothing at `255`.
+
+**`2` is usage because a measurement said so, not because the table reads better that way.** This
+RFC's draft put usage at `5` and *out of scope* at `2`. §9 M1 then measured what the chosen parser
+actually does: `clap` exits **`2`** on an unrecognised argument, by its own default. Two
+resolutions were available — override `clap` with `try_get_matches` and exit `5`, or adopt its
+status and renumber. **Renumbering is taken.** Overriding a library's conventional exit status to
+preserve a table this RFC had already written is the wrong direction: `2` for a usage error is what
+`clap`-based and GNU tools do, a user and their script already expect it, and the override is one
+more thing an implementer can forget — at which point a usage error and an out-of-scope file would
+share a status, which this table's own rule forbids. `sysexits`' `EX_USAGE = 64` is rejected for the
+reason it always was: mixing two numbering conventions in a six-row table is a question the table
+would make its reader ask.
 
 **The placement of the mapping is forced, not chosen.** `crates/loeres/src/error.rs:16` carries
 `#[non_exhaustive]` on `pub enum SolverError`, which blocks exhaustive matching from outside the
@@ -178,11 +205,13 @@ first draft, in `xtask`, failed to compile with `E0004`"* — for the same reaso
 ```text
 loeres:       pub const fn refusal_class(err: SolverError) -> RefusalClass
               RefusalClass = Scope | Precision | Operational      (exhaustive, no wildcard arm)
-loeres-cli:   Scope -> 2, Precision -> 3, Operational -> 4
+loeres-cli:   Scope -> 3, Precision -> 4, Operational -> 5
 ```
 
 The classification lives in `loeres` because it is a statement about `loeres`'s own errors; the
-**process exit numbers live in the door**, because a process exit status is not a kernel concept.
+**process exit numbers live in the door**, because a process exit status is not a kernel concept —
+and M1's renumbering is the proof that this split was the right one: the numbers moved and
+`refusal_class` did not have to.
 That split is deliberate and keeps what reaches `loeres` to the smallest thing that is genuinely
 about `loeres`.
 
@@ -222,8 +251,9 @@ install snippet, which property **B** requires a gate to assert.
 Argument parsing: `clap` with `default-features = false` and features `std, help, usage,
 error-context` — measured at **4** crates (`clap`, `clap_builder`, `clap_lex`, `anstyle`), against
 **17** with `derive` and **0** hand-rolled. Taken because it owns exactly **one** of the six
-statuses — `5`, the command line itself being wrong — which is the only class **not** in this
-project's refusal vocabulary. Every refusal that speaks about the user's *problem* stays ours,
+statuses — `2`, the command line itself being wrong — which is the only class **not** in this
+project's refusal vocabulary, and which §9 M1 measured `clap` already exiting with, so the door
+**inherits** that status rather than imposing one. Every refusal that speaks about the user's *problem* stays ours,
 derived from `SolverError`. The dependency cannot reach the vocabulary property D governs.
 
 ### 3.5 S5 — the gates, because no claim without a gate
@@ -287,32 +317,37 @@ relied on silently, because this time the function is for the door.
 - **A Python binding.** RFC 047 §4: a binding *"must never become the only door"*, which cannot be
   satisfied or violated before a door exists.
 
-## 7. Open decision points — the owner's
+## 7. Decision points, settled by the owner's acceptance
 
-Each is stated with the cost of both answers, and none is the architect's to settle.
+Each was stated with the cost of both answers before the acceptance. **The owner accepted this RFC
+on 2026-12-07, which settles all four at the architect's recommendations recorded below**, rather
+than putting four questions back to him over a document he had just approved.
 
-**D-a — property F's literal reading.** Permit one `const fn` in `loeres`, or forbid it. Cost of
-permitting: the public API of `loeres` grows by one function and one enum, a stability obligation a
-minor permits. Cost of forbidding: the mapping moves to `loeres-cli`, where `#[non_exhaustive]`
-forces a **wildcard arm**, so a future fourteenth variant is silently classified instead of
-failing to compile — the design becomes less safe in exactly the way §1.1 of RFC 047 describes.
-My recommendation is to permit it, on A4.4's measurable ground.
+**D-a — property F's literal reading: one `const fn` in `loeres` is permitted.** RFC 058 A4.4 said
+the literal reading — *nothing* new in `loeres`, full stop — *"is the owner's to impose if he wants
+it"*, and accepting S3 as written declines to impose it. The ground is A4.4's measurable one, not
+its *"S2 is not the front door"* one, which §4 records does **not** transfer. The cost accepted: the
+public API of `loeres` grows by one function and one enum, which a minor permits and which is a
+stability obligation incurred rather than avoided. The cost avoided: a wildcard arm in
+`loeres-cli`, where a fourteenth `SolverError` variant would be silently classified instead of
+failing to compile.
 
-**D-b — the crate name and the binary name.** `loeres-cli` installing `loeres`. Re-asked here
-because the scope document promised it would be: **a published crate name is permanent**, and this
-is the last moment it is free.
+**D-b — the crate is `loeres-cli` and the binary is `loeres`.** Settled, and the one settlement
+with a permanent consequence: **a published crate name cannot be withdrawn**, so this is free to
+change until `0.28.0` is published and not afterwards. §9 M1 adds one fact that was not available
+when D-b was put: `clap` takes the usage line's program name from `argv[0]`, not from
+`Command::new`, so the binary installed as `loeres` is what a user's own help output will say.
 
-**D-c — an all-zero `Q`.** Refuse with a message naming `step_scale` and why, or apply a stated
-extent rule. Cost of refusing: a user with a purely linear objective is stopped and told to supply
-one number. Cost of the rule: it is not normative in any RFC today, so inventing it here is a claim
-without a gate, which RFC 047 §4 forbids. My recommendation is to refuse, and to scope the extent
-rule as its own slice.
+**D-c — an all-zero `Q` is refused, naming `step_scale`.** The extent rule is not normative in any
+RFC, so applying one here would be a claim without a gate, which RFC 047 §4 forbids. A user with a
+purely linear objective is stopped and told which single number to supply. The extent rule is
+scoped as its own later slice.
 
-**D-d — non-convergence.** Exit `1`, or exit `0` with a stated flag. Cost of `1`: a script treating
-any nonzero status as a tool failure calls a legitimate *"no answer exists here"* an error. Cost of
-`0`: a user who checks only the status reads an unconverged iterate as a solution. My
-recommendation is `1`, because the second failure is the one the owner's second objective exists to
-prevent.
+**D-d — non-convergence exits `1`.** A script treating any nonzero status as a tool failure will
+call a legitimate *"no answer exists here"* an error; the alternative lets a user who checks only
+the status read an unconverged iterate as a solution, which is the misunderstanding the owner's
+second objective exists to prevent. S2's `projection_cap_hits` line exists so that `1` is
+actionable rather than merely honest.
 
 ## 8. Risks
 
@@ -320,22 +355,78 @@ prevent.
   been documentation about code. An install snippet, a usage line and an exit-status table are
   instructions. S5 item 3 exists because a wrong instruction here is worse than a wrong sentence
   anywhere else in the tree.
-- **`clap`'s help text is not ours to assert.** Property **B** says every claim a user can read is
-  asserted by a gate, and `--help` output partly originates in a dependency. §9 item 1 measures
-  whether that text can be pinned; if it cannot, the choice in S4 is reopened, since a hand-rolled
-  parser produces text a gate can assert.
+- **`clap`'s structure is not ours, and the gate must not pretend otherwise.** §9 M1 closed the
+  open form of this risk: every *claim* in `--help` is a string we author, so property **B** is
+  satisfiable and S4 stands. What remains is a gate-design risk rather than a design risk — a gate
+  that pinned the whole `--help` output would break on a `clap` formatting change and would be
+  asserting a dependency'''s words as this project'''s claims. S5 item 3 asserts our strings and the
+  exit table, and must not pin `Usage:`, `Options:`, or a program name taken from a test
+  harness'''s own `argv[0]` (M1).
 - **Phase III closes on this RFC, so the map must move with it.** When this moves to `rfcs/done/`,
   Phase III's `RFCs.` field must list `064` or the check this project shipped in `0.27.2` will
   fail — the reverse direction asserted there governs this RFC's own transition. Recorded so the
   cut plan carries it as a step.
 - **The release must be published or §1 is false.** §2.4.
 
-## 9. What must be measured before design freeze
+## 9. Measured 2026-12-07, before freeze
 
-1. **Whether `clap` minimal's `--help` and usage text can be asserted by a gate.** If not, S4
-   reopens in favour of 0 dependencies.
-2. **The device reference build size before and after**, to RFC 058 A5.1's standard.
-3. **Whether the `[problem]` subset can express every `constrained` fixture's problem**, so the
-   S5 item 4 binding is non-vacuous rather than true of an empty set.
-4. **The default `initial` against `Ax ≤ b`**: whether the clamp of zero into the box can violate a
-   linear inequality in any corpus fixture, and what the door does when it does.
+All four were taken on `75bc0bd` before this RFC moved to `rfcs/accepted/`. **Two changed the
+design**, which is the whole reason this section had to run first.
+
+### M1 — `clap`'s text is assertable, and it renumbered the exit statuses
+
+Measured by building the real thing: a scratch binary with `clap` at
+`default-features = false`, features `std, help, usage, error-context`.
+
+**Every claim in `--help` is ours.** The `about` line, the argument's help string and each option's
+help string are strings we author. `clap` contributes structure only — `Usage:`, `Arguments:`,
+`Options:`, `Print help` — and the usage-error phrasing. So property **B** is satisfiable as S5
+item 3 requires: a gate asserts that each claim *we* author appears, and does not pin a
+dependency's formatting.
+
+**And `clap` exits `2` on an unrecognised argument.** That is what changed §3.3's table, where
+this RFC's draft had `2` meaning *out of scope*. The reasoning is in §3.3; the point for this
+section is that the defect was invisible from `clap`'s documentation and visible in one run of the
+binary.
+
+One further fact, recorded because it bears on D-b: the usage line's program name comes from
+`argv[0]`, not from `Command::new(...)` — the probe was told `"loeres"` and printed its real binary
+name. A gate asserting the usage line must therefore not pin a name taken from a test harness's
+own invocation.
+
+### M2 — the device reference baseline the handback must hold
+
+`device-size-reference` (N=8, M=4, release, `panic=abort`, incremental=0):
+**`.text+.rodata` = 10 728 bytes**, against a pinned 10 736, delta 0.1%, bound 10%. Identical to
+the figure RFC 058 A5.1 reported for its own two new `loeres` symbols, so the baseline has not
+moved since. `SolverError <= 16 bytes` is a const assert in `crates/loeres/src/error.rs` and
+`RefusalClass` does not touch it. **The handback states this number, measured, not the gate's
+verdict.**
+
+### M3 — the `[problem]` subset is exactly what the corpus uses, with nothing left over
+
+Over all **65** fixtures: **zero** `[problem]` keys fall outside §3.1's subset. The nine keys the
+corpus uses are the nine §3.1 names. So S5 item 4's binding is non-vacuous and the subset is not a
+guess.
+
+Two facts inside that result changed §3.1. The sugar form appears in **61** fixtures and the general
+form in **4**, so `quadratic_diag`/`center` is the path a reader will actually meet and is
+first-class rather than legacy. And `initial` is present in **65 of 65** — every fixture states it
+— so making it optional is a **new affordance the corpus does not exercise**, which is exactly why
+M4 was worth running.
+
+### M4 — the default start is often infeasible, and that is ordinary
+
+`clamp(0, lower, upper)` violates a linear row in **17 of the 52** fixtures carrying both a box and
+constraints — the pattern is a negative `constraint_rhs`, which `x = 0` violates outright.
+
+That looked like it falsified §3.1's default. It does not, because the corpus itself does the same
+thing: **16 of those 52 fixtures ship an `initial` of their own that is infeasible against
+`Ax ≤ b`, and 12 of the 16 are expected to converge.** The remaining four expect `not-converged`
+with `no-progress` and are adversarial by name and construction — `cancelling-cycle`,
+`cancelling-opposite-rows` — so no causal claim is made about their starts either way.
+
+**What changed is the specification, not the default.** §3.1 now states that the default start need
+not satisfy the linear rows and that the projection is what makes it feasible, and §3.2 now
+requires `projection_cap_hits` to be printed on status `1`, because a projection doing real work on
+an ordinary run is a thing a non-converged user needs to be able to see.
