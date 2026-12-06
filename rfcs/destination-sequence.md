@@ -47,7 +47,7 @@ once, in properties a gate asserts, with no application domain named. See RFC 05
 
 ## Phase III — the front door's contract
 
-**State.** deferred
+**State.** scheduled
 **Properties.** A, D, E
 **RFCs.** 058
 
@@ -64,12 +64,18 @@ than resembled". That is three of the four elements listed above.
 front door. No `[[bin]]`, no new published crate." A user still cannot call anything, which is
 why this phase is not `shipped`.
 
-**On the state literal.** `deferred` is used here to mean *the remainder has not begun*. RFC 053
-fixes the three literals but defines none of their meanings, so a phase whose work has partly
-landed has no literal that is simply true of it. Whether this becomes `scheduled` turns on
-whether the remainder is authorized next — an owner decision under the advisory clause above,
-not a measurement. Until it is answered, `deferred` plus the two paragraphs above is the
-least-false record, because what landed is stated rather than implied by a single word.
+**On the state literal.** `scheduled` is used here to mean *the remainder is authorized as the
+next step and has not begun*. RFC 053 fixes the three literals but defines none of their meanings,
+so a phase whose work has partly landed has no literal that is simply true of it; the two
+paragraphs above carry what the word cannot, which is why they stay.
+
+**This is the first use of `scheduled` in this file.** The owner authorized the remainder as the
+next step on 2026-12-07, answering the question this paragraph previously parked, and authorized
+publishing the release that carries it. Both answers belong to this phase rather than only to the
+release, because a front door in an unpublished release reaches no user: the newest published
+version is `0.27.0`, so property **A** moves on the publication decision and not on the code.
+Scoped in `rfcs/handoffs/release-0.28.0/scope-and-decision-points.md`; the design opens as RFC 064
+under `rfcs/proposed/`.
 
 ## Phase IV — identity for what users receive
 

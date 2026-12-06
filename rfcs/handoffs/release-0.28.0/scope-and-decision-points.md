@@ -3,8 +3,10 @@
 **From.** architect. **Date.** 2026-12-07.
 **Requested by the owner on 2026-12-07** — *"Is it time for you to scope 0.28 carefully with my
 fundamental philosophy kept in mind?"*
-**Status.** **Not authorized.** This is the scope put in front of the owner. §5 holds the four
-decisions that are his, each with the cost of every option and a stated default.
+**Status.** **D1 and D2 authorized by the owner on 2026-12-07** — the front door is the next
+step, and the release carrying it is published. D3 and D4 were not put to him separately and
+stand at the defaults §5 records; either is reversible inside RFC 064, and the RFC must put D3 in
+front of him again before a crate name is published, because a published name is permanent.
 **Base.** `d579cf5` (`main`, clean, 21 PASS). The `0.27.2` cut is in flight and untouched by this
 document.
 
@@ -212,6 +214,10 @@ enumerates. **Nothing about this document changes `0.27.2`'s post-release commit
 
 ### D1 — Is the front door the destination's next step?
 
+**Answered 2026-12-07: yes, next.** `rfcs/destination-sequence.md` Phase III now reads
+`State. scheduled`, the first use of that literal in the tree, with its meaning stated locally as
+that file already does for `deferred`.
+
 | option | cost |
 |---|---|
 | **Yes, next** *(recommended)* | The largest slice since RFC 058. Phase III moves to `scheduled` — the **first use of that literal in the tree** — and RFC 064 opens under `rfcs/proposed/`. The value is latent until D2 is answered. |
@@ -219,6 +225,13 @@ enumerates. **Nothing about this document changes `0.27.2`'s post-release commit
 | **Cut it** | Needs its own RFC: RFC 047's goal sentence — *"whose first solve, for a newcomer, is their own problem rather than our example"* — assumes the door, so cutting it amends the destination, which is an Accepted RFC. |
 
 ### D2 — Does `0.28.0` get published?
+
+**Answered 2026-12-07: publish `0.28.0`.** `0.27.1` and `0.27.2` stay distributed and not
+published; the newest published version moves `0.27.0` → `0.28.0` when that release is cut, and
+RFC 060 clause 1 then forces `README.md`'s four dependency minors to `"0.28"` **in the same
+commit** that marks it published. That is a step the `0.28.0` cut plan owes, not this document.
+Publication remains separately authorized at the moment of release under RFC 021 §7 — this answer
+settles the intent, not the act.
 
 This is the hinge, and it is the one decision the code cannot route around (§2.6).
 
