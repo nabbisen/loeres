@@ -65,8 +65,14 @@ enumerated **once** and asserted against `SolverError` in both directions; and t
 grammar bound to the corpus grammar by one gate, which is Phase III's own *"asserted by a gate
 rather than resembled"*. A TOML parser is already a workspace dependency (F10).
 
-What is missing is not a design. It is a `main`, an exit-status contract, and the gates that keep
-the printed text honest.
+What is missing is a `main`, an exit-status contract, and the gates that keep the printed text
+honest — **and one piece of design this paragraph first denied was missing.** §6 M4 measures that
+the grammar RFC 058 specified is a *fixture* grammar: a stranger would have to write
+`fixture_contract`, `conformance_groups`, `variant` and an `[expected]` table stating the answer
+they came to find. The door's format is a **stated subset plus defaults**, not the corpus file, and
+RFC 047 §3.1 already named the hazard — two TOML formats that look alike and differ subtly is the
+confusion property D forbids, and it would be this project's own doing. That subset is RFC 064's
+first deliverable.
 
 ### 2.2 The one hard design constraint, and it is a good one
 
@@ -254,24 +260,98 @@ failure will call a legitimate "no answer exists here" an error. Cost of the alt
 who checks only the exit status reads an unconverged iterate as a solution — which is the
 misunderstanding the owner's second objective exists to prevent, and it is the worse of the two.
 
-## 6. What must be measured before design freeze
+## 6. Measured 2026-12-07, before any design was written
 
-None of these blocks authorization; all of them block an RFC 064 design freeze.
+All four of this section's open measurements were taken on `7405ea6` before RFC 064 was drafted.
+Two of them changed a recommendation and one falsified a sentence of §2.1.
 
-1. **Argument parsing.** `clap`'s dependency tree, against a hand-rolled parser for one path
-   argument and a handful of flags (F10 measures that the workspace has no parser today). The
-   supply-chain surface is the owner's first objective; the help text is his second. Measure both
-   before choosing, and state the measurement.
-2. **Whether a crates.io `.crate` package's identity can be related to the RFC 028 anchor**, which
-   decides whether `cargo install` is a channel that Phase IV must bless or one it need not.
-3. **Which exit class each of the 13 `SolverError` variants takes**, decided variant by variant
-   rather than by reading `refusal_vocabulary_case`'s prose — §2.3 measures why that function's
-   text cannot be the input. `UnsupportedProblemStructure` is the one to settle first: it is the
-   refusal RFC 058 S1 produces, and it is the one whose vocabulary string names no group.
-4. **Whether the format RFC 058 specified is complete enough for a file written by a stranger**,
-   or whether S1's mutually-exclusive objective forms need a refusal message that names both.
+### M1 — the argument parser, measured in an isolated scratch crate
 
-## 7. The architect's error in preparing this document
+| option | new crates | what it buys |
+|---|---|---|
+| hand-rolled | **0** | nothing new in the supply chain; we write usage text, `--help` and flag errors ourselves |
+| `clap` minimal — `default-features = false`, features `std, help, usage, error-context` | **4** — `clap`, `clap_builder`, `clap_lex`, `anstyle` | conventional `--help` and usage errors a user already knows how to read |
+| `clap` with `derive` | **17** | nothing at this surface size; the extra 13 are `syn`, `quote`, `proc-macro2` and the `anstream` colour chain |
+
+**Recommendation: `clap` minimal.** Not on convenience. It owns exactly **one** of the six exit
+statuses — `5`, *the command line itself was wrong* — which is the only class that is **not** in
+this project's refusal vocabulary. Every refusal that speaks about the user's *problem* stays ours,
+derived from `SolverError` inside `loeres` (§2.2). So the dependency is confined to the one place
+where a convention the user already knows beats anything we would invent, and it cannot reach the
+vocabulary property D governs. The four crates are in scope for `supply-chain` and `cargo-deny`
+like any other, and the choice is reversible until `0.28.0` is published.
+
+### M2 — `cargo install`'s artifact **can** be related to the RFC 028 anchor, so Phase IV does not gate it
+
+Measured by packaging `crates/loeres` and reading what came out:
+
+1. The `.crate` contains **`.cargo_vcs_info.json`**, carrying `sha1` **equal to `git rev-parse
+   HEAD` exactly** and `path_in_vcs`.
+2. Packaging a **dirty** tree with `--allow-dirty` adds `"dirty": true` to that file
+   automatically. The provenance claim therefore **self-marks when it is not trustworthy**, which
+   is what makes it evidence rather than a label.
+3. Two successive `cargo package` runs produced **byte-identical** output, both the compressed
+   `.crate` and its uncompressed tar.
+
+**What this does and does not establish, stated carefully because the distinction is the whole
+point.** The chain is **provenance, not byte identity**: `.crate` → `sha1` → that revision →
+`git archive --format=tar <sha1> | sha256sum` → the anchor the release page states. A user with
+`git` and `sha256sum` can walk it. No hash equality between the `.crate` and the anchor is
+possible or should ever be claimed — the `.crate` is a **different artifact**, holding one crate's
+subtree with `Cargo.toml` rewritten and `Cargo.toml.orig` and `.cargo_vcs_info.json` added.
+And item 3 was measured **on one machine with one cargo version**; cross-environment
+reproducibility was **not** measured, and RFC 028 anchors the *uncompressed* tar precisely because
+gzip output is not reproducible across environments, so the `.crate`'s own hash must not be
+offered as an identity.
+
+This is why `cargo install` is the one channel that does not wait on RFC 047 §5 item 2: what the
+user receives is **source carrying its own revision**, so the undecided binary-identity question
+is not on this path.
+
+### M3 — the exit class of each of the 13 `SolverError` variants
+
+Decided variant by variant, not read off `refusal_vocabulary_case`'s prose (§2.3 measures why that
+text cannot be the input):
+
+| status | variants |
+|---|---|
+| `2` out of scope | `InvalidInput`, `DimensionMismatch`, `InvalidDimension`, `UnsupportedProblemStructure` |
+| `3` unrepresentable precision | `NonFiniteInput`, `NumericalDomain`, `Overflow`, `SingularMatrix`, `IllConditioned` |
+| `4` operational | `WorkspaceTooSmall`, `Cancelled`, `BackendUnavailable`, `InternalInvariantViolation` |
+
+Four plus five plus four is thirteen, which is every variant. `UnsupportedProblemStructure` is
+filed under **scope by decision** and is the one worth arguing about: it is the refusal RFC 058 S1
+exists to produce, and it is the single variant whose vocabulary string names no group.
+
+### M4 — RFC 058's grammar is **not** usable by a stranger, measured against a real fixture
+
+`conformance/smoke/qp-linear-2d-psd-singular-negative-pivot-001.toml` carries **eleven top-level
+keys**, of which nine are test-harness metadata — `fixture_contract`, `fixture_id`, `suite`,
+`problem_class`, `solver_family`, `scalar_family`, `validation_state`, `conformance_groups`,
+`variant` — plus an **`[expected]`** table stating the solution, the status and the termination
+reason, and a `[tolerance]` table of comparison tolerances. **A stranger cannot write
+`[expected]`: it is the thing they came to find out.**
+
+So the door's format is `[problem]` exactly as RFC 058 S1 specified it, `[config]` optional with
+documented defaults, and **nothing else** — a subset that must be *stated* as its own contract and
+bound to the corpus grammar by S4's gate, which is Phase III's own *"asserted by a gate rather
+than resembled"*.
+
+**One key cannot be defaulted silently, and this is RFC 064's first real decision.** `[config]`'s
+`step_scale` is a convergence knob a newcomer has no way to choose. `loeres` already exposes
+`suggested_step_scale` (`crates/loeres/src/problem.rs:310`): `1/U`, provably inside
+`(0, 2/λ_max)`, *"always safe, never optimal"*. But its own doc comment says **"Nothing calls this
+on the caller's behalf. The kernels take the step they are given; substituting one silently would
+change results for existing callers."** The door is not an existing caller, so it may use it — and
+*silently* is exactly what that sentence forbids, so **the door must print which step it used and
+where the number came from.** Worse, an all-zero `Q` — a purely linear objective, an ordinary thing
+for a user to write — makes `suggested_step_scale` return `NumericalDomain` **by design**, because
+with no curvature there is no stability bound at all and the right scale comes from the problem's
+extent (RFC 039). RFC 064 must **decide** that case rather than inherit it: refuse with a message
+naming `step_scale` in the user's vocabulary, or apply a stated extent rule. Defaulting it wrongly
+would make a linear objective either fail to converge or appear to.
+
+## 7. The architect's errors in preparing this document
 
 Asked whether it was time to scope `0.28`, I opened by saying the answer changed `0.27.2`'s
 post-release commit, because a `0.28.0` next would make its `0.27.3` placeholder wrong. That was
@@ -280,3 +360,11 @@ next patch*, **not a prediction**, and the minor bump belongs to the slice that 
 The rule was written for exactly the confusion I had. Recorded here because the same reflex — a
 mechanical claim from recollection instead of from the document that governs it — is the pattern
 behind every error this cycle recorded.
+
+**Second, §2.1 opened "What is missing is not a design."** It is struck above. M4 falsified it by
+opening one fixture: the format a stranger would have to write includes the answer they came for.
+I had read RFC 058's specification of the grammar and inferred from it that the grammar was
+usable, without looking at a file written in it — the same move as asserting an absence from
+recollection, with the search skipped on the grounds that a specification had already been read.
+RFC 047 §3.1 had the warning in writing, and I cited that section twice in this document before
+measuring the thing it warns about.
