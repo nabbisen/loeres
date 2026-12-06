@@ -3,7 +3,7 @@
 > **Release currency metadata.**
 > This tree: **0.27.1**.
 > Last reconciled repository release: **0.27.0**.
-> Implemented scope: **RFCs 001-046, 048-062**.
+> Implemented scope: **RFCs 001-046, 048-063**.
 >
 
 Loeres is a Rust workspace of mathematical-optimization crates. Its defining

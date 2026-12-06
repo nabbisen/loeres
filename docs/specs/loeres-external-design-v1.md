@@ -8,7 +8,7 @@ Audience: Rust library users, crate maintainers, RFC authors, integration engine
 > **Release currency metadata.**
 > This tree: **0.27.1**.
 > Last reconciled repository release: **0.27.0**.
-> Implemented scope: **RFCs 001-046, 048-062**.
+> Implemented scope: **RFCs 001-046, 048-063**.
 >
 > The current cluster surface includes dynamic dense/CSR storage, bounded
 > orchestration, one dynamic box/bound-constrained projected-first-order kernel,

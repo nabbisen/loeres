@@ -11,9 +11,50 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.27.1] — unreleased
+## [0.27.1] — 2026-12-06 — Claims held where they are made
 
 **Release status:** unreleased
+
+**No library code changes, and no public API change.** The only file this release touches in any
+published crate is `crates/loeres/src/access/tests.rs`, which `crates/loeres/src/access.rs` declares
+under `#[cfg(test)]` and which therefore compiles out of the library entirely. Upgrading from
+`0.27.0` cannot change what a caller compiles against. What else changed is this repository's own
+documentation, one conformance fixture's header, and its release machinery — the machinery in
+`xtask`, which is never published. The documentation is not in that category: the book is published
+and its Effectiveness chapter is exactly what the fix below is about.
+
+**One user-visible fix.** The accuracy table in the Effectiveness chapter of the book rendered as a
+run-on line of literal `|` characters rather than as a table. Its header cell count disagreed with
+its delimiter row, and GitHub-Flavored Markdown renders no table at all in that case — so the
+measured solver-versus-exact-optimum figures, which are the evidence behind this project's
+effectiveness claims, were unreadable to anyone who opened that page. Fixed, and verified by
+re-rendering the book rather than by inspecting the source.
+
+**A gate now holds the thing that broke it.** `doc-currency` asserts, for every current-facing
+markdown file, that each table row carries the number of cells it writes. The check counts only
+unescaped `|`, deliberately does not mask code spans — a bar inside backticks still splits a cell,
+so masking would have passed the very defect that motivated the check — and skips fenced code
+blocks, because a document showing an example table is the common case among the files it scans.
+Frozen RFCs under `rfcs/done/` are outside its scope: it asserts that current documents are
+current, and a frozen record makes no claim about the present. Three such records render degraded
+and stay that way by design, with their correct notation recorded in RFC 063.
+
+**Release pages no longer state a count that could not stay true.** Every release page used to
+carry a sentence counting the releases distributed and never published. The page is immutable and
+the count is not, so the sentence was true only at the moment of rendering and went false as soon as
+a later release was published. It is gone, together with the function that computed it, which had no
+other caller.
+
+**Two assertions moved to where they are claimed.** The conformance suite's symmetry-coverage
+invariant — every diagonal-sourced fixture reporting `NotApplicable`, every general-form one
+`Checked` — now runs inside the `conformance` gate itself and contributes to its verdict, rather
+than holding only under `cargo test`. And a near-zero-pivot tolerance test computed
+`sqrt(n * eps * max)` where the documented bound is `sqrt(n * eps) * max`; the two agree only when
+the largest diagonal entry is exactly 1, which is what the test used, so the formula was corrected
+and a case with a largest diagonal of 10000 was added, where the two differ by a factor of exactly
+100.
+
+The gate suite is unchanged at **20 named gates**.
 
 ## [0.27.0] — 2026-12-05 — A precondition a stranger cannot violate silently
 
