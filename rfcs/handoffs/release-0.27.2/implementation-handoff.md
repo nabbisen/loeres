@@ -12,7 +12,7 @@ scope document recommends not cutting until a user-visible change joins these.
 `docs/src/development.md` lines 463-465 require an RFC for **new public-boundary work**. None of
 the items below is public-boundary: I1, I3, I4, I5 and I7 are in `xtask`, which is
 `publish = false`; I2 adds a crate attribute that nothing can call; I6 edits a comment inside a
-packaged fixture. Four of the seven (I4, I5, I6 and the retraction behind I2) are follow-through
+fixture that ships in the release archive. Four of the seven (I4, I5, I6 and the retraction behind I2) are follow-through
 on findings already recorded in `rfcs/done/063-claims-held-where-they-are-made.md` Amendment 3,
 so their design record exists.
 
@@ -67,9 +67,11 @@ begun while RFC 058 reported landing three of its four elements.
    been earned is not evidence.
 5. **State the coverage.** The real-tree test must assert the number of RFCs the scan actually
    examined before asserting the findings are empty, in the shape of
-   `xtask/src/checks/conformance.rs` line 1667. Today that number is **1**. Writing `1` down is
-   the point: it tells the next reader this check currently guards a single site, so nobody
-   mistakes a passing gate for broad coverage.
+   `xtask/src/checks/conformance.rs` line 1667. Today that number is **1**. Writing it down is
+   the point: it tells the next reader how few sites this check guards, so nobody mistakes a
+   passing gate for broad coverage. **Falsified at implementation:** the real figure is **2** —
+   RFC 054 writes its phase numeral before the path, which this table's author missed. The item
+   stands; only the number was wrong.
 6. One finding per cause. Report the RFC's path, the phase numeral, and what the phase's `RFCs.`
    field actually holds.
 
@@ -122,12 +124,14 @@ RFC 063 Amendment 3 item 3. `the_real_current_facing_tree_has_no_malformed_table
 `xtask/src/checks/doc_currency.rs` line 4399 asserts the findings are empty without asserting
 the scan examined anything. Pin the file count examined, before the emptiness assertion.
 
-### I6 — one word in a packaged fixture header
+### I6 — one word in a distributed fixture header
 
 RFC 063 Amendment 3 item 4.
 `conformance/smoke/qp-linear-2d-psd-singular-negative-pivot-001.toml` line 54 reads "acceptance
 comparison is on d2 alone against -tolerance". The predicate tests **every** pivot, not only the
-second. Correct the sentence. This file is packaged, so a user can read it.
+second. Correct the sentence. This file travels in the release archive and the
+public repository, so a user can read it. It is in **no** crates.io package: `conformance/`
+lies outside every crate directory and no published manifest carries an `include` key.
 
 ### I7 — a doc comment that contradicts the assertion three lines below it
 

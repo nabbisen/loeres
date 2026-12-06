@@ -11,9 +11,58 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.27.2] — unreleased
+## [0.27.2] — 2026-12-07 — A phase claim read in the other direction, and three crates that forbid unsafe
 
 **Release status:** unreleased
+
+**No library code changes, and no public API change.** The only published-crate files this release
+touches are `crates/loeres-backend-static/src/lib.rs`, `crates/loeres-backend-std/src/lib.rs` and
+`crates/loeres-cluster/src/lib.rs`, each gaining exactly one line: `#![forbid(unsafe_code)]`. A
+crate-level lint attribute constrains the source of the crate that declares it and binds nothing a
+caller compiles, so upgrading from `0.27.1` cannot change what a caller compiles against.
+Everything else in this release is the repository's own documentation, one conformance fixture's
+header, and release machinery in `xtask`, which is never published.
+
+**Three published crates now fail on `unsafe` rather than report it.** `loeres` and `loeres-device`
+already declared `#![forbid(unsafe_code)]`; `loeres-backend-static`, `loeres-backend-std` and
+`loeres-cluster` did not. All five contain no `unsafe`, and the `unsafe-audit` gate scans for it,
+but that gate **reports and does not enforce**: its verdict turns false only when a file cannot be
+read, so its findings are printed and never consulted. The attribute is therefore the only thing
+in this repository that makes `unsafe` in those three crates a compile error. It also removes an
+asymmetry a reader could not explain: two of five crates declaring the attribute, with no record of
+why the other three did not.
+
+**One reader-visible correction.** The header of
+`conformance/smoke/qp-linear-2d-psd-singular-negative-pivot-001.toml` said the acceptance verdict
+was decided by comparing `d2` alone against `-tolerance`. The predicate tests **every** pivot; `d2`
+is merely the binding one for that instance. This fixture is not part of any crates.io package —
+`conformance/` lies outside every crate directory — so it reaches readers through the repository
+and through the release archive attached to this release's page, not through a dependency download.
+
+**A phase claim is now read in the other direction.** `rfcs/destination-sequence.md` records what
+this project is aiming at as numbered phases, each naming the RFCs that landed it. `doc-currency`
+already checked that a phase claiming `shipped` names RFCs that exist — one direction, and only for
+that one state. It now also checks the reverse: an RFC under `rfcs/done/` whose `Governing scoping`
+field names the sequence and a phase numeral must appear in that phase's own `RFCs.` field,
+**whatever state the phase claims**. That is the gap that let Phase III sit through two releases
+saying no work had begun while RFC 058's own summary reported landing three of its four elements.
+The two directions are **not** symmetric and the new one is **not** complete: of the twenty-four
+`rfcs/done/` files carrying a `Governing scoping` field, three name a phase and two of those name
+the sequence's path as well, which is what the check can see. An RFC that takes a phase's work
+without declaring it stays invisible, because nothing connects the two. The measured figure is
+asserted by the check's own test, so a later tree cannot quietly reduce it.
+
+**Four claims that outran what held them.** The symmetry-coverage detector moved
+into the `conformance` gate's verdict by `0.27.1` was asserted to find nothing without any proof it
+could find something; it now has a test that drives it to a finding. The malformed-table test
+asserted its findings were empty without asserting the scan had examined anything. A doc comment
+counted "five of this project's own releases were distributed and never published" — six by the
+time it was read, and removed rather than renumbered, because a tally in prose that nothing updates
+reinstates the same defect with a later expiry date. And a doc comment ended by claiming it pinned
+a visited count "to the real 65" three lines above an assertion of 52 and a comment explaining why
+52 is correct; the false clause is gone.
+
+The gate suite is unchanged at **20 named gates**.
 
 ## [0.27.1] — 2026-12-06 — Claims held where they are made
 

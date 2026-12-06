@@ -102,8 +102,8 @@ than merely print.
    so it reads as an oversight whether or not it is one.
 3. A measured scope note, benign: `unsafe-audit` walks only `crates` and `xtask`, so
    `device-size-reference/` is outside it, and that crate does contain `#[unsafe(no_mangle)]` at
-   `device-size-reference/src/lib.rs` line 111. It is `publish = false` and ships to nobody, and
-   the attribute is deliberate for a size-reference binary.
+   `device-size-reference/src/lib.rs` line 111. It is `publish = false`, so it reaches no crates.io
+   consumer, and the attribute is deliberate for a size-reference binary.
 
 **Shape.** Three lines in three `lib.rs` files, plus — per F13, since there is no lints table —
 the choice of whether to centralize it. Patch-shaped: it adds nothing a caller can call.
@@ -138,7 +138,7 @@ RFC 063 Amendment 3 item 3. The pattern to copy already exists in this tree:
 `xtask/src/checks/conformance.rs` asserts its visited count **before** asserting emptiness.
 Patch-shaped, test-only.
 
-### S6 — one word in a packaged fixture header
+### S6 — one word in a distributed fixture header
 
 RFC 063 Amendment 3 item 4. The header says the acceptance comparison is on one pivot; the
 predicate tests every pivot. It ships inside a published crate, so a user can read it. Smallest
@@ -187,10 +187,13 @@ later scope, not smuggled in on a falsified premise.
 ## 4. The release's number
 
 Every surviving candidate is patch-shaped: S1, S3, S4, S5 and S7 touch `xtask` or non-RFC
-documentation and ship to nobody; S2 adds a lint attribute, which nothing can call; S6 edits a
-comment inside a packaged fixture. Nothing adds callable functionality and nothing breaks a
-caller, so by `docs/src/development.md` lines 370-382 this is **`0.27.2`**, which is the
-placeholder already open.
+documentation, which changes nothing a caller compiles; S2 adds a lint attribute, which nothing
+can call; S6 edits a comment inside a fixture distributed in the release archive. **Not "ships to
+nobody"** — every tracked file travels in the release archive, and that phrasing was false once
+already, in `0.27.1`'s changelog body, where it was said of documentation that includes the
+published book. Nothing adds callable functionality and nothing breaks a caller, so by
+`docs/src/development.md` lines 370-382 this is **`0.27.2`**, which is the placeholder already
+open.
 
 It is **not** `0.28.0`. The earlier question in this cycle named `0.28`; the content does not
 support a minor, and the number follows the content rather than the expectation.
