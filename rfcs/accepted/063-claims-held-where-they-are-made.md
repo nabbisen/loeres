@@ -127,6 +127,79 @@ document that specifies it; the first two are in §0.1 and A2.1.
 **A2.5 Fact 4 holds again at this commit**, re-measured after A2.1's fix: exactly **3** malformed
 files, all in `rfcs/done/`, which A1.1 scopes out.
 
+## 0.3 Amendment 3 (2026-12-06) — architect review 150's findings, in tracked form
+
+**RFC 063's implementation is accepted at `44cb87a` by architect review 150 (Go).** Every one of
+the report's eight proofs was re-measured rather than read and all held: 818 workspace tests
+(132/22/23/146/84/411), 21 PASS at `rc=0`, `fmt` and `clippy -D warnings` clean, and all of S4's
+arithmetic exact to the printed digit — N1's crossover `2.580956827951785e-4` at `n = 3`,
+`max|Qᵢᵢ| = 10000`; N2's identity `d₁·d₂ = −tolerance` bit-for-bit with margin exactly
+`120.33333333333333`; N3's exact determinant `−1/70368744177664 = −2⁻⁴⁶`. A second, independently
+rebuilt detector reports the same four findings at the same four lines and modes as the Rust one.
+
+**A3.1 Why these findings are written here and not only in the review.** Review 150 lives at
+`.git-exclude/reviewed/150-rfc063-implementation-architect-review-2026-12-06.md`, which
+`.gitignore:24` excludes. **163 review documents exist on the architect's disk; 0 are tracked; 150
+index rows name them.** The corpus being private is deliberate (RFC 020 §11.1: historical/private
+review input, not a public normative source), and the obligation that creates is that *actionable*
+findings must be migrated into a tracked document or they reach nobody. Review 149's N1-N3 became
+§1.4 and §2.4 of this RFC, which is why they were implemented; review 150's equally need a tracked
+home. **Recorded at the owner's prompting**, who asked whether project members could be confused in
+future — they could, and the three items below are the ones that would have been lost.
+
+**A3.2 Owed: S2's new detector has no proof that it fires.** `symmetry_coverage_mismatches()`
+(`xtask/src/checks/conformance.rs:66`) is correctly ANDed into the verdict at `:55`, and its test
+asserts `visited == 52` before asserting emptiness — a non-vacuity guard better than S3's. But
+**neither of its two tests feeds it a violation.** An inverted comparison would be caught (all 52
+would mismatch); a body that never pushes would not, and the gate would print `[conformance] PASS`
+as evidence of nothing. The invariant is still double-held by the surviving `#[cfg(test)]`
+per-fixture `assert_eq!`, so a real corpus violation still fails `cargo test` — the unproven thing
+is the **gate path**, which is the entire point of S2. **This is RFC 062's subject recurring inside
+RFC 063's S2**, the irony §1.2 names. Fix, for the next slice touching that file: extract the
+per-fixture comparison into a pure function of `(uses_general_objective_form, symmetry_coverage_of)`
+and assert all four combinations, two of which must yield a finding. `table_findings_in` is already
+factored that way, which is why S3 *could* be proved to fire.
+
+**A3.3 Owed: S3's real-tree test asserts emptiness without asserting coverage.**
+`the_real_current_facing_tree_has_no_malformed_table` (`xtask/src/checks/doc_currency.rs:4409`)
+resolves the root correctly and asserts `findings.is_empty()`, but never asserts a file was
+visited — the failure its own doc comment exists to rule out, and the one it first shipped with. It
+is protected **indirectly**, by the sibling `rfcs_done_still_holds_exactly_the_four_known_findings`
+asserting 4 findings from the same root derivation; that coupling is real but undocumented, and
+rescoping the sibling would silently remove the guard. Fix: assert a positive scanned-file count,
+the way S2's test already does. Measured 2026-12-06: **143** current-facing markdown files, **62**
+under `rfcs/done/`, **205** total, which equals `git ls-files '*.md'` exactly — the scan's coverage
+is the tracked set, with no untracked exposure.
+
+**A3.4 Owed, and it ships: one word in a packaged fixture header.**
+`conformance/smoke/qp-linear-2d-psd-singular-negative-pivot-001.toml`'s new N2 block says *"the
+actual acceptance comparison is on d2 alone against -tolerance"*. `require_positive_semidefinite`
+tests **every** pivot against `-tolerance`; `d₂` is merely the binding one for this instance. The
+sentence is defensible as "the comparison that decides this fixture" but reads as a claim about the
+predicate's shape. **This is the A6.4 class** — a loose phrase transcribed into a fixture header,
+where RFC 058 A6.4's became false about a specific `Q`. The error here is far smaller and the
+phrasing is the implementer's own, but the file is packaged in a published crate. "on `d₂` alone"
+→ "decided by `d₂` here" closes it.
+
+**A3.5 Not owed, recorded so they are decisions.** `table_row_cells` strips a trailing `|`
+without checking whether it is escaped, so a row ending `\|` with no delimiter would mis-split —
+no effect on this tree, and such a row is malformed markdown regardless. The review report's
+"over 100x" is exactly `√max = 100` by construction, report-only. Neither is worth a commit.
+
+**A3.6 One finding is the architect's own.** `doc_currency.rs:1790`, documenting the still-live
+`newest_published_version`, says *"five of this project's own releases were distributed and never
+published."* True as measured today, and **the same hardcoded count, with the same staleness
+property, that S1 just deleted from the release page for being unholdable.** It goes false at the
+next release distributed and not published. No gate holds it; it is an internal comment in a
+`publish = false` crate and reaches no user. §2.1 scoped S1 to the page renderer and never asked
+for a sweep, so the implementer correctly did not widen scope — the omission is the architect's.
+The honest fix is to delete the clause, not to update the number (RFC 048 S1's remedy).
+
+**A3.7 What review 150 did not find.** Nothing in §0's fact table was falsified, including fact 4,
+which Amendment 2 had already corrected once. That is a property of A2 having been forced to
+re-measure it rather than of the table having been right at freeze, and it is the first slice this
+cycle where re-measurement falsified nothing of the architect's.
+
 ## 0. Pre-measured facts
 
 The implementer re-derives none of these. Each was measured on `3399771` (`main`, clean, 21 PASS)
