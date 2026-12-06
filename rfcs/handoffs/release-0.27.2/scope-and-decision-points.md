@@ -33,9 +33,13 @@ that passes none of these is noise, however cheap it looks.
 | F10 | `scheduled` is an allowed state used by **zero** phases, in the file's entire 3-commit history | `rfcs/destination-sequence.md` |
 | F11 | The phase-RFC check returns early for any phase whose state is not `shipped` | `xtask/src/checks/doc_currency.rs` lines 2148-2152 |
 | F12 | `forbid(unsafe_code)` is declared by **2 of 5** published crates; all five contain **zero** `unsafe` | the five `crates/*/src/lib.rs` |
+| F18 | The invariant is **already enforced**: `unsafe-audit` is a named gate scanning `crates/` and `xtask/` | `xtask/src/checks/unsafe_audit.rs` |
+| F19 | Only **one** RFC in `rfcs/done/` names a phase in its `Governing scoping` field, and that field is **wrapped across two lines** | `rfcs/done/058-a-format-that-can-state-the-class-we-claim.md` lines 7-8 |
 | F13 | There is no `[workspace.lints]` section and no `missing_docs` setting anywhere | `Cargo.toml`, `crates/` |
 | F14 | A doc comment states "five of this project's own releases were distributed and never published"; the measured count is now **six** | `xtask/src/checks/doc_currency.rs` line 1789 |
 | F15 | Three `{B}` placeholder strings remain in tracked markdown, all on one line, all of them prose *describing* the defect | `rfcs/handoffs/release-0.27.1/cut-plan.md` line 43 |
+| F16 | RFC 058's own summary says it landed **three of the four** elements Phase III lists, including this phase's own "asserted by a gate rather than resembled" | `rfcs/done/058-a-format-that-can-state-the-class-we-claim.md` lines 606-609 |
+| F17 | RFC 053 fixes the three state literals but **defines none of their meanings** | `rfcs/done/053-a-sequence-the-repository-holds.md` line 164 |
 
 ## 2. Candidates
 
@@ -43,9 +47,11 @@ that passes none of these is noise, however cheap it looks.
 
 **The defect.** F4 against F5 and F6: the single definition of where this project is going says
 Phase III is deferred and names no RFC, while a frozen RFC is governed by that phase and
-reports completing part of it. A reader following the map is told no work has begun on the front
-door; RFC 058 says the opposite, in its own words, by speaking of "the door in Phase III's
-remaining half". One of them is wrong, and the map
+reports landing most of it. Measured against Phase III's own four listed elements (F16), RFC 058
+landed three: the refusal vocabulary, the grammar bound to the corpus by one gate — which is
+Phase III's own wording — and the format that states the class. Only the exit statuses and the
+door remain. So `deferred` is not an understatement, it is **false**: a reader following the map
+is told no work has begun on a phase that is three-quarters landed. One of them is wrong, and the map
 is the document a newcomer meets first.
 
 **Why no gate caught it.** F11: the check validates only phases claiming to be `shipped`. It
@@ -69,15 +75,36 @@ checked this before proposing it, not after.
 `unsafe` today, so **there is no live defect** — this is an unenforced invariant, not a
 vulnerability, and it does not reach users as a bug.
 
-**Why it still matters.** Three of five published crates could acquire `unsafe` and no gate would
-object. For a project whose first stated aim is "safe and secure", the property is currently held
-by habit. Three lines convert it to a compiler guarantee, with zero behaviour change.
+**My first rationale for this item was false, and is retracted.** I wrote that three crates
+"could acquire `unsafe` and no gate would object". A gate would object: `unsafe-audit`
+(`xtask/src/checks/unsafe_audit.rs`, RFC 010) is one of the 20 named gates and scans `crates/`
+and `xtask/` for `unsafe `, `unsafe{`, `unsafe(`, `unsafe impl`, `extern "`, `*const `, `*mut `,
+`from_raw`, `as_ptr(` and `as_mut_ptr(`, over comment- and string-stripped source. The invariant
+is enforced today. I asserted the absence of a check without searching for one.
+
+**What is actually left, measured.** Three things, all smaller than the claim I retracted.
+
+1. The audit is a **token scan**; `forbid(unsafe_code)` is a **compiler** guarantee. The scan's
+   keys are `unsafe ` with a trailing space, `unsafe{` and `unsafe(`, so the token `unsafe`
+   alone at the end of a line matches none of them. That is an evasion rather than a likely
+   accident, and `rustfmt` would normally join it, so the practical exposure is small.
+2. **The 2-of-5 asymmetry is itself a confusion.** A reader cannot tell why `loeres` and
+   `loeres-device` declare the attribute and the other three do not; nothing records a reason,
+   so it reads as an oversight whether or not it is one.
+3. A measured scope gap, benign: `unsafe-audit` walks only `crates` and `xtask`, so
+   `device-size-reference/` is outside it, and that crate does contain
+   `#[unsafe(no_mangle)]` at `device-size-reference/src/lib.rs` line 111. It is `publish = false`
+   and ships to nobody, and the attribute is deliberate for a size-reference binary.
 
 **Shape.** Three lines in three `lib.rs` files, plus — per F13, since there is no lints table —
 the choice of whether to centralize it. Patch-shaped: it adds nothing a caller can call.
 
-**Recommendation.** Take it. It is the cheapest robustness gain in this list and it is squarely
-on the owner's first axis.
+**Recommendation.** Take it, on reason 2 rather than reason 1: three lines that make five
+published crates say the same thing about themselves. Reason 1 is a true but thin gain, and I do
+not want it carried as the justification after the first one collapsed. Do **not** express this
+as a `[workspace.lints]` entry: `xtask` legitimately contains `unsafe` tokens in
+`unsafe_audit.rs`'s own key list and `device-size-reference` uses `#[unsafe(no_mangle)]`, so a
+workspace-wide lint would have to be unset again in exactly the places it would newly bite.
 
 ### S3 — a doc comment that is false as of today
 
@@ -169,24 +196,29 @@ fixed; they need a commit.
 
 ## 5. The one decision that is the owner's
 
-Everything above is decidable from the tree and I have decided it. One thing is not.
+**Already done, because it was decidable.** Phase III's record now states what RFC 058 landed,
+cites that RFC's own summary lines for it, names `058` in the `RFCs.` field, and says in terms
+why the phase is not `shipped`. The misleading part was never the word on its own; it was the
+word standing alone with the record silent beside it. That silence is gone.
 
-Phase III's remaining half is the front door itself — the thing a user actually touches. The
-sequence file says what may be cut and which phase comes next are **owner authorizations**
-(`rfcs/destination-sequence.md` lines 7-9). So the question is not how to word the record; it is
-whether that door is still coming.
+**What is left is one literal.** Phase III's remaining half is the exit statuses and the front
+door itself — the thing a user actually calls. The sequence file reserves which phase comes next
+to owner authorization (`rfcs/destination-sequence.md` lines 7-9), so:
 
-- **If it is next**, Phase III becomes `scheduled` and names RFC 058 — the first use of a state
-  that has never been exercised (F10), which is itself worth knowing works.
-- **If it is wanted but not next**, it stays `deferred`, names RFC 058, and its body records what
-  `0.26.0` actually landed: not the contract, but the format the contract has to be written on
-  (RFC 058 line 10: "Phase III's contract cannot be written on it").
-- **If it is cut**, that is a larger statement — RFC 047's destination assumes it — and would
-  need its own RFC rather than a line in this file.
+- **If the remainder is next**, the state becomes `scheduled` — the first use of a literal no
+  phase has ever carried (F10), which is itself worth proving works.
+- **If it is wanted but not next**, `deferred` stands as written, and nothing changes.
+- **If it is cut**, that is a larger statement, because RFC 047's destination assumes the door;
+  it would need its own RFC rather than a line in this file.
 
-The cost of not answering: I will take the middle option, since it is true under the widest range
-of futures and reversible in one line. The cost of that default is only that the map stays silent
-about intent, which it already is.
+**Cost of not answering: none now.** The record is true either way, and flipping it later is one
+word. This is no longer blocking, which is the difference between asking and having asked.
+
+**A gap this exposed, not scheduled here.** F17: the three state literals have no defined
+meanings anywhere, so a phase that is partly landed has no literal that is simply true of it.
+Phase III documents its own usage as a workaround. Defining the vocabulary, or admitting a
+fourth literal, is a change to the map's design rather than a defect fix, and belongs in its own
+scope with the owner's answer above in hand.
 
 ## 6. Freeze measurements owed
 
@@ -209,3 +241,20 @@ shipped the **format** the contract requires, and says so at line 10: "Phase III
 cannot be written on it." Both are corrected above. The finding itself survives, because it rests
 on RFC 058 line 8 and line 612 and on Phase III's own body, all three now read rather than
 recalled.
+
+**A third correction, same premise, same cause.** After §1 was written I measured RFC 058's own
+summary (F16) and found that the draft *still* understated it: it said RFC 058 shipped "the
+format the contract requires", when that RFC reports landing three of Phase III's four listed
+elements, one of them quoted from Phase III's own text. Three statements about one RFC in one
+day, each closer than the last, and the first two were written without opening the file — the
+pattern is not carelessness about a filename, it is answering from the shape of a title instead
+of from the document. Corrected in §1, §2 and §5, and the map itself now quotes RFC 058's
+summary lines rather than paraphrasing them.
+
+**A fourth, and the pattern behind all four.** S2's rationale asserted that no gate enforced
+`unsafe`; `unsafe-audit` does, and has all along. Together with the public-API gap that was a
+token-scan artefact, the trait I accused of being undocumented, and RFC 058's title, every one of
+today's errors was a claim about something's **absence** — no documentation, no gate, no such
+scope — made from recollection rather than from a search. Absence is the one kind of claim a
+`grep` settles in a second and memory settles never, so from here an absence claim in a tracked
+document carries the command that established it.

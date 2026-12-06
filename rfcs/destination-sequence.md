@@ -49,10 +49,27 @@ once, in properties a gate asserts, with no application domain named. See RFC 05
 
 **State.** deferred
 **Properties.** A, D, E
-**RFCs.** —
+**RFCs.** 058
 
 Input format, the refusal vocabulary, the exit statuses; its relationship to the conformance
 corpus asserted by a gate rather than resembled.
+
+**Landed by RFC 058 (`0.26.0`)**, in that RFC's own summary at its lines 606-609: the format
+states the class; symmetry of `Q` became a validation dimension; the refusal vocabulary is
+enumerated and asserted against `SolverError` in both directions; and the specified grammar is
+bound to the corpus grammar by one gate — which is this phase's own "asserted by a gate rather
+than resembled". That is three of the four elements listed above.
+
+**Remaining:** the exit statuses, and the door itself. RFC 058 line 611: "It does not ship a
+front door. No `[[bin]]`, no new published crate." A user still cannot call anything, which is
+why this phase is not `shipped`.
+
+**On the state literal.** `deferred` is used here to mean *the remainder has not begun*. RFC 053
+fixes the three literals but defines none of their meanings, so a phase whose work has partly
+landed has no literal that is simply true of it. Whether this becomes `scheduled` turns on
+whether the remainder is authorized next — an owner decision under the advisory clause above,
+not a measurement. Until it is answered, `deferred` plus the two paragraphs above is the
+least-false record, because what landed is stated rather than implied by a single word.
 
 ## Phase IV — identity for what users receive
 
