@@ -33,8 +33,9 @@ execution time.**
   its lines 7 and 8**, with the phase numeral on line 8.
 - `rfcs/destination-sequence.md` Phase III now reads `State. deferred` with `RFCs. 058`. The
   architect corrected that record in the commit preceding this handoff; **do not re-edit it**.
-- `unsafe-audit` (`xtask/src/checks/unsafe_audit.rs`) is a named gate and already scans `crates/`
-  and `xtask/`. All five published crates contain zero `unsafe`.
+- `unsafe-audit` (`xtask/src/checks/unsafe_audit.rs`) is a named gate scanning `crates/` and
+  `xtask/`, but it **reports rather than enforces**: its verdict turns false only on a read
+  error, so findings do not fail it. All five published crates contain zero `unsafe`.
 - `forbid(unsafe_code)` is declared by `crates/loeres/src/lib.rs` and
   `crates/loeres-device/src/lib.rs`, and by neither of the other three published crates.
 - The coverage-assertion pattern to copy is `xtask/src/checks/conformance.rs` line 1667:
@@ -87,10 +88,15 @@ existing crate attributes.
 list and `device-size-reference/src/lib.rs` line 111 uses `#[unsafe(no_mangle)]`, so a
 workspace-wide lint would have to be unset again in the two places it would newly bite.
 
-**Rationale, stated honestly because the first one was withdrawn.** This is not closing an
-unguarded hole — `unsafe-audit` already guards it. It is making five published crates say the
-same thing about themselves, so a reader cannot wonder why two declare the attribute and three
-do not. See the scope document's S2 for the retraction.
+**Rationale — corrected after implementation, by architect review 151 N1.** This paragraph
+first said "this is not closing an unguarded hole — `unsafe-audit` already guards it". That was
+false. `unsafe-audit` sets its verdict to failure only when a file cannot be read; its findings
+are printed and never consulted, so it PASSES with findings present (measured: injecting a real
+`unsafe` into `loeres-cluster` without the attribute took findings from 20 to 22 at exit 0, while
+adding the attribute back makes `cargo check` fail outright). This item **is** closing an
+unguarded hole, and it is the only thing in the tree that makes `unsafe` in these three crates
+fail rather than merely print. The implementation was correct; only the reason recorded here was
+wrong.
 
 ### I3 — remove a count that has already gone false
 

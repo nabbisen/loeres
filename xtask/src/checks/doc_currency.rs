@@ -2350,6 +2350,14 @@ fn governing_scoping_phase_numerals(field: &str) -> Vec<String> {
 /// declaring it in `Governing scoping` stays invisible to this check,
 /// because nothing connects them; this does not assert "all phase claims
 /// are now asserted."
+///
+/// Architect review 151 N2: there is a second invisible class, and it is
+/// the reason the figure above is "two of the three declarations in the
+/// tree" rather than simply "two". RFC 049 *does* name a phase in its
+/// `Governing scoping` field — "RFC 047 **Phase I**" — but cites no path,
+/// so `governing_scoping_phase_numerals`'s conjunction excludes it by
+/// design; see that function's own comment. Phase I already names 049
+/// back, so nothing is wrong today.
 fn governing_scoping_findings(
     files: &[(PathBuf, String)],
     phases: &[DestinationPhase],
@@ -4685,17 +4693,29 @@ mod tests {
         // alone never distinguished "clean" from "root resolution broke
         // and nothing was scanned" — the same vacuity hole the test above
         // this one was once protected from only *indirectly*, by a
-        // sibling test's continued existence. Pin the examined count
-        // before asserting it is clean, in `conformance.rs`'s
-        // `assert_eq!(visited, 52, ...)` shape. This number drifts with
-        // ordinary markdown edits (it rose from 143 between review 150
-        // and this measurement, two new files from this very handoff
-        // among them) — re-measure it rather than incrementing it on
-        // faith.
+        // sibling test's continued existence. Count what was examined
+        // before asserting it is clean.
+        //
+        // Architect review 151 N3: a **floor**, not a census, and the
+        // handoff that specified this asked for the wrong shape. It said
+        // to copy `conformance.rs`'s `assert_eq!(visited, 52, ...)`; that
+        // is right for a curated fixture corpus whose count is a
+        // meaningful fact, and wrong for a file census that ordinary
+        // documentation edits move — 143 became 145 in two days, two of
+        // those files being this release's own handoff and scope
+        // document. The hole guarded here is "scanned nothing"; a filter
+        // inversion would land at the `rfcs/done/` count (63) or at 0.
+        // Both sit far below this floor, so the floor rules out every
+        // failure an exact count would, without failing on each commit
+        // that adds a markdown file and without teaching the next reader
+        // to bump a number on faith.
         let mut paths = Vec::new();
         super::link_audit::collect_md(&root, &mut paths);
         let examined = paths.iter().filter(|p| !is_under_rfcs_done(p)).count();
-        assert_eq!(examined, 145, "current-facing markdown file count drifted");
+        assert!(
+            examined > 100,
+            "only {examined} current-facing markdown files examined, which looks vacuous"
+        );
         let findings = table_cell_findings_under(&root);
         assert!(findings.is_empty(), "{findings:?}");
     }

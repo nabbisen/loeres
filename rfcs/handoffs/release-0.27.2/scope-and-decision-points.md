@@ -33,7 +33,7 @@ that passes none of these is noise, however cheap it looks.
 | F10 | `scheduled` is an allowed state used by **zero** phases, in the file's entire 3-commit history | `rfcs/destination-sequence.md` |
 | F11 | The phase-RFC check returns early for any phase whose state is not `shipped` | `xtask/src/checks/doc_currency.rs` lines 2148-2152 |
 | F12 | `forbid(unsafe_code)` is declared by **2 of 5** published crates; all five contain **zero** `unsafe` | the five `crates/*/src/lib.rs` |
-| F18 | The invariant is **already enforced**: `unsafe-audit` is a named gate scanning `crates/` and `xtask/` | `xtask/src/checks/unsafe_audit.rs` |
+| F18 | `unsafe-audit` scans `crates/` and `xtask/` but **does not enforce**: `ok` is set false only on a read error, so it PASSES with findings (measured: 20 rose to 22, still exit 0) | `xtask/src/checks/unsafe_audit.rs` line 36 |
 | F19 | Only **one** RFC in `rfcs/done/` names a phase in its `Governing scoping` field, and that field is **wrapped across two lines** | `rfcs/done/058-a-format-that-can-state-the-class-we-claim.md` lines 7-8 |
 | F13 | There is no `[workspace.lints]` section and no `missing_docs` setting anywhere | `Cargo.toml`, `crates/` |
 | F14 | A doc comment states "five of this project's own releases were distributed and never published"; the measured count is now **six** | `xtask/src/checks/doc_currency.rs` line 1789 |
@@ -75,36 +75,45 @@ checked this before proposing it, not after.
 `unsafe` today, so **there is no live defect** — this is an unenforced invariant, not a
 vulnerability, and it does not reach users as a bug.
 
-**My first rationale for this item was false, and is retracted.** I wrote that three crates
-"could acquire `unsafe` and no gate would object". A gate would object: `unsafe-audit`
-(`xtask/src/checks/unsafe_audit.rs`, RFC 010) is one of the 20 named gates and scans `crates/`
-and `xtask/` for `unsafe `, `unsafe{`, `unsafe(`, `unsafe impl`, `extern "`, `*const `, `*mut `,
-`from_raw`, `as_ptr(` and `as_mut_ptr(`, over comment- and string-stripped source. The invariant
-is enforced today. I asserted the absence of a check without searching for one.
+**The retraction printed here earlier was itself wrong, and is withdrawn (architect review 151
+N1).** I first wrote that three crates "could acquire `unsafe` and no gate would object", then
+retracted that on finding `unsafe-audit` and asserted "the invariant is enforced today". The
+second statement is the false one. `xtask/src/checks/unsafe_audit.rs` assigns `ok = false` at
+exactly one place, line 36, inside the `Err` arm of reading a file; findings are counted at line
+45, printed, and never consulted by the verdict. **The gate reports. It does not enforce.**
 
-**What is actually left, measured.** Three things, all smaller than the claim I retracted.
+Measured in both directions rather than argued. With a real `unsafe` block injected into
+`crates/loeres-cluster/src/lib.rs` and the attribute removed — the pre-I2 state —
+`unsafe-audit` findings rose from 20 to 22 and it printed **PASS** at exit **0**. Restoring only
+the attribute, with the same `unsafe` still present, makes `cargo check -p loeres-cluster` fail:
+"error: usage of an `unsafe` block". The injected code was reverted and the tree verified clean.
 
-1. The audit is a **token scan**; `forbid(unsafe_code)` is a **compiler** guarantee. The scan's
-   keys are `unsafe ` with a trailing space, `unsafe{` and `unsafe(`, so the token `unsafe`
-   alone at the end of a line matches none of them. That is an evasion rather than a likely
-   accident, and `rustfmt` would normally join it, so the practical exposure is small.
+So the original claim stands and this item is **stronger** than the retraction left it: adding
+the attribute is the only thing in the tree that makes `unsafe` in those three crates fail rather
+than merely print.
+
+**What is actually left, measured.**
+
+1. `forbid(unsafe_code)` is a **compiler** guarantee; `unsafe-audit` is an advisory token scan
+   whose findings do not fail it. Two published crates have the guarantee and three have only the
+   advisory. That is the whole of the gain, and it is not thin.
 2. **The 2-of-5 asymmetry is itself a confusion.** A reader cannot tell why `loeres` and
    `loeres-device` declare the attribute and the other three do not; nothing records a reason,
    so it reads as an oversight whether or not it is one.
-3. A measured scope gap, benign: `unsafe-audit` walks only `crates` and `xtask`, so
-   `device-size-reference/` is outside it, and that crate does contain
-   `#[unsafe(no_mangle)]` at `device-size-reference/src/lib.rs` line 111. It is `publish = false`
-   and ships to nobody, and the attribute is deliberate for a size-reference binary.
+3. A measured scope note, benign: `unsafe-audit` walks only `crates` and `xtask`, so
+   `device-size-reference/` is outside it, and that crate does contain `#[unsafe(no_mangle)]` at
+   `device-size-reference/src/lib.rs` line 111. It is `publish = false` and ships to nobody, and
+   the attribute is deliberate for a size-reference binary.
 
 **Shape.** Three lines in three `lib.rs` files, plus — per F13, since there is no lints table —
 the choice of whether to centralize it. Patch-shaped: it adds nothing a caller can call.
 
-**Recommendation.** Take it, on reason 2 rather than reason 1: three lines that make five
-published crates say the same thing about themselves. Reason 1 is a true but thin gain, and I do
-not want it carried as the justification after the first one collapsed. Do **not** express this
-as a `[workspace.lints]` entry: `xtask` legitimately contains `unsafe` tokens in
-`unsafe_audit.rs`'s own key list and `device-size-reference` uses `#[unsafe(no_mangle)]`, so a
-workspace-wide lint would have to be unset again in exactly the places it would newly bite.
+**Recommendation.** Take it, on reason 1: three lines that convert an advisory scan into a
+compile error for the three published crates that lack it, and incidentally make all five say the
+same thing about themselves. Do **not** express this as a `[workspace.lints]` entry: `xtask`
+legitimately contains `unsafe` tokens in `unsafe_audit.rs`'s own key list and
+`device-size-reference` uses `#[unsafe(no_mangle)]`, so a workspace-wide lint would have to be
+unset again in exactly the places it would newly bite.
 
 ### S3 — a doc comment that is false as of today
 
