@@ -6,7 +6,7 @@
 //! sees the package a user installs, so this gate reads the manifests and the
 //! packaged files directly.
 //!
-//! Assertions, all over the five published crates:
+//! Assertions, all over the six published crates:
 //!
 //! - **Internal requirements** (RFC 036 §2.1): every internal entry in
 //!   `[workspace.dependencies]` requires exactly the workspace version. A `"0"`
@@ -80,6 +80,7 @@ const VALID_CATEGORIES: &[&str] = &[
     "embedded",
     "data-structures",
     "concurrency",
+    "command-line-utilities",
 ];
 
 /// Keyword limits on crates.io.
@@ -107,13 +108,15 @@ const RESERVED_INERT_FEATURES: &[(&str, &str)] = &[
     ("loeres-cluster", "ffi-gateway"),
 ];
 
-/// The five crates that are published, in dependency order (RFC 036 §4.3).
+/// The six crates that are published, in dependency order (RFC 036 §4.3,
+/// extended by RFC 064 S4 for the door).
 const PUBLISHED_CRATES: &[&str] = &[
     "loeres",
     "loeres-backend-static",
     "loeres-backend-std",
     "loeres-device",
     "loeres-cluster",
+    "loeres-cli",
 ];
 
 pub fn run() -> bool {

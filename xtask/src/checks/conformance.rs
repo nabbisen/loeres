@@ -46,13 +46,23 @@ pub fn run(args: &[String]) -> bool {
     for finding in &spec_findings {
         eprintln!("  SPEC/CORPUS: {finding}");
     }
+    // RFC 064 I6 item 4, extending RFC 058 S4's binding: the door's
+    // `[problem]` grammar asserted against the constrained specification,
+    // one-way.
+    let door_grammar_findings = spec_keys::door_grammar_findings();
+    for finding in &door_grammar_findings {
+        eprintln!("  DOOR GRAMMAR: {finding}");
+    }
     // RFC 063 S2: RFC 058 A6.5's symmetry-coverage invariant, moved here
     // from `#[cfg(test)]`-only for the same reason.
     let symmetry_findings = symmetry_coverage_mismatches();
     for finding in &symmetry_findings {
         eprintln!("  SYMMETRY: {finding}");
     }
-    let ok = fixtures_ok && spec_findings.is_empty() && symmetry_findings.is_empty();
+    let ok = fixtures_ok
+        && spec_findings.is_empty()
+        && door_grammar_findings.is_empty()
+        && symmetry_findings.is_empty();
     eprintln!("[conformance] {}", if ok { "PASS" } else { "FAIL" });
     ok
 }

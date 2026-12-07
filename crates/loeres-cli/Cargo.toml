@@ -1,0 +1,33 @@
+[package]
+name = "loeres-cli"
+description = "Loeres command-line front door: read a problem file, solve it, print the answer and the settings used."
+version.workspace       = true
+edition.workspace       = true
+rust-version.workspace  = true
+license.workspace       = true
+authors.workspace       = true
+repository.workspace    = true
+keywords   = ["optimization", "solver", "quadratic", "cli", "qp"]
+categories = ["command-line-utilities", "science", "mathematics"]
+
+# RFC 064 D-b: the crate is `loeres-cli`; the binary a user types is `loeres`.
+# Stated once more, in the install snippet in `README.md`, which `published-metadata`
+# and `doc-currency` both assert against.
+[[bin]]
+name = "loeres"
+path = "src/main.rs"
+
+[features]
+default = []
+
+[dependencies]
+loeres = { workspace = true }
+loeres-cluster = { workspace = true }
+loeres-backend-std = { workspace = true }
+clap = { workspace = true }
+toml = { workspace = true }
+serde = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

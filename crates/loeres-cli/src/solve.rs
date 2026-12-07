@@ -1,0 +1,220 @@
+//! The step the file does not state, and the solve itself (RFC 064 §3.2/§3.3).
+
+use loeres::{
+    BoxBounds, LinearInequalities, MatrixView, QuadraticObjective, QuadraticProgram, RefusalClass,
+    SolverError, VectorView, refusal_class,
+};
+use loeres_backend_std::DenseVector;
+use loeres_cluster::{
+    ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
+    ClusterValidationPolicy, ConstrainedProjectedConfig, ConstrainedSolveRecord,
+    solve_constrained_projected_first_order_dyn,
+};
+
+use crate::read::{Config, Problem};
+
+/// `step_scale`'s origin, printed beside its value (RFC 064 §3.2: "the user
+/// is never left to infer which step produced their answer").
+pub const STEP_SCALE_FROM_FILE: &str = "the file's `[config].step_scale`";
+pub const STEP_SCALE_SUGGESTED: &str = "`suggested_step_scale` (no `step_scale` in `[config]`)";
+
+/// RFC 064 D-c: an all-zero objective has no curvature-derived step, and
+/// guessing one would make a linear objective either fail to converge or
+/// appear to, invisibly to the user who wrote the file.
+pub const ALL_ZERO_OBJECTIVE_DETAIL: &str = "this objective has no curvature (`quadratic` or \
+    `quadratic_diag` is all zero), so there is no safe step to suggest; supply `step_scale` in \
+    `[config]`";
+
+/// RFC 064 §3.3: the process exit numbers a door-side, exhaustive match
+/// assigns to each [`RefusalClass`] -- not a kernel concept, so they live
+/// here rather than in `loeres`.
+pub const EXIT_SOLVED: i32 = 0;
+pub const EXIT_NOT_CONVERGED: i32 = 1;
+pub const EXIT_SCOPE: i32 = 3;
+pub const EXIT_PRECISION: i32 = 4;
+pub const EXIT_OPERATIONAL: i32 = 5;
+
+/// RFC 064 §3.3's table, read the other way: `Scope -> 3, Precision -> 4,
+/// Operational -> 5`. Exhaustive, no wildcard arm -- `RefusalClass` is not
+/// `#[non_exhaustive]`, so a class this match forgot is a compile error.
+#[must_use]
+pub fn exit_status_for_class(class: RefusalClass) -> i32 {
+    match class {
+        RefusalClass::Scope => EXIT_SCOPE,
+        RefusalClass::Precision => EXIT_PRECISION,
+        RefusalClass::Operational => EXIT_OPERATIONAL,
+    }
+}
+
+/// `exit_status_for_class` composed with [`refusal_class`], for a
+/// [`SolverError`] directly.
+#[must_use]
+pub fn exit_status_for_error(error: SolverError) -> i32 {
+    exit_status_for_class(refusal_class(error))
+}
+
+/// A door-format problem borrowing its storage from a [`Problem`], so an
+/// `m = 0` problem (no constraint rows) is representable: unlike
+/// `loeres_backend_std::DenseMatrix`, [`MatrixView`] does not reject a
+/// zero-row matrix.
+struct BorrowedProgram<'a> {
+    quadratic: MatrixView<'a, f64>,
+    linear: VectorView<'a, f64>,
+    lower: VectorView<'a, f64>,
+    upper: VectorView<'a, f64>,
+    constraints: MatrixView<'a, f64>,
+    rhs: VectorView<'a, f64>,
+}
+
+impl<'a> BorrowedProgram<'a> {
+    fn new(problem: &'a Problem) -> Result<Self, SolverError> {
+        Ok(Self {
+            quadratic: MatrixView::from_row_major(&problem.quadratic, problem.n, problem.n)?,
+            linear: VectorView::from_slice(&problem.linear),
+            lower: VectorView::from_slice(&problem.lower),
+            upper: VectorView::from_slice(&problem.upper),
+            constraints: MatrixView::from_row_major(
+                &problem.constraint_matrix,
+                problem.m,
+                problem.n,
+            )?,
+            rhs: VectorView::from_slice(&problem.constraint_rhs),
+        })
+    }
+}
+
+impl<'a> QuadraticObjective<f64> for BorrowedProgram<'a> {
+    type Hessian = MatrixView<'a, f64>;
+    type Linear = VectorView<'a, f64>;
+    fn hessian(&self) -> &Self::Hessian {
+        &self.quadratic
+    }
+    fn linear_term(&self) -> &Self::Linear {
+        &self.linear
+    }
+}
+
+impl<'a> BoxBounds<f64> for BorrowedProgram<'a> {
+    type Bound = VectorView<'a, f64>;
+    fn lower_bounds(&self) -> &Self::Bound {
+        &self.lower
+    }
+    fn upper_bounds(&self) -> &Self::Bound {
+        &self.upper
+    }
+}
+
+impl<'a> LinearInequalities<f64> for BorrowedProgram<'a> {
+    type Constraints = MatrixView<'a, f64>;
+    type Rhs = VectorView<'a, f64>;
+    fn constraint_matrix(&self) -> &Self::Constraints {
+        &self.constraints
+    }
+    fn constraint_rhs(&self) -> &Self::Rhs {
+        &self.rhs
+    }
+}
+
+/// A refusal: the [`SolverError`] that decides the exit status, and the
+/// detail actually printed. `detail` overrides `refusal_vocabulary_case`'s
+/// generic text when the refusal has something more specific to say (D-c's
+/// all-zero objective, for instance); `None` falls back to it.
+pub struct Refusal {
+    pub error: SolverError,
+    pub detail: Option<&'static str>,
+}
+
+/// A completed solve: everything RFC 064 §3.2's output contract requires.
+pub struct Solved {
+    pub x: DenseVector<f64>,
+    pub record: ConstrainedSolveRecord<f64>,
+    pub step_scale: f64,
+    pub step_scale_origin: &'static str,
+}
+
+pub enum Outcome {
+    Solved(Box<Solved>),
+    Refused(Refusal),
+}
+
+/// Build the program, pick `step_scale`, and solve (RFC 064 §3.2/§3.3).
+pub fn solve(problem: &Problem, config: &Config) -> Outcome {
+    let program = match BorrowedProgram::new(problem) {
+        Ok(program) => program,
+        Err(error) => return refused(error),
+    };
+    let shape = match program.shape() {
+        Ok(shape) => shape,
+        Err(error) => return refused(error),
+    };
+
+    let (step_scale, step_scale_origin) = match config.step_scale {
+        Some(value) => (value, STEP_SCALE_FROM_FILE),
+        None => match program.suggested_step_scale() {
+            Ok(value) => (value, STEP_SCALE_SUGGESTED),
+            Err(SolverError::NumericalDomain) => {
+                return Outcome::Refused(Refusal {
+                    error: SolverError::NumericalDomain,
+                    detail: Some(ALL_ZERO_OBJECTIVE_DETAIL),
+                });
+            }
+            Err(error) => return refused(error),
+        },
+    };
+
+    let mut x = match DenseVector::from_vec(problem.initial.clone()) {
+        Ok(x) => x,
+        Err(error) => return refused(error),
+    };
+    let mut workspace = match ClusterConstrainedWorkspace::new(shape.variables, shape.constraints) {
+        Ok(workspace) => workspace,
+        Err(error) => return refused(error),
+    };
+    let context = ClusterExecutionContext::new(
+        ClusterCancellationToken::new(),
+        0,
+        ClusterValidationPolicy::ValidateAllInputs,
+    );
+    let kernel_config = ConstrainedProjectedConfig {
+        max_iterations: config.max_iterations,
+        tolerance: config.tolerance,
+        projection_max_sweeps: config.projection_max_sweeps,
+        projection_tolerance: config.projection_tolerance,
+    };
+
+    match solve_constrained_projected_first_order_dyn(
+        &program,
+        step_scale,
+        &mut x,
+        &mut workspace,
+        &kernel_config,
+        &context,
+    ) {
+        Ok(record) => Outcome::Solved(Box::new(Solved {
+            x,
+            record,
+            step_scale,
+            step_scale_origin,
+        })),
+        Err(error) => refused(error),
+    }
+}
+
+fn refused(error: SolverError) -> Outcome {
+    Outcome::Refused(Refusal {
+        error,
+        detail: None,
+    })
+}
+
+/// RFC 064 A1.2: status `0` requires both the projection to have stayed
+/// under its sweep cap and the terminal violation to be within
+/// `projection_tolerance`; a converged `SolveReport` is not sufficient on
+/// its own.
+#[must_use]
+pub fn reports_success(record: &ConstrainedSolveRecord<f64>, projection_tolerance: f64) -> bool {
+    record.projection_cap_hits == 0 && record.max_constraint_violation <= projection_tolerance
+}
+
+#[cfg(test)]
+mod tests;

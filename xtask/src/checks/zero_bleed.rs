@@ -13,17 +13,29 @@ const FORBIDDEN: &[(&str, &[&str])] = &[
         &[
             "loeres-backend-std",
             "loeres-backend-static",
+            "loeres-cli",
             "loeres-cluster",
             "loeres-device",
         ],
     ),
     (
         "loeres-backend-static",
-        &["loeres-backend-std", "loeres-cluster", "loeres-device"],
+        &[
+            "loeres-backend-std",
+            "loeres-cli",
+            "loeres-cluster",
+            "loeres-device",
+        ],
     ),
-    ("loeres-device", &["loeres-backend-std", "loeres-cluster"]),
-    ("loeres-backend-std", &["loeres-device", "loeres-cluster"]),
-    ("loeres-cluster", &["loeres-device"]),
+    (
+        "loeres-device",
+        &["loeres-backend-std", "loeres-cli", "loeres-cluster"],
+    ),
+    (
+        "loeres-backend-std",
+        &["loeres-device", "loeres-cli", "loeres-cluster"],
+    ),
+    ("loeres-cluster", &["loeres-device", "loeres-cli"]),
 ];
 
 pub fn run() -> bool {

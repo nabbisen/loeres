@@ -158,5 +158,55 @@ pub const fn refusal_vocabulary_case(err: SolverError) -> &'static str {
     }
 }
 
+/// RFC 064 §3.3: which of a front door's three refusal-shaped exit statuses
+/// a [`SolverError`] belongs to. `Scope` and `Precision` are RFC 047
+/// property D's two error-shaped cases; `Operational` covers the
+/// environmental/resource failures outside that vocabulary.
+///
+/// Lives here, not in `loeres-cli`, because `SolverError` is
+/// `#[non_exhaustive]` — exhaustive matching on it is only possible inside
+/// the crate that defines it (RFC 058 A5.1 recorded an implementer meeting
+/// `E0004` the hard way). A door-side `match` would need a wildcard arm,
+/// silently classifying any future variant instead of failing to compile.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum RefusalClass {
+    /// The file or data presented is out of this project's scope.
+    Scope,
+    /// The requested precision is unrepresentable.
+    Precision,
+    /// An environmental or resource failure, not a claim about the input.
+    Operational,
+}
+
+/// The assignment is RFC 064 §3.3's table, copied variant by variant rather
+/// than derived from [`refusal_vocabulary_case`]'s strings: that function
+/// returns eight distinct strings, one of them (for
+/// `UnsupportedProblemStructure`) naming no group at all, so a mapping read
+/// off its prose would misfile exactly the case RFC 058 S1 exists to
+/// produce. `UnsupportedProblemStructure` is `Scope` **by decision**.
+///
+/// Exhaustive, no wildcard arm: adding a `SolverError` variant without
+/// deciding its class is a compile error, the same "no producible refusal
+/// goes unnamed" guarantee `refusal_vocabulary_case` already gives.
+#[inline]
+#[must_use]
+pub const fn refusal_class(err: SolverError) -> RefusalClass {
+    match err {
+        SolverError::InvalidInput
+        | SolverError::DimensionMismatch { .. }
+        | SolverError::InvalidDimension
+        | SolverError::UnsupportedProblemStructure => RefusalClass::Scope,
+        SolverError::NonFiniteInput
+        | SolverError::NumericalDomain
+        | SolverError::Overflow
+        | SolverError::SingularMatrix
+        | SolverError::IllConditioned => RefusalClass::Precision,
+        SolverError::WorkspaceTooSmall
+        | SolverError::Cancelled
+        | SolverError::BackendUnavailable
+        | SolverError::InternalInvariantViolation => RefusalClass::Operational,
+    }
+}
+
 #[cfg(test)]
 mod tests;

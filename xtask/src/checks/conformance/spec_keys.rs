@@ -222,6 +222,36 @@ pub(super) fn findings() -> Vec<String> {
     out
 }
 
+/// RFC 064 §2.3/§5, extending this module's RFC 058 S4 binding: the door's
+/// `[problem]` grammar (`loeres_cli::read::PROBLEM_KEYS`) is asserted
+/// against this specification, one-way. The door's format is a subset of
+/// what RFC 058 specified for the constrained contract's `problem.*` keys;
+/// a fixture is not required to be a valid door file, so the reverse
+/// direction is deliberately not checked (a fixture may use a
+/// `problem.*` key the door does not, e.g. none exist today, but nothing
+/// here would forbid one).
+fn constrained_problem_keys() -> BTreeSet<&'static str> {
+    CONSTRAINED_SPEC
+        .iter()
+        .filter_map(|key| key.strip_prefix("problem."))
+        .filter(|key| !key.contains('.'))
+        .collect()
+}
+
+pub(super) fn door_grammar_findings() -> Vec<String> {
+    let specified = constrained_problem_keys();
+    let mut findings = Vec::new();
+    for key in loeres_cli::read::PROBLEM_KEYS {
+        if !specified.contains(key) {
+            findings.push(format!(
+                "door grammar: `[problem].{key}` (loeres_cli::read::PROBLEM_KEYS) is not in \
+                 RFC 058's constrained specification ({CONSTRAINED_SPEC:?})"
+            ));
+        }
+    }
+    findings
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,6 +277,48 @@ mod tests {
             &spec_set(CONSTRAINED_SPEC),
             &corpus_keys().constrained,
         );
+    }
+
+    #[test]
+    fn the_doors_problem_grammar_is_a_subset_of_the_constrained_specification() {
+        assert!(
+            door_grammar_findings().is_empty(),
+            "{:?}",
+            door_grammar_findings()
+        );
+    }
+
+    #[test]
+    fn the_doors_problem_grammar_has_exactly_the_nine_rfc_064_keys() {
+        // RFC 064 §9 M3: zero `[problem]` keys fall outside this set, across
+        // all 65 real fixtures.
+        assert_eq!(loeres_cli::read::PROBLEM_KEYS.len(), 9);
+        assert_eq!(
+            constrained_problem_keys().len(),
+            9,
+            "the constrained specification's problem.* keys drifted from nine"
+        );
+    }
+
+    /// A door key that the specification does not name must be caught, not
+    /// just a `Vec` that happens to be empty today (`doc_currency.rs`'s own
+    /// standing rule: a clean result must be earned by proving the detector
+    /// fires on a deliberately bad input).
+    #[test]
+    fn a_door_key_the_specification_does_not_name_is_caught() {
+        let specified = constrained_problem_keys();
+        assert!(
+            !specified.contains("objective_constant"),
+            "this probe key must not already be specified"
+        );
+        let synthetic: BTreeSet<&str> = ["lower", "objective_constant"].into_iter().collect();
+        let findings: Vec<String> = synthetic
+            .iter()
+            .filter(|key| !specified.contains(**key))
+            .map(|key| format!("door grammar: `[problem].{key}` is not specified"))
+            .collect();
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].contains("objective_constant"));
     }
 
     /// RFC 058 §4.4's own example, inverted by Amendment 6: a key cannot

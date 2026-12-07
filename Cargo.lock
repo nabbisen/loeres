@@ -3,6 +3,37 @@
 version = 4
 
 [[package]]
+name = "anstyle"
+version = "1.0.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
+
+[[package]]
+name = "clap"
+version = "4.6.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50066ca966813ca8957ee15361752f19424a8ff620dbe9c8993d9f99d99b04b3"
+dependencies = [
+ "clap_builder",
+]
+
+[[package]]
+name = "clap_builder"
+version = "4.6.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
+dependencies = [
+ "anstyle",
+ "clap_lex",
+]
+
+[[package]]
+name = "clap_lex"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
+
+[[package]]
 name = "crossbeam-deque"
 version = "0.8.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -57,25 +88,37 @@ dependencies = [
 
 [[package]]
 name = "loeres"
-version = "0.27.3"
+version = "0.28.0"
 
 [[package]]
 name = "loeres-backend-static"
-version = "0.27.3"
+version = "0.28.0"
 dependencies = [
  "loeres",
 ]
 
 [[package]]
 name = "loeres-backend-std"
-version = "0.27.3"
+version = "0.28.0"
 dependencies = [
  "loeres",
 ]
 
 [[package]]
+name = "loeres-cli"
+version = "0.28.0"
+dependencies = [
+ "clap",
+ "loeres",
+ "loeres-backend-std",
+ "loeres-cluster",
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "loeres-cluster"
-version = "0.27.3"
+version = "0.28.0"
 dependencies = [
  "loeres",
  "loeres-backend-std",
@@ -85,7 +128,7 @@ dependencies = [
 
 [[package]]
 name = "loeres-device"
-version = "0.27.3"
+version = "0.28.0"
 dependencies = [
  "loeres",
  "loeres-backend-static",
@@ -258,11 +301,12 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.27.3"
+version = "0.28.0"
 dependencies = [
  "loeres",
  "loeres-backend-static",
  "loeres-backend-std",
+ "loeres-cli",
  "loeres-cluster",
  "loeres-device",
  "serde",

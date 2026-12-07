@@ -8,6 +8,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use loeres::{RefusalClass, SolverError, refusal_class};
+use loeres_cli::read::{
+    DEFAULT_MAX_ITERATIONS, DEFAULT_PROJECTION_MAX_SWEEPS, DEFAULT_PROJECTION_TOLERANCE,
+    DEFAULT_TOLERANCE,
+};
+use loeres_cli::solve::{
+    EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION, EXIT_SCOPE, EXIT_SOLVED,
+};
+
 use super::check_rfcs::mask_code_spans;
 use super::link_audit;
 
@@ -700,7 +709,167 @@ fn validate_repository() -> Vec<String> {
     );
     check_phase_sequence(&mut errors);
     check_example_guides(&mut errors);
+    check_door_contract(&mut errors);
     errors
+}
+
+// ---------------------------------------------------------------------------
+// RFC 064 I6 item 3: the book's door chapter, asserted against the code.
+// ---------------------------------------------------------------------------
+
+const DOOR_CHAPTER_PATH: &str = "docs/src/cli.md";
+const DOOR_CARGO_TOML_PATH: &str = "crates/loeres-cli/Cargo.toml";
+const DOOR_README_PATH: &str = "crates/loeres-cli/README.md";
+
+/// Every `SolverError` variant, for `door_exit_status_findings`'s split
+/// count. Duplicated from `crates/loeres/src/error/tests.rs`'s own
+/// `all_errors()` rather than imported: that function is test-only and
+/// private to `loeres`, and this file already keeps its own literal problem
+/// corpora elsewhere (RFC 058's precedent for a bounded, hand-verified list).
+const ALL_SOLVER_ERRORS: [SolverError; 13] = [
+    SolverError::DimensionMismatch { lhs: 0, rhs: 0 },
+    SolverError::InvalidDimension,
+    SolverError::InvalidInput,
+    SolverError::NonFiniteInput,
+    SolverError::UnsupportedProblemStructure,
+    SolverError::SingularMatrix,
+    SolverError::IllConditioned,
+    SolverError::NumericalDomain,
+    SolverError::Overflow,
+    SolverError::WorkspaceTooSmall,
+    SolverError::Cancelled,
+    SolverError::BackendUnavailable,
+    SolverError::InternalInvariantViolation,
+];
+
+fn check_door_contract(errors: &mut Vec<String>) {
+    let Some(chapter) = read_required(DOOR_CHAPTER_PATH, errors) else {
+        return;
+    };
+    let Some(manifest) = read_required(DOOR_CARGO_TOML_PATH, errors) else {
+        return;
+    };
+    let Some(readme) = read_required(DOOR_README_PATH, errors) else {
+        return;
+    };
+    errors.extend(door_install_findings(&chapter, &readme, &manifest));
+    errors.extend(door_config_defaults_findings(&chapter));
+    errors.extend(door_exit_status_findings(&chapter));
+}
+
+/// RFC 064 D-b: the crate and the binary differ deliberately, and property
+/// B requires the install snippet to name both correctly, read from the
+/// manifest rather than assumed.
+fn door_install_findings(chapter: &str, readme: &str, manifest: &str) -> Vec<String> {
+    let document = match manifest.parse::<toml::Value>() {
+        Ok(document) => document,
+        Err(error) => {
+            return vec![format!(
+                "DOOR INSTALL: cannot parse {DOOR_CARGO_TOML_PATH}: {error}"
+            )];
+        }
+    };
+    let package_name = document
+        .get("package")
+        .and_then(|package| package.get("name"))
+        .and_then(toml::Value::as_str);
+    let bin_name = document
+        .get("bin")
+        .and_then(toml::Value::as_array)
+        .and_then(|bins| bins.first())
+        .and_then(|bin| bin.get("name"))
+        .and_then(toml::Value::as_str);
+    let (Some(package_name), Some(bin_name)) = (package_name, bin_name) else {
+        return vec![format!(
+            "DOOR INSTALL: {DOOR_CARGO_TOML_PATH} has no [package].name or [[bin]].name"
+        )];
+    };
+
+    let mut findings = Vec::new();
+    let install_line = format!("cargo install {package_name}");
+    for (label, source) in [("the book's cli.md", chapter), (DOOR_README_PATH, readme)] {
+        if !source.contains(&install_line) {
+            findings.push(format!(
+                "DOOR INSTALL: {label} does not say `{install_line}`"
+            ));
+        }
+        if !source.contains(bin_name) {
+            findings.push(format!(
+                "DOOR INSTALL: {label} does not name the installed binary `{bin_name}`"
+            ));
+        }
+    }
+    findings
+}
+
+/// RFC 064 A1.3: the door's `[config]` defaults are its own claim, sourced
+/// from the corpus. Asserted here against the real constants rather than a
+/// transcription of them, so a changed default cannot go stale in the book.
+fn door_config_defaults_findings(chapter: &str) -> Vec<String> {
+    let rows = [
+        format!("| `max_iterations` | `{DEFAULT_MAX_ITERATIONS}` |"),
+        format!("| `tolerance` | `{DEFAULT_TOLERANCE:e}` |"),
+        format!("| `projection_max_sweeps` | `{DEFAULT_PROJECTION_MAX_SWEEPS}` |"),
+        format!("| `projection_tolerance` | `{DEFAULT_PROJECTION_TOLERANCE:e}` |"),
+    ];
+    let mut findings = Vec::new();
+    for row in &rows {
+        if !chapter.contains(row.as_str()) {
+            findings.push(format!(
+                "DOOR CONFIG DEFAULTS: {DOOR_CHAPTER_PATH} does not contain the row `{row}`"
+            ));
+        }
+    }
+    findings
+}
+
+/// RFC 064 §3.3: the book's exit-status table, checked against the real
+/// exit codes and against `refusal_class`'s own split, rather than against
+/// a copy of either.
+fn door_exit_status_findings(chapter: &str) -> Vec<String> {
+    let mut findings = Vec::new();
+    let rows = [
+        (EXIT_SOLVED, "solved, and the convergence claim holds"),
+        (EXIT_NOT_CONVERGED, "not converged"),
+        (2, "usage"),
+        (EXIT_SCOPE, "out of scope"),
+        (EXIT_PRECISION, "unrepresentable precision"),
+        (EXIT_OPERATIONAL, "operational"),
+    ];
+    for (status, meaning_fragment) in rows {
+        let marker = format!("| `{status}` |");
+        let Some(line) = chapter
+            .lines()
+            .find(|line| line.trim_start().starts_with(&marker))
+        else {
+            findings.push(format!(
+                "DOOR EXIT STATUS: {DOOR_CHAPTER_PATH} has no exit-status row for `{status}`"
+            ));
+            continue;
+        };
+        if !line.contains(meaning_fragment) {
+            findings.push(format!(
+                "DOOR EXIT STATUS: {DOOR_CHAPTER_PATH}'s row for `{status}` does not say \
+                 \"{meaning_fragment}\": {line}"
+            ));
+        }
+    }
+
+    let (mut scope, mut precision, mut operational) = (0u32, 0u32, 0u32);
+    for error in ALL_SOLVER_ERRORS {
+        match refusal_class(error) {
+            RefusalClass::Scope => scope += 1,
+            RefusalClass::Precision => precision += 1,
+            RefusalClass::Operational => operational += 1,
+        }
+    }
+    if (scope, precision, operational) != (4, 5, 4) {
+        findings.push(format!(
+            "DOOR EXIT STATUS: refusal_class's split is ({scope}, {precision}, {operational}), \
+             not the (4, 5, 4) the book's three refusal-shaped rows describe"
+        ));
+    }
+    findings
 }
 
 fn workspace_release_marker(errors: &mut Vec<String>) -> Option<String> {

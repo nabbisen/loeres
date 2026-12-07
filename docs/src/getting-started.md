@@ -9,7 +9,9 @@ This chapter clones and builds the repository; it does not add `loeres` as a
 dependency to your own project. If that is what you want, take the dependency
 snippet from the repository's `README.md`
 ([moving-branch navigation](https://github.com/nabbisen/loeres/blob/main/README.md))
-instead.
+instead. If you have your own problem to solve and no wish to write Rust at
+all, the [Command-Line Door](cli.md) is the shorter path: `cargo install
+loeres-cli` and a TOML file are the whole dependency.
 
 ## 1. Install
 
@@ -113,6 +115,7 @@ on such a result, and so should yours.
 
 ## 6. Next steps
 
+- [Command-Line Door](cli.md): solve your own problem with no Rust at all.
 - [Device User Guide](device-user-guide.md): the device path in full.
 - [Cluster User Guide](cluster-user-guide.md): the server path, batching and
   cancellation.

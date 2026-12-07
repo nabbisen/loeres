@@ -4,6 +4,7 @@ members = [
     "crates/loeres",
     "crates/loeres-backend-std",
     "crates/loeres-backend-static",
+    "crates/loeres-cli",
     "crates/loeres-cluster",
     "crates/loeres-device",
     "xtask",
@@ -32,7 +33,7 @@ exclude = [
 # state alone does not establish external registry publication; workspace
 # metadata and CHANGELOG.md define the release-local version baseline.
 [workspace.package]
-version = "0.27.3"
+version = "0.28.0"
 edition = "2024"
 rust-version = "1.85"
 license = "Apache-2.0"
@@ -41,11 +42,12 @@ repository = "https://github.com/nabbisen/loeres"
 
 # Internal path dependencies, so members write `loeres = { workspace = true }`.
 [workspace.dependencies]
-loeres                      = { version = "0.27.3", path = "crates/loeres" }
-loeres-backend-std          = { version = "0.27.3", path = "crates/loeres-backend-std" }
-loeres-backend-static       = { version = "0.27.3", path = "crates/loeres-backend-static" }
-loeres-cluster              = { version = "0.27.3", path = "crates/loeres-cluster" }
-loeres-device               = { version = "0.27.3", path = "crates/loeres-device" }
+loeres                      = { version = "0.28.0", path = "crates/loeres" }
+loeres-backend-std          = { version = "0.28.0", path = "crates/loeres-backend-std" }
+loeres-backend-static       = { version = "0.28.0", path = "crates/loeres-backend-static" }
+loeres-cli                  = { version = "0.28.0", path = "crates/loeres-cli" }
+loeres-cluster              = { version = "0.28.0", path = "crates/loeres-cluster" }
+loeres-device               = { version = "0.28.0", path = "crates/loeres-device" }
 
 # Shared external dependencies. Versions are centralized here; members write
 # `dep = { workspace = true, optional = true }` and add crate-specific features only.
@@ -53,3 +55,9 @@ rayon                       = { version = "1" }
 serde                       = { version = "1", features = ["derive"] }
 tokio                       = { version = "1", default-features = false, features = ["rt"] }
 toml                        = { version = "0.8" }
+# RFC 064 S4: `default-features = false`, `std, help, usage, error-context` only —
+# measured at 4 crates (clap, clap_builder, clap_lex, anstyle), none pulling `derive`.
+# Pinned no looser than the minor: `clap_builder` and `clap_lex` both declare
+# `rust-version = "1.85"`, equal to this workspace's, so a dependency bump can break
+# the `msrv` workflow and the lockfile is what holds it (zero margin, RFC 064 §1).
+clap                        = { version = "4.6", default-features = false, features = ["std", "help", "usage", "error-context"] }

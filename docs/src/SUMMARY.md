@@ -6,6 +6,7 @@
 
 # Users & Integrators
 
+- [Command-Line Door](cli.md)
 - [Cluster User Guide](cluster-user-guide.md)
 - [Device User Guide](device-user-guide.md)
 - [Verification & Evidence](verification.md)

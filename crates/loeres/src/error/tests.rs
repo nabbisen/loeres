@@ -5,7 +5,9 @@
 //! not merely the current code shape.
 
 use crate::diagnostic::{DiagnosticCode, DiagnosticSnapshot};
-use crate::error::{SolverError, error_code_to_str, refusal_vocabulary_case};
+use crate::error::{
+    RefusalClass, SolverError, error_code_to_str, refusal_class, refusal_vocabulary_case,
+};
 
 /// The canonical RFC 003 error set. Pins the public surface: a stray variant
 /// (e.g. a `MaxIterationsReached`) would have to be added here and would also
@@ -182,6 +184,57 @@ fn asymmetric_q_and_both_objective_forms_share_unsupported_problem_structure() {
         refusal_vocabulary_case(SolverError::UnsupportedProblemStructure),
         "both objective forms present, or an asymmetric Q, or a problem outside this class"
     );
+}
+
+#[test]
+fn refusal_class_agrees_with_refusal_vocabulary_case_on_every_variant() {
+    // RFC 064 §3.3: the two classifications must never drift. Both matches
+    // are exhaustive over SolverError (no wildcard arm in either), so this
+    // loop over all_errors() is total, not a list someone must remember to
+    // extend when a fourteenth variant arrives -- both functions would fail
+    // to compile first, and this test would then fail to compile with them.
+    for e in all_errors() {
+        let class = refusal_class(e);
+        let case = refusal_vocabulary_case(e);
+        let expected = if e == SolverError::UnsupportedProblemStructure {
+            // RFC 064 §3.3: this variant's refusal_vocabulary_case text
+            // names no group at all, so it cannot be read off a prefix --
+            // it is `Scope` by decision, recorded here rather than left
+            // implicit in a prefix match.
+            RefusalClass::Scope
+        } else if case.starts_with("an out-of-scope file") {
+            RefusalClass::Scope
+        } else if case.starts_with("an unrepresentable precision") {
+            RefusalClass::Precision
+        } else if case == "operational, not a scope/precision refusal" {
+            RefusalClass::Operational
+        } else {
+            panic!("{e:?}'s refusal_vocabulary_case {case:?} matches no known prefix");
+        };
+        assert_eq!(
+            class, expected,
+            "{e:?} disagrees between refusal_class ({class:?}) and \
+             refusal_vocabulary_case ({case:?})"
+        );
+    }
+}
+
+#[test]
+fn refusal_class_assigns_the_four_five_four_split_rfc_064_tables() {
+    // RFC 064 §3.3's table, pinned by count per class so a reassignment
+    // that keeps the total at 13 but moves a variant between classes still
+    // fails this test.
+    let mut scope = 0;
+    let mut precision = 0;
+    let mut operational = 0;
+    for e in all_errors() {
+        match refusal_class(e) {
+            RefusalClass::Scope => scope += 1,
+            RefusalClass::Precision => precision += 1,
+            RefusalClass::Operational => operational += 1,
+        }
+    }
+    assert_eq!((scope, precision, operational), (4, 5, 4));
 }
 
 #[test]
