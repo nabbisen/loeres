@@ -721,6 +721,10 @@ fn validate_repository() -> Vec<String> {
 const DOOR_CHAPTER_PATH: &str = "docs/src/cli.md";
 const DOOR_CARGO_TOML_PATH: &str = "crates/loeres-cli/Cargo.toml";
 const DOOR_README_PATH: &str = "crates/loeres-cli/README.md";
+/// Pre-cut corrections handoff P2: the front page is a third source the
+/// install line and binary name must hold, since a stranger reads it before
+/// either of the other two.
+const DOOR_ROOT_README_PATH: &str = "README.md";
 
 /// Every `SolverError` variant, for `door_exit_status_findings`'s split
 /// count. Duplicated from `crates/loeres/src/error/tests.rs`'s own
@@ -753,7 +757,15 @@ fn check_door_contract(errors: &mut Vec<String>) {
     let Some(readme) = read_required(DOOR_README_PATH, errors) else {
         return;
     };
-    errors.extend(door_install_findings(&chapter, &readme, &manifest));
+    let Some(root_readme) = read_required(DOOR_ROOT_README_PATH, errors) else {
+        return;
+    };
+    errors.extend(door_install_findings(
+        &chapter,
+        &readme,
+        &root_readme,
+        &manifest,
+    ));
     errors.extend(door_config_defaults_findings(&chapter));
     errors.extend(door_exit_status_findings(&chapter));
 }
@@ -761,7 +773,12 @@ fn check_door_contract(errors: &mut Vec<String>) {
 /// RFC 064 D-b: the crate and the binary differ deliberately, and property
 /// B requires the install snippet to name both correctly, read from the
 /// manifest rather than assumed.
-fn door_install_findings(chapter: &str, readme: &str, manifest: &str) -> Vec<String> {
+fn door_install_findings(
+    chapter: &str,
+    readme: &str,
+    root_readme: &str,
+    manifest: &str,
+) -> Vec<String> {
     let document = match manifest.parse::<toml::Value>() {
         Ok(document) => document,
         Err(error) => {
@@ -788,7 +805,11 @@ fn door_install_findings(chapter: &str, readme: &str, manifest: &str) -> Vec<Str
 
     let mut findings = Vec::new();
     let install_line = format!("cargo install {package_name}");
-    for (label, source) in [("the book's cli.md", chapter), (DOOR_README_PATH, readme)] {
+    for (label, source) in [
+        ("the book's cli.md", chapter),
+        (DOOR_README_PATH, readme),
+        (DOOR_ROOT_README_PATH, root_readme),
+    ] {
         if !source.contains(&install_line) {
             findings.push(format!(
                 "DOOR INSTALL: {label} does not say `{install_line}`"

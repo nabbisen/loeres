@@ -242,12 +242,15 @@ by the architect and the project owner. No workflow in this repository publishes
 development team does not publish.
 
 **Publish from the tag, in a detached worktree, never from `main`** — `Cargo.lock` is
-packaged in all five crates, so a `main` that has moved past the tag would ship different
+packaged in all six crates, so a `main` that has moved past the tag would ship different
 bytes under the version the tag names.
 
 - **Order.** Publish `loeres`, then `loeres-backend-static`, `loeres-backend-std`,
-  `loeres-device` and `loeres-cluster`. A dependent needs its siblings in the registry at
-  the same version first.
+  `loeres-device` and `loeres-cluster`, and publish `loeres-cli` **last**. A dependent needs
+  its siblings in the registry at the same version first — and `loeres-cli` depends on
+  `loeres`, `loeres-backend-std` and `loeres-cluster`, so its tarball cannot even be *built*
+  until those three are in the registry, not merely that publishing it would fail. Allow for
+  index propagation before publishing the sixth.
 - **`cargo publish --dry-run` cannot verify a dependent before its siblings are published.**
   On `0.22.1` it refuses, as it should:
 
@@ -261,10 +264,11 @@ bytes under the version the tag names.
   so no tarball of a dependent can be built before its siblings are published. A dry-run of a
   root crate with no internal dependencies succeeds.
 - **What establishes the packaged set compiles, before publication.** `cargo package -p <crate>
-  --list --offline` needs no registry resolution. For all five crates together it takes about
+  --list --offline` needs no registry resolution. For all six crates together it takes about
   0.14 seconds. The listing shows that the packaged `src/` set is identical to the tracked `src/`
-  set (20, 9, 9, 13 and 25 files at `0.24.1` — a snapshot; the equality itself is what
-  `published-metadata` asserts per commit, not these counts), and that no crate has a `build.rs`. So the published crates'
+  set (20, 9, 9, 13 and 25 files at `0.24.1` — a five-crate snapshot predating `loeres-cli`; the
+  equality itself is what `published-metadata` asserts per commit, not these counts), and that no
+  crate has a `build.rs`. So the published crates'
   compilable content is byte-identical to the workspace members', and the published set compiles
   if `cargo check --workspace --all-features` passes. A separate source check, made by reading the
   sources and not by the listing, found that no source uses `include_str!` or `include_bytes!`.

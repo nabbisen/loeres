@@ -7,6 +7,18 @@ Loeres is a Rust workspace of optimization kernels for constrained quadratic pro
 - **Honest status.** Non-convergence is a status returned in `Ok`; rejected input is an error. Infeasibility is not a status: a heuristic `infeasibility_evidence` field is reported beside it.
 - **Checked, not asserted.** A conformance corpus and a randomized differential test against exact answers gate `cargo xtask check`.
 
+## Command-Line Door
+
+A command-line front door: install it, point it at a TOML problem file, get the answer — no
+Rust, no clone of this repository.
+
+```sh
+cargo install loeres-cli
+```
+
+This installs a binary named `loeres`, not `loeres-cli`. Details:
+[Command-Line Door](docs/src/cli.md).
+
 ## Quick Start
 
 Add the dependency for your path, then solve a problem.
