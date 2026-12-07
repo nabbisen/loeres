@@ -289,7 +289,8 @@ without removing the gap. Recorded, deliberately unscheduled, and now **used twi
 
 ### 7.6 The external design's crate inventory predates the door
 
-`docs/specs/loeres-external-design-v1.md:1460`'s acceptance checklist reads *"Defines all five
+`docs/specs/loeres-external-design-v1.md:1296`'s *Decision* line enumerates the five by name, and
+`:1460`'s acceptance checklist reads *"Defines all five
 required public crates"*. `loeres-cli` is a sixth **published** crate but deliberately not a library
 (§7.4), so whether the external design should define it is a design question, not release mechanics.
 **Not in this cut.** Recorded here so the next reader does not mistake the silence for agreement.
