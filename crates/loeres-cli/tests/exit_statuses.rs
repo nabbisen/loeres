@@ -45,22 +45,34 @@ fn status_0_solved() {
 
 #[test]
 fn status_1_not_converged_under_a1_2_even_though_the_report_converged() {
-    // RFC 064 A1.2: one active halfspace and a sweep cap of 1 is a case
-    // that would have been `0` under "a converged SolveReport is enough"
-    // and is `1` under A1.2's rule (projection_cap_hits must be zero too).
+    // RFC 064 A1.2: `x1 <= 0` always binds; `x1 - 0.001*x2 <= -0.001` is
+    // nearly parallel to it and binds only transiently, while `x2` is still
+    // small early in the outer loop, so Dykstra needs many sweeps on one
+    // early outer iteration but not on the one that actually terminates the
+    // loop. The run below ends feasible (`max_constraint_violation == 0`)
+    // with `SolveReport::status() == Converged` -- the case the old rule
+    // would have called `0` -- yet `projection_cap_hits == 1` from that one
+    // earlier iteration, so A1.2 reports `1`. Found by a grid search over
+    // `step_scale`/`projection_max_sweeps`, not derived in closed form;
+    // verified directly against `loeres_cli::solve::solve` before being
+    // reproduced here through the real binary.
     let path = write_problem(
         "status-1",
         r#"
         [problem]
-        lower = [-10.0]
-        upper = [10.0]
-        quadratic = [2.0]
-        linear = [-2.0]
-        constraint_matrix = [1.0]
-        constraint_rhs = [0.25]
+        lower = [-10.0, -10.0]
+        upper = [10.0, 10.0]
+        quadratic_diag = [1.0, 1.0]
+        center = [0.5, 5.0]
+        constraint_matrix = [1.0, 0.0, 1.0, -0.001]
+        constraint_rhs = [0.0, -0.001]
 
         [config]
-        projection_max_sweeps = 1
+        max_iterations = 5000
+        tolerance = 1e-9
+        step_scale = 0.05
+        projection_max_sweeps = 305
+        projection_tolerance = 1e-9
     "#,
     );
     let status = run(&[path.to_str().unwrap()]);

@@ -86,23 +86,42 @@ fn an_all_zero_objective_is_refused_naming_step_scale() {
 #[test]
 fn a_tight_projection_cap_reports_status_1_even_though_the_report_converged() {
     // RFC 064 A1.2: a converged SolveReport is not sufficient on its own.
-    // One active halfspace and a sweep cap of 1 forces projection_cap_hits > 0.
+    // `x1 <= 0` always binds; `x1 - 0.001*x2 <= -0.001` is nearly parallel to
+    // it and binds only transiently, while `x2` is still small early in the
+    // outer loop -- so Dykstra needs many sweeps on one early outer
+    // iteration but not on the one that terminates the loop. Found by a
+    // grid search over `step_scale`/`projection_max_sweeps` (not derived in
+    // closed form): the run ends feasible with `SolveReport::status() ==
+    // Converged` -- the asserted precondition that makes this the case the
+    // old rule would have called `0` -- yet `projection_cap_hits == 1`, so
+    // `reports_success` must say `false`.
     let problem = Problem {
-        n: 1,
-        m: 1,
-        quadratic: vec![2.0],
-        linear: vec![-2.0],
-        lower: vec![-10.0],
-        upper: vec![10.0],
-        constraint_matrix: vec![1.0],
-        constraint_rhs: vec![0.25],
-        initial: vec![0.0],
+        n: 2,
+        m: 2,
+        quadratic: vec![1.0, 0.0, 0.0, 1.0],
+        linear: vec![-0.5, -5.0],
+        lower: vec![-10.0, -10.0],
+        upper: vec![10.0, 10.0],
+        constraint_matrix: vec![1.0, 0.0, 1.0, -0.001],
+        constraint_rhs: vec![0.0, -0.001],
+        initial: vec![0.0, 0.0],
         initial_is_default: true,
     };
-    let mut config = default_config();
-    config.projection_max_sweeps = 1;
+    let config = Config {
+        max_iterations: 5_000,
+        tolerance: 1e-9,
+        step_scale: Some(0.05),
+        projection_max_sweeps: 305,
+        projection_tolerance: 1e-9,
+    };
     match solve(&problem, &config) {
         Outcome::Solved(solved) => {
+            assert_eq!(
+                solved.record.report.status(),
+                loeres::SolveStatus::Converged,
+                "this case must be the one the old rule would have called `0`"
+            );
+            assert_eq!(solved.record.projection_cap_hits, 1);
             assert!(!reports_success(
                 &solved.record,
                 config.projection_tolerance
