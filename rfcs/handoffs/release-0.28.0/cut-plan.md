@@ -1,0 +1,295 @@
+# Release 0.28.0 — cut plan
+
+**Status.** Proposed by the architect. The cut is the owner's to authorize; publication is
+authorized separately again at the moment it happens (RFC 021 §7, `docs/src/development.md:240-242`).
+
+**Base.** `ab83f02`, tree clean, `cargo xtask check` exit 0 with 21 summary lines.
+
+**Lead RFC.** 064, *a door a stranger can open*, with its Amendment 1. Reviews 152 (No-Go),
+153 and 154 (both Go) are rows `152`-`154` of `rfcs/review-evidence-index.md`.
+
+**Proposed title.** *A door a stranger can open*. Tag message
+`Loeres 0.28.0 — a door a stranger can open`.
+
+---
+
+## 0. How this plan differs from its predecessor, deliberately
+
+`0.27.2`'s plan was built around **not** doing things: its §3 steps 3, 4 and 5 asserted that no RFC
+moves, no version bumps, and `Implemented scope` does not change. **This cut inverts all three.** It
+is the first release since `0.27.0` to move an RFC into `rfcs/done/`, the first minor since
+`0.27.0`, the first to publish since `0.27.0`, the first to publish **six** crates, and the first in
+which a destination-sequence phase completes **on a publication decision rather than on code**.
+
+Reading the predecessor's step list as a template is therefore the single largest risk in this file,
+and §7.1 says so. Two of this plan's steps exist only because a predecessor step inverted.
+
+## 1. Measured facts — `ab83f02`, 2026-12-07
+
+| | Fact | Measured |
+|---|---|---|
+| F1 | Workspace version `0.28.0`; **6** pins at `0.28.0` in `[workspace.dependencies]` | `Cargo.toml:36`, 6 matches |
+| F2 | **8** lockfiles, all carrying `0.28.0` | root, `device-size-reference`, 6 examples |
+| F3 | CHANGELOG top is `## [0.28.0] — unreleased` / `**Release status:** unreleased`, **body empty** | `CHANGELOG.md:14-16` |
+| F4 | All **7** apex files identical: `This tree: 0.28.0`, `Last reconciled: 0.27.2`, `Implemented scope: RFCs 001-046, 048-063` | per-file grep, 7/7 |
+| F5 | `rfcs/accepted/` holds **047 and 064**; `rfcs/done/` holds **63** files, highest `063` | `ls` |
+| F6 | RFC 064's Status line reads `**Status.** Accepted (design frozen 2026-12-07)` | `:3` |
+| F7 | Release table's last row carries version `0.27.2`, shipped 2026-12-07, RFCs `001-046, 048-063` | `docs/src/specifications.md:49` |
+| F8 | Phase III: `State. scheduled`, `RFCs. 058`, and a **"Remaining:** the exit statuses, and the door itself" paragraph | `rfcs/destination-sequence.md` |
+| F9 | The `GOVERNING SCOPING` check scans **only** `rfcs/done/` (`if !is_under_rfcs_done(path) { continue; }`) | `doc_currency.rs:2537` |
+| F10 | `phase_rfc_findings` constrains **only** `shipped` phases; a `scheduled` phase may name any RFC or none | `doc_currency.rs:2325-2331` |
+| F11 | Newest published is **`0.27.0`**; README's **4** dependency minors read `"0.27"`, bound to it by `newest_published_version` | `CHANGELOG.md:118`, `README.md:25,26,29,30` |
+| F12 | The root `README.md` **does not mention `loeres-cli`** — zero matches for `loeres-cli` or `cargo install` | grep |
+| F13 | `docs/src/development.md`'s publication section says **"all five crates"** (`:245`), lists a **five-crate Order** (`:248-249`), and says **"all five crates together"** (`:264`) | grep |
+| F14 | **No gate runs `cargo package`.** The release gate certifies the `git archive` tarball with `tar --list` | `release_gate/package.rs:258`/`:271` call `tar --list`; the only `"cargo"` calls in that file are `--version` at `:526`/`:537` |
+| F15 | `cargo xtask check` exit **0**, **21** summary lines; 868 tests; device `.text+.rodata` **10728** against pinned 10736 | measured |
+| F16 | `origin/main` is at **`fefb2d6`**; **4** commits are local: `140f071`, `79efb03`, `699f3b4`, `ab83f02` | `git rev-list --left-right --count` |
+
+### 1.1 F9 and F10 together are why two edits are inseparable
+
+RFC 064's `Governing scoping` field names Phase III (`:7-8`). By F9 that claim is **invisible today**
+and becomes visible the instant the RFC file moves into `rfcs/done/`. By F10, Phase III naming `064`
+while `scheduled` constrains nothing. So the `done/` move and the Phase III `RFCs.` edit **must be in
+one commit**: the move alone makes the tree red, and the edit alone asserts nothing.
+
+### 1.2 F14 is what keeps the cut from being blocked
+
+`docs/src/development.md:258-262` records that `cargo package` of a dependent **refuses** until its
+siblings are in the registry. `loeres-cli` depends on `loeres`, `loeres-backend-std` and
+`loeres-cluster`, so its tarball cannot be built before they are published at `0.28.0`. If any gate
+packaged crates, this cut could not pass its own gate. F14 measures that none does — the constraint
+binds **§5 only**, where it fixes the publication order.
+
+## 2. What this release contains
+
+- **I1** `loeres::RefusalClass` and `pub const fn refusal_class` — the only addition to a kernel
+  crate's public API, and the reason the door's own `match` can be exhaustive without a wildcard.
+- **I2-I5** `loeres-cli`, publishing a binary named `loeres`: a stated subset of RFC 058's grammar,
+  the settings it used printed back, and six exit statuses.
+- **I6** `published-metadata` at six crates; `zero-bleed` forbidding an edge to the door from all
+  five production crates; three new `doc-currency` door assertions; the door's grammar bound
+  one-way to the constrained contract. **No 21st gate.**
+- **I7** `docs/src/cli.md`, linked twice from `getting-started.md`, plus the crate README.
+- Review 152's N4, closed in `79efb03`: `crates/loeres-cli/src` is now inside `check-public-api`'s
+  `PUBLISHED_SRC`, proven by a probe that the pre-fix gate passed at exit 0.
+- **A1.2 as shipped behaviour:** exit `0` requires the kernel's own `Converged` **and**
+  `projection_cap_hits == 0` **and** `max_constraint_violation <= projection_tolerance`.
+
+## 3. Pre-cut corrections — two defects this plan found, which land before the cut
+
+Separate commit, before step 1. Neither is release mechanics, which is exactly why neither belongs
+inside the cut commit.
+
+**P1 — the publication procedure is wrong for this release (F13).** `docs/src/development.md` is in
+the book, and a reader following its Order **would not publish the door at all**. Fix three sites:
+`:245` "all five crates" → six; `:248-249`'s Order → append `loeres-cli` **last**, with the reason
+(F14/§1.2: its tarball cannot be built until its three siblings are in the registry); `:264` "all
+five crates together" → six, keeping the parenthetical's `0.24.1` file counts labelled as the
+five-crate snapshot they are. **(check)** No gate asserts this prose, so the check is a hand-read
+against the six names in `published_metadata.rs:113-120`.
+
+**P2 — the front door is invisible from the repository's front page (F12).** A release whose point
+is that *"a stranger solves their own problem without writing Rust and without cloning the
+repository"* ships with a README that never names the tool. Add a short section: what it is,
+`cargo install loeres-cli`, the binary's name, and a link to `docs/src/cli.md`. **Extend
+`door_install_findings` to read `README.md` as a third source**, so the claim is held rather than
+merely written — the function already checks the book and the crate README, and adding a source is
+one array entry. **(check)** Prove it fires: break the install line in `README.md`, see
+`DOOR INSTALL` name it, restore, confirm exit 0.
+
+**Cost, stated because P2 is a judgment call and droppable.** Including it adds a README section and
+a gate source to a release that is otherwise frozen; omitting it ships the first published front
+door with no mention on the page most strangers see first. **Do not add a version to the install
+snippet** — a bare `cargo install loeres-cli` carries no version claim, so it creates no fifth site
+under RFC 060 clause 1 and leaves F11's four-site arithmetic untouched. That is what settles RFC 064
+§3.5 item 1, which asked whether the snippet becomes a fifth site: it does not, by construction.
+
+## 4. The cut, in order — each step with the measurement that licenses it
+
+1. **(check)** Re-derive §1's whole table on the base revision. Disagreement is this file's error,
+   corrected here before anything else runs. §6/§7 of two predecessors were wrong while §1 held
+   both times, so this step is cheap and the ones it guards are not.
+2. **`git mv rfcs/accepted/064-*.md rfcs/done/`**, and in the same commit:
+   - RFC 064's Status line (F6) → implemented, **naming Amendment 1**, which A1.5 requires of the
+     move. **Measured: nothing asserts this.** `check-rfcs`'s `status_matches_folder` compares
+     only the Status line's first alphabetic word, which must be `Implemented` for `done/`; it is
+     blind to whether the amendment is named. A1.5's own sentence reads as though `check-rfcs`
+     covers it, and it does not;
+   - `rfcs/README.md`: 064's row from the Accepted table to the Done table, after 063 — the
+     placement defect review 151 found in `0.27.1`'s cut, where `check_readme_index` counts link
+     occurrences and not which table holds them;
+   - `rfcs/destination-sequence.md` Phase III `RFCs.` → `058, 064` (**§1.1: inseparable**).
+   **(check)** `rfcs/accepted/` holds `047` alone; `rfcs/done/` holds **64** files.
+3. **Phase III's prose, in the same commit, but not its `State.`** Rewrite the "Remaining"
+   paragraph (F8): the exit statuses and the door landed by RFC 064 in `0.28.0`, and what remains
+   for `shipped` is **publication**, because the file's own last paragraph says property **A** moves
+   on the publication decision and not on the code. **`State.` stays `scheduled` here** — it becomes
+   `shipped` in §6, after publication is a fact. **(check)** The tagged tree must not contain
+   "Remaining: the exit statuses, and the door itself", which the release itself falsifies.
+4. **`Implemented scope` → `RFCs 001-046, 048-064` in all 7 apex files** (F4), same commit as step 2:
+   the rendered range is checked against `rfcs/done/`'s contents, so the move and this edit fail
+   apart. **(check)** `sort -u` returns one line for each of the three fields across the 7 files.
+   This is where `0.27.2`'s step 5 inverted — it asserted this field must **not** move.
+5. Rename `## [0.28.0] — unreleased` to `## [0.28.0] — <date> — A door a stranger can open`,
+   keeping `**Release status:** unreleased` until §6. **Write the body** — F3 measured it empty.
+   The body must state, and must not exceed: the door and the six exit statuses; that `loeres` gains
+   exactly `RefusalClass` and `refusal_class` and nothing else; that **exit `0` requires the kernel's
+   own convergence claim as well as A1.2's two conditions**, because the first implementation did not
+   and reported a 25%-wrong answer as solved (review 152 B1); that the suite stays at **21** gate
+   lines with **no new gate**; and that `loeres-cli`'s library target is **not a supported API**.
+   **(check)** Exactly one `## [0.28.0]` heading, body longer than the status line. Then read it as a
+   stranger: *"a door a stranger can open"* is only true once published, and that is this step's
+   overstatement risk — the class of A6.4 and review 151 N1.
+6. **(check)** `cargo deny fetch all`, then `cargo xtask check` — **exit 0 and 21 lines**, gated on
+   the exit status directly, never through a pipe. `supply-chain` reads the crates.io index and the
+   advisory database, so a local PASS is only as current as those are.
+7. Commit. **(check)** Tree clean, or step 9 refuses on principle.
+8. **Push `main`** — F16: four commits are local, and a tag pushed against a remote `main` that does
+   not contain them would leave the release page and `ci` reading a tree nobody has. New step; the
+   predecessor never needed it. **(check)** `git rev-list --left-right --count origin/main...HEAD`
+   returns `0 0`.
+9. **(check)** `cargo xtask release-gate --intended-tag 0.28.0`, exit status asserted.
+   `validate_intended_binding` requires the tag to **equal** the workspace version (F1: `0.28.0`)
+   and to **exceed** the apex `Last reconciled` (F4: `0.27.2`). Both hold now, and the second stops
+   holding the moment §6 runs — which is why the apex bump is post-release.
+10. **(check)** Recompute the RFC 028 archive anchor **by hand, three ways**: the compressed
+    archive's bytes, `gunzip -c <archive> | sha256sum`, and `git archive --format=tar <rev> |
+    sha256sum`. The last two must agree, and that value is what the page states. Deliberately not
+    automated (RFC 045 §4).
+11. **(check)** Read the rendered `RELEASE_NOTES.md` **before** tagging. `render_release_notes`
+    copies the CHANGELOG entry verbatim, so a self-reference that reads correctly inside the
+    CHANGELOG can be false on a standalone page.
+12. Tag `0.28.0`, **annotated and signed**, message `Loeres 0.28.0 — a door a stranger can open`.
+    **(check)** The tag peels to the intended revision.
+13. Push the tag.
+14. **(check)** Watch `ci`, `msrv`, `no-std` and the tagged `release-gate` job to **`completed` /
+    `success`**, then the release-page job. Only then is the page a fact. `watch-runs` depends on
+    `gh run list --commit`, measured lagging past six minutes against its 120s window, so a "never
+    registered" FAIL is **a claim about the query before it is a claim about the world** — the
+    `0.27.2` watcher exited 1 for exactly this reason while the world was correct. Cross-check with
+    `gh run list --workflow <name>.yml` on the full 40-character SHA from `git rev-parse`, never a
+    hand-typed one.
+
+## 5. Publication — authorized separately, and irreversible
+
+Runs only after §4 step 14 is green. **This is the step this release exists for**: F11 measures the
+newest published version as `0.27.0`, so until this runs, the door reaches nobody and Phase III's
+own reasoning says property **A** has not moved.
+
+1. **From the tag, in a detached worktree, never from `main`** (`development.md:244`):
+   `Cargo.lock` is packaged, so a `main` that has moved past the tag ships different bytes under the
+   version the tag names.
+2. **Order — six, the sixth forced by §1.2:** `loeres`, `loeres-backend-static`,
+   `loeres-backend-std`, `loeres-device`, `loeres-cluster`, then **`loeres-cli` last**. Each
+   dependent needs its siblings in the registry at `0.28.0` first; `loeres-cli`'s tarball **cannot
+   be built** before `loeres`, `loeres-backend-std` and `loeres-cluster` are there. Allow for index
+   propagation between the fifth and the sixth, and treat a resolution failure on `loeres-cli` as
+   "not yet propagated" before anything else.
+3. **`cargo publish --dry-run -p <crate>` before each real publish**, in the same order and for the
+   same reason: a dry-run of a dependent is itself the propagation check.
+4. **Credentials are not this plan's business.** No step here reads, inspects, writes or looks for a
+   crates.io token in any form. If `cargo publish` fails for a missing or invalid credential, the
+   step **reports the failure and stops** — it does not search for a token or work around the
+   refusal. The owner supplies credentials outside this repository and outside this plan.
+5. **Irreversible.** A published version can be **yanked, never replaced**. There is no step 6 that
+   undoes step 2. Everything in §4 that reads like ceremony is the reason this step is allowed to be
+   short.
+
+## 6. The post-release commit
+
+Runs only after §5 is complete and verified against the registry.
+
+1. CHANGELOG `0.28.0` status → `released (tagged <date>, distributed <date>); published to
+   crates.io`. **(check)** The publication clause is **mandatory in both directions** and is read as
+   the final `"; "`-separated clause, never as a substring, because `not published to crates.io`
+   contains `published to crates.io`. Cited by function, not line: `is_published` and
+   `parse_changelog_release_status` in `xtask/src/checks/doc_currency.rs` — this slice inserted 169
+   lines above them and `0.27.2`'s plan cited a range that has since rotted.
+2. **README's 4 dependency minors → `"0.28"`, in this same commit** (F11). `newest_published_version`
+   reads the CHANGELOG, so step 1 moves the expected minor the instant it lands; these two are
+   **inseparable** in the other direction from `0.27.2`'s step 4, which asserted the minors must
+   **not** move. RFC 060 clause 1.
+3. Release-table row in `docs/src/specifications.md`:
+   `` | `0.28.0` | <distributed date> | 001-046, 048-064 | ``. **(check)** The `Shipped` cell equals
+   the CHANGELOG's **`distributed`** date, and the RFC range is **re-derived from `rfcs/done/`**, not
+   copied from F7's row — `release_table_lineage` requires the last row's version to equal the apex
+   `Last reconciled` and the `Carries RFCs` maximum to be non-decreasing and within apex scope.
+4. Apex `Last reconciled repository release` → `0.28.0` in all **7** files, and `This tree` →
+   **`0.28.1`** in the same commit — RFC 024's inequality is strict, and
+   `development.md:369-370` fixes the placeholder as *the next patch, not a prediction*. Steps 3 and
+   4 are **inseparable**: the table's last row is bound to this field, so either alone fails.
+5. **`rfcs/destination-sequence.md` Phase III `State.` → `shipped`**, and delete step 3's
+   publication-remains sentence. Licensed only now, and only by §5 having happened: F10 then
+   requires `058` and `064` both to resolve in `rfcs/done/`, which step 2 of §4 made true.
+   **(check)** `PHASE STATE` findings empty, and no phase after III claims `shipped` out of order.
+6. Open `## [0.28.1] — unreleased`; workspace version and **6** pins → `0.28.1`; relock all **8**
+   lockfiles. **(check)** The lockfile diff must be **only our own version strings**, zero
+   third-party movement — the shape `0.24.2`, `0.25.0`, `0.27.0`, `0.27.1` and `0.28.0` all
+   produced. Relock **offline** where possible.
+7. **(check)** `cargo xtask check` exit 0, 21 lines. Commit, push, watch CI.
+
+## 7. Risks
+
+### 7.1 The predecessor's step list is the wrong template, and three steps prove it
+
+`0.27.2` §3 steps 3, 4 and 5 asserted *no RFC moves*, *no version bump*, *scope does not move*. Here
+all three invert, and `0.27.2` §4 step 4's *"minors stay at `0.27`"* inverts in §6 step 2. A plan
+written by analogy would assert four things that are now false, and `cargo xtask check` would catch
+only some of them: the Phase III `RFCs.` edit (§1.1) and the `Implemented scope` bump are gated, the
+**Status line naming Amendment 1 is not**, and neither is P1.
+
+**This file was checked by the tree's own instruments, and two of its claims failed.** RFC 063's
+table-cell detector rejected F7's first draft, which embedded a markdown table row inside a table
+cell (`mode B, renders truncated`) — the exact defect class RFC 063 exists to catch, in the plan
+that cites it. And §7.2's publication count was wrong. Both are recorded rather than quietly fixed,
+because a cut plan that claims its predecessors' §6 and §7 were wrong owes the same standard to
+itself.
+
+### 7.2 Publication is the first since `0.27.0`, and the first of six crates
+
+**Seven** releases have been distributed and not published — `0.21.0`, `0.21.1`, `0.21.2`,
+`0.21.3`, `0.22.0`, `0.27.1`, `0.27.2` — so publishing is the exception in this project's recent
+history rather than the rule, and the muscle for it is correspondingly cold. (`0.20.1` is a
+withdrawn candidate, a different category: never distributed at all.) The six-crate order has never
+been exercised; the five-crate order has, most recently at `0.27.0`.
+
+**This figure was wrong in the first draft of this file**, which said "three" from recollection
+while the measured answer is seven. Recorded because §7.1's whole argument is that a plan's
+statements are claims, and this one was mine.
+
+§5 step 3's dry-runs exist because the sixth crate is the one no previous release has published,
+and because §1.2 makes its tarball unbuildable until the fifth is live.
+
+### 7.3 The title and Phase III both overstate if publication does not happen
+
+*"A door a stranger can open"* and `State. shipped` are both claims about reach, not about code.
+§4 step 5 writes the title into the CHANGELOG **before** §5 runs, and §6 step 5 holds the state
+change **until after** it. If publication is deferred after tagging, the CHANGELOG title is an
+overstatement already in the product and the correct repair is a `0.28.1` that says so — not an
+edit to a released entry. The cheaper alternative is to title the release for the code
+(*"the exit statuses, and the door itself"*) and let §6 add the reach. **I recommend the current
+title and accept the risk**, because the release will be published in the same session, but the
+owner may prefer the cheaper one.
+
+### 7.4 `loeres-cli`'s library target is published surface nobody designed
+
+Accepted in review 153 §9 on two conditions, both met: the crate doc and README now disclaim it, and
+N4 brought it inside `check-public-api`. It remains true that `cargo add loeres-cli` offers a
+stranger `read::read`, `solve::solve` and friends. Pre-1.0 bounds the obligation; `0.28.0` is where
+that surface first becomes real, and the first slice that wants it narrower should say so before
+`1.0`.
+
+### 7.5 F17 ships again
+
+The three phase-state literals still have no defined meanings (`deferred`, `scheduled`, `shipped`);
+RFC 053 fixes the set and defines none. Phase III's two explanatory paragraphs exist because no
+literal is simply true of a part-landed phase, and §6 step 5 removes the need for one of them
+without removing the gap. Recorded, deliberately unscheduled, and now **used twice** — once for
+`scheduled` in `0.27.2` and once for `shipped` here.
+
+### 7.6 The external design's crate inventory predates the door
+
+`docs/specs/loeres-external-design-v1.md:1460`'s acceptance checklist reads *"Defines all five
+required public crates"*. `loeres-cli` is a sixth **published** crate but deliberately not a library
+(§7.4), so whether the external design should define it is a design question, not release mechanics.
+**Not in this cut.** Recorded here so the next reader does not mistake the silence for agreement.
