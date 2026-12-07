@@ -21,6 +21,81 @@ public API is permitted in a minor by Semver 2.0.0 clause 7, and it is a stabili
 **incurred rather than avoided** — RFC 058 A5.1 made that point about its own two new symbols and
 it applies again here, so it is stated rather than left to be noticed.
 
+## 0.1 Amendment 1 (2026-12-07)
+
+**Defect.** §3.1 states that `[config]` is optional and that *"each default is stated normatively
+in the book"*. Measured while writing the implementation handoff, which is a measurement pass and
+not a transcription: the library states that **there is no default**, and §3.1 owed an account of
+what the door's own defaults then are. **Change.** §3.1's defaults are named and sourced, and a
+normative success condition is added that makes stating them legitimate. **Reason.** RFC 047 §4:
+no claim without a gate. A default is a claim the user acts on without reading it.
+
+### A1.1 What was measured
+
+1. `ConstrainedProjectedConfig<S>` derives **`Clone, Copy, Debug` and nothing else** — there is no
+   `Default` impl anywhere in `crates/loeres-cluster/`. Its four fields are exactly §3.1's four
+   non-`step_scale` `[config]` keys: `max_iterations`, `tolerance`, `projection_max_sweeps`,
+   `projection_tolerance`.
+2. `projection_max_sweeps`'s own doc comment is explicit: *"**The cap must suit
+   `projection_tolerance`.** Dykstra converges linearly at a rate set by the angles between
+   constraint normals, so tight tolerances need far more sweeps than loose ones (roughly 2700 at
+   `1e-12` on the review-054 polytope). **There is no default**; a cap that is too small is not an
+   error, it is reported as `projection_cap_hits > 0` and a non-zero `max_constraint_violation`."*
+
+So **every default the door states is the door's own claim**, not a value it inherits — and the one
+the library singles out has a failure mode that is *silent by design*: a too-small cap returns an
+answer that violates the user's constraints, with the evidence in two fields nobody is obliged to
+read.
+
+### A1.2 The success condition that makes a default legitimate
+
+Added to §3.1 as normative:
+
+> **The door reports status `0` only if `projection_cap_hits == 0` and `max_constraint_violation
+> <= projection_tolerance`.** Otherwise it reports status `1`, prints both numbers, and names
+> `projection_max_sweeps` and `projection_tolerance` as the two keys that bound them.
+
+This is what reconciles a stated default with the library's *"there is no default"*. The library's
+sentence is about the **value**, and it is right: the door cannot know the geometry. What the door
+can guarantee is that **an inadequate default becomes a refusal rather than a wrong answer**, and
+that is assertable, which is what RFC 047 §4 demands of a claim.
+
+`max_constraint_violation` is printed on **every** run, success included. It is the user's evidence
+that the answer they were given satisfies the constraints they wrote, and property **B** is the
+reason it is not printed only on failure.
+
+### A1.3 The defaults, sourced rather than chosen
+
+Measured over the corpus on 2026-12-07 and stated so a reader can see they were not invented:
+
+| key | default | corpus support |
+|---|---|---|
+| `max_iterations` | `5000` | 48 of 65 fixtures |
+| `tolerance` | `1e-10` | 31 of 65, against `1e-12` at 21 and `1e-6` at 13 |
+| `projection_max_sweeps` | `100000` | **51 of the 52** fixtures that have constraints; the 52nd uses `300` |
+| `projection_tolerance` | `1e-10` | 31 of 52, against `1e-13` at 21 |
+
+The pairing is consistent rather than coincidental: `100000` sweeps is used with both
+`projection_tolerance` values, including the tight `1e-13`, which is the case the library's doc
+comment warns needs the most sweeps.
+
+### A1.4 `infeasibility_evidence` is not surfaced
+
+`ConstrainedSolveRecord` carries `infeasibility_evidence: bool`, and the door **does not print it,
+report it, or map it to a status**. Its own doc comment disqualifies it: *"not a status and not a
+proof"*, and *"wrong in **both** directions"* — set for only 15% to 45% of random infeasible
+polytopes depending on the cap, and set on *feasible* problems in a measured fraction of
+near-parallel and thin-sliver trials. A line saying *"your constraints may be infeasible"* that is
+wrong in both directions is a claim without a gate and the confusion property **D** forbids. Noted
+here so its absence from the output is a decision rather than an oversight.
+
+### A1.5 Scope of this amendment
+
+§3.1's `[config]` paragraph and §3.2's output requirements only. No property is restated, the exit
+statuses are untouched, and §9's four measurements stand. This RFC remains **Accepted (design
+frozen 2026-12-07)**; when it moves to `rfcs/done/`, its Status line must name this amendment, as
+RFC 000's rule requires and `check-rfcs` asserts for `done/`.
+
 ## 1. Summary
 
 Property **A** — *"A stranger solves **their own** problem without writing Rust and without
@@ -132,7 +207,11 @@ rhs }`.
 `[config]` is **optional and every key in it is optional**: `max_iterations`, `tolerance`,
 `step_scale`, `projection_max_sweeps`, `projection_tolerance`. Each default is stated normatively
 in the book and **printed in the output**, so the run is reproducible from what the user sees
-rather than from what they remember.
+rather than from what they remember. **The defaults are the door's own claim, not the library's —
+there is no `Default` impl — and they are legitimate only under the success condition
+`## 0.1 Amendment 1` adds:** status `0` requires `projection_cap_hits == 0` and
+`max_constraint_violation <= projection_tolerance`, so an inadequate default becomes a refusal
+rather than a wrong answer. A1.3 sources each value.
 
 **Unknown keys are refused, not ignored.** A misspelled key that is silently dropped gives the user
 a confident answer to a problem they did not pose, which is the confusion property **D** forbids.
