@@ -9,15 +9,13 @@ Loeres is a Rust workspace of optimization kernels for constrained quadratic pro
 
 ## Command-Line Door
 
-A command-line front door: install it, point it at a TOML problem file, get the answer — no
-Rust, no clone of this repository.
+A command-line front door: install it, point it at a TOML problem file, get the answer — no Rust, no clone of this repository.
 
 ```sh
 cargo install loeres-cli
 ```
 
-This installs a binary named `loeres`, not `loeres-cli`. Details:
-[Command-Line Door](docs/src/cli.md).
+This installs a binary named `loeres`, not `loeres-cli`. Details: [Command-Line Door](docs/src/cli.md).
 
 ## Quick Start
 
