@@ -19,6 +19,7 @@ const PUBLISHED_SRC: &[&str] = &[
     "crates/loeres-backend-std/src",
     "crates/loeres-device/src",
     "crates/loeres-cluster/src",
+    "crates/loeres-cli/src",
 ];
 
 const FORBIDDEN_PUBLIC_TOKENS: &[&str] = &[
@@ -46,7 +47,7 @@ pub fn run() -> bool {
     ok
 }
 
-/// `EMPTY PUBLIC MODULE` (RFC 055 §3) — every `pub mod <name>;` in the five published
+/// `EMPTY PUBLIC MODULE` (RFC 055 §3) — every `pub mod <name>;` in the six published
 /// crates' `src` trees (`PUBLISHED_SRC`), outside `tests.rs`, must resolve to
 /// `<name>.rs` or `<name>/mod.rs` relative to the declaring file's own module
 /// directory, and that file must declare at least one public item. A declaration
@@ -60,7 +61,7 @@ pub fn run() -> bool {
 /// **Limits, measured rather than assumed.** This does not handle an inline
 /// `pub mod x { .. }` block, nor a module whose only public surface is a `pub use`
 /// re-export — resolving either correctly would need parsing, not a line scan.
-/// Neither shape exists among this project's 30 `pub mod` declarations today, so
+/// Neither shape exists among the 29 `pub mod` declarations in `PUBLISHED_SRC` today, so
 /// the simple form is implemented and neither limit is worked around.
 fn audit_empty_public_modules() -> bool {
     eprintln!("[check-public-api] scanning for empty public modules");
