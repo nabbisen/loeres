@@ -7,7 +7,7 @@
 //! |---|---|
 //! | `0` | solved, and the convergence claim holds |
 //! | `1` | not converged -- a first-class answer, not a failure of the tool |
-//! | `2` | usage -- `clap`'s own, inherited rather than set |
+//! | `2` | usage -- `clap`'s own for a malformed invocation, or this binary's own for a `FILE` that does not exist |
 //! | `3` | out of scope |
 //! | `4` | unrepresentable precision |
 //! | `5` | operational |
@@ -16,7 +16,7 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-use loeres::{VectorAccess, refusal_vocabulary_case};
+use loeres::{VectorAccess, error_code_to_str, refusal_vocabulary_case};
 use loeres_cli::{cli, read, solve};
 
 use solve::Outcome;
@@ -34,7 +34,18 @@ fn run(path: &Path) -> i32 {
         Ok(source) => source,
         Err(error) => {
             eprintln!("loeres: cannot read {}: {error}", path.display());
-            return solve::EXIT_OPERATIONAL;
+            // RFC 064 §3.3's "decided by" column for status `2` names "the
+            // argument parser"; its meaning column names "the command line
+            // itself was wrong" -- a path that does not exist is exactly
+            // that, the commonest mistake a stranger makes, and must not
+            // be grouped with the tool's own faults (architect review 152
+            // §8). Every other read error (permissions, I/O) is
+            // environmental and stays `5`.
+            return if error.kind() == std::io::ErrorKind::NotFound {
+                solve::EXIT_FILE_NOT_FOUND
+            } else {
+                solve::EXIT_OPERATIONAL
+            };
         }
     };
 
@@ -53,10 +64,13 @@ fn run(path: &Path) -> i32 {
 
     match solve::solve(&problem, &config) {
         Outcome::Refused(refusal) => {
+            // A kernel-originated refusal with no door-side detail names
+            // its own error code rather than repeating the class phrase
+            // already in the parenthetical (architect review 152 §4, N2).
             let detail = refusal
                 .detail
                 .map(str::to_owned)
-                .unwrap_or_else(|| refusal_vocabulary_case(refusal.error).to_owned());
+                .unwrap_or_else(|| error_code_to_str(refusal.error).to_owned());
             eprintln!(
                 "loeres: refused ({}): {detail}",
                 refusal_vocabulary_case(refusal.error)
@@ -64,6 +78,10 @@ fn run(path: &Path) -> i32 {
             solve::exit_status_for_error(refusal.error)
         }
         Outcome::Solved(solved) => {
+            let converged = matches!(
+                solved.record.report.status(),
+                loeres::SolveStatus::Converged
+            );
             let success = solve::reports_success(&solved.record, config.projection_tolerance);
             print_settings(
                 &config,
@@ -84,11 +102,41 @@ fn run(path: &Path) -> i32 {
                 println!("status = 0 (solved)");
                 solve::EXIT_SOLVED
             } else {
-                println!(
-                    "status = 1 (not converged): projection_cap_hits = {}; bounded by \
-                     `[config].projection_max_sweeps` and `[config].projection_tolerance`",
-                    solved.record.projection_cap_hits
-                );
+                // A1.2 requires both numbers to be printed, but status `1`
+                // can be reached three distinct ways and each names a
+                // different pair of keys -- attributing it to a cause that
+                // did not happen leaves a stranger raising the wrong one
+                // (architect review 152 §3, N1).
+                let mut causes = Vec::new();
+                if !converged {
+                    causes.push(format!(
+                        "the outer loop did not stabilize within `[config].max_iterations` \
+                         = {} and `[config].tolerance` = {:e} ({} iteration(s) executed)",
+                        config.max_iterations,
+                        config.tolerance,
+                        solved.record.report.iterations_executed()
+                    ));
+                }
+                if solved.record.projection_cap_hits > 0 {
+                    causes.push(format!(
+                        "`[config].projection_max_sweeps` = {} was reached on {} \
+                         projection step(s)",
+                        config.projection_max_sweeps, solved.record.projection_cap_hits
+                    ));
+                }
+                if solved.record.max_constraint_violation > config.projection_tolerance {
+                    causes.push(format!(
+                        "the terminal violation {:e} exceeds `[config].projection_tolerance` \
+                         = {:e}",
+                        solved.record.max_constraint_violation, config.projection_tolerance
+                    ));
+                }
+                let label = if converged {
+                    "converged, but refused"
+                } else {
+                    "not converged"
+                };
+                println!("status = 1 ({label}): {}", causes.join("; "));
                 solve::EXIT_NOT_CONVERGED
             }
         }

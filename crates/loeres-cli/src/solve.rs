@@ -2,7 +2,7 @@
 
 use loeres::{
     BoxBounds, LinearInequalities, MatrixView, QuadraticObjective, QuadraticProgram, RefusalClass,
-    SolverError, VectorView, refusal_class,
+    SolveStatus, SolverError, VectorView, refusal_class,
 };
 use loeres_backend_std::DenseVector;
 use loeres_cluster::{
@@ -30,6 +30,14 @@ pub const ALL_ZERO_OBJECTIVE_DETAIL: &str = "this objective has no curvature (`q
 /// here rather than in `loeres`.
 pub const EXIT_SOLVED: i32 = 0;
 pub const EXIT_NOT_CONVERGED: i32 = 1;
+/// `clap`'s own usage-error exit, inherited rather than set for a malformed
+/// invocation -- and, by decision (architect review 152 §8), also what
+/// `main.rs` returns directly for a `FILE` path that does not exist: a
+/// mistyped filename is the commonest mistake a stranger makes, and
+/// grouping it with `EXIT_OPERATIONAL`'s environmental failures would
+/// invite a retry that cannot help. Status `2` therefore now has two
+/// producers, not one.
+pub const EXIT_FILE_NOT_FOUND: i32 = 2;
 pub const EXIT_SCOPE: i32 = 3;
 pub const EXIT_PRECISION: i32 = 4;
 pub const EXIT_OPERATIONAL: i32 = 5;
@@ -153,8 +161,13 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
         None => match program.suggested_step_scale() {
             Ok(value) => (value, STEP_SCALE_SUGGESTED),
             Err(SolverError::NumericalDomain) => {
+                // RFC 064 D-c: an all-zero objective is a limit on what the
+                // door accepts (D-c's "extent rule is scoped as its own
+                // later slice"), not a claim that *this* precision cannot
+                // be represented -- `UnsupportedProblemStructure` (exit `3`),
+                // not the kernel's own `NumericalDomain` (exit `4`).
                 return Outcome::Refused(Refusal {
-                    error: SolverError::NumericalDomain,
+                    error: SolverError::UnsupportedProblemStructure,
                     detail: Some(ALL_ZERO_OBJECTIVE_DETAIL),
                 });
             }
@@ -207,13 +220,20 @@ fn refused(error: SolverError) -> Outcome {
     })
 }
 
-/// RFC 064 A1.2: status `0` requires both the projection to have stayed
-/// under its sweep cap and the terminal violation to be within
-/// `projection_tolerance`; a converged `SolveReport` is not sufficient on
-/// its own.
+/// RFC 064 A1.2: status `0` requires `SolveReport::status() ==
+/// SolveStatus::Converged` **and** that the projection stayed under its
+/// sweep cap **and** that the terminal violation is within
+/// `projection_tolerance`. A1.2's "only if" states a condition *on top of*
+/// the kernel's own convergence claim, not a replacement for it -- without
+/// `matches!(record.report.status(), SolveStatus::Converged)` here, an
+/// outer loop that exhausted `max_iterations` without ever stabilizing
+/// could still be reported `0`, which is exactly the wrong answer A1.2 was
+/// written to prevent.
 #[must_use]
 pub fn reports_success(record: &ConstrainedSolveRecord<f64>, projection_tolerance: f64) -> bool {
-    record.projection_cap_hits == 0 && record.max_constraint_violation <= projection_tolerance
+    matches!(record.report.status(), SolveStatus::Converged)
+        && record.projection_cap_hits == 0
+        && record.max_constraint_violation <= projection_tolerance
 }
 
 #[cfg(test)]

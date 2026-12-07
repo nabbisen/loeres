@@ -1,6 +1,10 @@
 //! RFC 064 §4: "a test per status, driven by a real file through the real
-//! binary" -- six statuses, six cases, run against the compiled `loeres`
-//! binary rather than against `loeres_cli::solve::Outcome` directly.
+//! binary" -- run against the compiled `loeres` binary rather than against
+//! `loeres_cli::solve::Outcome` directly. Six statuses, and (after architect
+//! review 152) more than one case for statuses `1` and `2`, since each has
+//! more than one real cause: status `1` from an exhausted iteration budget
+//! and from a feasible answer A1.2 still refuses; status `2` from `clap`
+//! and from a missing `FILE`.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -19,11 +23,14 @@ fn write_problem(name: &str, contents: &str) -> PathBuf {
 }
 
 fn run(args: &[&str]) -> std::process::ExitStatus {
+    output(args).status
+}
+
+fn output(args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_loeres"))
         .args(args)
         .output()
         .expect("the real `loeres` binary must run")
-        .status
 }
 
 #[test]
@@ -75,15 +82,86 @@ fn status_1_not_converged_under_a1_2_even_though_the_report_converged() {
         projection_tolerance = 1e-9
     "#,
     );
-    let status = run(&[path.to_str().unwrap()]);
+    let out = output(&[path.to_str().unwrap()]);
     std::fs::remove_file(&path).ok();
-    assert_eq!(status.code(), Some(1));
+    assert_eq!(out.status.code(), Some(1));
+    // N1 (architect review 152 §3): attributed to its real cause, the
+    // sweep cap, and labelled "converged" rather than "not converged"
+    // since the kernel's own status is Converged here.
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let status_line = stdout
+        .lines()
+        .find(|line| line.starts_with("status ="))
+        .expect("the status line must be printed");
+    assert!(
+        status_line.contains("status = 1 (converged, but refused)"),
+        "{stdout}"
+    );
+    assert!(
+        status_line.contains("`[config].projection_max_sweeps`"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn status_1_exhausted_iteration_budget_is_not_converged() {
+    // Architect review 152 §2 (B1): the one status-1 cause the handoff's
+    // "a test per status" did not pin -- an outer loop that exhausts
+    // `max_iterations` without ever stabilizing. Before the fix,
+    // `reports_success` never read `SolveReport::status()` and this file
+    // reported `0` with a wrong answer; `max_iterations = 1` guarantees the
+    // outer loop cannot stabilize from the default initial point.
+    let path = write_problem(
+        "status-1-exhausted",
+        r#"
+        [problem]
+        lower = [0.0]
+        upper = [1.0]
+        quadratic = [2.0]
+        linear = [-1.0]
+
+        [config]
+        max_iterations = 1
+        tolerance = 1e-14
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(1));
+    // N1: attributed to the exhausted budget, naming `max_iterations` and
+    // `tolerance`, not the sweep cap (which was never hit here).
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let status_line = stdout
+        .lines()
+        .find(|line| line.starts_with("status ="))
+        .expect("the status line must be printed");
+    assert!(
+        status_line.contains("status = 1 (not converged)"),
+        "{stdout}"
+    );
+    assert!(status_line.contains("max_iterations"), "{stdout}");
+    assert!(!status_line.contains("was reached on"), "{stdout}");
 }
 
 #[test]
 fn status_2_usage_is_claps_own() {
     // No FILE argument at all: a usage error before any file is read.
     let status = run(&[]);
+    assert_eq!(status.code(), Some(2));
+}
+
+#[test]
+fn status_2_missing_file_is_this_binarys_own() {
+    // Architect review 152 §8: a `FILE` that does not exist is the
+    // commonest mistake a stranger makes with this tool, and must not be
+    // grouped with `EXIT_OPERATIONAL`'s environmental failures.
+    let mut path = std::env::temp_dir();
+    path.push(format!(
+        "loeres-cli-exit-status-test-status-2-does-not-exist-{}.toml",
+        std::process::id()
+    ));
+    assert!(!path.exists(), "the probe path must not already exist");
+    let status = run(&[path.to_str().unwrap()]);
     assert_eq!(status.code(), Some(2));
 }
 
@@ -107,15 +185,17 @@ fn status_3_out_of_scope() {
 
 #[test]
 fn status_4_unrepresentable_precision() {
-    // RFC 064 D-c: an all-zero objective has no curvature-derived step.
+    // RFC 064's `NonFiniteInput` -> `Precision`: an all-zero objective
+    // moved to status `3` (architect review 152 §5, N3), so this case must
+    // be a refusal the kernel itself still classifies as precision.
     let path = write_problem(
         "status-4",
         r#"
         [problem]
         lower = [0.0]
         upper = [1.0]
-        quadratic = [0.0]
-        linear = [-1.0]
+        quadratic = [1.0]
+        linear = [inf]
     "#,
     );
     let status = run(&[path.to_str().unwrap()]);
@@ -125,14 +205,16 @@ fn status_4_unrepresentable_precision() {
 
 #[test]
 fn status_5_operational() {
-    // A path that does not exist: an environmental failure, not a claim
-    // about the problem's content.
+    // A directory, not a file: a genuine environmental read failure, not a
+    // claim about the problem's content and not the missing-file case
+    // (architect review 152 §8), which is now status `2` of its own.
     let mut path = std::env::temp_dir();
     path.push(format!(
-        "loeres-cli-exit-status-test-status-5-does-not-exist-{}.toml",
+        "loeres-cli-exit-status-test-status-5-directory-{}",
         std::process::id()
     ));
-    assert!(!path.exists(), "the probe path must not already exist");
+    std::fs::create_dir(&path).expect("create a scratch directory");
     let status = run(&[path.to_str().unwrap()]);
+    std::fs::remove_dir(&path).ok();
     assert_eq!(status.code(), Some(5));
 }

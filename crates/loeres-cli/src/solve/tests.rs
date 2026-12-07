@@ -63,19 +63,18 @@ fn a_file_supplied_step_scale_is_reported_with_its_own_origin() {
 
 #[test]
 fn an_all_zero_objective_is_refused_naming_step_scale() {
-    // RFC 064 D-c.
+    // RFC 064 D-c: a limit on what the door accepts (scope), not a claim
+    // that this precision cannot be represented -- architect review 152
+    // §5 (N3).
     let mut problem = unconstrained_problem();
     problem.quadratic = vec![0.0];
     problem.linear = vec![-1.0];
     let config = default_config();
     match solve(&problem, &config) {
         Outcome::Refused(refusal) => {
-            assert_eq!(refusal.error, SolverError::NumericalDomain);
-            assert_eq!(
-                loeres::refusal_class(refusal.error),
-                RefusalClass::Precision
-            );
-            assert_eq!(exit_status_for_error(refusal.error), EXIT_PRECISION);
+            assert_eq!(refusal.error, SolverError::UnsupportedProblemStructure);
+            assert_eq!(loeres::refusal_class(refusal.error), RefusalClass::Scope);
+            assert_eq!(exit_status_for_error(refusal.error), EXIT_SCOPE);
             let detail = refusal.detail.expect("D-c must name step_scale");
             assert!(detail.contains("step_scale"), "{detail}");
         }

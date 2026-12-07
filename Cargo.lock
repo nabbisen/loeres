@@ -112,7 +112,6 @@ dependencies = [
  "loeres",
  "loeres-backend-std",
  "loeres-cluster",
- "serde",
  "toml",
 ]
 

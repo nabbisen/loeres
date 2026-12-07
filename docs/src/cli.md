@@ -109,7 +109,7 @@ needed more sweeps from an outer loop that needed more iterations.
 |---|---|---|
 | `0` | solved, and the convergence claim holds | the solve |
 | `1` | not converged — a first-class answer, not a failure of the tool | the solve |
-| `2` | usage — the command line itself was wrong, before any file was read | the argument parser |
+| `2` | usage — the command line itself was wrong, or `FILE` names no file | the argument parser, or this binary for a missing `FILE` |
 | `3` | out of scope | the error's classification |
 | `4` | unrepresentable precision | the error's classification |
 | `5` | operational | the error's classification |

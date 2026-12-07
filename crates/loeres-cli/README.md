@@ -7,6 +7,10 @@ every setting used.
 - **Environment:** `std`. Depends on `loeres`, `loeres-cluster` and
   `loeres-backend-std`.
 - **Status:** Active (RFC 064, v0.28.0).
+- **Library surface:** this crate also exposes a library target, but only
+  so this repository's own gates can assert its strings and defaults
+  against the real code. It is **not** a supported library API; the
+  binary is the crate's entire purpose.
 
 ## Install
 

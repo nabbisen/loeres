@@ -26,7 +26,6 @@ loeres-cluster = { workspace = true }
 loeres-backend-std = { workspace = true }
 clap = { workspace = true }
 toml = { workspace = true }
-serde = { workspace = true }
 
 [package.metadata.docs.rs]
 all-features = true
