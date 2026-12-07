@@ -14,7 +14,8 @@ use loeres_cli::read::{
     DEFAULT_TOLERANCE,
 };
 use loeres_cli::solve::{
-    EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION, EXIT_SCOPE, EXIT_SOLVED,
+    EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION, EXIT_SCOPE,
+    EXIT_SOLVED,
 };
 
 use super::check_rfcs::mask_code_spans;
@@ -831,7 +832,7 @@ fn door_exit_status_findings(chapter: &str) -> Vec<String> {
     let rows = [
         (EXIT_SOLVED, "solved, and the convergence claim holds"),
         (EXIT_NOT_CONVERGED, "not converged"),
-        (2, "usage"),
+        (EXIT_FILE_NOT_FOUND, "usage"),
         (EXIT_SCOPE, "out of scope"),
         (EXIT_PRECISION, "unrepresentable precision"),
         (EXIT_OPERATIONAL, "operational"),

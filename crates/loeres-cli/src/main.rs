@@ -52,29 +52,32 @@ fn run(path: &Path) -> i32 {
     let (problem, config) = match read::read(&source) {
         Ok(parsed) => parsed,
         Err(error) => {
-            let solver_error = error.as_solver_error();
-            eprintln!(
-                "loeres: refused ({}): {}",
-                refusal_vocabulary_case(solver_error),
-                error.detail()
-            );
-            return solve::exit_status_for_error(solver_error);
+            // `ReadError::detail` is never absent, so the class phrase would
+            // only repeat what the detail already says more precisely
+            // (architect review 153 §5, M1).
+            eprintln!("loeres: refused: {}", error.detail());
+            return solve::exit_status_for_error(error.as_solver_error());
         }
     };
 
     match solve::solve(&problem, &config) {
         Outcome::Refused(refusal) => {
-            // A kernel-originated refusal with no door-side detail names
-            // its own error code rather than repeating the class phrase
-            // already in the parenthetical (architect review 152 §4, N2).
-            let detail = refusal
-                .detail
-                .map(str::to_owned)
-                .unwrap_or_else(|| error_code_to_str(refusal.error).to_owned());
-            eprintln!(
-                "loeres: refused ({}): {detail}",
-                refusal_vocabulary_case(refusal.error)
-            );
+            match refusal.detail {
+                // The door's own detail names the file's actual problem;
+                // the class phrase beside it can be true of the class while
+                // false of this file, as it was for an all-zero objective
+                // under `UnsupportedProblemStructure` (architect review 153
+                // §5, M1).
+                Some(detail) => eprintln!("loeres: refused: {detail}"),
+                // No door-side detail: name the error code rather than
+                // repeat the class phrase already in the parenthetical
+                // (architect review 152 §4, N2).
+                None => eprintln!(
+                    "loeres: refused ({}): {}",
+                    refusal_vocabulary_case(refusal.error),
+                    error_code_to_str(refusal.error)
+                ),
+            }
             solve::exit_status_for_error(refusal.error)
         }
         Outcome::Solved(solved) => {

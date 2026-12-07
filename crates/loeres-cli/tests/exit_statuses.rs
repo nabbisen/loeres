@@ -184,6 +184,56 @@ fn status_3_out_of_scope() {
 }
 
 #[test]
+fn a_door_detail_refusal_prints_the_detail_alone() {
+    // Architect review 153 §5 (M1): `refusal_vocabulary_case`'s class
+    // phrase for `UnsupportedProblemStructure` is a three-way catch-all,
+    // two-thirds false of an all-zero objective specifically -- the door's
+    // own detail must stand alone, not sit beside it.
+    let path = write_problem(
+        "m1-door-detail",
+        r#"
+        [problem]
+        lower = [-10.0]
+        upper = [10.0]
+        quadratic = [0.0]
+        linear = [-1.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.starts_with("loeres: refused: "),
+        "expected a bare `refused:` prefix, got: {stderr}"
+    );
+    assert!(stderr.contains("no curvature"), "{stderr}");
+    assert!(!stderr.contains("refused ("), "{stderr}");
+}
+
+#[test]
+fn a_no_detail_refusal_still_names_the_class_and_error_code() {
+    // Architect review 153 §5 (M1)'s acceptance: the no-detail fallback
+    // (review 152 N2) is untouched -- it still carries both the class
+    // parenthetical and the error code.
+    let path = write_problem(
+        "m1-no-detail",
+        r#"
+        [problem]
+        lower = [1.0]
+        upper = [0.0]
+        quadratic = [1.0]
+        linear = [0.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.starts_with("loeres: refused ("), "{stderr}");
+    assert!(stderr.contains("invalid_input"), "{stderr}");
+}
+
+#[test]
 fn status_4_unrepresentable_precision() {
     // RFC 064's `NonFiniteInput` -> `Precision`: an all-zero objective
     // moved to status `3` (architect review 152 §5, N3), so this case must
