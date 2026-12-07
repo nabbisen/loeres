@@ -1,9 +1,22 @@
 # Release 0.28.0 — cut plan
 
-**Status.** Proposed by the architect. The cut is the owner's to authorize; publication is
-authorized separately again at the moment it happens (RFC 021 §7, `docs/src/development.md:240-242`).
+**Status.** **Authorized by the owner on 2026-12-08** — the cut, the tag and publication together,
+*"when ready"*. Publication remains subject to `docs/src/development.md:240-242`: it is run by the
+architect and the project owner, and §5 step 4 stands unchanged — no step here reads, inspects or
+looks for a credential, and a credential failure is reported, not worked around.
 
-**Base.** `ab83f02`, tree clean, `cargo xtask check` exit 0 with 21 summary lines.
+**Not yet ready.** *"When ready"* is one condition, and it is not met at the time this line is
+written: the three crate-inventory corrections in
+`rfcs/handoffs/release-0.28.0/crate-inventory-corrections-handoff.md` (Q1, Q2, Q3) are with the dev
+team and unreviewed. They are documentation, ungated, and owed **before** the cut — cutting first
+would either tag three false crate counts into the release or land a documentation commit between
+the tag and publication. The cut starts at §4 step 1 once those land and pass architect review.
+
+**Base.** `ab83f02`, tree clean, `cargo xtask check` exit 0 with 21 summary lines. **Superseded**:
+P1, P2 and Q1-Q3 all land after it, so §1's table is a measurement of a tree that no longer exists.
+**F12 and F13 are already false by design** — P2 put `loeres-cli` on the front page, and P1
+corrected the publication section to six crates. §4 step 1 is therefore not a formality here: it
+re-derives §1 on the real base, and F12/F13 must come back **inverted**, not confirmed.
 
 **Lead RFC.** 064, *a door a stranger can open*, with its Amendment 1. Reviews 152 (No-Go),
 153 and 154 (both Go) are rows `152`-`154` of `rfcs/review-evidence-index.md`.
@@ -271,6 +284,13 @@ edit to a released entry. The cheaper alternative is to title the release for th
 title and accept the risk**, because the release will be published in the same session, but the
 owner may prefer the cheaper one.
 
+**Resolved 2026-12-08.** The owner authorized the cut, the tag and publication *together*, which is
+exactly the condition this recommendation was conditional on. The title stands as
+*A door a stranger can open*. The risk is not thereby zero — it transfers onto §5: if publication
+fails for any reason after the tag is pushed, the overstatement is already in the product, and the
+repair is a `0.28.1` that says so, **never** an edit to a released entry. §4 step 12's tag message
+and §4 step 5's heading are now fixed text, not proposals.
+
 ### 7.4 `loeres-cli`'s library target is published surface nobody designed
 
 Accepted in review 153 §9 on two conditions, both met: the crate doc and README now disclaim it, and
@@ -279,13 +299,21 @@ stranger `read::read`, `solve::solve` and friends. Pre-1.0 bounds the obligation
 that surface first becomes real, and the first slice that wants it narrower should say so before
 `1.0`.
 
-### 7.5 F17 ships again
+### 7.5 The undefined phase-state literals ship again
+
+**Citation corrected.** This section first read *"F17 ships again"*, meaning
+`rfcs/handoffs/release-0.27.2/scope-and-decision-points.md`'s F17. But **this** release's
+`scope-and-decision-points.md` has its own F17, about deferring a standard-format reader, and §1 of
+this file has no F17 at all — so the bare label pointed a reader at the wrong fact in the nearest
+place they would look. Named in full below. `release-0.28.0/scope-and-decision-points.md:205`
+already writes it correctly as *"(`0.27.2` scope F17)"*; this file did not.
 
 The three phase-state literals still have no defined meanings (`deferred`, `scheduled`, `shipped`);
 RFC 053 fixes the set and defines none. Phase III's two explanatory paragraphs exist because no
 literal is simply true of a part-landed phase, and §6 step 5 removes the need for one of them
 without removing the gap. Recorded, deliberately unscheduled, and now **used twice** — once for
-`scheduled` in `0.27.2` and once for `shipped` here.
+`scheduled` in `0.27.2` and once for `shipped` here. Source:
+`rfcs/handoffs/release-0.27.2/scope-and-decision-points.md:42`.
 
 ### 7.6 The external design's crate inventory predates the door
 
