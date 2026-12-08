@@ -347,6 +347,35 @@ own reasoning says property **A** has not moved.
 
 Runs only after §5 is complete and verified against the registry.
 
+### 6.0 Targets pre-measured on the tagged tree, 2026-12-09
+
+Measured on `7c451b7`, the revision tag `0.28.0` peels to, **before** publication, so the
+post-release commit is transcription rather than composition. Step 1 of §4 is the precedent: a step
+that looks mechanical is where a plan's unmeasured claims surface.
+
+1. Status line, exact — the final `"; "` clause is what `is_published` reads, never a substring:
+   `**Release status:** released (tagged 2026-12-09, distributed 2026-12-09); published to crates.io`
+2. README minors at **`:35`, `:36`, `:39`, `:40`** — `"0.27"` → `"0.28"`, four sites.
+   (§1.0 corrected these lines from the plan's original `:25,26,29,30`.)
+3. Release table, new last row appended after `docs/src/specifications.md:49`:
+   `` | `0.28.0` | 2026-12-09 | 001-046, 048-064 | ``. The RFC range is re-derived from `rfcs/done/`
+   (64 files, highest `064`), not copied from this file.
+4. All **7** `APEX_DOCS`: `> Last reconciled repository release: **0.28.0**.` and
+   `> This tree: **0.28.1**.`, byte-identical across all seven.
+5. `rfcs/destination-sequence.md` Phase III `**State.** scheduled` → `shipped`, and the
+   **Remaining: publication** paragraph deleted. The *"On the state literal"* paragraph then says
+   *"the three paragraphs above"* and must become **two**, since deleting one of them is the point.
+6. `## [0.28.1] — unreleased` with `**Release status:** unreleased`; `Cargo.toml:36` and the
+   **6** pins at `:45-50` → `0.28.1`; relock the **8 tracked** lockfiles — `git ls-files '*Cargo.lock'`
+   returns exactly 8. (`find` returns 18; the other 10 are untracked archives under
+   `.git-exclude/`. F2's figure is right under the tracked predicate, which is the one that
+   matters.)
+
+**`main` has moved past the tag** — this measurement block itself is such a commit. That is safe
+only because §5 step 1 publishes **from the tag, in a detached worktree, never from `main`**, since
+`Cargo.lock` is packaged. If publication is ever run from `main`, it ships different bytes under the
+version the tag names.
+
 1. CHANGELOG `0.28.0` status → `released (tagged <date>, distributed <date>); published to
    crates.io`. **(check)** The publication clause is **mandatory in both directions** and is read as
    the final `"; "`-separated clause, never as a substring, because `not published to crates.io`
