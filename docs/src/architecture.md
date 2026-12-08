@@ -2,7 +2,8 @@
 
 ## Crates
 
-Loeres is a Cargo workspace of five public crates.
+Loeres is a Cargo workspace of five public library crates, plus a published command-line front
+door.
 
 | Crate | Environment | Responsibility |
 |---|---|---|
@@ -11,6 +12,10 @@ Loeres is a Cargo workspace of five public crates.
 | `loeres-backend-static` | `#![no_std]`, no `alloc` | Fixed-size owned storage, borrowed static views, typed workspace blocks. |
 | `loeres-cluster` | `std` | Server-side solving: dynamic models, batch execution, cancellation, parallelism, observability, safe gateway categories and a mock gateway; `ffi-gateway` is reserved for a future separately reviewed native adapter. |
 | `loeres-device` | `#![no_std]`, no `alloc` | Deterministic edge solve entrypoints, bounded execution configuration, caller-owned typed workspace lifecycle. |
+
+A sixth crate, `loeres-cli`, is published alongside these five: it installs a binary named
+`loeres`, its library target is not a supported API, and it is a leaf consumer of `loeres`,
+`loeres-backend-std` and `loeres-cluster` — see the [Command-Line Door](cli.md).
 
 Through v0.21.0, `loeres-device` and `loeres-cluster` implement one shared
 box/bound-constrained projected-first-order family. `loeres-cluster` also

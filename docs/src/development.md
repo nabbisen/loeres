@@ -381,7 +381,7 @@ set by the post-release commit. Which release it actually becomes follows from t
 
 The bump touches four places, every one of them gated:
 
-1. the workspace version, and the five internal `[workspace.dependencies]` pins that must move
+1. the workspace version, and the six internal `[workspace.dependencies]` pins that must move
    with it or `published-metadata` fails closed;
 2. all eight lockfiles;
 3. the apex `This tree` field, which `doc-currency` will otherwise demand with three
