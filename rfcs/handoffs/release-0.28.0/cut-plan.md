@@ -49,14 +49,114 @@ and §7.1 says so. Two of this plan's steps exist only because a predecessor ste
 | F6 | RFC 064's Status line reads `**Status.** Accepted (design frozen 2026-12-07)` | `:3` |
 | F7 | Release table's last row carries version `0.27.2`, shipped 2026-12-07, RFCs `001-046, 048-063` | `docs/src/specifications.md:49` |
 | F8 | Phase III: `State. scheduled`, `RFCs. 058`, and a **"Remaining:** the exit statuses, and the door itself" paragraph | `rfcs/destination-sequence.md` |
-| F9 | The `GOVERNING SCOPING` check scans **only** `rfcs/done/` (`if !is_under_rfcs_done(path) { continue; }`) | `doc_currency.rs:2537` |
-| F10 | `phase_rfc_findings` constrains **only** `shipped` phases; a `scheduled` phase may name any RFC or none | `doc_currency.rs:2325-2331` |
-| F11 | Newest published is **`0.27.0`**; README's **4** dependency minors read `"0.27"`, bound to it by `newest_published_version` | `CHANGELOG.md:118`, `README.md:25,26,29,30` |
-| F12 | The root `README.md` **does not mention `loeres-cli`** — zero matches for `loeres-cli` or `cargo install` | grep |
-| F13 | `docs/src/development.md`'s publication section says **"all five crates"** (`:245`), lists a **five-crate Order** (`:248-249`), and says **"all five crates together"** (`:264`) | grep |
-| F14 | **No gate runs `cargo package`.** The release gate certifies the `git archive` tarball with `tar --list` | `release_gate/package.rs:258`/`:271` call `tar --list`; the only `"cargo"` calls in that file are `--version` at `:526`/`:537` |
+| F9 | The `GOVERNING SCOPING` check scans **only** `rfcs/done/` (`if !is_under_rfcs_done(path) { continue; }`) | `doc_currency.rs`'s `governing_scoping_findings` (§1.0: cited as `:2537`, rotted) |
+| F10 | `phase_rfc_findings` constrains **only** `shipped` phases; a `scheduled` phase may name any RFC or none | `doc_currency.rs`'s `phase_rfc_findings` (§1.0: cited as `:2325-2331`, rotted) |
+| F11 | Newest published is **`0.27.0`**; README's **4** dependency minors read `"0.27"`, bound to it by `newest_published_version` | `CHANGELOG.md:118`, `README.md:35,36,39,40` (§1.0: cited as `:25,26,29,30`, rotted) |
+| F12 | ~~The root `README.md` does not mention `loeres-cli`~~ — **inverted by P2**, see §1.0 | grep |
+| F13 | ~~`docs/src/development.md`'s publication section says "all five crates"~~ — **inverted by P1**, see §1.0 | grep |
+| F14 | **No gate runs `cargo package`.** The release gate certifies the `git archive` tarball with `tar --list` | `xtask/src/checks/release_gate/package.rs`'s `validate_archive` calls `tar --list` (`:258`/`:271`); the only `"cargo"` calls in that file are `--version` at `:526`/`:537`. §1.0: the path was cited without `checks/` and did not exist |
 | F15 | `cargo xtask check` exit **0**, **21** summary lines; 868 tests; device `.text+.rodata` **10728** against pinned 10736 | measured |
-| F16 | `origin/main` is at **`fefb2d6`**; **4** commits are local: `140f071`, `79efb03`, `699f3b4`, `ab83f02` | `git rev-list --left-right --count` |
+| F16 | ~~`origin/main` is at `fefb2d6`; 4 commits are local~~ — **inverted**: `origin/main` = `HEAD` = `42a810f`, count `0 0`, see §1.0 | `git rev-list --left-right --count` |
+
+### 1.0 §4 step 1, run 2026-12-08 on `42a810f` — the result
+
+Step 1 exists because §6/§7 of two predecessors were wrong while §1 held both times. This run says
+§1 held a third time **in substance** and was wrong in its citations four times, inverted three
+facts as predicted, and **falsified one claim of mine outright**. Nothing below was recalled; each
+line names what was run.
+
+**Held exactly.** F1 (`Cargo.toml:36`; 6 pins `:45-50`), F2 (8 tracked lockfiles at `0.28.0` — the
+root, `device-size-reference` and 6 examples; `find` returns 18, the other 10 being untracked
+archives under `.git-exclude/`), F3 (`CHANGELOG.md:14`/`:16`, body empty — the next heading is
+`:18`), F4 (`sort | uniq -c` over the 7 `APEX_DOCS` returns exactly `7` for each of the three
+fields), F5 (`accepted/` = 047 and 064; `done/` = 63, highest 063), F6 (`:3`), F7
+(`docs/src/specifications.md:49`), F8, F15 (`check` exit 0 / 21 lines; 868 tests across 15 binaries;
+device `.text+.rodata` **10728** against pinned 10736, delta 0.1%).
+
+**Substance held, citation rotted.** Replaced with function names per RFC 062 S6 where the citation
+was a line, and with the right path where it was a path:
+
+- F9: `doc_currency.rs:2537` → **`governing_scoping_findings`** (the function opens at `:2552`, the
+  `if !is_under_rfcs_done(path) { continue; }` guard is at `:2558`).
+- F10: `doc_currency.rs:2325-2331` → **`phase_rfc_findings`** (opens at `:2346`).
+- F11: values hold (4 minors, all `"0.27"`), lines moved — `README.md:25,26,29,30` →
+  **`:35,36,39,40`**, because P2's door section added 10 lines above them.
+- F14: substance holds (`tar --list` in `validate_archive`; the only `"cargo"` calls are
+  `+stable --version` and `deny --version`), but **the path was wrong**:
+  `xtask/src/release_gate/package.rs` does not exist. It is
+  **`xtask/src/checks/release_gate/package.rs`**.
+
+**Inverted, as §0's Base block predicted.** F12 — `README.md` now names `loeres-cli` at `:15` and
+`:18` and carries `cargo install loeres-cli`. F13 — the publication section now says six, with the
+six-crate order and `loeres-cli` last.
+
+**Inverted, not predicted.** F16 is gone: `origin/main` and `HEAD` are both `42a810f` and
+`git rev-list --left-right --count origin/main...HEAD` returns `0 0`. The four local commits F16
+measured were pushed with P1/P2. §4 step 8 therefore no longer pushes a backlog — it pushes this
+cut's own commits, which is still required and still before the tag, for the same reason.
+
+### 1.0.1 F17 — a false absence claim in §4 step 2, retracted
+
+**§4 step 2 said "Measured: nothing asserts this" of the Status line naming Amendment 1. That is
+false.** `xtask/src/checks/check_rfcs.rs`'s **`check_done_rfc_amendments_are_named_by_status`**,
+with **`unaccounted_amendments`**, **`amendment_headings`** and **`amendments_named_in_status`**,
+asserts exactly this for every `done/` RFC.
+
+**Proved firing, not reasoned.** In a detached worktree at `42a810f`: `git mv` RFC 064 to `done/`,
+Status line set to `**Status.** Implemented (v0.28.0)` with no amendment clause →
+`cargo xtask check-rfcs` exit **1**:
+
+> `AMENDMENT NOT IN STATUS: rfcs/done/064-a-door-a-stranger-can-open.md carries`
+> `` `## 0.1 Amendment 1 (2026-12-07)` but its Status line does not name amendment 1; a shipped ``
+> `RFC's amendments must be accounted for there (RFC 025 §0)`
+
+**How I got it wrong.** I measured `status_matches_folder`, described it correctly — it compares only
+the Status line's first alphabetic word — and concluded from that one function that nothing asserts
+the amendment. I did not search for a second check. The project's own rule is that an absence claim
+needs a search; this one did not get one. **RFC 064 A1.5's sentence was right and I called it
+misleading**: it says the naming is what *"RFC 000's rule requires and `check-rfcs` asserts for
+`done/`"*, and `check-rfcs` does assert it. §7.1's bullet listing this as ungated is corrected
+there.
+
+### 1.0.2 F18 — step 2, 3 and 4's edit set is proved sufficient, and two inseparability claims fired
+
+Same worktree, continuing. Each claim was made to fail before it was made to pass:
+
+1. With 064 in `done/` and nothing else changed, `cargo xtask doc-currency` exit **1** with
+   **eight** findings: seven `APEX METADATA` demanding
+   `Implemented scope: **RFCs 001-046, 048-064**` — the exact string step 4 must write — and
+   `GOVERNING SCOPING: ...064...'s Governing scoping field names Phase III, but
+   rfcs/destination-sequence.md's Phase III RFCs field holds `058`, not 64`. **§1.1 and step 4's
+   "fail apart" are both now measured, not argued.**
+2. Adding Phase III `RFCs.` → `058, 064` and the 7 apex scope fields → `048-064`:
+   `doc-currency` exit **0**.
+3. `check-rfcs` exit **0** once the Status line names Amendment 1 **and** the `rfcs/README.md` row
+   moves. The index is gated harder than step 2 implies — the probe reported both
+   `README INDEX: expected one `(done/064-...)` entry for RFC 064, found 0` and
+   `BROKEN LINK at rfcs/README.md` — but review 151's finding stands unchanged: the gate counts
+   link occurrences, so **which table holds the row is still ungated**.
+
+**The exact text the probe passed with**, for step 2 to write rather than compose:
+
+- Status line: `**Status.** Implemented (v0.28.0). Amendment 1 was made while Accepted, under RFC
+  000's in-place-amendment rule.` — the wording 12 `done/` RFCs already use.
+- Index row: link `accepted/064-...` → `done/064-...`, Status cell to the line above, row moved from
+  the Accepted table to the Done table immediately after 063's row.
+
+**Step 3's prose is confirmed ungated**: `doc-currency` reached exit 0 in the probe **without** the
+"Remaining" rewrite. It is owed because it is false, not because a gate demands it.
+
+### 1.0.3 F19 — a second stale claim in Phase III, which step 3 did not name
+
+`rfcs/destination-sequence.md:78` ends Phase III with *"the design opens as RFC 064 under
+`rfcs/proposed/`."* **RFC 064 has not been in `rfcs/proposed/` since it was accepted** (F5: it is in
+`accepted/`), and this cut moves it to `done/`. So the sentence is **already false in the current
+tree**, not merely false after the cut, and it is a pointer a reader would follow to an empty
+folder.
+
+Ungated: it is inline code, not a markdown link, so `link-audit` cannot see it, and `link-audit`
+passes today. Found only because step 1 read Phase III's whole block instead of the three fields
+§1's F8 names. **§4 step 3 is extended to cover it.**
 
 ### 1.1 F9 and F10 together are why two edits are inseparable
 
@@ -71,7 +171,8 @@ one commit**: the move alone makes the tree red, and the edit alone asserts noth
 siblings are in the registry. `loeres-cli` depends on `loeres`, `loeres-backend-std` and
 `loeres-cluster`, so its tarball cannot be built before they are published at `0.28.0`. If any gate
 packaged crates, this cut could not pass its own gate. F14 measures that none does — the constraint
-binds **§5 only**, where it fixes the publication order.
+binds **§5 only**, where it fixes the publication order. (F14's path is
+`xtask/src/checks/release_gate/package.rs`; §1.0 corrects the citation, which omitted `checks/`.)
 
 ## 2. What this release contains
 
@@ -123,14 +224,18 @@ under RFC 060 clause 1 and leaves F11's four-site arithmetic untouched. That is 
    corrected here before anything else runs. §6/§7 of two predecessors were wrong while §1 held
    both times, so this step is cheap and the ones it guards are not.
 2. **`git mv rfcs/accepted/064-*.md rfcs/done/`**, and in the same commit:
-   - RFC 064's Status line (F6) → implemented, **naming Amendment 1**, which A1.5 requires of the
-     move. **Measured: nothing asserts this.** `check-rfcs`'s `status_matches_folder` compares
-     only the Status line's first alphabetic word, which must be `Implemented` for `done/`; it is
-     blind to whether the amendment is named. A1.5's own sentence reads as though `check-rfcs`
-     covers it, and it does not;
-   - `rfcs/README.md`: 064's row from the Accepted table to the Done table, after 063 — the
-     placement defect review 151 found in `0.27.1`'s cut, where `check_readme_index` counts link
-     occurrences and not which table holds them;
+   - RFC 064's Status line (F6) → **exactly** `**Status.** Implemented (v0.28.0). Amendment 1 was
+     made while Accepted, under RFC 000's in-place-amendment rule.` — the wording 12 `done/` RFCs
+     already use, and the text §1.0.2 passed `check-rfcs` with. **This is gated**, by
+     `check_done_rfc_amendments_are_named_by_status`, proved firing in §1.0.1. `status_matches_folder`
+     separately requires the first alphabetic word to be `Implemented`. **§1.0.1 retracts this
+     step's former claim that nothing asserts the amendment naming**, and confirms A1.5's own
+     sentence was right;
+   - `rfcs/README.md`: 064's row from the Accepted table to the Done table, after 063, with its
+     link `accepted/064-...` → `done/064-...` and its Status cell set to the line above. The link
+     path **is** gated (§1.0.2 measured both `README INDEX: ... found 0` and `BROKEN LINK`); the
+     **table placement is not** — `check_readme_index` counts link occurrences, the placement defect
+     review 151 found in `0.27.1`'s cut;
    - `rfcs/destination-sequence.md` Phase III `RFCs.` → `058, 064` (**§1.1: inseparable**).
    **(check)** `rfcs/accepted/` holds `047` alone; `rfcs/done/` holds **64** files.
 3. **Phase III's prose, in the same commit, but not its `State.`** Rewrite the "Remaining"
@@ -139,6 +244,12 @@ under RFC 060 clause 1 and leaves F11's four-site arithmetic untouched. That is 
    on the publication decision and not on the code. **`State.` stays `scheduled` here** — it becomes
    `shipped` in §6, after publication is a fact. **(check)** The tagged tree must not contain
    "Remaining: the exit statuses, and the door itself", which the release itself falsifies.
+   **Also in this rewrite (§1.0.3, F19):** `:78`'s *"the design opens as RFC 064 under
+   `rfcs/proposed/`"* is **already false** — 064 has been in `accepted/` since acceptance and this
+   step's own commit moves it to `done/`. It is a pointer to an empty folder, ungated because it is
+   inline code rather than a link. **(check)** No occurrence of `rfcs/proposed/` remains in
+   `rfcs/destination-sequence.md`. Step 3's prose is **ungated in full**: §1.0.2 reached
+   `doc-currency` exit 0 without any of it. It is owed because it is false.
 4. **`Implemented scope` → `RFCs 001-046, 048-064` in all 7 apex files** (F4), same commit as step 2:
    the rendered range is checked against `rfcs/done/`'s contents, so the move and this edit fail
    apart. **(check)** `sort -u` returns one line for each of the three fields across the 7 files.
@@ -157,10 +268,11 @@ under RFC 060 clause 1 and leaves F11's four-site arithmetic untouched. That is 
    the exit status directly, never through a pipe. `supply-chain` reads the crates.io index and the
    advisory database, so a local PASS is only as current as those are.
 7. Commit. **(check)** Tree clean, or step 9 refuses on principle.
-8. **Push `main`** — F16: four commits are local, and a tag pushed against a remote `main` that does
-   not contain them would leave the release page and `ci` reading a tree nobody has. New step; the
-   predecessor never needed it. **(check)** `git rev-list --left-right --count origin/main...HEAD`
-   returns `0 0`.
+8. **Push `main`** — a tag pushed against a remote `main` that does not contain the cut's commits
+   would leave the release page and `ci` reading a tree nobody has. New step; the predecessor never
+   needed it. **F16 is inverted** (§1.0): the four commits it measured were pushed with P1/P2, so
+   this step pushes **this cut's own commits**, not a backlog. The reason and the check are
+   unchanged. **(check)** `git rev-list --left-right --count origin/main...HEAD` returns `0 0`.
 9. **(check)** `cargo xtask release-gate --intended-tag 0.28.0`, exit status asserted.
    `validate_intended_binding` requires the tag to **equal** the workspace version (F1: `0.28.0`)
    and to **exceed** the apex `Last reconciled` (F4: `0.27.2`). Both hold now, and the second stops
@@ -248,8 +360,10 @@ Runs only after §5 is complete and verified against the registry.
 `0.27.2` §3 steps 3, 4 and 5 asserted *no RFC moves*, *no version bump*, *scope does not move*. Here
 all three invert, and `0.27.2` §4 step 4's *"minors stay at `0.27`"* inverts in §6 step 2. A plan
 written by analogy would assert four things that are now false, and `cargo xtask check` would catch
-only some of them: the Phase III `RFCs.` edit (§1.1) and the `Implemented scope` bump are gated, the
-**Status line naming Amendment 1 is not**, and neither is P1.
+only some of them: the Phase III `RFCs.` edit (§1.1) and the `Implemented scope` bump are gated —
+**both now proved firing in §1.0.2** — and so, contrary to what this section first said, is the
+Status line naming Amendment 1 (§1.0.1, retracted and proved). What is genuinely ungated is **P1**,
+**step 3's whole prose rewrite**, and **which table holds the `rfcs/README.md` row**.
 
 **This file was checked by the tree's own instruments, and two of its claims failed.** RFC 063's
 table-cell detector rejected F7's first draft, which embedded a markdown table row inside a table
