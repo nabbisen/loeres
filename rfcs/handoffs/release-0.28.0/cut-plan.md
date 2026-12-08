@@ -320,6 +320,42 @@ under RFC 060 clause 1 and leaves F11's four-site arithmetic untouched. That is 
 
 ## 5. Publication — authorized separately, and irreversible
 
+### 5.0 §4 is complete, and §5's first two dry-runs are measured — 2026-12-09
+
+**§4 closed.** Tag `0.28.0` is annotated and PGP-signed (good signature, RSA key ending `9A34`),
+peels to `7c451b7`, message `Loeres 0.28.0 — a door a stranger can open`. The anchor was computed by
+hand three ways and the last two agree:
+`f34448075a4b818dc562ada69c92e250e578cf3813bf3c3330ee0f6115fe487b` (uncompressed tar);
+`99ffa299d36eb9cbdcc20b5038ffda0f8c9b4a3bfbe70b408ba2eaf3794701e9` (this build's compressed bytes,
+not expected to reproduce). The release page is live, non-draft, carrying that heading and that
+anchor. `ci`, `msrv`, `no-std`, `release` and `release-page` are all `completed` / `success`.
+
+**Step 14's hazard fired, in the direction the step names.** My first watcher filtered
+`release-page.yml` on `headBranch == "0.28.0"`; that workflow is `workflow_run`-triggered and reports
+`main`, so the filter matched nothing and the silence read as "no run to wait for". The run existed.
+A watcher's silence is a claim about the query before it is a claim about the world — which is what
+this step says about `--commit`, and was just as true of `--workflow`.
+
+**Worktree, per step 1:** `git worktree add --detach <path> 0.28.0`, clean, `HEAD` = `7c451b7` =
+the tag. Not `main`, which has moved.
+
+**Dry-runs, in step 2's order.** No credential was read, written, inspected or looked for:
+
+1. `cargo publish --dry-run -p loeres` — **exit 0**. Packaged 26 files, 197.2 KiB (55.3 KiB
+   compressed), verified, `aborting upload due to dry run`.
+2. `cargo publish --dry-run -p loeres-backend-static` — **exit 101**, as it must:
+   `failed to select a version for the requirement loeres = "^0.28.0"`, candidates
+   `0.27.0, 0.26.0, 0.25.2, ...`.
+
+**Item 2 is a result, not a failure.** It measures §1.2 for this release rather than reasoning it:
+the dependent cannot be packaged until its sibling is in the registry, so step 2's order is forced
+and `loeres` must go first. It also **cross-checks F11 against the registry instead of our own
+`CHANGELOG.md`** — the newest published `loeres` is `0.27.0`, which is what the index says, not only
+what we wrote.
+
+**The remaining five dry-runs cannot be run before their siblings are live**, by the same
+measurement. Each is the propagation check for the one before it.
+
 Runs only after §4 step 14 is green. **This is the step this release exists for**: F11 measures the
 newest published version as `0.27.0`, so until this runs, the door reaches nobody and Phase III's
 own reasoning says property **A** has not moved.
