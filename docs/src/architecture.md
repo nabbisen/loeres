@@ -14,8 +14,9 @@ door.
 | `loeres-device` | `#![no_std]`, no `alloc` | Deterministic edge solve entrypoints, bounded execution configuration, caller-owned typed workspace lifecycle. |
 
 A sixth crate, `loeres-cli`, is published alongside these five: it installs a binary named
-`loeres`, its library target is not a supported API, and it is a leaf consumer of `loeres`,
-`loeres-backend-std` and `loeres-cluster` — see the [Command-Line Door](cli.md).
+`loeres`, and its library target is not a supported API. It consumes `loeres`,
+`loeres-backend-std` and `loeres-cluster`, and no published crate depends on it — see the
+[Command-Line Door](cli.md).
 
 Through v0.21.0, `loeres-device` and `loeres-cluster` implement one shared
 box/bound-constrained projected-first-order family. `loeres-cluster` also

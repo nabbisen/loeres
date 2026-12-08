@@ -291,6 +291,25 @@ fails for any reason after the tag is pushed, the overstatement is already in th
 repair is a `0.28.1` that says so, **never** an edit to a released entry. §4 step 12's tag message
 and §4 step 5's heading are now fixed text, not proposals.
 
+**Amended 2026-12-08, review 156 §5: this section named one site and there are three.** Phase III is
+**not** among them — §6 step 5 holds `State.` at `scheduled` until after §5, which is the one place
+this plan already got the ordering right. The claims exposed between the tag and a successful
+publication, every one of them false at tag time and all three in the tagged tree, are:
+
+1. `CHANGELOG.md`'s `0.28.0` title, *A door a stranger can open* (§4 step 5);
+2. `README.md:15`, `cargo install loeres-cli`, landed by P2;
+3. `docs/src/architecture.md:16`, *"is published alongside these five"*, landed by Q2.
+
+Measured, not recalled: `CHANGELOG.md:118` is the newest entry marked `published to crates.io`, at
+`0.27.0`; `:20` and `:73` mark `0.27.2` and `0.27.1` explicitly *not published*; and no version of
+`loeres-cli` has ever been published, the crate first existing in `0.28.0`.
+
+**A `0.28.1` repair must name all three.** None of the three is being reworded, because there is no
+honest wording that describes the door's distribution without claiming it — the only alternative was
+to defer the architecture sentence past the tag, which would ship a book whose inventory chapter
+omits the door, the defect Q2 exists to fix. A repair list naming one site of three is worse than
+none: it reads as complete.
+
 ### 7.4 `loeres-cli`'s library target is published surface nobody designed
 
 Accepted in review 153 §9 on two conditions, both met: the crate doc and README now disclaim it, and
