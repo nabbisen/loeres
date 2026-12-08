@@ -4613,9 +4613,16 @@ mod tests {
     /// handoff's own fact table said this number was 1; measuring it
     /// (rather than trusting the table, as its own §1 instructs) found
     /// RFC 054 also names a phase in its `Governing scoping` field, so
-    /// the real figure is 2.
+    /// the real figure was 2.
+    ///
+    /// `0.28.0` moves RFC 064 into `rfcs/done/` with a `Governing scoping`
+    /// field naming Phase III, taking the figure to **3**. The pin moving
+    /// with the tree is the point: this assertion is what made the cut
+    /// declare the new RFC here instead of leaving the coverage figure to
+    /// drift. `cargo xtask check` does not run the test suite, so the
+    /// release gate is where it surfaced.
     #[test]
-    fn governing_scoping_findings_examines_exactly_two_rfcs_on_the_real_tree_and_is_clean() {
+    fn governing_scoping_findings_examines_exactly_three_rfcs_on_the_real_tree_and_is_clean() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .expect("xtask's manifest dir has a parent")
@@ -4639,7 +4646,7 @@ mod tests {
                     .is_some_and(|field| !governing_scoping_phase_numerals(&field).is_empty())
             })
             .count();
-        assert_eq!(examined, 2, "expected RFC 054 and RFC 058 only");
+        assert_eq!(examined, 3, "expected RFC 054, RFC 058 and RFC 064 only");
 
         let findings = governing_scoping_findings(&files, &phases);
         assert!(findings.is_empty(), "{findings:?}");

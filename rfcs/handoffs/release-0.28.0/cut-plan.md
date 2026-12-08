@@ -118,7 +118,7 @@ misleading**: it says the naming is what *"RFC 000's rule requires and `check-rf
 `done/`"*, and `check-rfcs` does assert it. §7.1's bullet listing this as ungated is corrected
 there.
 
-### 1.0.2 F18 — step 2, 3 and 4's edit set is proved sufficient, and two inseparability claims fired
+### 1.0.2 F18 — step 2, 3 and 4's edit set, and the limit of what the probe proved
 
 Same worktree, continuing. Each claim was made to fail before it was made to pass:
 
@@ -145,6 +145,20 @@ Same worktree, continuing. Each claim was made to fail before it was made to pas
 
 **Step 3's prose is confirmed ungated**: `doc-currency` reached exit 0 in the probe **without** the
 "Remaining" rewrite. It is owed because it is false, not because a gate demands it.
+
+**Correction, written after §4 step 9 ran.** This section first said the edit set was *"proved
+sufficient"*. It was proved sufficient **for `check-rfcs` and `doc-currency`, which is what the
+probe ran** — not for the release. `cargo xtask check` does **not** run the test suite;
+`release-gate` does, and it failed on the first attempt:
+
+> `governing_scoping_findings_examines_exactly_two_rfcs_on_the_real_tree_and_is_clean`
+> `... assertion left == right failed: expected RFC 054 and RFC 058 only; left: 3, right: 2`
+
+`0.27.2` pinned the real-tree coverage figure at **2** precisely so a later tree could not reduce
+it quietly. RFC 064 entering `rfcs/done/` with a `Governing scoping` field naming Phase III takes it
+to **3**, so the pin had to move with the tree — see §4 step 5.5. **The plan's step list did not
+name this edit**, and the probe could not have found it. The lesson is the narrow one: a probe
+proves what it ran, and saying "sufficient" claimed more than two gate invocations can.
 
 ### 1.0.3 F19 — a second stale claim in Phase III, which step 3 did not name
 
@@ -264,6 +278,15 @@ under RFC 060 clause 1 and leaves F11's four-site arithmetic untouched. That is 
    **(check)** Exactly one `## [0.28.0]` heading, body longer than the status line. Then read it as a
    stranger: *"a door a stranger can open"* is only true once published, and that is this step's
    overstatement risk — the class of A6.4 and review 151 N1.
+5.5 **Move the pinned real-tree coverage figure, which the `done/` move falsifies.**
+   `xtask/src/checks/doc_currency.rs`'s
+   `governing_scoping_findings_examines_exactly_two_rfcs_on_the_real_tree_and_is_clean` asserts
+   `examined == 2`, pinned by `0.27.2` so the figure could not drop silently. RFC 064 in
+   `rfcs/done/` makes it **3**. Rename the test to `..._three_rfcs_...`, assert `3`, name RFC 064 in
+   the message and in the doc comment. **This step was added after step 9 found it** (§1.0.2):
+   `cargo xtask check` does not run tests, so step 6 cannot see it and only step 9 can. **This is
+   `xtask`, which is `publish = false`** — it reaches no user and is deliberately **not** in the
+   CHANGELOG body, whose §4 step 5 budget is "must state, and must not exceed".
 6. **(check)** `cargo deny fetch all`, then `cargo xtask check` — **exit 0 and 21 lines**, gated on
    the exit status directly, never through a pipe. `supply-chain` reads the crates.io index and the
    advisory database, so a local PASS is only as current as those are.
