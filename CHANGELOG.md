@@ -11,9 +11,51 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.28.0] — unreleased
+## [0.28.0] — 2026-12-08 — A door a stranger can open
 
 **Release status:** unreleased
+
+**A command-line front door.** A new published crate, `loeres-cli`, installs a binary named
+`loeres` — not `loeres-cli` — which reads a TOML problem file and prints the answer. A user who has
+never written Rust and has never cloned this repository can now solve their own problem:
+`cargo install loeres-cli`, then point the binary at a file. It accepts a **stated subset** of the
+input grammar RFC 058 specified — the keys a problem needs, and none of the keys a conformance
+harness needs — refuses unknown keys rather than ignoring them, and recognises a conformance
+fixture and refuses it by name.
+
+**Six exit statuses, contiguous, one meaning each.** `0` solved; `1` not converged, which is a
+first-class answer and not a failure of the tool; `2` usage, the command line itself wrong before
+any file was read; `3` out of scope; `4` unrepresentable precision; `5` operational. Nothing
+negative and nothing at `255`, so a script can branch on them. `2` is usage because `clap` exits
+`2` on a bad argument by its own default and that default was adopted rather than overridden.
+
+**Status `0` requires the solver's own convergence claim, and not only the two conditions around
+it.** A run reports success when the report says `Converged` **and** the projection hit no sweep
+cap **and** the largest constraint violation is within `projection_tolerance`. The first
+implementation of this release took the last two as the whole test, and with `max_iterations = 1`
+it printed `status = 0 (solved)` and exited `0` for an answer **25% away** from the true optimum —
+`x = [0.375, 0]` where the optimum is `[0.5, 0]`. The door's own test suite could not tell the two
+rules apart: all 33 tests passed under both. Caught in architect review 152 before the release, and
+the reason this paragraph exists is that a tool reporting a wrong answer as a correct one is the
+worst thing this project can ship.
+
+**`loeres` gains exactly two items: `RefusalClass` and `refusal_class`.** Nothing else in the
+kernel's public surface changes. The classification of an error into *scope*, *precision* or
+*operational* lives in `loeres` because `SolverError` is `#[non_exhaustive]`, which blocks
+exhaustive matching from outside the defining crate; the process exit numbers live in the door,
+because a process exit status is not a kernel concept. `RefusalClass` is deliberately **not**
+`#[non_exhaustive]`, so the door's match over it stays exhaustive. A new `SolverError` variant can
+therefore never renumber an exit status, and adding one without deciding its class is a compile
+error.
+
+**`loeres-cli`'s library target is not a supported API.** The crate is published so the binary can
+be installed, and its modules are public so a gate can assert against the real constants rather
+than a transcription. `cargo add loeres-cli` is not a supported way to use this project; the five
+library crates are.
+
+**No new gate.** The suite is unchanged at **21** summary lines — 20 named gates plus the advisory
+size-budget report. The door's exit-status table, its input grammar and its refusal vocabulary are
+asserted by gates that already existed, against the crate's own constants.
 
 ## [0.27.2] — 2026-12-07 — A phase claim read in the other direction, and three crates that forbid unsafe
 

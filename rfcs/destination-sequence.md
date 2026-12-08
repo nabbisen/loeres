@@ -49,7 +49,7 @@ once, in properties a gate asserts, with no application domain named. See RFC 05
 
 **State.** scheduled
 **Properties.** A, D, E
-**RFCs.** 058
+**RFCs.** 058, 064
 
 Input format, the refusal vocabulary, the exit statuses; its relationship to the conformance
 corpus asserted by a gate rather than resembled.
@@ -60,13 +60,20 @@ enumerated and asserted against `SolverError` in both directions; and the specif
 bound to the corpus grammar by one gate — which is this phase's own "asserted by a gate rather
 than resembled". That is three of the four elements listed above.
 
-**Remaining:** the exit statuses, and the door itself. RFC 058 line 611: "It does not ship a
-front door. No `[[bin]]`, no new published crate." A user still cannot call anything, which is
-why this phase is not `shipped`.
+**Landed by RFC 064 (`0.28.0`)**: the fourth element, the **six exit statuses** — and the door
+itself, which is not one of the four but is what property **A** needs. The crate `loeres-cli`
+installs a binary named `loeres`, reads a stated subset of RFC 058's grammar, and refuses by name
+what it does not accept. RFC 058 line 611 — "It does not ship a front door. No `[[bin]]`, no new
+published crate." — no longer describes this repository. All four elements are now in the tree.
+
+**Remaining:** publication. What this phase still owes is not code. The newest version published to
+crates.io is `0.27.0`, so until `0.28.0`'s six crates are published a stranger cannot reach the
+door, and property **A** has not moved — by this phase's own reasoning two paragraphs below. That
+is why this phase is not yet `shipped`.
 
 **On the state literal.** `scheduled` is used here to mean *the remainder is authorized as the
 next step and has not begun*. RFC 053 fixes the three literals but defines none of their meanings,
-so a phase whose work has partly landed has no literal that is simply true of it; the two
+so a phase whose work has partly landed has no literal that is simply true of it; the three
 paragraphs above carry what the word cannot, which is why they stay.
 
 **This is the first use of `scheduled` in this file.** The owner authorized the remainder as the
@@ -74,8 +81,8 @@ next step on 2026-12-07, answering the question this paragraph previously parked
 publishing the release that carries it. Both answers belong to this phase rather than only to the
 release, because a front door in an unpublished release reaches no user: the newest published
 version is `0.27.0`, so property **A** moves on the publication decision and not on the code.
-Scoped in `rfcs/handoffs/release-0.28.0/scope-and-decision-points.md`; the design opens as RFC 064
-under `rfcs/proposed/`.
+Scoped in `rfcs/handoffs/release-0.28.0/scope-and-decision-points.md`; the design is RFC 064, now
+in `rfcs/done/`.
 
 ## Phase IV — identity for what users receive
 

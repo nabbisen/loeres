@@ -410,7 +410,10 @@ and §4 step 5's heading are now fixed text, not proposals.
 this plan already got the ordering right. The claims exposed between the tag and a successful
 publication, every one of them false at tag time and all three in the tagged tree, are:
 
-1. `CHANGELOG.md`'s `0.28.0` title, *A door a stranger can open* (§4 step 5);
+1. `CHANGELOG.md`'s `0.28.0` **entry** — the title *A door a stranger can open*, and, as
+   written at §4 step 5, the body's *"A new published crate"* and *"The crate is published so
+   the binary can be installed"*. Widened from "title" when the body was written, because a
+   list that is precise and still short is the defect N2 corrected;
 2. `README.md:15`, `cargo install loeres-cli`, landed by P2;
 3. `docs/src/architecture.md:16`, *"is published alongside these five"*, landed by Q2.
 

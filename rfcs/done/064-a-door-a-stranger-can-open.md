@@ -1,6 +1,6 @@
 # RFC 064 - A Door A Stranger Can Open
 
-**Status.** Accepted (design frozen 2026-12-07)
+**Status.** Implemented (v0.28.0). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule.
 
 **Author tier.** `architect`.
 
