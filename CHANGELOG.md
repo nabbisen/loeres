@@ -11,17 +11,18 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.28.0] — 2026-12-08 — A door a stranger can open
+## [0.28.0] — 2026-12-09 — A door a stranger can open
 
 **Release status:** unreleased
 
 **A command-line front door.** A new published crate, `loeres-cli`, installs a binary named
 `loeres` — not `loeres-cli` — which reads a TOML problem file and prints the answer. A user who has
 never written Rust and has never cloned this repository can now solve their own problem:
-`cargo install loeres-cli`, then point the binary at a file. It accepts a **stated subset** of the
-input grammar RFC 058 specified — the keys a problem needs, and none of the keys a conformance
-harness needs — refuses unknown keys rather than ignoring them, and recognises a conformance
-fixture and refuses it by name.
+`cargo install loeres-cli`, then `loeres problem.toml`. There is no subcommand and no flag to
+learn — the usage is `loeres <FILE>`. It accepts a **stated subset** of the input grammar RFC 058
+specified — the keys a problem needs, and none of the keys a conformance harness needs — refuses
+unknown keys rather than ignoring them, and recognises a conformance fixture and refuses it by
+name.
 
 **Six exit statuses, contiguous, one meaning each.** `0` solved; `1` not converged, which is a
 first-class answer and not a failure of the tool; `2` usage, the command line itself wrong before
