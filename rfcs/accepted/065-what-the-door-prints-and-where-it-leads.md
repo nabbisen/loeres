@@ -21,6 +21,54 @@ first and amended afterwards — the practice RFC 064 followed and RFC 058 did n
 measurements changed this RFC's own specification before acceptance (M4 and M7), and one corrected
 the scope document that produced it (M4).
 
+## 0.1 Amendment 1 — §2's single-source claim was false, and the search is why
+
+**Made 2026-12-10, while Accepted, under RFC 000's in-place-amendment rule.** The conclusion of §2
+stands; one of its two supporting sentences does not.
+
+**This amendment is not named in the Status line, and must be when this RFC moves to `rfcs/done/`.**
+`doc_currency.rs:1208`'s `parse_design_freeze` requires an Accepted RFC's status to be exactly
+`Accepted (design frozen YYYY-MM-DD)` — `strip_suffix(')')` admits nothing after the parenthesis —
+so naming the amendment here fails `doc-currency` with `RFC ACCEPTED: … lacks complete matching
+YYYY-MM-DD design-freeze metadata`, which is how this constraint was found. But
+`check_done_rfc_amendments_are_named_by_status` in `xtask/src/checks/check_rfcs.rs:187` requires
+every `0.N Amendment` heading in a `done/` RFC to be named by its Status line. **So the
+finalization revision must write a Status line naming Amendment 1**, in the form RFC 064 carries,
+or `check-rfcs` fails at the move. Recorded here because the two gates pull in opposite directions
+across the folder boundary, and nothing else would remind the cut of it.
+
+§2 asserted that the chapter's problem file *"exists nowhere else in the repository"*. **It does.**
+`crates/loeres-cli/src/read/tests.rs:6` is a test named `the_rfc_064_example_reads` which embeds
+the chapter's `[problem]` table as a string literal.
+
+**The search was narrower than the claim it supported.** It ran with
+`--include=*.toml --include=*.md`, so it never looked at Rust sources — while the claim it was
+offered as evidence for was about the whole repository. This is the same defect as M5's false
+negative one measurement earlier in the same RFC: there, a single-line grep missed a re-export
+spanning two lines. **Both were caught; neither was caught by the search that produced them.**
+
+**What this does not change.** The design holds: reading the chapter and running the real binary is
+still one source for the *assertion*, and S1 is still the right mechanism. The P4 argument is
+narrowed from "no copy exists" to "S1 introduces no new copy, and makes one existing copy
+redundant for the purpose its name claims".
+
+**What it adds — a drift surface this RFC would otherwise have left in place.** A test named for
+RFC 064's example **does not read RFC 064's example**: if the chapter's example changes, that test
+goes on passing against the old copy, and its name says otherwise. That is RFC 062's subject — a
+name claiming more than its body checks — found inside the crate this RFC is about.
+
+**Specified as S3**, small and proportionate:
+
+- **Rename it to describe what it does** — it is a parser test over a general-form problem, not an
+  assertion about the chapter. S1 now covers "the chapter's example works" end to end, through the
+  real binary, so the unit test's job is genuinely narrower than its current name.
+- **Sharing the extraction helper with it is rejected.** `read/tests.rs` is a `#[cfg(test)]` module
+  *inside* the crate and cannot import from `tests/`, so sharing would mean either a second copy of
+  the helper or putting it in the crate's `src/`, adding non-test surface to a published crate for
+  a test's convenience. That is the shape of the option §2 already rejected twice.
+- **Deleting it is rejected**: the parser assertion is real and S1 does not replace it — S1 runs the
+  whole binary, which is a coarser instrument than a unit test over `read`.
+
 ## 1. What is wrong
 
 Property B enumerates five claims. Four are asserted: the install command by
@@ -54,11 +102,15 @@ A test in `crates/loeres-cli/tests/`, beside `exit_statuses.rs`:
 3. write the input to a scratch file and run `env!("CARGO_BIN_EXE_loeres")` on it;
 4. assert stdout equals the `text` fence, **in full**, and that the exit status is `0`.
 
-**The chapter is the fixture.** Measured: the chapter's problem file exists nowhere else in the
-repository — searching `quadratic = [3.0, 1.0, 1.0, 2.0]` finds only `docs/src/cli.md` and
-`rfcs/done/064-a-door-a-stranger-can-open.md`. So input and expectation come from **one source**,
-and neither can drift from the other or from the binary. No parallel fixture to maintain, and no
-second implementation of the door's formatting anywhere.
+**The chapter is the fixture.** Input and expectation come from **one source**, so neither can
+drift from the other or from the binary, and there is no second implementation of the door's
+formatting anywhere.
+
+~~Measured: the chapter's problem file exists nowhere else in the repository — searching
+`quadratic = [3.0, 1.0, 1.0, 2.0]` finds only `docs/src/cli.md` and
+`rfcs/done/064-a-door-a-stranger-can-open.md`.~~ **False. Corrected by Amendment 1** — the search
+behind it was narrower than the claim, and a parallel copy of the example exists in
+`crates/loeres-cli/src/read/tests.rs`.
 
 **It is a test, not a gate, and that is the design.** The first scoping asked where to place a new
 `xtask` gate and was wrong on the mechanism:
@@ -160,6 +212,8 @@ crates are unasserted. A compile-time reference is exact where that scan is not.
   the text is written. If it differs from `BoxBounds` and `LinearInequalities`, say so.
 - **The door checks must still pass.** `cargo xtask check` with its 21 summary lines, and the
   chapter's existing `door_*` assertions, after §7 is added.
+- **S3 (Amendment 1) needs no proof beyond the suite**: it is a rename. State the test's name
+  before and after, and confirm the test count did not fall.
 
 ## 6. Where this RFC may be wrong
 
