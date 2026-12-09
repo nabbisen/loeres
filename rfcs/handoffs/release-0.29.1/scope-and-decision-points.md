@@ -1,150 +1,272 @@
 # `0.29.1` — scope and decision points
 
-**Status.** Architect scope, 2026-12-09. **Nothing here is authorized.** Written after the owner
-rejected the architect's framing that the next artifact was an RFC with no release scope and no
-schedule.
+**Status.** Architect scope, second attempt, 2026-12-10. **Nothing here is authorized.**
+Supersedes the first attempt in this file (`2178f79`), which the owner rejected as hasty.
 
-## 0. The correction this document exists because of
+## 0. What the first attempt got wrong
 
-Asked whether it was time to scope `0.30`, the architect answered *no* — that nothing designed was
-waiting, so the next artifact was an RFC rather than a release scope. **That was wrong in two ways,
-and the owner named the first one: an RFC with no release to land in and no schedule is design with
-no delivery.** Scheduling delivery is the architect's role; separating the two left the half the
-architect owns empty and handed back a design task with no container.
+The owner's instruction was *"do not take a hasty way"* and *"scope with my fundamental philosophy
+kept in mind."* The first attempt was written in one pass and had **four measured defects**, each
+an instance of a failure class this project has already recorded.
 
-**The precedent refutes the framing outright.** Measured:
-`rfcs/handoffs/release-0.28.0/scope-and-decision-points.md` was created **2026-12-05** (`53ca743`);
-RFC 064 was accepted **2026-12-07** (`e750cde`), **two days later**. The release scope came first
-and the RFC was designed *inside* the cycle it would ship in. That is this project's actual order of
-work, and the architect inverted it.
+1. **"`check_door_contract` extends exactly three check sets ... none reads the printed output."**
+   True of that one function, **false of the gate suite**: `door_grammar_findings()` is a fourth
+   door check, in a different module — `xtask/src/checks/conformance/spec_keys.rs:241`. It asserts
+   `loeres_cli::contract::PROBLEM_KEYS` against RFC 058's constrained specification. Searching one
+   file and reporting on the suite is the *absence claim without a search* class.
+2. **"The gate must build and run a binary, which it does not do today."** Wrong. `xtask` already
+   shells out to cargo throughout, and `xtask/src/checks/util.rs:122` is `cargo_stdout`, which
+   captures a cargo subcommand's stdout and is already used by `zero-bleed`. `xtask` also already
+   links `loeres_cli` as a library (`spec_keys.rs:244`). **The item is materially cheaper than it
+   was costed**, and the cost was the main argument for its placement.
+3. **The philosophy section was written after the item was chosen.** It justified a conclusion
+   instead of producing one — the exact error the `0.28.0` carry-forward cycle caught, where four
+   of five positions were wrong because the ordering came from reading a document top to bottom.
+   `rfcs/handoffs/post-0.28.0-carry-forward/philosophy-test.md` exists because of that.
+4. **It examined two of RFC 047's seven properties.** A, D, E, F and G were never measured, so the
+   claim that the printed-output gate was the highest-value next item rested on an unmeasured field.
 
-**The second error was narrowing the input.** The *no* rested on the carry-forward pile being thin.
-A release scope is not limited to carried-forward findings; `rfcs/destination-sequence.md` and RFC
-047's properties are the standing source of work, and reading them is what found the gap in §2.
-A thin carry-forward pile is not an empty project.
+**This attempt inverts the order:** measure every property first (§2), apply the philosophy to what
+the measurement found (§3), and only then scope (§4).
 
-## 1. The version is `0.29.1`, not `0.30.0` — and what would change that
+## 1. One near-miss, recorded before its conclusion is used
 
-**Measured against `docs/src/development.md:365-397`'s own table.** Every item below adds a gate or
-edits documentation; `xtask` is `publish = false`, so **no published API moves**. That table's first
-row — *"fixes a defect, or only measures or documents → the patch already on `main` → nobody bumps;
-the placeholder was right"* — puts this release at the placeholder `main` already carries: **`0.29.1`**.
+Measuring property **E** turned up that no document in `docs/src/` or `docs/specs/` names a map
+from the newcomer's problem file to the integrator's traits: `quadratic_diag` appears in exactly
+one chapter (`docs/src/cli.md`), and that chapter names zero traits. `rfcs/destination-sequence.md:51`
+marks Phase III `shipped` with `**Properties.** A, D, E`. **The architect was one step from
+reporting a `shipped` phase as carrying an unmet property.**
 
-`0.25.2` is the precedent: a release that *"changes no library code at all"* and shipped as a patch.
+It is not. RFC 047 §3.1 (`rfcs/accepted/047-the-state-worth-aiming-at.md:183-205`) defines E's
+content: a declarative description *"known to be small, sufficient and already gated, and its keys
+map onto `BoxBounds` and `LinearInequalities` directly."* **E is the structural map, and it is
+gated** — by `door_grammar_findings` binding the door's grammar to RFC 058's specification. Phase
+III's `shipped` is correct and the architect's reading was wrong.
 
-**It becomes `0.30.0` only if the owner adds functionality a caller can call** — Phase IV or Phase
-VI work would do it, and §4 argues against pulling either in. **The version follows the content; it
-is not chosen.** Naming the next release `0.30` in advance would be the same mistake as copying a
-previous cut's §6: deciding an outcome before measuring what forces it.
+What survives is narrower and is **not** a property gap: **E's map is never shown to a user.** RFC
+047 names the two traits; the door chapter names neither. §4.3 carries that as an option, correctly
+labelled.
 
-## 2. Item 1 — the printed output is the one claim in property B with no gate
+## 2. The measured state of all seven properties
 
-**RFC 047 property B:** *"Every claim a user can read is asserted by a gate — the install command,
-the version pin, the usage snippet, **the printed output**, the supported scope."*
+Every claim below has the search that produced it beside it. Table source:
+`rfcs/accepted/047-the-state-worth-aiming-at.md:167-173`.
 
-**Measured.** `check_door_contract` in `xtask/src/checks/doc_currency.rs` extends exactly three
-check sets: `door_install_findings`, `door_config_defaults_findings`, `door_exit_status_findings`.
-**None reads `docs/src/cli.md`'s printed-output block.** Corroborated by searching the whole
-repository outside `target/`: the string `0.500000` — which that block prints — appears in **no**
-`.rs` or `.toml` file, and nothing in `xtask/` reads `step_scale = ` or `max_constraint_violation`
-from the chapter.
+| | property | measured | evidence |
+| --- | --- | --- | --- |
+| **A** | stranger solves their own problem, no Rust, no clone | **met**, for the stated subset | `cargo install loeres-cli`, `docs/src/cli.md`; Phase III `shipped` on publication |
+| **B** | every claim a user can read is asserted by a gate | **4 of 5** | see below |
+| **C** | published artifact is the reviewed deliverable; anchor covers what users receive | **unmet** | RFC 028 anchors `git archive` of the tree, not the `.crate` users install; Phase IV, `**RFCs.** —` |
+| **D** | scope in the user's vocabulary, refusal first-class | **met** | `xtask/src/checks/refusal_vocabulary.rs:8` names *"RFC 047 Property D ... three cases"* and cross-checks real refusal paths; plus `door_exit_status_findings` |
+| **E** | graduating costs a translation, not a rewrite | **met** (§1) | RFC 047 §3.1; `door_grammar_findings` |
+| **F** | device path's guarantees survive the front door | **met** | `xtask/src/checks/zero_bleed.rs:1` — *"assert no forbidden internal crate dependency edge exists"* — plus the `no-std` gate |
+| **G** | the destination's own claims are subject to B | **substantially met** | `xtask/src/checks/doc_currency.rs`, built out across `0.25`–`0.29` |
 
-**So property B's own enumeration has five items and four gates.** The missing one is the most
-concrete thing a stranger reads: the ten lines the door actually prints.
+**Property B, item by item.** Its enumeration is *"the install command, the version pin, the usage
+snippet, the printed output, the supported scope."*
 
-**This is not theoretical — it is a manual step.** The architect ran that comparison **four times
-today**: `0.28.0`'s published install, `0.29.0`'s local install, `0.29.0`'s published install, and
-the registry probe. Each time by hand, each time 10 of 10 lines by `diff`. If a `[config]` default,
-a format string or the iteration count drifts, **the book lies to a user and nothing catches it
-except the architect remembering to look.** That is exactly the dependency property B exists to
-remove.
+| item | gate |
+| --- | --- |
+| install command | `door_install_findings` (`xtask/src/checks/doc_currency.rs:773`) |
+| version pin | `check_readme_requirements` + `release_table_crates_io_paragraph` |
+| usage snippet | `door_config_defaults_findings` (`:841`), `door_grammar_findings` (`spec_keys.rs:241`) |
+| supported scope | `door_exit_status_findings` (`:862`), `refusal_vocabulary.rs` |
+| **printed output** | **none** |
 
-**It needs an RFC**, written inside this cycle as RFC 064 was: it adds a gate, and gates in this
-project come from RFCs (052, 062, 063, 064 I6). The RFC's job is to settle one design question.
+**The absence, with its searches.** The block is `docs/src/cli.md:61-72`, ten lines. `0.500000` —
+which only that block prints — appears in **no** `.rs` or `.toml` file in the repository outside
+`target/`. Nothing in `xtask/` reads `step_scale = ` or `max_constraint_violation` from the chapter.
+**One of the five items property B enumerates has no gate, and it is the one a stranger reads most
+literally.**
 
-**The design question, with the costs the RFC must weigh.**
+**It is currently a manual check.** The architect ran that comparison **four times on 2026-12-09**
+— `0.28.0`'s published install, `0.29.0`'s local install, `0.29.0`'s published install, and the
+registry probe — by hand, 10 of 10 lines by `diff` each time.
 
-- **(a) Run the built binary in the gate and `diff` its output against the chapter's fence.**
-  *Benefit:* asserts the real artifact's real output — no second implementation to drift.
-  *Cost:* `cargo xtask check` must build and execute a binary, which it does not do today;
-  `release-gate` already builds, so the cheaper placement may be there rather than in `check`. That
-  is a capability decision, not a detail, and the RFC must make it.
-- **(b) Have the gate recompute the solve and format it, comparing to the fence.**
-  *Cost:* **rejected on sight** — it duplicates the door's formatting in `xtask`, which is a
-  resemblance check, the thing RFC 047 §3.1 forbids and the reason `loeres_cli::contract` exists.
-- **(c) Expose the door's formatting through `contract` and have the gate call it.**
-  *Cost:* widens the published surface `0.29.0` just narrowed, for a gate's convenience — the exact
-  trade `0.29.0` item A rejected. Named so the RFC rejects it on the record rather than by silence.
+**The documented output is correct today**, checked independently rather than assumed: for
+`Q = [[3,1],[1,2]]`, `c = [-1.5, 0]` on `[0,1]²`, holding `x₂` at its lower bound gives `3x₁ = 1.5`,
+so `x₁ = 0.5`; and `∂f/∂x₂ = x₁ + 2x₂ + c₂ = 0.5 > 0` confirms `x₂ = 0` is optimal. `x = [0.500000,
+0.000000]` is the exact optimum and the inactive constraint's `0e0` violation is right. **So a gate
+introduced here passes immediately, which is precisely when its firing must be proved by mutation**
+(§6).
 
-**The architect's lean is (a), placed in `release-gate`**, but the RFC decides it, not this scope.
+## 3. The philosophy applied to what §2 found
 
-## 3. Item 2 — the carry-forward, as fill and nothing more
+Three properties are not fully met: **B**'s fifth item, **C**, and nothing else. E's visibility is
+an option, not a gap.
 
-Cheap, no user reach, and included only because the release exists anyway:
+- **P5 — users must not be confused or misled; P5 ranks by reach.** **B's printed output has the
+  widest reach of anything outstanding**: every user who runs the door compares what they see to
+  that block, and nothing stops the two from diverging. **C** reaches every user who installs, but
+  its risk is identity, not confusion. E's visibility reaches only users who outgrow the door.
+- **P2 — safe and secure.** **Only C engages it.** The first attempt said "P2 is engaged by nothing
+  in this scope," which was true but self-fulfilling: P2 was absent *because C had been excluded*.
+  Stated plainly here instead: **§5 excludes the only P2 content, and the reason is cycle size, not
+  that P2 ranks low.** That is the owner's to overrule.
+- **P1 — remove, do not suppress.** The gate **removes** a manual step rather than documenting one.
+  A check that lives in the architect's habit is the weakest form of the vacuous assertion
+  `0.29.0` item B was about.
+- **P3 — robust.** Converts "someone remembers to run a `diff`" into a mechanism.
+- **P4 — sophisticated design.** The strongest point, and it came out of §2's measurement: the
+  chapter's problem file **exists nowhere else in the repository** — searching
+  `quadratic = [3.0, 1.0, 1.0, 2.0]` finds only `docs/src/cli.md` and
+  `rfcs/done/064-a-door-a-stranger-can-open.md`. So **the chapter is the fixture**: the gate takes
+  the input from the chapter's `toml` fence and the expectation from its `text` fence, and the two
+  cannot drift from each other or from the binary. No fixture to maintain in parallel, and no
+  second implementation of the door's formatting anywhere.
 
-- **Close item D by measurement.** `0.29.0` shipped item A, so `loeres-cli` offers no supported
-  library API and `docs/specs/loeres-external-design-v1.md`'s ED-001 *"five public crates"* should
-  now be plainly correct. **Measure, then confirm no edit is needed** — do not edit pre-emptively,
-  and record the measurement so the question stops recurring.
-- **`docs/src/development.md:166`** is 87 characters where its paragraph wraps at 75–79 (review
-  `158` §4). Cosmetic.
+**Ranking: B's fifth item first, and the order is documented rather than preferred.** RFC 064's own
+non-goals (`rfcs/done/064-a-door-a-stranger-can-open.md:390-393`) defer a machine-readable output
+and add: *"A second format doubles the text property B requires a gate to assert."* Gating the one
+existing format is therefore a **prerequisite** for the door's next feature; doing it in the other
+order creates two ungated formats. Phase VI's text (`rfcs/destination-sequence.md:102-103`) also
+claims *"Properties B and C completed"*, which cannot be reached while an item of B is unasserted.
 
-**Explicitly not fill:** `device-size-reference`'s missing test target (§6.5 of the `0.29.0` scope —
-`publish = false`, outside the main workspace, no gate sees it) and the apex-field content gap
-(deliberately reworded rather than enforced, per authorized decision 3). Both stay recorded and
-unscheduled.
+## 4. Scope
 
-## 4. Not in scope — Phase IV and Phase V
+### 4.1 Item 1 — gate the printed output (completes property B)
 
-`rfcs/destination-sequence.md` closes with its own assessment: *"Phases IV and V are the expensive
-half and the half with standing obligations."* Phase IV carries property **C** — *"the published
-artifact is the reviewed deliverable, and the identity anchor covers what users receive, not only
-what this project archives"* — which is precisely RFC 028's limit: the anchor is `git archive` of
-the source tree, not the `.crate` files `cargo install` downloads.
+Asserts `docs/src/cli.md:61-72` against the real binary's real output. **Needs an RFC**, written in
+this cycle as RFC 064 was in `0.28.0`'s: it adds a gate, and gates here come from RFCs (052, 062,
+063, 064).
 
-**That gap is real and the architect met it today**, verifying the published artifact by hand and
-recording in review `157` that no gate here can assert it. **It is still the wrong thing to pull
-into a patch release.** It needs its own cycle, its own RFC, and the owner's deliberate
-authorization — not inclusion as a third bullet. Item 1 is the cheap half of the same idea and does
-not depend on it.
+**The design question the RFC settles, with the costs §2 corrected.**
 
-## 5. Reviewed against the philosophy
+- **(a) Extract the chapter's `toml` fence, run the installed-shape binary on it, `diff` stdout
+  against the chapter's `text` fence.** *Recommended.* Asserts the artifact's own behaviour, with
+  one source for input and expectation. *Cost:* the gate builds and runs `loeres-cli`, which adds
+  build time to whichever command carries it; `cargo_stdout` returns `None` on non-zero exit, so
+  the documented `status = 0` run is fine but the helper's failure mode must be distinguished from
+  a mismatch, or a broken door reports as a missing gate rather than a failure.
+- **(b) Recompute the solve in `xtask` and format it there.** **Rejected:** a second
+  implementation of the door's formatting is a resemblance check — what RFC 047 §3.1 calls *"two
+  TOML formats that look alike and differ subtly ... the confusion property D forbids"*, and the
+  reason `loeres_cli::contract` exists.
+- **(c) Expose the door's formatting through `contract` so the gate calls it.** **Rejected:**
+  widens the published surface `0.29.0` item A deliberately narrowed, for a gate's convenience.
+  Named so it is refused on the record rather than by silence.
 
-- **P5 — users must not be confused or misled.** **Item 1 is the only item that serves it, and it
-  serves it directly:** the printed output is what a stranger compares their own run against. Item 2
-  serves it not at all, and is labelled fill rather than dressed up.
-- **P1 — remove, do not suppress.** Item 1 removes a *manual* step rather than documenting it. Item
-  2's first half removes a recurring question by measuring it closed.
-- **P3 — robust.** Item 1 converts "the architect remembers to run a `diff`" into a gate. A check
-  that exists only in a person's habit is the weakest form of the vacuous-assertion class `0.29.0`
-  item B was about.
-- **P4 — sophisticated design.** The whole content of item 1's RFC. Option (b) and option (c) are
-  both the wrong mechanism, and both are named so they are rejected explicitly.
-- **P2 — safe and secure.** **Not engaged by anything in this scope.** Stated so the scope claims no
-  security benefit it does not have. The nearest real P2 work is Phase IV's trust-root question,
-  which §4 keeps out.
+**Placement is the RFC's second question**: `check` (every developer pays the build) or
+`release-gate` (which already builds, but then the claim is unasserted between releases). The
+architect leans `release-gate`, and notes this weakens P3 slightly in exchange for cheap local
+runs — a trade the RFC should state rather than bury.
 
-**Honest summary: this is a small release with one item that matters.** It is worth cutting because
-the item it carries removes a manual verification from every future release, not because the pile
-was due.
+### 4.2 Item 2 — close item D by measurement
 
-## 6. Decisions, the owner's
+`0.29.0` shipped item A, so `loeres-cli` exposes no supported library API and ED-001's *"five
+public crates"* in `docs/specs/loeres-external-design-v1.md` should now be plainly correct.
+**Measure and record; edit only if the measurement says to.** The architect already retracted one
+wrong reading of this line, so the measurement goes in the handoff rather than the conclusion.
 
-1. **Authorize item 1 and its RFC?** If no, there is no release: item 2 alone does not justify a cut
-   and should wait to ride along with whatever comes next.
-2. **Item 2's inclusion** — fill, or leave both out and keep the release to one item. The architect
-   leans to including the item-D closure (it ends a recurring question) and dropping the nit.
-3. **Phase IV** — not now, per §4, or now anyway. If now, this stops being `0.29.1` and the scope is
-   rewritten; the roadmap's own words are *"the expensive half."*
+### 4.3 Item 3 — optional: make E's map visible
 
-## 7. Schedule, which is the architect's to propose
+Add a short "graduating" pointer to `docs/src/cli.md` naming `BoxBounds` and `LinearInequalities`,
+the traits RFC 047 §3.1 says the keys map onto. **This is not free fill.** It writes a new claim a
+user can read, so **property B then requires a gate for it** — asserting those trait names still
+exist and are still what the keys map onto. *Benefit:* P5, for the user who outgrows the door.
+*Cost:* a second gated claim in a release whose point is finishing the first one. **The architect
+recommends deferring it** to the cycle that takes up the machine-readable output, where E's output
+half is already named.
 
-1. **RFC** for item 1 — architect writes; owner authorizes acceptance. It settles the design
-   question in §2 and names its own gate.
-2. **Implementation handoff** → dev team → architect review, as `0.29.0`'s items ran.
-3. **Cut plan**, with §6 **derived** again rather than copied from `0.29.0`'s — review `158` and the
-   `0.29.0` plan both say one use proves little, and the enumeration is to be re-run, not trusted.
-4. **Cut, then publication** — authorized separately, as always.
+### 4.4 The nit
 
-**Item 1's RFC does not start until decision 1 is answered**, so that this document does not repeat
-the error in §0 by producing a design with no scheduled delivery.
+`docs/src/development.md:166` is 87 characters where its paragraph wraps at 75–79 (review `158`
+§4). Include or drop; no argument either way.
+
+## 5. Deliberately out of scope, and the cost of that
+
+**Phase IV / property C.** `rfcs/destination-sequence.md:106-107`: *"Phases IV and V are the
+expensive half and the half with standing obligations."* C is the gap the architect met by hand on
+2026-12-09 — verifying the published artifact — and recorded in review `157` as something no gate
+here can assert.
+
+**The honest cost of excluding it:** this release then contains **no P2 content at all** (§3), and
+the gap stays closed only by the architect remembering to check by hand, which is the same weakness
+item 1 exists to remove — one level up. The argument for excluding it anyway is that it needs its
+own RFC, its own cycle and a deliberate authorization, and that item 1 does not depend on it.
+**Decision 3 is where the owner overrules this if they disagree.**
+
+**Still recorded, still unscheduled:** `device-size-reference` has no runnable test target
+(`publish = false`, outside the main workspace, no gate sees it); the apex-field content gap, where
+`0.29.0` item B3 reworded the claim rather than enforcing it, by authorized decision 3.
+
+## 6. Version — `0.29.1`, with a counter-precedent on the record
+
+`docs/src/development.md:377-381`, verified verbatim today rather than cited from memory:
+
+| The slice | Next release | Who bumps |
+| --- | --- | --- |
+| fixes a defect, or only measures or documents | the patch already on `main` | nobody; the placeholder was right |
+| **adds** functionality a caller can call | a minor | the first such slice |
+
+Every item in §4 adds a gate or edits documentation. `xtask` is `publish = false`, so **nothing a
+caller can call moves**, and the placeholder `main` already carries is right: **`0.29.1`**. The
+on-point precedent is `0.25.2` (2026-12-03), a release whose content was `release.yml`,
+`release-page.yml` and one `GH_REPO`, shipped as a patch.
+
+**The counter-precedent, named rather than left to be found.** The same section cites **`0.20.0`** —
+*"RFC 017 is implemented as a verification-only conformance hardening release. Runtime crate APIs
+are unchanged."* — which shipped as a **minor**. Under the table above it would be a patch. The
+section cites it to make a different point (that a minor does not imply breakage), and the table is
+the current statement while `0.20.0` (2026-07-04) predates it. **The architect reads the table as
+governing and `0.20.0` as history**, and flags it because a later reader comparing the two will find
+the tension whether or not this document admits it.
+
+If the owner adds item 3 **and** it exposes anything callable, or pulls in Phase IV work that does,
+the release becomes `0.30.0` and the four gated bump sites in `development.md:383-397` apply before
+the cut.
+
+## 7. Schedule, measured rather than asserted
+
+Cadence, from `CHANGELOG.md`: `0.25.1` 12-01, `0.25.2` 12-03, `0.26.0` and `0.27.0` 12-05, `0.27.1`
+12-06, `0.27.2` 12-07, `0.28.0` and `0.29.0` 12-09 — **a release every one to two days, twice two in
+one day.** RFC turnaround, from `git log --diff-filter=A`: RFCs 062, 063 and 064 were each added and
+reached `rfcs/done/` **on the same day**.
+
+So the proposal, against that measured cadence and not an invented one:
+
+| | step | earliest |
+| --- | --- | --- |
+| 1 | RFC for item 1 — architect writes; **owner authorizes acceptance** | 2026-12-10 |
+| 2 | implementation handoff → dev team → architect review | 2026-12-10/11 |
+| 3 | cut plan, §6 **derived** from the assertion enumeration again, not copied from `0.29.0`'s | 2026-12-11 |
+| 4 | cut, then publication — **authorized separately**, as always | 2026-12-11/12 |
+
+**The architect's one scheduling reservation.** Three releases inside four days is within this
+project's own cadence, but `0.28.0` and `0.29.0` both shipped on 12-09 and each consumed a full
+review cycle. **Nothing here is urgent**: the gated claim is correct today (§2), so the cost of
+waiting is the window in which it could drift unnoticed, not a live defect. If the owner prefers to
+let the tree settle, step 1 can stand alone — the RFC is written and accepted, and the release
+follows when they choose. That is a real option and not a stalling one, because this time the RFC
+has a scheduled release to land in; what the owner rejected was an RFC with none.
+
+## 8. Decisions, the owner's
+
+1. **Authorize item 1 and its RFC?** If no, there is no release: §4.2–4.4 alone do not justify a
+   cut and should ride along with whatever comes next.
+2. **Item 1's placement** — `release-gate` (recommended; cheap local runs, claim unasserted between
+   releases) or `check` (asserted on every run, every developer pays the build). The RFC decides
+   the mechanism; this is the one part of it with a cost the owner carries.
+3. **Phase IV now anyway?** §5 says no and states the cost of that: no P2 content in this release.
+   If yes, this document is rewritten and the release is `0.30.0`.
+4. **Item 3 (E's visibility) in or out?** Recommended out, because it adds a second gated claim to
+   a release whose point is finishing the first.
+5. **Cadence** — ship on the measured one-to-two-day rhythm, or write the RFC now and cut when the
+   tree has settled (§7).
+
+## 9. Risks
+
+- **The gate passes on introduction** (§2), so a green result proves nothing by itself. **Its
+  firing must be proved by mutation** — perturb one documented line, see the gate fail, restore —
+  and the handoff must require that proof, as `0.29.0` item B's did. Four entries in the architect's
+  own error record are detectors trusted before they were made to fire.
+- **A detector proved to fire can still have the wrong scope.** Ten lines are documented; the proof
+  must perturb more than one of them, or the gate may assert a prefix.
+- **Running the binary inside a gate couples gate success to build success.** `cargo_stdout`
+  returning `None` must be reported as a distinct finding from a mismatch, or a door that fails to
+  build reads as a gate that found nothing wrong.
+- **This document's own method.** §2 corrected three of the first attempt's four defects by
+  searching rather than recalling; the fourth (§1) was caught only by reading RFC 047 §3.1 before
+  reporting a phase as defective. **The method's failure mode is a property measured against the
+  wrong definition** — met in the tree's own sense and reported unmet, which is how a false
+  accusation enters a scope document. §1 is in this file so that near-miss is on the record.
