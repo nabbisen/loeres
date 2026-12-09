@@ -208,6 +208,27 @@ boundary, input validation, or the kernel. Recorded so the scope does not imply 
   RFCs; the branch must be written so `deferred` stays unconstrained, or the gate fails on landing.
   To be proved by making it fire before making it pass.
 
+## 6.5 Found during implementation, not in scope — `device-size-reference` has no runnable test target
+
+Disclosed unprompted by the implementer in the review-157 findings request, and **verified
+pre-existing** by the architect in review `158` §5: `device-size-reference`'s
+`cargo check --all-targets` fails with `error[E0152]: found duplicate lang item 'panic_impl'` on its
+**lib test** target, at real exit `101`, reproduced at `dc181f4` before any `0.29.0` work. A plain
+`cargo check` passes. Cause: a `no_std` crate's own `#[panic_handler]` colliding with `std`'s under
+a test harness.
+
+**Blast radius, measured — because "a crate does not build" reads worse than this is.**
+`device-size-reference/Cargo.toml` sets **`publish = false`**, so it reaches no user. It is **not a
+member of the main workspace**, carrying its own lockfile, so `cargo test --workspace` never reaches
+it — which is why the suite's 15 binaries pass with this present. The only gate that touches it,
+`size_budget`, builds it as a size reference and reports `unavailable: …did not build` rather than
+failing; the non-test build works, so `size-budget` is unaffected.
+
+**It ships nothing, blocks nothing, and no gate sees it.** The real cost is that the crate has no
+runnable test target at all. **Recorded here rather than only in the review**, because a finding
+must not live only in the untracked corpus. **Not scheduled**, and not a candidate for `0.29.0` —
+it predates the release and fixing it is unrelated to any authorized item.
+
 ## 7. Version, and the single open question
 
 **`0.29.0`.** Fixed by decision 1a under either A13 or A1: public items are removed from a published
