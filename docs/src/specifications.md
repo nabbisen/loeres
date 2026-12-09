@@ -14,8 +14,8 @@ contributors edit those documents directly; readers can browse them here.
 This is the one home for release currency. The README links here (RFC 035 §3.3).
 
 > **Release currency metadata.**
-> This tree: **0.29.0**.
-> Last reconciled repository release: **0.28.0**.
+> This tree: **0.29.1**.
+> Last reconciled repository release: **0.29.0**.
 > Implemented scope: **RFCs 001-046, 048-064**.
 >
 
@@ -48,10 +48,16 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 | `0.27.1` | 2026-12-06 | 001-046, 048-063 |
 | `0.27.2` | 2026-12-07 | 001-046, 048-063 |
 | `0.28.0` | 2026-12-09 | 001-046, 048-064 |
+| `0.29.0` | 2026-12-09 | 001-046, 048-064 |
 
-**What is on crates.io.** The newest published version of every Loeres crate is `0.28.0`,
-published on 2026-12-09, carrying RFCs 001-046, 048-064 including the command-line door
-(RFC 064). `0.28.0` is the first release reachable **without Rust and without a clone of
+**What is on crates.io.** The newest published version of every Loeres crate is `0.29.0`,
+published on 2026-12-09, carrying RFCs 001-046, 048-064. `0.29.0` narrows `loeres-cli`'s
+published surface to the one it was designed to have: its `cli`, `read` and `solve` modules
+are private, and `loeres_cli::run()` plus `loeres_cli::contract`'s eleven constants replace
+them. The binary, its name and its usage are unchanged, and the other five crates moved only
+their version strings — so moving a requirement from `"0.28"` to `"0.29"` compiles
+unchanged unless it imported `loeres_cli::read` or `loeres_cli::solve`. `0.28.0` before it is
+the first release reachable **without Rust and without a clone of
 this repository**: `cargo install loeres-cli` installs a binary named `loeres`, which reads
 a TOML problem file and prints the answer and every setting it used. `loeres` itself gains
 exactly two items, `RefusalClass` and `refusal_class`, so a dependent upgrading from

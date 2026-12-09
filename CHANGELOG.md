@@ -11,9 +11,11 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
+## [0.29.1] — unreleased
+
 ## [0.29.0] — 2026-12-09 — A door whose surface we designed
 
-**Release status:** unreleased
+**Release status:** released (tagged 2026-12-09, distributed 2026-12-09); published to crates.io
 
 **`loeres-cli`'s published surface is now the surface it was designed to have.** The crate's
 `cli`, `read` and `solve` modules are no longer public. They were public only as a side effect of
