@@ -13,6 +13,27 @@ from `0.20.2` onward say which of the two hold.
 
 ## [0.29.1] — unreleased
 
+**The door's printed output is now asserted, not held by memory.** RFC 047 property B's fifth
+claim — "the printed output" — had no gate and no test; it was checked by hand, four times, by the
+architect. `crates/loeres-cli/tests/door_chapter.rs` now reads `docs/src/cli.md` itself, runs the
+real `loeres` binary on the chapter's own `[problem]` example, and asserts stdout equals the
+chapter's own output fence byte for byte. The chapter is the only copy of both; if either drifts
+from the binary, this test fails, not a person. No new `xtask` gate: it runs under every
+`cargo test`, every CI run, and `release-gate`, which already builds the binary this test runs.
+
+**The door chapter now points out of itself.** A new §7, *"If you outgrow this door,"* names the
+three `loeres` traits (`QuadraticObjective`, `BoxBounds`, `LinearInequalities`) the `[problem]`
+table's keys actually carry, and points to the Device and Cluster user guides for the Rust path.
+Measured rather than transcribed: the door's objective keys map onto `QuadraticObjective`, a trait
+the original scoping did not name. The same test file asserts the three traits still exist by
+naming them as a generic bound — renaming or removing one fails the build.
+
+**A test named for RFC 064's example did not read it.** `the_rfc_064_example_reads`
+(`crates/loeres-cli/src/read/tests.rs`) embedded the chapter's example as a string literal, so a
+changed chapter would leave it passing against a stale copy. Renamed to
+`a_general_form_problem_with_a_constraint_reads`, which is what it actually checks; its assertions
+are unchanged.
+
 ## [0.29.0] — 2026-12-09 — A door whose surface we designed
 
 **Release status:** released (tagged 2026-12-09, distributed 2026-12-09); published to crates.io

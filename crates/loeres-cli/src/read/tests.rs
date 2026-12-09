@@ -3,7 +3,7 @@ use loeres::SolverError;
 use super::*;
 
 #[test]
-fn the_rfc_064_example_reads() {
+fn a_general_form_problem_with_a_constraint_reads() {
     let source = r#"
         [problem]
         lower = [0.0, 0.0]
