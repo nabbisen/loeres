@@ -47,7 +47,7 @@ once, in properties a gate asserts, with no application domain named. See RFC 05
 
 ## Phase III — the front door's contract
 
-**State.** scheduled
+**State.** shipped
 **Properties.** A, D, E
 **RFCs.** 058, 064
 
@@ -66,21 +66,13 @@ installs a binary named `loeres`, reads a stated subset of RFC 058's grammar, an
 what it does not accept. RFC 058 line 611 — "It does not ship a front door. No `[[bin]]`, no new
 published crate." — no longer describes this repository. All four elements are now in the tree.
 
-**Remaining:** publication. What this phase still owes is not code. The newest version published to
-crates.io is `0.27.0`, so until `0.28.0`'s six crates are published a stranger cannot reach the
-door, and property **A** has not moved — by this phase's own reasoning two paragraphs below. That
-is why this phase is not yet `shipped`.
-
-**On the state literal.** `scheduled` is used here to mean *the remainder is authorized as the
-next step and has not begun*. RFC 053 fixes the three literals but defines none of their meanings,
-so a phase whose work has partly landed has no literal that is simply true of it; the three
-paragraphs above carry what the word cannot, which is why they stay.
-
-**This is the first use of `scheduled` in this file.** The owner authorized the remainder as the
-next step on 2026-12-07, answering the question this paragraph previously parked, and authorized
-publishing the release that carries it. Both answers belong to this phase rather than only to the
-release, because a front door in an unpublished release reaches no user: the newest published
-version is `0.27.0`, so property **A** moves on the publication decision and not on the code.
+**How this phase reached `shipped`.** The owner authorized the remainder as the next step on
+2026-12-07, answering the question this file previously parked, and authorized publishing the
+release that carries it. Both answers belonged to this phase rather than only to the release,
+because a front door in an unpublished release reaches no user: property **A** moved on the
+publication decision and not on the code. `0.28.0`'s six crates were published to crates.io on
+2026-12-09 and verified present in the registry index, which is what took this phase to
+`shipped`.
 Scoped in `rfcs/handoffs/release-0.28.0/scope-and-decision-points.md`; the design is RFC 064, now
 in `rfcs/done/`.
 

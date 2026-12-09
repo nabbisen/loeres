@@ -14,8 +14,8 @@ contributors edit those documents directly; readers can browse them here.
 This is the one home for release currency. The README links here (RFC 035 §3.3).
 
 > **Release currency metadata.**
-> This tree: **0.28.0**.
-> Last reconciled repository release: **0.27.2**.
+> This tree: **0.28.1**.
+> Last reconciled repository release: **0.28.0**.
 > Implemented scope: **RFCs 001-046, 048-064**.
 >
 
@@ -47,10 +47,15 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 | `0.27.0` | 2026-12-05 | 001-046, 048-062 |
 | `0.27.1` | 2026-12-06 | 001-046, 048-063 |
 | `0.27.2` | 2026-12-07 | 001-046, 048-063 |
+| `0.28.0` | 2026-12-09 | 001-046, 048-064 |
 
-**What is on crates.io.** The newest published version of every Loeres crate is `0.27.0`,
-published on 2026-12-05, carrying RFCs 001-046, 048-062 including the constrained
-quadratic-program contract (RFC 027). `0.27.0` is the first release in which **positive
+**What is on crates.io.** The newest published version of every Loeres crate is `0.28.0`,
+published on 2026-12-09, carrying RFCs 001-046, 048-064 including the command-line door
+(RFC 064). `0.28.0` is the first release reachable **without Rust and without a clone of
+this repository**: `cargo install loeres-cli` installs a binary named `loeres`, which reads
+a TOML problem file and prints the answer and every setting it used. `loeres` itself gains
+exactly two items, `RefusalClass` and `refusal_class`, so a dependent upgrading from
+`0.27.0` compiles unchanged. `0.27.0` before it is the first release in which **positive
 semidefiniteness is checkable**: `require_positive_semidefinite` joins `require_symmetric`, and a
 `Q` with no minimum is refused with `UnsupportedProblemStructure` rather than answered. It is an
 `LDLᵗ` test with symmetric pivoting, bounded `DivisibleScalar + MetricScalar` so the fixed-point

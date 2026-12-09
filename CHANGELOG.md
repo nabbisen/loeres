@@ -11,9 +11,11 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
+## [0.28.1] — unreleased
+
 ## [0.28.0] — 2026-12-09 — A door a stranger can open
 
-**Release status:** unreleased
+**Release status:** released (tagged 2026-12-09, distributed 2026-12-09); published to crates.io
 
 **A command-line front door.** A new published crate, `loeres-cli`, installs a binary named
 `loeres` — not `loeres-cli` — which reads a TOML problem file and prints the answer. A user who has
