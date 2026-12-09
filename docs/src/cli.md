@@ -133,12 +133,13 @@ you want to tell non-convergence apart from a refusal.
 
 This file's `[problem]` table is not an informal shape of its own: it is
 the `loeres` crate's contract. The objective keys (`quadratic`/`linear`,
-or the sugar form that translates into them) are `QuadraticObjective`;
-`lower` and `upper` are `BoxBounds`; `constraint_matrix` and
-`constraint_rhs` are `LinearInequalities`. Implement all three and you get
-`QuadraticProgram` for free — it is never implemented by hand. `initial`
-has no trait of its own: it is the solve's starting point, not part of
-the program's shape.
+or the sugar form that translates into them) are
+`loeres::QuadraticObjective`; `lower` and `upper` are `loeres::BoxBounds`;
+`constraint_matrix` and `constraint_rhs` are
+`loeres::LinearInequalities`. Implement all three and you get
+`loeres::QuadraticProgram` for free — it is never implemented by hand.
+`initial` has no trait of its own: it is the solve's starting point, not
+part of the program's shape.
 
 If you want this same problem expressed in Rust, with your own storage,
 the [Device User Guide](device-user-guide.md) and the
