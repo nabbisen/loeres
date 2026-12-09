@@ -13,6 +13,8 @@ from `0.20.2` onward say which of the two hold.
 
 ## [0.29.1] — unreleased
 
+**Release status:** unreleased
+
 **The door's printed output is now asserted, not held by memory.** RFC 047 property B's fifth
 claim — "the printed output" — had no gate and no test; it was checked by hand, four times, by the
 architect. `crates/loeres-cli/tests/door_chapter.rs` now reads `docs/src/cli.md` itself, runs the
