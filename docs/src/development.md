@@ -160,10 +160,10 @@ scope, stale/wrong evidence, current-iterate scan retention, hot-loop
 numerical-domain retention, and reusable-cache insertion rejection.
 
 RFC 024 gives `doc-currency` a permanent post-release apex form: the shared
-apex block records this tree's identity (`This tree`) and the release this
-documentation was last reconciled against (`Last reconciled repository
-release`), never release status, with a strict `>` invariant and no equality
-case. `Implemented scope` binds the exact `rfcs/done/` set, excluding RFC 000,
+apex block records this tree's identity (`This tree`) and the release whose
+post-release commit most recently moved the lineage field (`Last reconciled
+repository release`), never release status, with a strict `>` invariant and no
+equality case. `Implemented scope` binds the exact `rfcs/done/` set, excluding RFC 000,
 rendered as a canonical compact set (a run of two or more consecutive numbers
 collapses to `NNN-NNN`). The one-release RFC 021 conditional apparatus is gone:
 its metadata file, its `xtask` module, and that module's call site were all

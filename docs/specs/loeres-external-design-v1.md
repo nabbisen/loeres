@@ -6,7 +6,7 @@ Source baseline: `loeres-requirements-v0.2.md`, `loeres-external-design-v0.1.md`
 Audience: Rust library users, crate maintainers, RFC authors, integration engineers
 
 > **Release currency metadata.**
-> This tree: **0.28.1**.
+> This tree: **0.29.0**.
 > Last reconciled repository release: **0.28.0**.
 > Implemented scope: **RFCs 001-046, 048-064**.
 >
@@ -1530,5 +1530,6 @@ RFCs 001-018 form the historical shipped v0.20.0 baseline. RFCs 019/020/021
 shipped in `0.20.2` under RFC 021's conditional-finalization protocol, which
 released 2026-07-30. RFC 024 retires that protocol's apparatus from ordinary
 development: the currency block at the top of this specification records this
-tree's identity and the release it was last reconciled against, not release
-status, so it stays true without a post-tag edit.
+tree's identity and the release whose post-release commit most recently moved
+the lineage field, not release status, so it stays true without a post-tag
+edit.
