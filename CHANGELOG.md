@@ -11,7 +11,7 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.29.0] — unreleased
+## [0.29.0] — 2026-12-09 — A door whose surface we designed
 
 **Release status:** unreleased
 
@@ -30,6 +30,36 @@ the `[config]` defaults (`DEFAULT_MAX_ITERATIONS`, `DEFAULT_TOLERANCE`,
 `loeres_cli::read` or `loeres_cli::solve` in the days since `0.28.0` shipped them, this removes
 them — pre-`1.0` the minor is the compatibility unit (`docs/src/development.md:335-361`), which is
 why this ships as a minor rather than a patch.
+
+**Two assertions that could not fail now can, and one description stops claiming more than it
+checks.** The release table's `What is on crates.io.` paragraph was checked by asking whether the
+paragraph *mentioned* the newest published version anywhere in it. That paragraph is a running
+history which deliberately names every recent release, so the check passed a paragraph whose
+opening sentence named the **wrong** version — measured, not supposed: with that sentence reading
+`0.27.0` while the rest of the paragraph still mentioned `0.28.0`, the old check exited `0`. It now
+reads the opening sentence itself. The root `README.md`'s door check asserted that the file names
+the installed binary, which it could not fail: `loeres` recurs throughout that file regardless of
+the door section, and is a substring of `loeres-cli`. It now asserts what that file can actually get
+wrong — that it points a reader at the chapter which does check the binary's name. And RFC 024's
+description of the apex `Last reconciled repository release` field called it the release the
+document was *reconciled against*, which reads as a claim that someone checked the document's
+content against that release. No gate does, and the field is moved mechanically across all seven
+apex documents by every post-release commit. The description now says what the field is.
+
+**The three phase-state literals have meanings.** `rfcs/destination-sequence.md` marks each phase
+`deferred`, `scheduled` or `shipped`, and RFC 053 fixed that set of three words without defining
+any of them — so a phase whose work had partly landed had no word that was simply true of it, and
+carried explanatory prose instead, which then went stale. The three are now defined against each
+phase's own RFC list, which this repository already holds in machine-readable form: `shipped` means
+every RFC the phase names resolves in `rfcs/done/`, `scheduled` means at least one does not, and
+`deferred` constrains nothing. A phase marked `scheduled` whose RFCs have all landed is now a
+finding saying it should be `shipped`. **No phase's state changes in this release**: the definitions
+pin down what the three words already meant, and a gate now holds them to it.
+
+**No new gate.** `cargo xtask check` reports the same **21** summary lines as `0.28.0`. Two existing
+assertions changed what they test, one `xtask` function gained a branch, and `loeres-cli` is the
+only published crate whose API moved — `loeres`, `loeres-backend-std`, `loeres-backend-static`,
+`loeres-cluster` and `loeres-device` are unchanged apart from their version strings.
 
 ## [0.28.0] — 2026-12-09 — A door a stranger can open
 
