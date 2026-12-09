@@ -179,6 +179,73 @@ this prohibition.
   changed line that is not a version string. `0.28.0` produced 28; expect 28 again.
 - `cargo xtask check` real exit `0`, 21 summary lines. Commit, push, watch CI.
 
+## 6.3 Executed — the cut, publication, and the post-release commit — 2026-12-09
+
+**§4, the cut.** CHANGELOG entry completed per §3 (`ec01888`).
+`cargo xtask release-gate --intended-tag 0.29.0` **real exit `0`**, evidence at
+`.git-exclude/release-evidence/ec01888…-v0.29.0` — the first gate run on this release with the
+intended tag, which §7.4 said was the one that counts. Tag `0.29.0` annotated and PGP-signed,
+`Good signature` (RSA key ending `9A34`), peels to `ec01888`, message
+`Loeres 0.29.0 — a door whose surface we designed`. Release page live, non-draft, non-prerelease,
+carrying the entry heading and the anchor; `assets: 0`, which is this project's convention.
+All five workflows green for `ec01888`: `ci`, `msrv`, `no-std`, `release` `48301372554`, and
+`release page` `48301912475`.
+
+**§4 step 6's trap did not fire, because the plan's instruction was followed.** Runs were resolved
+by listing them for the revision, not by filtering: `release` reports `br=0.29.0` and
+`release page` reports `br=main` under `ev=workflow_run`, exactly as the plan warned, and the set
+of five was confirmed complete rather than inferred.
+
+**The anchor: `8fce371d2c51e222637c0e8c0f7be1e3ba187162a6e9f06d80c5b669cc254d9b`** (uncompressed
+tar). This build's compressed bytes: `4c6dd2f04e1800ba4008c67f93f0fab673c38fbc27a516f6ef49a1400f30e08d`,
+not expected to reproduce.
+
+**My first third way was wrong, and the mistake is worth keeping.** I ran
+`git archive --format=tar --prefix=loeres-v0.29.0/ 0.29.0 | sha256sum` and got
+`c962d842…`, disagreeing with the gate's value. The prefix was my own invention: the gate runs
+`git archive --format=tar.gz --output=… <revision>` with **no `--prefix`**
+(`xtask/src/checks/release_gate/package.rs`). With the documented command — the one the release
+notes hand a consumer, `git archive --format=tar 0.29.0 | sha256sum` — all three ways agree.
+**And the code already said not to do what I did:** that function's comment states the anchor is
+computed from the archive the gate itself produced, *"never from a second `git archive` run, which
+would identify a tree rather than the shipped file."* A re-archive is a cross-check; the gate's
+recorded value is the source of truth. The useful by-product is that the consumer-facing
+reproduction command in `RELEASE_NOTES.md` was itself verified, not just the digest.
+
+**§5, publication.** Six crates live at `0.29.0`, `yanked: false`, in §5 step 2's forced order, from
+a detached worktree at the tag. Propagation **measured** at each hop by the dependents' own
+dry-runs — `Downloaded loeres v0.29.0`, `loeres-backend-std v0.29.0`, `loeres-cluster v0.29.0` —
+so `loeres-cli`'s dry-run resolved on the first attempt and step 2's "treat a resolution failure as
+not yet propagated" branch was never needed. Verified per crate against `index.crates.io`, not
+against `cargo`'s own output. No credential was read, inspected, written or looked for.
+
+**§5 step 7, twice, because item A moved the binary's whole body into the library.**
+`cargo install loeres-cli` from the registry into an isolated root outside the workspace:
+executable `loeres`, and `docs/src/cli.md`'s documented block reproduced **10 of 10 lines identical
+by `diff`**, real exit `0`. Then the published *API*: a probe crate depending on
+`loeres-cli = "0.29"` **from the registry** compiles `loeres_cli::contract::EXIT_SOLVED` and fails
+on `use loeres_cli::read::read;` with `error[E0603]: module 'read' is private`. **The breaking
+change reached users, not only the tree** — which no gate in this repository can assert.
+
+**§6, the post-release commit** (`ff5109b`). The enumeration was **re-run before executing**, per
+§7.1: `newest_published_version` is called once and threaded to exactly two consumers
+(`check_readme_requirements`, `check_release_table`), with `changelog_marks_released` on the apex
+`last_reconciled` as the third, separate dependency. All six derived rows applied, published
+branch. `cargo xtask check` **real exit `0`**, 21 summary lines, **18 files**. Lockfile diff: **28**
+version lines on our own crates, categorised by filtering for any changed line that is not a
+version string — which returned nothing.
+
+**The derivation beat copying on exactly the case that failed last time, and its absence held.**
+`0.28.0`'s §6 **omitted** the `What is on crates.io.` paragraph, which cost a failed gate run and
+became that plan's F20; here it was row 4 of the derived table and landed with the status line it
+depends on. And `check_phase_sequence` takes no publication state, so **no phase state changed and
+`rfcs/destination-sequence.md` was never opened** — confirmed by `git status` on that path
+returning nothing. Copying `0.28.0`'s §6 step 5 would have opened it to do nothing.
+
+**§7.1's own failure mode did not materialise, but one use proves little.** No missing step has
+surfaced; the enumeration being bounded by a measurement is what makes that claim checkable rather
+than hopeful, and the next cut should re-run it rather than copy this table.
+
 ## 7. Risks
 
 ### 7.1 This plan's own §6 is the first use of a method, and its failure mode is a missing step
