@@ -238,6 +238,7 @@ separate, reviewed pass.
 | `154` | 2026-12-07 | rfc064 m1 m2 architect review | `8c183c1ff36a2e5b78214c202ad396d12f89a3c30c5b1a7f656941cb57a452a9` | `architect` |  |
 | `155` | 2026-12-08 | release 0.28.0 pre-cut corrections architect review | `f8ea1280ec79793d238e9bc513c7c42b4e450783a2e380b33b848ce579373795` | `architect` | ✓ |
 | `156` | 2026-12-08 | release 0.28.0 crate inventory corrections architect review | `6c0a330c82f1adba8cc9d2f73d25a10407d429264e9cf6c9613c09ec3c9a5b33` | `architect` | ✓ |
+| `157` | 2026-12-09 | release 0.29.0 implementation architect review | `a262f25da7bde6609ddb81877140339698ddb2002b1fe52ab910a8a4f6970ac4` | `architect` | ✓ |
 | `—` | — | loeres rfc009 architect design review v1 | `d80d14533252eae46b7198abcaeceeb1e9dec1389cb0becc61118b03f027bedc` | `unrecorded` |  |
 | `—` | — | loeres rfc009 impl decision and patch review v1 | `80908d7680c8d5ce14be6553b7c25e0e7ab51f96c5817a54591ef908073f16ca` | `unrecorded` |  |
 | `—` | — | loeres rfc010 xtask verification governance review v0.1 | `d017955a2f268118a1d2457c89178d1400f6061ba15d06f52c95f2ac081cdc20` | `unrecorded` |  |
