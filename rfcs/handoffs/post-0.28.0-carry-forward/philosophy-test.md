@@ -230,7 +230,24 @@ D last, E first. Four of the five positions were wrong.**
 - **A1 is a breaking change to a published crate** — removing public modules — so, pre-`1.0`, it
   earns a **minor: `0.29.0`**.
 - **B, C and E alone touch no published API** (`xtask` is `publish = false`; RFC 053 and the plan
-  are documents), so without A they are a **patch: `0.28.1`**.
+  are documents), so without A they are a **patch: `0.28.1`**. Precedent: `0.25.2` was a patch and
+  changed no library code at all.
+
+**`minor` and `patch` here are semver classes, not severities, and the two must not be read as one
+word.** The class is decided by one question — did published API move? — and by nothing else. It
+says nothing about how much work an item is or how much it matters. On severity the order is close
+to the reverse of the version weight:
+
+- **C** is the only carry-forward item with a **demonstrated** failure rather than a latent one.
+  F21 would have shipped a false sentence in `rfcs/destination-sequence.md`, the file the owner
+  steers by, and **no gate reads prose** — it was caught by the architect re-reading, which is not a
+  mechanism.
+- **B** guards a paragraph users read, and its latent case is **two releases old**: the masking
+  `RFCs` clause only works while that figure moves, and `0.27.1` and `0.27.2` carry the same range.
+- **E** has failed **three consecutive cuts**.
+
+A patch release carrying all three would be one of the more consequential patches this project has
+cut. Anyone reading `0.28.1` as "the small one" would have the severity exactly backwards.
 
 **Decision points.**
 
