@@ -3,6 +3,10 @@
 **Status.** Architect scope, second attempt, 2026-12-10. **Nothing here is authorized.**
 Supersedes the first attempt in this file (`2178f79`), which the owner rejected as hasty.
 
+**Amended 2026-12-10** by `rfcs/handoffs/release-0.29.1/philosophy-test.md`, which tested each of
+§8's recommendations against the philosophy at the owner's request: **three of five changed.** The
+amended passages are §4.1's mechanism, §4.3, §5's statement of cost, and decisions 2, 4 and 5.
+
 ## 0. What the first attempt got wrong
 
 The owner's instruction was *"do not take a hasty way"* and *"scope with my fundamental philosophy
@@ -146,10 +150,25 @@ this cycle as RFC 064 was in `0.28.0`'s: it adds a gate, and gates here come fro
   widens the published surface `0.29.0` item A deliberately narrowed, for a gate's convenience.
   Named so it is refused on the record rather than by silence.
 
-**Placement is the RFC's second question**: `check` (every developer pays the build) or
-`release-gate` (which already builds, but then the claim is unasserted between releases). The
-architect leans `release-gate`, and notes this weakens P3 slightly in exchange for cheap local
-runs — a trade the RFC should state rather than bury.
+**Mechanism — amended, and it is no longer a gate.** The first version of this section asked
+where to place a new `xtask` gate: `check` (every developer pays the build) or `release-gate`
+(cheaper, but the claim is then unasserted between releases). **Both were the wrong mechanism.**
+`crates/loeres-cli/tests/exit_statuses.rs:30` already runs the real binary through
+`env!("CARGO_BIN_EXE_loeres")`, so the door's own crate already holds the idiomatic way to assert
+the door's observable behaviour.
+
+**Recommended: an integration test beside it**, reading `docs/src/cli.md`, extracting both fences,
+running the binary and comparing. It adds **no gate, no 22nd summary line and no `xtask`
+machinery** (P1); it is asserted by **every `cargo test`, every CI run and `release-gate`** rather
+than only at a cut (P3, strictly better than the gate placement recommended before); and it costs
+~nothing, because `xtask/src/checks/release_gate.rs:93` already runs `cargo +stable test
+--workspace --all-features`, which builds bin targets. `xtask/src/checks/basic.rs:7` runs only
+`cargo check --workspace`, which performs no codegen — which is what made the `check` placement
+genuinely expensive and is why that cost had to be measured rather than assumed.
+
+A test is not a reported summary line, so nothing announces it. That is already the pattern for
+assertions of this class: `xtask/src/checks/refusal_vocabulary.rs:5` — *"**Not a gate, and not a
+reported command.** `#[cfg(test)]`-only"* — is how property **D** is asserted today.
 
 ### 4.2 Item 2 — close item D by measurement
 
@@ -160,13 +179,29 @@ wrong reading of this line, so the measurement goes in the handoff rather than t
 
 ### 4.3 Item 3 — optional: make E's map visible
 
-Add a short "graduating" pointer to `docs/src/cli.md` naming `BoxBounds` and `LinearInequalities`,
-the traits RFC 047 §3.1 says the keys map onto. **This is not free fill.** It writes a new claim a
-user can read, so **property B then requires a gate for it** — asserting those trait names still
-exist and are still what the keys map onto. *Benefit:* P5, for the user who outgrows the door.
-*Cost:* a second gated claim in a release whose point is finishing the first one. **The architect
-recommends deferring it** to the cycle that takes up the machine-readable output, where E's output
-half is already named.
+**Amended: recommended in, having been wrongly recommended out.** The first version deferred
+this because it *"adds a second gated claim to a release whose point is finishing the first"* —
+cycle coherence, which is P4, ranked above P5. The philosophy ranks the other way.
+
+Add a short "graduating" pointer to `docs/src/cli.md` naming `BoxBounds` and
+`LinearInequalities` — the traits RFC 047 §3.1 says the keys map onto, both verified present at
+`crates/loeres/src/problem.rs:121` and `:136` before being recommended as text.
+
+**Why it is P5 and not decoration: the asymmetry.** `docs/src/getting-started.md:11-14` already
+points *into* the door for a reader who does not want to write Rust. **Nothing points out of it.**
+A user who outgrows the door reaches §6, *"What this door does not do"*, which lists limitations
+and no path onward — so the map RFC 047 asserts, and `door_grammar_findings` gates, is invisible to
+the person it exists for.
+
+**Placement is constrained, and the constraint is itself the P5 finding.** The chapter's audience
+is explicitly someone with *"no wish to write Rust at all"*. A trait pointer inside the door's
+instructions would **add** confusion. It belongs at the **end of §6, as an exit** — "if you outgrow
+this, here is where the same problem is expressed in Rust" — not among what a first-time reader
+must understand.
+
+**It still writes a claim a user can read**, so property B wants it asserted: that the two named
+traits remain public, which `xtask/src/checks/public_api.rs` already tracks. Small, and the same
+cycle that finishes B's fifth item is the coherent place for it after all.
 
 ### 4.4 The nit
 
@@ -180,11 +215,22 @@ expensive half and the half with standing obligations."* C is the gap the archit
 2026-12-09 — verifying the published artifact — and recorded in review `157` as something no gate
 here can assert.
 
-**The honest cost of excluding it:** this release then contains **no P2 content at all** (§3), and
-the gap stays closed only by the architect remembering to check by hand, which is the same weakness
-item 1 exists to remove — one level up. The argument for excluding it anyway is that it needs its
-own RFC, its own cycle and a deliberate authorization, and that item 1 does not depend on it.
-**Decision 3 is where the owner overrules this if they disagree.**
+**Amended — the first version overstated this.** It said the gap *"stays closed only by the
+architect remembering to check by hand"*, which reads as *users are exposed*. **Measured:** the
+crates.io index entry for `loeres 0.29.0` carries
+`cksum 929ad06ecde5e4078429ec2a1259d1a3e60bf3268232630f86154c77f1e888b2`, which cargo verifies on
+download. Registry and transport integrity are **already mechanical** and depend on no one
+remembering anything.
+
+**What property C actually adds** is provenance and an independent trust root: our own anchor over
+what users receive, tied to the reviewed deliverable and verifiable without crates.io as the sole
+record. Real, and worth its own cycle — **not a hole admitting an attacker today.** Stating it the
+first way was the blast-radius error this project has recorded before: a gap described without
+saying what it does **not** reach.
+
+So this release contains no P2 *content*, which is not the same as leaving users exposed. The
+argument for excluding it stands: it needs its own RFC, its own cycle and a deliberate
+authorization, and item 1 does not depend on it. **Decision 3 is where the owner overrules this.**
 
 **Still recorded, still unscheduled:** `device-size-reference` has no runnable test target
 (`publish = false`, outside the main workspace, no gate sees it); the apex-field content gap, where
@@ -244,15 +290,26 @@ has a scheduled release to land in; what the owner rejected was an RFC with none
 
 1. **Authorize item 1 and its RFC?** If no, there is no release: §4.2–4.4 alone do not justify a
    cut and should ride along with whatever comes next.
-2. **Item 1's placement** — `release-gate` (recommended; cheap local runs, claim unasserted between
-   releases) or `check` (asserted on every run, every developer pays the build). The RFC decides
-   the mechanism; this is the one part of it with a cost the owner carries.
+2. **~~Item 1's placement~~ — dissolved, not answered.** This asked the owner to carry a
+   robustness-versus-build-time trade between `check` and `release-gate`. The trade was an artifact
+   of the architect's framing: an integration test beside
+   `crates/loeres-cli/tests/exit_statuses.rs` is cheaper *and* more robust *and* adds no `xtask`
+   machinery (§4.1). **Nothing is left here for the owner to decide**, and the question is recorded
+   rather than deleted because it was put to them once.
 3. **Phase IV now anyway?** §5 says no and states the cost of that: no P2 content in this release.
    If yes, this document is rewritten and the release is `0.30.0`.
-4. **Item 3 (E's visibility) in or out?** Recommended out, because it adds a second gated claim to
-   a release whose point is finishing the first.
-5. **Cadence** — ship on the measured one-to-two-day rhythm, or write the RFC now and cut when the
-   tree has settled (§7).
+4. **Item 3 (E's visibility) in or out?** **Amended: recommended in** (§4.3). The previous
+   recommendation ranked cycle coherence above user reach, which inverts the philosophy. The real
+   finding is that the book points into the door and never out of it. Placement is constrained to
+   the end of §6 so it does not confuse the audience it serves.
+5. **Cadence** — **amended: the architect recommends proceeding on the measured cadence** (RFC
+   today, review 12-10/11, cut 12-11/12). The previous version offered two options with no
+   position, which failed the division of roles rather than any limb: making the schedule is the
+   architect's part. A one-item patch is the low-risk shape — this project's expensive cut errors
+   came from complex plans (`0.26.0` cost a tag; `0.27.0`'s §6 omitted six steps) — and deferring
+   now buys nothing, since the RFC has a release to land in. The reservation stays and is narrow:
+   nothing is urgent, because the claim is correct today, so waiting costs a drift window and not a
+   defect.
 
 ## 9. Risks
 
