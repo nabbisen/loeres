@@ -379,6 +379,36 @@ own reasoning says property **A** has not moved.
    undoes step 2. Everything in §4 that reads like ceremony is the reason this step is allowed to be
    short.
 
+### 5.1 Publication ran, and is verified against the registry — 2026-12-09
+
+**All six crates are live at `0.28.0`, `yanked: false`,** in §1.2's forced order: `loeres`,
+`loeres-backend-static`, `loeres-backend-std`, `loeres-device`, `loeres-cluster`, `loeres-cli`.
+Published from the detached worktree at the tag (`HEAD` = `7c451b7` = `0.28.0`), never from `main`,
+which had moved to `8190fe8`. No credential was read, inspected, written or looked for at any step.
+
+**The worktree had to be recreated.** `git worktree list` reported §5.0's worktree `prunable` — its
+directory had been cleaned from under it. Pruned, re-added at the tag, and the `loeres` dry-run
+re-run before anything was published: **26 files, 197.2 KiB / 55.3 KiB compressed**, byte-identical
+to §5.0's figures. That re-run is why the recreation is a footnote and not a risk.
+
+**Step 3's dry-runs did the work they were specified for.** Each dependent's dry-run downloaded its
+sibling from the registry — `Downloaded loeres v0.28.0`, `Downloaded loeres-backend-std v0.28.0` —
+so propagation was *measured* at each hop rather than waited out. `loeres-cli`'s dry-run resolved
+all three siblings on the first attempt, so step 2's "treat a resolution failure as not yet
+propagated" branch was never needed.
+
+**Verified against the index, not against `cargo`'s own output:** `index.crates.io` was queried per
+crate for `"vers":"0.28.0"` and its `yanked` flag. Six present, six `yanked: false`.
+
+**The stranger path was then exercised end to end, on the published artifact.**
+`cargo install loeres-cli --root <isolated dir>`, run from outside the workspace with the command
+`docs/src/cli.md:11` prints, installed `Installed package loeres-cli v0.28.0 (executable loeres)` —
+the crate is `-cli`, the binary is not, as `:13-14` promises. Run on that chapter's own problem
+file it reproduced that chapter's documented output: **all ten lines identical by `diff`**,
+including `x = [0.500000, 0.000000]`, `iterations_executed = 17` and `status = 0 (solved)`. That is
+the answer RFC 064 A1.2's strengthened convergence test exists to protect — `[0.375, 0]`, the value
+a suite that could not tell the two rules apart would have accepted, is 25% wrong and did not ship.
+
 ## 6. The post-release commit
 
 Runs only after §5 is complete and verified against the registry.
@@ -441,6 +471,62 @@ version the tag names.
    produced. Relock **offline** where possible.
 7. **(check)** `cargo xtask check` exit 0, 21 lines. Commit, push, watch CI.
 
+### 6.1 What §6 omitted — F20, F21, F22 — and one weakness in the gate that caught F20
+
+**§6 is the third consecutive cut whose §6 was incomplete**, while §1 held for the third time. The
+pattern is now long enough to be a property of how these plans are written, not an accident:
+pre-measuring §6's *values* (§6.0) does not find a *missing step*, because a value can only be
+measured for a step somebody already listed.
+
+**F20 — the `What is on crates.io.` paragraph was not in §6's step list.** RFC 052 clause 5 binds
+it to the newest **published** version, and `release_table_crates_io_paragraph` asserts it against
+both that version and that version's own `Carries RFCs` cell. The cut plans for `0.24.1`, `0.24.2`,
+`0.25.0` and `0.25.1` all name this edit explicitly; this one does not, in §6 or §6.0.
+**Blast radius: it could not have shipped.** Proved by reverting only that paragraph in a detached
+worktree at `853a115` and running the real gate, which failed exit 1 with
+
+```text
+RELEASE TABLE: the `What is on crates.io.` paragraph in docs/src/specifications.md must state
+`RFCs 001-046, 048-064`, matching `0.28.0`'s own row
+```
+
+§6 step 7 would have blocked the commit.
+The cost of the omission is a failed gate run, not a false document.
+
+**F21 — §6 step 5 left two paragraphs describing a literal Phase III no longer carries.** Taking
+`State.` to `shipped` was listed; what was not is that Phase III held **this file's only use of
+`scheduled`** (measured: `grep '^\*\*State\.\*\*' rfcs/destination-sequence.md` → two `shipped`,
+one `scheduled`, three `deferred`). So the *On the state literal* paragraph explaining what
+`scheduled` means here, and the paragraph headed *This is the first use of `scheduled` in this
+file*, both lost their subject the moment the state moved — and the second one's body asserted "the
+newest published version is `0.27.0`", which publication falsified. **No gate reads prose**, so
+unlike F20 this one *would* have shipped. Resolved by deleting the state-literal paragraph outright
+rather than editing its figure: the owner's standing rule is to remove what is unused, and the
+paragraph's own premise — that a partly landed phase has no literal simply true of it — stops being
+true of a phase that is simply `shipped`. Deleting it also **subsumes §6.0 step 5's "three
+paragraphs above" → "two" edit**, since that phrase was inside it. The authorization record is kept
+and restated in the past tense.
+
+**F22 — §6.0 step 6 specified a `**Release status:** unreleased` line under the `0.28.1`
+placeholder, against this repository's own precedent.** Measured on the two preceding post-release
+commits: `468749b` added `## [0.26.1] — unreleased` and `7405ea6` added `## [0.27.3] — unreleased`,
+**neither with a status line**. Followed the precedent, not the plan. Both forms pass
+`parse_changelog_release_status`, which is queried per version rather than over all headings, so
+this is a consistency question in a document users read and not a gate question.
+
+**F23 — clause 5's version check is a substring test over a paragraph that names many versions,
+and it passed vacuously during F20's proof.** `release_table_crates_io_paragraph` asks
+`paragraph.contains("`<newest_published>`")`. The paragraph is a running history that deliberately
+names every recent release, so that test is satisfied by *any* mention anywhere in it. In F20's
+proof the lead sentence was reverted to `0.27.0` and the version clause **still passed**, because
+`0.28.0` appears a sentence later in the same paragraph; only the `RFCs` clause fired. The clause
+therefore cannot distinguish "names the newest published version **as** the newest" from "mentions
+it somewhere". This is the same hazard the project already took seriously for `is_published`, where
+`not published to crates.io` contains `published to crates.io` and the fix was to read the final
+`"; "` clause rather than a substring. **Not scheduled here** — it is a gate-strengthening slice,
+not release work, and the `RFCs` clause currently makes the pair sound in practice because that
+figure moves with every release. Recorded for a future slice.
+
 ## 7. Risks
 
 ### 7.1 The predecessor's step list is the wrong template, and three steps prove it
@@ -476,6 +562,13 @@ statements are claims, and this one was mine.
 and because §1.2 makes its tarball unbuildable until the fifth is live.
 
 ### 7.3 The title and Phase III both overstate if publication does not happen
+
+**Resolved 2026-12-09 — this risk did not land.** Publication ran on the day of the tag (§5.1), so
+the window this section describes never opened. The title and `State. shipped` are both earned: six
+crates in the index, and the published binary reproducing `docs/src/cli.md`'s own output. The three
+exposed sites it names — the CHANGELOG entry, `README.md:15` and `architecture.md:16` — are all
+true as written, and needed no repair. Kept because the reasoning is what should be reused if a
+future cut tags and does not publish the same day.
 
 *"A door a stranger can open"* and `State. shipped` are both claims about reach, not about code.
 §4 step 5 writes the title into the CHANGELOG **before** §5 runs, and §6 step 5 holds the state
