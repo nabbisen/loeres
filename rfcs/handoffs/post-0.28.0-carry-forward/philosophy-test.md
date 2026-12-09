@@ -227,16 +227,31 @@ D last, E first. Four of the five positions were wrong.**
 
 **The version follows from Item A, not from the number of items.** `This tree` is `0.28.1`.
 
-- **A1 is a breaking change to a published crate** — removing public modules — so, pre-`1.0`, it
-  earns a **minor: `0.29.0`**.
+**What `pre-1.0` means, since this file used the shorthand without defining it.** The project is
+below `1.0.0`. `docs/src/development.md:335-361` is the authority: Cargo resolves `^0.28.3` as
+`>=0.28.3, <0.29.0`, so while the project is pre-`1.0` the **minor is the compatibility unit**. One
+consequence follows — **a breaking change cannot ship as a patch** — and one does **not**: a minor
+bump does not mean anything broke, and that document records that this misreading "has caused that
+error once". Separately, `1.0` itself is **reserved to the owner** by REL-008 and AC-017 of
+`docs/specs/loeres-requirements-v1.md` ("v1.0 publication is blocked until explicit project-owner
+confirmation"). Nothing in this file touches that.
+
+- **A1 removes public modules from a published crate.** Whether that is *breaking* — and so whether
+  it earns a **minor (`0.29.0`)** or may ship as a **patch (`0.28.1`)** — is **decision 1a below,
+  and it is the owner's.** This file previously stated the minor as though it were arithmetic. It is
+  not.
 - **B, C and E alone touch no published API** (`xtask` is `publish = false`; RFC 053 and the plan
   are documents), so without A they are a **patch: `0.28.1`**. Precedent: `0.25.2` was a patch and
   changed no library code at all.
 
 **`minor` and `patch` here are semver classes, not severities, and the two must not be read as one
 word.** The class is decided by one question — did published API move? — and by nothing else. It
-says nothing about how much work an item is or how much it matters. On severity the order is close
-to the reverse of the version weight:
+says nothing about how much work an item is or how much it matters. **`development.md:349-361` is
+the authority on this and says it better**: *"It does not follow that a minor bump means something
+broke"*, and the misreading *"has caused that error once"*. This paragraph exists only because the
+architect reproduced that error here, in a file written after reading that section.
+
+On severity the order is close to the reverse of the version weight:
 
 - **C** is the only carry-forward item with a **demonstrated** failure rather than a latent one.
   F21 would have shipped a false sentence in `rfcs/destination-sequence.md`, the file the owner
@@ -251,7 +266,29 @@ cut. Anyone reading `0.28.1` as "the small one" would have the severity exactly 
 
 **Decision points.**
 
-1. **Item A's option: A1, A2 or A4.** A1 is recommended; its cost is double compilation of three
+1a. **Does removing `loeres-cli`'s disclaimed modules count as breaking?** This sets the version,
+   and it is a policy ruling rather than arithmetic, so it is the owner's and not the architect's.
+
+   - **Reading (a) — mechanical.** A public item removed is a breaking change, so it must be a
+     **minor, `0.29.0`**. Supported by `development.md:343` (*"a breaking change cannot ship as a
+     patch"*) and by `crates/loeres-cli/src` appearing in `PUBLISHED_SRC` in
+     `xtask/src/checks/public_api.rs`, which is the project's own statement that the door's source
+     is published surface.
+     *Cost:* a minor bump that someone will read as "something broke", the error
+     `development.md:349` says has already happened once. Mitigated by the CHANGELOG entry, which is
+     what that section says to read instead.
+   - **Reading (b) — the promise.** `crates/loeres-cli/src/lib.rs` declared the module tree *"not a
+     supported library API"* from the day it shipped, review 152 §9 accepted it on that basis, and
+     `0.28.0` is the only release in which it has existed. Removing an explicitly unpromised item
+     breaks no promise, so it could ship as a **patch, `0.28.1`**.
+     *Cost:* it rules that a doc comment can bound the compatibility unit. That is the
+     prose-as-suppression pattern P1 rejects — so reading (b) would **pay for removing a disclaimer
+     by relying on it**. It also sits awkwardly with `PUBLISHED_SRC`.
+
+   **The architect recommends (a)**, on the reasoning above, and records that the previous version of
+   this file asserted (a) silently without showing (b) — which is the thing being corrected.
+
+1b. **Item A's option: A1, A2 or A4.** A1 is recommended; its cost is double compilation of three
    small modules and one unusual module declaration needing a comment. A2 is an hour and leaves the
    surface reachable. A4 defers the cost to `1.0`, where it becomes a breaking change. **This choice
    sets the version.**
