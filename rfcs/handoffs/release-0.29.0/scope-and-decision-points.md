@@ -10,7 +10,7 @@ owner's word before implementation starts** (§2). Everything else is scoped and
 | Decision | Authorized | Note |
 |---|---|---|
 | **1a** — is removing the door's disclaimed modules breaking? | the mechanical reading: **yes**, so **`0.29.0`** | sets the version |
-| **1b** — Item A's mechanism | **A1, feature-gate the library surface** | **§2 asks to substitute A13 for this** |
+| **1b** — Item A's mechanism | **A13, narrow the surface** (substituted for A1 on the owner's word, 2026-12-09) | §2 is why |
 | **3** — Item B3, the apex field | **reword RFC 024's description** to match what it asserts | not a new gate |
 | **2** — Item C's shape | *nothing to authorize* — the architect offered two options and recommended neither | resolved in §4 |
 | **4** — what `0.29.0` carries | *nothing to authorize* — no recommendation was given | resolved in §5 |
@@ -71,9 +71,16 @@ Measured as feasible: `crates/loeres-cli/src/main.rs` is 186 lines of orchestrat
 **A13 dominates A1 on every limb and costs less.** It is still the mechanical reading of 1a — public
 items are removed, so it is still breaking, so it is still `0.29.0`.
 
-**This needs the owner's word, because A1 was authorized by name.** The architect will not
-substitute a mechanism after authorization on its own judgment. Both are implementable; if the owner
-prefers to keep A1, §3's item A is rewritten and the version is unchanged.
+**Authorized 2026-12-09.** The owner substituted A13 for A1 after this section was put to them.
+A1 is not implemented and is retained above only as the rejected alternative.
+
+**No RFC is required for item A, and this was checked rather than assumed.** `rfcs/done/064` is
+**silent on a library target** — every occurrence of *library* in it means the `loeres` kernel, not
+`loeres-cli`. So nothing normative ever promised this surface; it was an implementation choice,
+accepted in architect review 152 §9 on two conditions that were met, and declared *"not a supported
+library API"* in `crates/loeres-cli/src/lib.rs` from its first commit. G-008 and ADR-016 bind API
+**stabilization**, not reduction. Reviews 152 and 153 stay as the record of the earlier decision and
+are not reopened; what this change owes a user is a plain statement in the CHANGELOG, not an RFC.
 
 ## 3. Scope
 
@@ -208,5 +215,6 @@ crate, and pre-`1.0` the minor is the compatibility unit, so a breaking change c
 patch (`docs/src/development.md:335-361`). The version does **not** signal severity, and
 `development.md:349-361` is the authority a CHANGELOG reader should be pointed at.
 
-**Open, and the owner's:** A13 or A1 for item A (§2). Nothing is dispatched to the development team
-until that is answered, because it decides which files item A touches.
+**Nothing is open.** A13, B, C and E's execution-by-cut-plan were authorized on 2026-12-09.
+Dispatched to the development team in
+`rfcs/handoffs/release-0.29.0/implementation-handoff.md`.
