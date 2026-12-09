@@ -1,6 +1,6 @@
 # RFC 053 - A Sequence The Repository Holds
 
-**Status.** Implemented (v0.24.2). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule.
+**Status.** Implemented (v0.24.2). Amendment 1 was made while Accepted; Amendment 2 was made while Implemented; both under RFC 000's in-place-amendment rule.
 
 **Author tier.** `architect`.
 
@@ -58,6 +58,47 @@ definition can no longer hide behind plural-only citations.
 **What remains uncovered after clause 4:** a plural-only reference to a phase beyond the defined
 contiguous range — a future `Phases VI-VIII` while VII and VIII are undefined. That is the honest
 residual, and the first time it costs anything is the time to widen the matcher.
+
+## 0.2 Amendment 2 — 2026-12-09: the three literals get meanings
+
+Made while Implemented, under RFC 000's in-place-amendment rule, dispatched in
+`rfcs/handoffs/release-0.29.0/implementation-handoff.md` item C and scoped in
+`rfcs/handoffs/release-0.29.0/scope-and-decision-points.md` §4 (decision 2, resolved; authorized
+2026-12-09).
+
+**The gap.** S1 names `deferred`, `scheduled` and `shipped` and parses them by equality, but only
+`shipped` was ever given a meaning S3 clause 3 checks: `deferred` and `scheduled` carried no
+constraint on their RFCs at all. `rfcs/destination-sequence.md`'s Phase III paid for this
+directly — it carried three compensating prose paragraphs because no literal was simply true of a
+part-landed phase, and two of those paragraphs went stale when the state moved, one asserting "the
+newest published version is `0.27.0`", which `0.28.0`'s publication falsified (F21,
+`rfcs/handoffs/release-0.28.0/cut-plan.md` §6.1). No gate reads prose; it was caught only by
+re-reading.
+
+**The dichotomy considered and rejected.** The obvious fix adds a fourth literal for a part-landed
+phase. Rejected: every phase's RFCs are already machine-readable from whether each file is in
+`rfcs/done/`, so "partly landed" is derivable and needs no word of its own; a fourth literal would
+be a new word in a frozen state set, and the same prose-rot risk one state further along.
+
+**Adopted.** The three literals are defined against each phase's own `**RFCs.**` field:
+
+- `deferred` — not authorized as the next step. No constraint on its RFCs.
+- `scheduled` — authorized as the next step, and **at least one named RFC is not yet in
+  `rfcs/done/`**.
+- `shipped` — every named RFC resolves in `rfcs/done/` (unchanged from S3 clause 3).
+
+A part-landed phase is then simply `scheduled` with some RFCs resolved, and that fact is read off
+the `RFCs.` field instead of carried in prose. A `scheduled` phase whose every named RFC already
+resolves to `rfcs/done/` becomes a finding of its own — the honest signal that it should be
+`shipped` — and a `scheduled` phase naming no RFC is likewise a finding, since "authorized as the
+next step" with nothing named asserts nothing a reader can check.
+
+**S3 clause 3 is extended, not replaced.** `phase_rfc_findings` in `xtask/src/checks/doc_currency.rs`
+grows a `scheduled` branch alongside its existing `shipped` one; `deferred` stays entirely
+unconstrained. That last point was proved, not assumed: Phases IV, V and VI are `deferred`, and the
+branch was shown not to fail them before it was trusted to pass — and, separately, shown to fire on
+a constructed `scheduled` phase whose every RFC already resolved, before the real tree was checked
+clean.
 
 ## 1. Summary
 

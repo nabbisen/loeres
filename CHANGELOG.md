@@ -13,6 +13,24 @@ from `0.20.2` onward say which of the two hold.
 
 ## [0.28.1] — unreleased
 
+**Release status:** unreleased
+
+**`loeres-cli`'s published surface is now the surface it was designed to have.** The crate's
+`cli`, `read` and `solve` modules are no longer public. They were public only as a side effect of
+`pub mod`: nothing outside the crate ever called `read::read`, `solve::solve` or `cli::command`,
+so a dependent that did `use loeres_cli::read::read;` or `use loeres_cli::solve::solve;` now fails
+to compile. In their place, exactly one function and one module: `loeres_cli::run() -> ExitCode`
+runs the door, and `loeres_cli::contract` re-exports the eleven constants this repository's own
+`xtask` gate uses to check the book against the code — the `[problem]` grammar (`PROBLEM_KEYS`),
+the `[config]` defaults (`DEFAULT_MAX_ITERATIONS`, `DEFAULT_TOLERANCE`,
+`DEFAULT_PROJECTION_MAX_SWEEPS`, `DEFAULT_PROJECTION_TOLERANCE`), and the six exit statuses
+(`EXIT_SOLVED`, `EXIT_NOT_CONVERGED`, `EXIT_FILE_NOT_FOUND`, `EXIT_SCOPE`, `EXIT_PRECISION`,
+`EXIT_OPERATIONAL`). The binary, its name, its usage and its six exit statuses are unchanged;
+`cargo install loeres-cli` and `loeres <FILE>` behave exactly as before. If any dependent took
+`loeres_cli::read` or `loeres_cli::solve` in the days since `0.28.0` shipped them, this removes
+them — pre-`1.0` the minor is the compatibility unit (`docs/src/development.md:335-361`), which is
+why this ships as a minor rather than a patch.
+
 ## [0.28.0] — 2026-12-09 — A door a stranger can open
 
 **Release status:** released (tagged 2026-12-09, distributed 2026-12-09); published to crates.io

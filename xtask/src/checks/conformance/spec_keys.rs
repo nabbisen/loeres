@@ -223,7 +223,7 @@ pub(super) fn findings() -> Vec<String> {
 }
 
 /// RFC 064 §2.3/§5, extending this module's RFC 058 S4 binding: the door's
-/// `[problem]` grammar (`loeres_cli::read::PROBLEM_KEYS`) is asserted
+/// `[problem]` grammar (`loeres_cli::contract::PROBLEM_KEYS`) is asserted
 /// against this specification, one-way. The door's format is a subset of
 /// what RFC 058 specified for the constrained contract's `problem.*` keys;
 /// a fixture is not required to be a valid door file, so the reverse
@@ -241,10 +241,10 @@ fn constrained_problem_keys() -> BTreeSet<&'static str> {
 pub(super) fn door_grammar_findings() -> Vec<String> {
     let specified = constrained_problem_keys();
     let mut findings = Vec::new();
-    for key in loeres_cli::read::PROBLEM_KEYS {
+    for key in loeres_cli::contract::PROBLEM_KEYS {
         if !specified.contains(key) {
             findings.push(format!(
-                "door grammar: `[problem].{key}` (loeres_cli::read::PROBLEM_KEYS) is not in \
+                "door grammar: `[problem].{key}` (loeres_cli::contract::PROBLEM_KEYS) is not in \
                  RFC 058's constrained specification ({CONSTRAINED_SPEC:?})"
             ));
         }
@@ -292,7 +292,7 @@ mod tests {
     fn the_doors_problem_grammar_has_exactly_the_nine_rfc_064_keys() {
         // RFC 064 §9 M3: zero `[problem]` keys fall outside this set, across
         // all 65 real fixtures.
-        assert_eq!(loeres_cli::read::PROBLEM_KEYS.len(), 9);
+        assert_eq!(loeres_cli::contract::PROBLEM_KEYS.len(), 9);
         assert_eq!(
             constrained_problem_keys().len(),
             9,

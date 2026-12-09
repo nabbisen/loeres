@@ -1,6 +1,6 @@
 # RFC 024 - Post-Release Documentation Steady State
 
-**Status.** Implemented (v0.21.0). Amendments 1-2 were made while Accepted, under RFC 000's in-place-amendment rule; they are historical record, not post-release edits.
+**Status.** Implemented (v0.21.0). Amendments 1-2 were made while Accepted, under RFC 000's in-place-amendment rule; they are historical record, not post-release edits. Amendment 3 was made while Implemented, under the same rule.
 **Design approval.** Architecture review is this project's architect function, not a separate tier: the operating instructions assign design authority *and* review to the same role, and require it to "act as an independent auditor" — independence is a behavior, not a second party. That review has been performed for Amendment 1 (four lenses, Go/No-Go on the record) and its residual conflict of interest — author and reviewer are the same role — is documented in RFC 022 §17 as a standing risk for the project owner to accept or mitigate, not a missing gate. Reviews 036 and 037 were produced by the implementer tier, which reports findings but holds no design-review authority (RFC 020 §11.1 likewise classifies archived review bundles as private input, not a normative source); their findings were verified and largely adopted on their merits, and one was reversed (§0.1). **Implementation of the amended provisions awaits project-owner approval only.**
 **Tracks.** Blocker discovered during RFC 022 implementation: the documentation
 currency checker cannot represent the state of the repository after a release.
@@ -113,10 +113,12 @@ Implemented scope: **RFCs 001-021**
 
 It must name a version carried by a `CHANGELOG.md` record marked released, it
 must be strictly less than *this tree*, and `doc-currency` must check both. This
-is stable across `P` in the sense §0.1 requires — "the release this document was
-last reconciled against" is a fact fixed at authoring time that no later
-distribution changes — while satisfying §11.3 by construction and applying B2's
-own diagnosis to the sibling field.
+is stable across `P` in the sense §0.1 requires — "the release whose post-release
+commit most recently moved this field" is a fact fixed at authoring time that no
+later distribution changes — while satisfying §11.3 by construction and applying
+B2's own diagnosis to the sibling field. *(Reworded by Amendment 3, §0.8: the
+original phrasing read as a claim that the document's content had been checked
+against that release, which no gate performs.)*
 
 The tag-collision checks in the intended-tag preflight remain the authoritative
 protection against re-releasing a shipped version; this field is defense in depth
@@ -231,6 +233,27 @@ suppression. §11.3 and §16 item 5 are updated to match.
 §11.1, §11.4, §13, and §16 are updated in place to match. Implementation of the
 amended provisions is blocked until independent re-review accepts this amendment.
 Blockers B1 and B4 may be corrected in parallel, since neither depends on it.
+
+### 0.8 Amendment 3 — 2026-12-09: the lineage field's description, read as a content claim
+
+Made while Implemented, under RFC 000's in-place-amendment rule, dispatched in
+`rfcs/handoffs/release-0.29.0/implementation-handoff.md` item B3 and authorized in
+`rfcs/handoffs/release-0.29.0/scope-and-decision-points.md` §3 B3 and §1 decision 3.
+
+**Defect.** §0.1's gloss on the lineage field — "the release this document was last reconciled
+against" — reads as a claim that the document's *content* was checked against that release. No
+gate binds any document's content to a release; the field is moved mechanically, identically,
+across all seven `APEX_DOCS` by every post-release commit. `0.28.0` made the gap visible:
+`docs/specs/loeres-external-design-v1.md` read `Last reconciled repository release: **0.28.0**`
+while its ED-001 still enumerated five crates — correctly, as it happened, but not because anyone
+checked.
+
+**Correction.** §0.1 is reworded: the field names the release whose post-release commit most
+recently moved it, not a release the document's content was reconciled against. No new gate — the
+obligations RFC 020 §11.3 and §11.1 already impose (strictly less than this tree, naming a
+released `CHANGELOG.md` record, byte-identical across the apex trio) are unchanged, and no
+document's content claim changes. The field's *name*, "Last reconciled repository release," is
+RFC 020 §11.3's own and is not reworded — only the prose describing what the field asserts.
 
 ## 1. Summary
 

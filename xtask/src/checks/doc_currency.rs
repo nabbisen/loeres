@@ -9,13 +9,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use loeres::{RefusalClass, SolverError, refusal_class};
-use loeres_cli::read::{
+use loeres_cli::contract::{
     DEFAULT_MAX_ITERATIONS, DEFAULT_PROJECTION_MAX_SWEEPS, DEFAULT_PROJECTION_TOLERANCE,
-    DEFAULT_TOLERANCE,
-};
-use loeres_cli::solve::{
-    EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION, EXIT_SCOPE,
-    EXIT_SOLVED,
+    DEFAULT_TOLERANCE, EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION,
+    EXIT_SCOPE, EXIT_SOLVED,
 };
 
 use super::check_rfcs::mask_code_spans;
@@ -805,11 +802,7 @@ fn door_install_findings(
 
     let mut findings = Vec::new();
     let install_line = format!("cargo install {package_name}");
-    for (label, source) in [
-        ("the book's cli.md", chapter),
-        (DOOR_README_PATH, readme),
-        (DOOR_ROOT_README_PATH, root_readme),
-    ] {
+    for (label, source) in [("the book's cli.md", chapter), (DOOR_README_PATH, readme)] {
         if !source.contains(&install_line) {
             findings.push(format!(
                 "DOOR INSTALL: {label} does not say `{install_line}`"
@@ -820,6 +813,24 @@ fn door_install_findings(
                 "DOOR INSTALL: {label} does not name the installed binary `{bin_name}`"
             ));
         }
+    }
+
+    // 0.29.0 item B2 (review 155 N4): on the root README, a bin-name
+    // `contains` check cannot fire where it sits -- "loeres" recurs
+    // throughout the file regardless of the door section, and `bin_name`
+    // itself is a substring of `package_name`. Deleted rather than kept
+    // alongside (the project's standing rule for unused machinery), and
+    // replaced by the one assertion this source can actually fail: that it
+    // points a stranger at the chapter that does assert the bin name.
+    if !root_readme.contains(&install_line) {
+        findings.push(format!(
+            "DOOR INSTALL: {DOOR_ROOT_README_PATH} does not say `{install_line}`"
+        ));
+    }
+    if !root_readme.contains(DOOR_CHAPTER_PATH) {
+        findings.push(format!(
+            "DOOR INSTALL: {DOOR_ROOT_README_PATH} does not link to {DOOR_CHAPTER_PATH}"
+        ));
     }
     findings
 }
@@ -2022,6 +2033,25 @@ fn crates_io_paragraph(source: &str) -> Option<&str> {
     })
 }
 
+/// Clause 5's version check: the paragraph's own lead sentence must *state*
+/// the newest published version, never merely mention it (0.29.0 item B1,
+/// F23). A bare substring containment check is satisfied by any mention
+/// anywhere in a paragraph that deliberately names several recent releases
+/// — measured during `0.28.0`'s F20 proof: with the lead sentence reverted
+/// to `0.27.0`, that containment check still passed, because `0.27.0` is
+/// also named later in the same paragraph as an unrelated aside (a
+/// dependent crate's unchanged-compilation note). The same correction
+/// `is_published` already carries for `CHANGELOG.md`'s status line: the
+/// value is read from the specific clause that makes the claim, not
+/// searched for as a substring of the whole text.
+fn paragraph_states_newest_published(paragraph: &str, newest_published: &str) -> bool {
+    const LEAD: &str = "The newest published version of every Loeres crate is `";
+    paragraph
+        .find(LEAD)
+        .map(|start| &paragraph[start + LEAD.len()..])
+        .is_some_and(|after| after.starts_with(&format!("{newest_published}`,")))
+}
+
 /// Clause 5: the crates.io paragraph names the newest *published* version
 /// (not `last_reconciled`) and that version's own row's `Carries RFCs`.
 /// `newest_published` is the caller's single, already-computed call to
@@ -2051,11 +2081,12 @@ fn release_table_crates_io_paragraph(
         ));
         return findings;
     };
-    if !paragraph.contains(&format!("`{newest_published}`")) {
+    if !paragraph_states_newest_published(paragraph, newest_published) {
         findings.push(format!(
             "RELEASE TABLE: the `What is on crates.io.` paragraph in {RELEASE_TABLE_PATH} must \
-             name `{newest_published}`, the newest version CHANGELOG.md marks published to \
-             crates.io"
+             open with `The newest published version of every Loeres crate is \
+             `{newest_published}`,`, the newest version CHANGELOG.md marks published to \
+             crates.io — not merely mention it elsewhere in the paragraph"
         ));
     }
     if !paragraph.contains(&format!("RFCs {carries}")) {
@@ -2337,37 +2368,68 @@ fn phase_state_findings(phases: &[DestinationPhase]) -> Vec<String> {
         .collect()
 }
 
-/// Clause 3: a `shipped` phase names at least one RFC, and every RFC it
-/// names resolves to a file in `rfcs/done/` — `deferred` and `scheduled`
-/// phases may name none. `done_numbers` is read by `numbered_rfc_file`'s
-/// own filename grammar (RFC 053 asks whether an RFC's *file* is present,
-/// a narrower question than `implemented_scope`'s rendered range), not
+/// Clause 3 (RFC 053 Amendment 2, 0.29.0 item C): a `shipped` phase names at
+/// least one RFC and every RFC it names resolves to a file in
+/// `rfcs/done/`; a `scheduled` phase names at least one RFC and **at least
+/// one** named RFC does not yet resolve there — a part-landed phase is read
+/// off its own `RFCs.` field instead of carried in prose that can go stale
+/// (F21, `rfcs/handoffs/release-0.28.0/cut-plan.md` §6.1). `deferred` stays
+/// entirely unconstrained, deliberately: it asserts nothing about what
+/// landed, and Phases IV, V and VI must not start failing the moment this
+/// branch lands. `done_numbers` is read by `numbered_rfc_file`'s own
+/// filename grammar (RFC 053 asks whether an RFC's *file* is present, a
+/// narrower question than `implemented_scope`'s rendered range), not
 /// re-derived from that range.
 fn phase_rfc_findings(phases: &[DestinationPhase], done_numbers: &BTreeSet<u32>) -> Vec<String> {
     let mut findings = Vec::new();
     for phase in phases {
-        if phase.state != "shipped" {
-            continue;
-        }
-        if phase.rfcs.is_empty() {
-            findings.push(format!(
-                "PHASE STATE: {DESTINATION_SEQUENCE_PATH}'s Phase {} is `shipped` but names no \
-                 RFC",
-                phase.numeral
-            ));
-            continue;
-        }
-        for rfc in &phase.rfcs {
-            let resolves = rfc
-                .parse::<u32>()
-                .is_ok_and(|number| done_numbers.contains(&number));
-            if !resolves {
-                findings.push(format!(
-                    "PHASE STATE: {DESTINATION_SEQUENCE_PATH}'s Phase {} is `shipped` but names \
-                     RFC {rfc}, which does not resolve to a file in rfcs/done/",
-                    phase.numeral
-                ));
+        match phase.state.as_str() {
+            "shipped" => {
+                if phase.rfcs.is_empty() {
+                    findings.push(format!(
+                        "PHASE STATE: {DESTINATION_SEQUENCE_PATH}'s Phase {} is `shipped` but \
+                         names no RFC",
+                        phase.numeral
+                    ));
+                    continue;
+                }
+                for rfc in &phase.rfcs {
+                    let resolves = rfc
+                        .parse::<u32>()
+                        .is_ok_and(|number| done_numbers.contains(&number));
+                    if !resolves {
+                        findings.push(format!(
+                            "PHASE STATE: {DESTINATION_SEQUENCE_PATH}'s Phase {} is `shipped` \
+                             but names RFC {rfc}, which does not resolve to a file in \
+                             rfcs/done/",
+                            phase.numeral
+                        ));
+                    }
+                }
             }
+            "scheduled" => {
+                if phase.rfcs.is_empty() {
+                    findings.push(format!(
+                        "PHASE STATE: {DESTINATION_SEQUENCE_PATH}'s Phase {} is `scheduled` but \
+                         names no RFC",
+                        phase.numeral
+                    ));
+                    continue;
+                }
+                let all_resolved = phase.rfcs.iter().all(|rfc| {
+                    rfc.parse::<u32>()
+                        .is_ok_and(|number| done_numbers.contains(&number))
+                });
+                if all_resolved {
+                    findings.push(format!(
+                        "PHASE STATE: {DESTINATION_SEQUENCE_PATH}'s Phase {} is `scheduled`, \
+                         but every RFC it names already resolves to a file in rfcs/done/; it \
+                         should be `shipped`",
+                        phase.numeral
+                    ));
+                }
+            }
+            _ => {}
         }
     }
     findings
@@ -2941,12 +3003,13 @@ mod tests {
         citation_findings, current_before_historical, governing_scoping_field,
         governing_scoping_findings, governing_scoping_phase_numerals, implemented_scope_at,
         import_model_findings, index_status_matches, is_under_rfcs_done, major_minor,
-        newest_published_version, numbered_rfc_file, parse_changelog_release_status,
-        parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
-        phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
-        phase_state_findings, readme_requirement_findings, release_table_findings, render_scope,
-        retired_conditional_prose_in, stale_phrases_in, suitability_claim_docs,
-        suitability_claim_findings_in, table_cell_findings_under, table_findings_in,
+        newest_published_version, numbered_rfc_file, paragraph_states_newest_published,
+        parse_changelog_release_status, parse_design_freeze, parse_destination_phases,
+        parse_ordinary_apex_currency, phase_numeral_sequence_findings, phase_reference_findings,
+        phase_rfc_findings, phase_state_findings, readme_requirement_findings,
+        release_table_findings, render_scope, retired_conditional_prose_in, stale_phrases_in,
+        suitability_claim_docs, suitability_claim_findings_in, table_cell_findings_under,
+        table_findings_in,
     };
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -4187,6 +4250,30 @@ mod tests {
     }
 
     #[test]
+    fn paragraph_states_newest_published_is_not_satisfied_by_a_mention_elsewhere() {
+        // The failing case first (0.29.0 item B1): a paragraph whose lead
+        // sentence still names `0.23.0`, but which also names `0.24.0`
+        // later as an unrelated aside -- exactly the shape measured during
+        // `0.28.0`'s F20 proof. The old `contains` check would pass here;
+        // the predicate must not.
+        let paragraph = "The newest published version of every Loeres crate is `0.23.0`, \
+                          published on 2026-10-08. It carries RFCs 001-042, unaffected by the \
+                          `0.24.0` documentation fix that followed.";
+        assert!(
+            paragraph.contains("`0.24.0`"),
+            "the masking precondition must hold for this test to mean anything"
+        );
+        assert!(!paragraph_states_newest_published(paragraph, "0.24.0"));
+
+        // Restored: a paragraph whose lead sentence actually states it.
+        assert!(paragraph_states_newest_published(
+            "The newest published version of every Loeres crate is `0.24.0`, published on \
+             2026-10-08. It carries RFCs 001-044.",
+            "0.24.0"
+        ));
+    }
+
+    #[test]
     fn release_table_crates_io_paragraph_names_the_value_it_is_given() {
         // Clause 5 no longer computes `newest_published` itself (RFC 060
         // S2); this pins its own comparison against whatever value its
@@ -4475,6 +4562,66 @@ mod tests {
             rfcs: Vec::new(),
         }];
         let done_numbers: BTreeSet<u32> = BTreeSet::new();
+        let findings = phase_rfc_findings(&phases, &done_numbers);
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    /// RFC 053 Amendment 2 (0.29.0 item C): the trap named in the handoff,
+    /// proved before the branch was trusted to pass. `deferred` must stay
+    /// entirely unconstrained even when it names RFCs that are not done --
+    /// Phases IV, V and VI must not start failing the moment this branch
+    /// lands.
+    #[test]
+    fn a_deferred_phase_naming_an_undone_rfc_still_passes() {
+        let phases = vec![DestinationPhase {
+            numeral: "IV".to_owned(),
+            state: "deferred".to_owned(),
+            rfcs: vec!["099".to_owned()],
+        }];
+        let done_numbers: BTreeSet<u32> = BTreeSet::new();
+        let findings = phase_rfc_findings(&phases, &done_numbers);
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn a_scheduled_phase_naming_no_rfc_fails() {
+        let phases = vec![DestinationPhase {
+            numeral: "V".to_owned(),
+            state: "scheduled".to_owned(),
+            rfcs: Vec::new(),
+        }];
+        let done_numbers: BTreeSet<u32> = BTreeSet::new();
+        let findings = phase_rfc_findings(&phases, &done_numbers);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("names no RFC"), "{findings:?}");
+    }
+
+    /// The branch fired before it was trusted to pass: a `scheduled` phase
+    /// whose every named RFC is already in `rfcs/done/` is the honest
+    /// signal that it should be `shipped`, not `scheduled`.
+    #[test]
+    fn a_scheduled_phase_whose_every_rfc_is_already_done_fails() {
+        let phases = vec![DestinationPhase {
+            numeral: "V".to_owned(),
+            state: "scheduled".to_owned(),
+            rfcs: vec!["049".to_owned(), "050".to_owned()],
+        }];
+        let done_numbers: BTreeSet<u32> = [49, 50].into_iter().collect();
+        let findings = phase_rfc_findings(&phases, &done_numbers);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("should be `shipped`"), "{findings:?}");
+    }
+
+    /// Restored: a genuinely part-landed `scheduled` phase -- at least one
+    /// named RFC resolved, at least one not -- passes clean.
+    #[test]
+    fn a_part_landed_scheduled_phase_passes() {
+        let phases = vec![DestinationPhase {
+            numeral: "V".to_owned(),
+            state: "scheduled".to_owned(),
+            rfcs: vec!["049".to_owned(), "099".to_owned()],
+        }];
+        let done_numbers: BTreeSet<u32> = [49].into_iter().collect();
         let findings = phase_rfc_findings(&phases, &done_numbers);
         assert!(findings.is_empty(), "{findings:?}");
     }

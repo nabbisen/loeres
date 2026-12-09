@@ -10,10 +10,191 @@
 //! is not in that list, and reading this crate for its own gates is the same
 //! role it already plays for every other published crate.
 //!
-//! This module tree exists for that reason alone: it is **not** a supported
-//! library API. The binary is this crate's entire purpose; pre-1.0, nothing
-//! here is promised to stay stable (architect review 152 §9).
+//! The published surface is [`run`] and [`contract`] -- one function and the
+//! door's own contract constants -- not the three modules that used to back
+//! them: `cargo add loeres-cli` offered a stranger `read::read`,
+//! `solve::solve` and `cli::command` as ordinary public API when nothing
+//! outside this crate ever called them (0.29.0 item A). `cli`, `read` and
+//! `solve` are now private; the binary is this crate's entire purpose, and
+//! pre-1.0 nothing here beyond `contract` is promised to stay stable
+//! (architect review 152 §9).
 
-pub mod cli;
-pub mod read;
-pub mod solve;
+mod cli;
+pub mod contract;
+mod read;
+mod solve;
+
+use std::fs;
+use std::path::Path;
+use std::process::ExitCode;
+
+use loeres::{VectorAccess, error_code_to_str, refusal_vocabulary_case};
+
+use solve::Outcome;
+
+/// Run the door: parse `argv` via `cli::command`, read and solve the named
+/// file, print the answer and every setting used, and return the exit code
+/// RFC 064 §3.3 assigns it. The crate's one public function (0.29.0 item A).
+pub fn run() -> ExitCode {
+    let matches = cli::command().get_matches();
+    let path = matches
+        .get_one::<String>(cli::FILE_ARG)
+        .expect("required by `cli::command`");
+    ExitCode::from(solve_file(Path::new(path)) as u8)
+}
+
+fn solve_file(path: &Path) -> i32 {
+    let source = match fs::read_to_string(path) {
+        Ok(source) => source,
+        Err(error) => {
+            eprintln!("loeres: cannot read {}: {error}", path.display());
+            // RFC 064 §3.3's "decided by" column for status `2` names "the
+            // argument parser"; its meaning column names "the command line
+            // itself was wrong" -- a path that does not exist is exactly
+            // that, the commonest mistake a stranger makes, and must not
+            // be grouped with the tool's own faults (architect review 152
+            // §8). Every other read error (permissions, I/O) is
+            // environmental and stays `5`.
+            return if error.kind() == std::io::ErrorKind::NotFound {
+                solve::EXIT_FILE_NOT_FOUND
+            } else {
+                solve::EXIT_OPERATIONAL
+            };
+        }
+    };
+
+    let (problem, config) = match read::read(&source) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            // `ReadError::detail` is never absent, so the class phrase would
+            // only repeat what the detail already says more precisely
+            // (architect review 153 §5, M1).
+            eprintln!("loeres: refused: {}", error.detail());
+            return solve::exit_status_for_error(error.as_solver_error());
+        }
+    };
+
+    match solve::solve(&problem, &config) {
+        Outcome::Refused(refusal) => {
+            match refusal.detail {
+                // The door's own detail names the file's actual problem;
+                // the class phrase beside it can be true of the class while
+                // false of this file, as it was for an all-zero objective
+                // under `UnsupportedProblemStructure` (architect review 153
+                // §5, M1).
+                Some(detail) => eprintln!("loeres: refused: {detail}"),
+                // No door-side detail: name the error code rather than
+                // repeat the class phrase already in the parenthetical
+                // (architect review 152 §4, N2).
+                None => eprintln!(
+                    "loeres: refused ({}): {}",
+                    refusal_vocabulary_case(refusal.error),
+                    error_code_to_str(refusal.error)
+                ),
+            }
+            solve::exit_status_for_error(refusal.error)
+        }
+        Outcome::Solved(solved) => {
+            let converged = matches!(
+                solved.record.report.status(),
+                loeres::SolveStatus::Converged
+            );
+            let success = solve::reports_success(&solved.record, config.projection_tolerance);
+            print_settings(
+                &config,
+                &problem,
+                solved.step_scale,
+                solved.step_scale_origin,
+            );
+            println!(
+                "max_constraint_violation = {:e}",
+                solved.record.max_constraint_violation
+            );
+            println!("x = {}", render(&solved.x));
+            println!(
+                "iterations_executed = {}",
+                solved.record.report.iterations_executed()
+            );
+            if success {
+                println!("status = 0 (solved)");
+                solve::EXIT_SOLVED
+            } else {
+                // A1.2 requires both numbers to be printed, but status `1`
+                // can be reached three distinct ways and each names a
+                // different pair of keys -- attributing it to a cause that
+                // did not happen leaves a stranger raising the wrong one
+                // (architect review 152 §3, N1).
+                let mut causes = Vec::new();
+                if !converged {
+                    causes.push(format!(
+                        "the outer loop did not stabilize within `[config].max_iterations` \
+                         = {} and `[config].tolerance` = {:e} ({} iteration(s) executed)",
+                        config.max_iterations,
+                        config.tolerance,
+                        solved.record.report.iterations_executed()
+                    ));
+                }
+                if solved.record.projection_cap_hits > 0 {
+                    causes.push(format!(
+                        "`[config].projection_max_sweeps` = {} was reached on {} \
+                         projection step(s)",
+                        config.projection_max_sweeps, solved.record.projection_cap_hits
+                    ));
+                }
+                if solved.record.max_constraint_violation > config.projection_tolerance {
+                    causes.push(format!(
+                        "the terminal violation {:e} exceeds `[config].projection_tolerance` \
+                         = {:e}",
+                        solved.record.max_constraint_violation, config.projection_tolerance
+                    ));
+                }
+                let label = if converged {
+                    "converged, but refused"
+                } else {
+                    "not converged"
+                };
+                println!("status = 1 ({label}): {}", causes.join("; "));
+                solve::EXIT_NOT_CONVERGED
+            }
+        }
+    }
+}
+
+fn print_settings(
+    config: &read::Config,
+    problem: &read::Problem,
+    step_scale: f64,
+    step_scale_origin: &str,
+) {
+    println!("step_scale = {step_scale} (from {step_scale_origin})");
+    println!("max_iterations = {}", config.max_iterations);
+    println!("tolerance = {:e}", config.tolerance);
+    println!("projection_max_sweeps = {}", config.projection_max_sweeps);
+    println!("projection_tolerance = {:e}", config.projection_tolerance);
+    println!(
+        "initial = {} (from {})",
+        render_slice(&problem.initial),
+        if problem.initial_is_default {
+            "the default: clamp(0, lower, upper)"
+        } else {
+            "the file's `[problem].initial`"
+        }
+    );
+}
+
+fn render_slice(values: &[f64]) -> String {
+    let parts: Vec<String> = values.iter().map(|v| format!("{v:.6}")).collect();
+    format!("[{}]", parts.join(", "))
+}
+
+/// Per-element fallible access, no indexing (RFC 002 vocabulary).
+fn render(v: &impl VectorAccess<Scalar = f64>) -> String {
+    let mut parts = Vec::with_capacity(v.len());
+    for i in 0..v.len() {
+        match v.get(i) {
+            Ok(value) => parts.push(format!("{value:.6}")),
+            Err(error) => parts.push(format!("<{error:?}>")),
+        }
+    }
+    format!("[{}]", parts.join(", "))
+}
