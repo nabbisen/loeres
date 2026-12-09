@@ -1,6 +1,6 @@
 # RFC 065 - What The Door Prints, And Where It Leads
 
-**Status.** Proposed
+**Status.** Accepted (design frozen 2026-12-10)
 
 **Author tier.** `architect`.
 
@@ -14,6 +14,12 @@ that document's five recommendations**. The owner authorized both slices on 2026
 
 Target `0.29.1`: every change is a test, documentation, or `xtask`-free, so nothing a caller can
 call moves and the placeholder on `main` is right (`docs/src/development.md:377-381`).
+
+**The owner accepted this RFC on 2026-12-10.** It was drafted in `rfcs/proposed/` with §7's seven
+measurements **already taken**, so the design is frozen with its facts measured rather than frozen
+first and amended afterwards — the practice RFC 064 followed and RFC 058 did not. Two of those
+measurements changed this RFC's own specification before acceptance (M4 and M7), and one corrected
+the scope document that produced it (M4).
 
 ## 1. What is wrong
 
