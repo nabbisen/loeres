@@ -14,8 +14,8 @@ contributors edit those documents directly; readers can browse them here.
 This is the one home for release currency. The README links here (RFC 035 §3.3).
 
 > **Release currency metadata.**
-> This tree: **0.29.1**.
-> Last reconciled repository release: **0.29.0**.
+> This tree: **0.29.2**.
+> Last reconciled repository release: **0.29.1**.
 > Implemented scope: **RFCs 001-046, 048-065**.
 >
 
@@ -49,9 +49,15 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 | `0.27.2` | 2026-12-07 | 001-046, 048-063 |
 | `0.28.0` | 2026-12-09 | 001-046, 048-064 |
 | `0.29.0` | 2026-12-09 | 001-046, 048-064 |
+| `0.29.1` | 2026-12-10 | 001-046, 048-065 |
 
-**What is on crates.io.** The newest published version of every Loeres crate is `0.29.0`,
-published on 2026-12-09, carrying RFCs 001-046, 048-064. `0.29.0` narrows `loeres-cli`'s
+**What is on crates.io.** The newest published version of every Loeres crate is `0.29.1`,
+published on 2026-12-10, carrying RFCs 001-046, 048-065. `0.29.1` adds no capability and moves
+no API: the output the `loeres` binary prints for the door chapter's own example is now asserted
+against the binary itself rather than checked by hand, and that chapter gains a §7 naming the
+`loeres` traits its `[problem]` keys carry. The assertion reads the chapter from the repository,
+so it runs from a clone or from the release archive and not from the package this table
+describes. `0.29.0` before it narrows `loeres-cli`'s
 published surface to the one it was designed to have: its `cli`, `read` and `solve` modules
 are private, and `loeres_cli::run()` plus `loeres_cli::contract`'s eleven constants replace
 them. The binary, its name and its usage are unchanged, and the other five crates moved only

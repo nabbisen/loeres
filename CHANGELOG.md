@@ -11,9 +11,13 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.29.1] — 2026-12-10 — What the door prints, and where it leads
+## [0.29.2] — unreleased
 
 **Release status:** unreleased
+
+## [0.29.1] — 2026-12-10 — What the door prints, and where it leads
+
+**Release status:** released (tagged 2026-12-10, distributed 2026-12-10); published to crates.io
 
 **The door's printed output is now asserted, not held by memory.** RFC 047 property B's fifth
 claim — "the printed output" — had no gate and no test; it was checked by hand, four times, by the
