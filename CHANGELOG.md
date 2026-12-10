@@ -11,9 +11,17 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.29.2] — unreleased
+## [0.30.0] — unreleased
 
 **Release status:** unreleased
+
+**`loeres --version` and `loeres -V` now print the version you installed, instead of exiting `2`
+with `clap`'s own "unexpected argument" error.** The flag was never decided and never documented —
+absent from RFC 064, RFC 065 and `docs/src/cli.md` §6's list of what the door does not do — so it
+was simply unclaimed. `command()` now calls `.version(env!("CARGO_PKG_VERSION"))`, so the printed
+string is structurally the workspace version rather than a copy of it; nothing to update at the
+next bump. Exit `2` for a genuine usage error is unchanged. `docs/src/cli.md` §1 states the flag
+exists; no fenced example, since that would pin a version literal into the chapter.
 
 ## [0.29.1] — 2026-12-10 — What the door prints, and where it leads
 

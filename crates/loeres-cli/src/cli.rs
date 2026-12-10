@@ -28,12 +28,15 @@ pub const FILE_HELP: &str =
 /// (RFC 064 §9 M1).
 #[must_use]
 pub fn command() -> Command {
-    Command::new(BIN_NAME).about(ABOUT).arg(
-        Arg::new(FILE_ARG)
-            .help(FILE_HELP)
-            .value_name("FILE")
-            .required(true),
-    )
+    Command::new(BIN_NAME)
+        .about(ABOUT)
+        .version(env!("CARGO_PKG_VERSION"))
+        .arg(
+            Arg::new(FILE_ARG)
+                .help(FILE_HELP)
+                .value_name("FILE")
+                .required(true),
+        )
 }
 
 #[cfg(test)]

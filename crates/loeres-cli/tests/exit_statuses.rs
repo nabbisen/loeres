@@ -268,3 +268,20 @@ fn status_5_operational() {
     std::fs::remove_dir(&path).ok();
     assert_eq!(status.code(), Some(5));
 }
+
+#[test]
+fn version_prints_the_installed_version_and_exits_0() {
+    // `0.30.0` slice 1: `--version` was previously `clap`'s own usage error,
+    // exit `2`. `cli::BIN_NAME` is not reachable here -- `cli` is private
+    // (0.29.0 item A) and `contract` re-exports nothing for convenience
+    // (RFC 066 §4 forbids widening it beyond `DOOR_EXIT_TRAITS`) -- so the
+    // binary name is written literally, the same way `CARGO_BIN_EXE_loeres`
+    // already hard-codes it for every test in this file.
+    let out = output(&["--version"]);
+    assert_eq!(out.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        stdout.as_ref(),
+        format!("loeres {}\n", env!("CARGO_PKG_VERSION"))
+    );
+}

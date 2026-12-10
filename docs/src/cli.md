@@ -14,6 +14,8 @@ cargo install loeres-cli
 The crate is `loeres-cli`; the binary it installs is named `loeres`. You type
 the project's name, not `-cli`.
 
+`loeres --version` prints the version you installed.
+
 ## 2. Write a problem file
 
 Two TOML tables, and nothing else at the top level:

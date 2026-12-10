@@ -12,7 +12,7 @@ of each of its phases, is
 `Phase 0-3` below are the crate-layering milestones and a different axis.
 
 > **Release currency metadata.**
-> This tree: **0.29.2**.
+> This tree: **0.30.0**.
 > Last reconciled repository release: **0.29.1**.
 > Implemented scope: **RFCs 001-046, 048-065**.
 >
