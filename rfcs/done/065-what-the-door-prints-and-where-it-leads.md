@@ -1,6 +1,6 @@
 # RFC 065 - What The Door Prints, And Where It Leads
 
-**Status.** Accepted (design frozen 2026-12-10)
+**Status.** Implemented (v0.29.1). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule.
 
 **Author tier.** `architect`.
 

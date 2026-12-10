@@ -11,7 +11,7 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.29.1] — unreleased
+## [0.29.1] — 2026-12-10 — What the door prints, and where it leads
 
 **Release status:** unreleased
 
@@ -22,6 +22,9 @@ real `loeres` binary on the chapter's own `[problem]` example, and asserts stdou
 chapter's own output fence byte for byte. The chapter is the only copy of both; if either drifts
 from the binary, this test fails, not a person. No new `xtask` gate: it runs under every
 `cargo test`, every CI run, and `release-gate`, which already builds the binary this test runs.
+One limit, stated rather than left to be found: the test reads the chapter from the repository
+tree, so it runs from a clone and from this release's source archive, but not from the
+`loeres-cli` package on crates.io, which carries the test and not the book.
 
 **The door chapter now points out of itself, and §7's own claim is asserted, not just the traits
 it names.** A new §7, *"If you outgrow this door,"* names the `loeres` traits
