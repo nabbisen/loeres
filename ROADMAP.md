@@ -66,13 +66,24 @@ metadata-only observability, the mock-only `ffi-gateway` seam, and the
 process-local validation cache — **stay closed until a real consumer exists**, the
 gateway especially, being external surface with security weight.
 
-**T4, a benchmark harness, is the open theme.** The owner's fourth visitor
-question, "how effective or powerful", is the one RFC 035 §4 deferred, and it is
-still unanswered. Architect review 086 scopes it: effectiveness and counted-work
-cost are deterministic and reproducible — RFC 031's difficulty reporting already
-measures deviation from the exact optimum — while wall-time throughput is
-environment-dependent and can only ever be advisory. The themes still open are T4,
-T5 (LP) and T6's three closed items.
+**T4, a benchmark harness, is answered.** The owner's fourth visitor question,
+"how effective or powerful", is RFC 037's subject, implemented in `v0.22.2`:
+[How Effective and How Powerful](docs/src/effectiveness.md) is the chapter, and
+`cargo xtask bench`, `bench-baseline`, `throughput` and `lp` are the four
+subcommands behind it. Effectiveness and counted-work cost are checked —
+`bench-baseline` pins the `cluster-counted-work` example's own rows against a
+fixed table, and RFC 031's difficulty reporting measures deviation from the
+exact optimum. Wall-time throughput stays **unchecked**, by the chapter's own
+table, and can only ever be advisory; that limit is carried, not rounded off.
+T5's decision against a dedicated LP algorithm was taken on this evidence and is
+recorded at `CHANGELOG.md:1253-1254`. T6's three remaining items are the ones
+named above, still closed until a real consumer exists.
+
+**This paragraph claimed the question was still open, restated as current at
+`3a2f8ca` (2026-10-31) — 24 days after RFC 037 S5 shipped the chapter that
+answered it, at `0.22.2` (2026-10-07).** Corrected 2026-12-10, so the record
+shows why the correction was needed rather than appearing to have always been
+there.
 
 **No release position is claimed here.** Which release carries which theme follows
 from the slices, under `docs/src/development.md`'s release version convention;
