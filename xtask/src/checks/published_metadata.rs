@@ -68,8 +68,16 @@
 //!   names is not in the tarball. The **root** `README.md` is deliberately exempt:
 //!   it ships with no crate, and its relative links are correct on GitHub. Do not
 //!   "fix" it to absolute URLs.
+//! - **`tests/` path escapes** (RFC 066 §3.4): no file under `crates/<name>/tests`
+//!   joins `CARGO_MANIFEST_DIR` with a string literal containing `..`, which
+//!   resolves outside the package root and reads a file `cargo package` never
+//!   ships. A lexical scan over the class, not a packaging run that catches only
+//!   the one instance a given release happens to fix.
 
 use std::fs;
+use std::path::Path;
+
+use super::util::collect_ext;
 
 /// The category slugs the crates use, each verified against the crates.io list.
 /// A slug added to a manifest must be added here first.
@@ -146,6 +154,7 @@ pub fn run() -> bool {
         ));
         findings.extend(doc_cfg_symmetry_findings(name, &dir));
         findings.extend(inert_feature_findings(name, &dir));
+        findings.extend(tests_path_escape_findings(name, &dir));
         if matches!(applicability, Applicability::Applicable) {
             findings.extend(packaged_source_findings(name));
         }
@@ -169,7 +178,7 @@ pub fn run() -> bool {
     }
     let ok = findings.is_empty();
     eprintln!(
-        "  checked {} published crate(s): requirements, LICENSE, keywords/categories, README links, feature labels, reserved features, README feature tables{}",
+        "  checked {} published crate(s): requirements, LICENSE, keywords/categories, README links, feature labels, reserved features, README feature tables, tests/ path escapes{}",
         PUBLISHED_CRATES.len(),
         if matches!(applicability, Applicability::Applicable) {
             ", packaged source"
@@ -241,6 +250,65 @@ fn internal_requirement_findings(document: &toml::Value, version: &str) -> Vec<S
         }
     }
     findings
+}
+
+/// RFC 066 §3.4: the class, not the instance. No file under `dir/tests` may
+/// resolve a `CARGO_MANIFEST_DIR` join whose literal string contains `..` --
+/// that reaches outside the package root, which `tests/door_chapter.rs` did
+/// (C1, measured at the `0.29.1` cut, the only such file at the time) by
+/// joining `CARGO_MANIFEST_DIR` with `"../../docs/src/cli.md"` to read the
+/// book. A lexical scan, not a `cargo package` run: this is the class that
+/// made C1 possible, not only the one file that happened to hit it, so a
+/// second file joining `..` later must fail here before it is packaged.
+fn tests_path_escape_findings(name: &str, dir: &str) -> Vec<String> {
+    let mut files = Vec::new();
+    collect_ext(Path::new(&format!("{dir}/tests")), "rs", &mut files);
+    let mut findings = Vec::new();
+    for path in &files {
+        let Ok(source) = fs::read_to_string(path) else {
+            continue;
+        };
+        let mut rest = source.as_str();
+        while let Some(start) = rest.find("CARGO_MANIFEST_DIR") {
+            let tail = &rest[start + "CARGO_MANIFEST_DIR".len()..];
+            // Skip past `"CARGO_MANIFEST_DIR"`'s own closing quote first --
+            // otherwise it is the unmatched quote `string_literal_contains_dotdot`
+            // pairs against, which shifts every real literal's parity by one and
+            // reads the code between literals as a literal instead (measured: this
+            // silently missed `env!("CARGO_MANIFEST_DIR").join("../../docs/src/cli.md")`
+            // before the fix).
+            let after = match tail.find('"') {
+                Some(quote) => &tail[quote + 1..],
+                None => tail,
+            };
+            let statement_end = after.find(';').unwrap_or(after.len());
+            if string_literal_contains_dotdot(&after[..statement_end]) {
+                findings.push(format!(
+                    "PUBLISHED TESTS: {name}'s {} joins `CARGO_MANIFEST_DIR` with a literal \
+                     containing `..`, which resolves outside its package root",
+                    path.display()
+                ));
+            }
+            rest = &after[statement_end..];
+        }
+    }
+    findings
+}
+
+/// Whether any `"..."` string literal in `text` contains `..`.
+fn string_literal_contains_dotdot(text: &str) -> bool {
+    let mut rest = text;
+    while let Some(start) = rest.find('"') {
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('"') else {
+            break;
+        };
+        if after[..end].contains("..") {
+            return true;
+        }
+        rest = &after[end + 1..];
+    }
+    false
 }
 
 /// Every `doc(cfg(feature = "X"))` under `dir/src` must name a feature in the
@@ -786,7 +854,29 @@ fn is_relative(target: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{PUBLISHED_CRATES, manifest_findings};
+    use super::{PUBLISHED_CRATES, manifest_findings, string_literal_contains_dotdot};
+
+    #[test]
+    fn a_literal_after_cargo_manifest_dir_s_own_closing_quote_is_detected() {
+        // The bug this test pins: `rest.find("CARGO_MANIFEST_DIR")` lands
+        // before `"CARGO_MANIFEST_DIR"`'s own closing quote, which
+        // `tests_path_escape_findings` must skip past first -- otherwise
+        // that closing quote is the unmatched quote
+        // `string_literal_contains_dotdot` pairs against, shifting every
+        // real literal's parity by one. Proved directly here on the text
+        // this function actually receives, which already has that quote
+        // skipped.
+        assert!(string_literal_contains_dotdot(
+            r#").join("../../docs/src/cli.md")"#
+        ));
+    }
+
+    #[test]
+    fn a_literal_with_no_dotdot_is_not_flagged() {
+        assert!(!string_literal_contains_dotdot(
+            r#").join("tests/door/problem.toml")"#
+        ));
+    }
 
     /// A manifest where every internal entry requires `version`.
     fn manifest(version: &str) -> String {

@@ -2,7 +2,7 @@
 //! `[problem]` grammar, the `[config]` defaults, and the six exit statuses.
 //! `xtask`'s `doc-currency` gate asserts the book against these, rather than
 //! against a resemblance of them -- the reason this module is public while
-//! `cli`, `read` and `solve` are not (0.29.0 item A). Exactly these eleven;
+//! `cli`, `read` and `solve` are not (0.29.0 item A). Exactly these twelve;
 //! nothing is re-exported here for convenience.
 
 pub use crate::read::{
@@ -13,3 +13,19 @@ pub use crate::solve::{
     EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION, EXIT_SCOPE,
     EXIT_SOLVED,
 };
+
+/// The traits the door chapter's §7, *"If you outgrow this door,"* names as
+/// what a reader gets by moving from the `[problem]` TOML to the Rust path
+/// (RFC 065 §3; moved here by RFC 066 S2 because `xtask` cannot read a
+/// crate's own `tests/` directory to compare against the literal it replaces,
+/// `TRAITS_SECTION_7_MUST_NAME`). Checked in both directions: the compiler
+/// direction stays in `tests/door_chapter.rs`'s own `where`-bound function,
+/// now bounding exactly these traits' namesakes; the chapter direction moved
+/// to `doc-currency`, which scans §7 for `loeres::`-prefixed identifiers and
+/// compares the set against this constant.
+pub const DOOR_EXIT_TRAITS: &[&str] = &[
+    "QuadraticObjective",
+    "BoxBounds",
+    "LinearInequalities",
+    "QuadraticProgram",
+];

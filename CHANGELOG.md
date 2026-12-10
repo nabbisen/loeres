@@ -47,6 +47,23 @@ cargo version) — not a digest's value, which needs the registry and is `--chec
 `docs/src/verification.md` states what the clean-extraction gate actually proves (the source
 archive, not the installed artifact) and what covers the gap.
 
+**Every test in a published crate now runs from the package.** RFC 066 S2. RFC 065 S1's
+chapter-reading test asserted `chapter == binary` directly, in one test that could not run from
+`loeres-cli`'s own `.crate` — it joined `CARGO_MANIFEST_DIR` with `../../docs/src/cli.md`, a path
+outside the package, which `cargo package --list` accepted with real exit `0` and no warning (C1).
+`crates/loeres-cli/tests/door_chapter.rs` now asserts `binary == fixture` against a new fixture
+pair (`tests/door/problem.toml`, `tests/door/expected-stdout.txt`) that is *inside* the package;
+`doc-currency` asserts `chapter == fixture`, byte for byte, repository-only. The two together give
+`chapter == binary`, so this is a replacement, not an addition: nothing is left behind to disclaim.
+§7's trait-set assertion moves the same way — `TRAITS_SECTION_7_MUST_NAME` becomes
+`loeres_cli::contract::DOOR_EXIT_TRAITS`, the twelfth constant, since `xtask` cannot read a crate's
+own `tests/`; the compiler direction stays in the crate, the chapter direction moves to
+`doc-currency`. A new `published-metadata` clause closes the class, not the instance: no file under
+a publishable crate's `tests/` may join `CARGO_MANIFEST_DIR` with a literal containing `..`.
+Reproduced: `loeres-cli`'s packaged file set (19 paths now, two of them the new fixtures), extracted
+into its own empty directory and run with `cargo test` there, passes every test target — the
+assertion C1 failed and the one a user will make.
+
 ## [0.29.1] — 2026-12-10 — What the door prints, and where it leads
 
 **Release status:** released (tagged 2026-12-10, distributed 2026-12-10); published to crates.io

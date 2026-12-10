@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use loeres::{RefusalClass, SolverError, refusal_class};
 use loeres_cli::contract::{
     DEFAULT_MAX_ITERATIONS, DEFAULT_PROJECTION_MAX_SWEEPS, DEFAULT_PROJECTION_TOLERANCE,
-    DEFAULT_TOLERANCE, EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION,
-    EXIT_SCOPE, EXIT_SOLVED,
+    DEFAULT_TOLERANCE, DOOR_EXIT_TRAITS, EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL,
+    EXIT_PRECISION, EXIT_SCOPE, EXIT_SOLVED,
 };
 
 use super::check_rfcs::{RFC_DIRS, mask_code_spans};
@@ -797,6 +797,13 @@ const DOOR_README_PATH: &str = "crates/loeres-cli/README.md";
 /// install line and binary name must hold, since a stranger reads it before
 /// either of the other two.
 const DOOR_ROOT_README_PATH: &str = "README.md";
+/// RFC 066 S2: the fixture pair `crates/loeres-cli/tests/door_chapter.rs` runs
+/// the real binary against, inside the package. The chapter's own `## 2` and
+/// `## 3` fences must byte-equal these (`door_fixture_findings`) -- that,
+/// together with the in-package test's `binary == fixture`, gives
+/// `chapter == binary` without a second implementation of either.
+const DOOR_PROBLEM_FIXTURE_PATH: &str = "crates/loeres-cli/tests/door/problem.toml";
+const DOOR_EXPECTED_STDOUT_FIXTURE_PATH: &str = "crates/loeres-cli/tests/door/expected-stdout.txt";
 
 /// Every `SolverError` variant, for `door_exit_status_findings`'s split
 /// count. Duplicated from `crates/loeres/src/error/tests.rs`'s own
@@ -840,6 +847,143 @@ fn check_door_contract(errors: &mut Vec<String>) {
     ));
     errors.extend(door_config_defaults_findings(&chapter));
     errors.extend(door_exit_status_findings(&chapter));
+    errors.extend(door_fixture_findings(&chapter));
+    errors.extend(door_section_7_trait_findings(&chapter));
+}
+
+/// The lines strictly between the line matching `heading` exactly (ignoring
+/// trailing whitespace) and the chapter's next `## ` heading, or the
+/// chapter's end -- the same convention
+/// `crates/loeres-cli/tests/door_chapter.rs`'s own `section_after` uses, so
+/// the two independent extractions agree on what a "section" is. `None`
+/// rather than a panic: this is a finding-producing gate, not a test.
+fn door_chapter_section<'a>(lines: &'a [&'a str], heading: &str) -> Option<&'a [&'a str]> {
+    let start = lines.iter().position(|line| line.trim_end() == heading)?;
+    let end = lines[start + 1..]
+        .iter()
+        .position(|line| line.starts_with("## "))
+        .map(|offset| start + 1 + offset)
+        .unwrap_or(lines.len());
+    Some(&lines[start + 1..end])
+}
+
+/// The content of the ```` ```{lang} ```` fence that opens somewhere under
+/// `heading`, joined with `\n` and without a trailing newline -- again the
+/// same convention the in-package test's own `fenced_block_after` uses.
+fn door_chapter_fenced_block(lines: &[&str], heading: &str, lang: &str) -> Option<String> {
+    let section = door_chapter_section(lines, heading)?;
+    let open_marker = format!("```{lang}");
+    let open = section
+        .iter()
+        .position(|line| line.trim_end() == open_marker)?;
+    let close_offset = section[open + 1..]
+        .iter()
+        .position(|line| line.trim_end() == "```")?;
+    let content = &section[open + 1..open + 1 + close_offset];
+    if content.is_empty() {
+        return None;
+    }
+    Some(content.join("\n"))
+}
+
+/// RFC 066 §3.2: `chapter == fixture`, byte for byte, in both fences. The
+/// in-package test asserts `binary == fixture`; together the two give
+/// `chapter == binary`, the claim RFC 065 S1 asserted directly in one test
+/// that could not run from the published `.crate`.
+fn door_fixture_findings(chapter: &str) -> Vec<String> {
+    let lines: Vec<&str> = chapter.lines().collect();
+    let mut findings = Vec::new();
+
+    match door_chapter_fenced_block(&lines, "## 2. Write a problem file", "toml") {
+        Some(input) => match fs::read_to_string(DOOR_PROBLEM_FIXTURE_PATH) {
+            Ok(fixture) if fixture == input => {}
+            Ok(_) => findings.push(format!(
+                "DOOR FIXTURE: {DOOR_CHAPTER_PATH}'s `## 2` `toml` fence does not byte-equal \
+                 {DOOR_PROBLEM_FIXTURE_PATH}"
+            )),
+            Err(error) => findings.push(format!(
+                "DOOR FIXTURE: cannot read {DOOR_PROBLEM_FIXTURE_PATH}: {error}"
+            )),
+        },
+        None => findings.push(format!(
+            "DOOR FIXTURE: {DOOR_CHAPTER_PATH} has no `toml` fence under `## 2. Write a \
+             problem file`"
+        )),
+    }
+
+    match door_chapter_fenced_block(&lines, "## 3. Solve it", "text") {
+        Some(expected) => {
+            let expected_with_newline = format!("{expected}\n");
+            match fs::read_to_string(DOOR_EXPECTED_STDOUT_FIXTURE_PATH) {
+                Ok(fixture) if fixture == expected_with_newline => {}
+                Ok(_) => findings.push(format!(
+                    "DOOR FIXTURE: {DOOR_CHAPTER_PATH}'s `## 3` `text` fence does not byte-equal \
+                     {DOOR_EXPECTED_STDOUT_FIXTURE_PATH}"
+                )),
+                Err(error) => findings.push(format!(
+                    "DOOR FIXTURE: cannot read {DOOR_EXPECTED_STDOUT_FIXTURE_PATH}: {error}"
+                )),
+            }
+        }
+        None => findings.push(format!(
+            "DOOR FIXTURE: {DOOR_CHAPTER_PATH} has no `text` fence under `## 3. Solve it`"
+        )),
+    }
+
+    findings
+}
+
+/// Every distinct identifier written as `loeres::Identifier` somewhere in
+/// `text` -- the same scan `crates/loeres-cli/tests/door_chapter.rs`'s own
+/// `loeres_identifiers_named_in` uses.
+fn loeres_identifiers_named_in(text: &str) -> BTreeSet<String> {
+    let marker = "loeres::";
+    let mut found = BTreeSet::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(marker) {
+        let after = &rest[start + marker.len()..];
+        let end = after
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .unwrap_or(after.len());
+        let identifier = &after[..end];
+        if !identifier.is_empty() {
+            found.insert(identifier.to_owned());
+        }
+        rest = &after[end..];
+    }
+    found
+}
+
+/// RFC 066 §3.3: §7 must name exactly `DOOR_EXIT_TRAITS`, in both
+/// directions -- moved here from `tests/door_chapter.rs` because a crate's
+/// `tests/` is not importable from `xtask`. The compiler direction (the
+/// `where`-bound function) stays in the crate.
+fn door_section_7_trait_findings(chapter: &str) -> Vec<String> {
+    let lines: Vec<&str> = chapter.lines().collect();
+    let Some(section_7) = door_chapter_section(&lines, "## 7. If you outgrow this door") else {
+        return vec![format!(
+            "DOOR SECTION 7: {DOOR_CHAPTER_PATH} has no heading `## 7. If you outgrow this door`"
+        )];
+    };
+    let named_in_chapter = loeres_identifiers_named_in(&section_7.join("\n"));
+    let required: BTreeSet<String> = DOOR_EXIT_TRAITS
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect();
+    let mut findings = Vec::new();
+    for name in named_in_chapter.difference(&required) {
+        findings.push(format!(
+            "DOOR SECTION 7: {DOOR_CHAPTER_PATH}'s §7 names `loeres::{name}`, which is not in \
+             DOOR_EXIT_TRAITS"
+        ));
+    }
+    for name in required.difference(&named_in_chapter) {
+        findings.push(format!(
+            "DOOR SECTION 7: DOOR_EXIT_TRAITS names `{name}`, which {DOOR_CHAPTER_PATH}'s §7 \
+             does not name as `loeres::{name}`"
+        ));
+    }
+    findings
 }
 
 /// RFC 064 D-b: the crate and the binary differ deliberately, and property
