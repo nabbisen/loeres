@@ -253,13 +253,25 @@ fn internal_requirement_findings(document: &toml::Value, version: &str) -> Vec<S
 }
 
 /// RFC 066 §3.4: the class, not the instance. No file under `dir/tests` may
-/// resolve a `CARGO_MANIFEST_DIR` join whose literal string contains `..` --
-/// that reaches outside the package root, which `tests/door_chapter.rs` did
-/// (C1, measured at the `0.29.1` cut, the only such file at the time) by
-/// joining `CARGO_MANIFEST_DIR` with `"../../docs/src/cli.md"` to read the
-/// book. A lexical scan, not a `cargo package` run: this is the class that
-/// made C1 possible, not only the one file that happened to hit it, so a
-/// second file joining `..` later must fail here before it is packaged.
+/// contain a `..`-bearing string literal, which can join with
+/// `CARGO_MANIFEST_DIR` to resolve outside the package root -- the way
+/// `tests/door_chapter.rs` did (C1, measured at the `0.29.1` cut, the only
+/// such file at the time), reading `docs/src/cli.md` through
+/// `CARGO_MANIFEST_DIR.join("../../docs/src/cli.md")`.
+///
+/// Architect review 161 N1: an earlier version bounded the search to the
+/// text between `CARGO_MANIFEST_DIR` and the next `;`, so the same escape
+/// written across two statements (`let base = env!("CARGO_MANIFEST_DIR");
+/// base.join("..")`) passed silently -- measured, real exit 0, the clause
+/// silent while the probe's `..` literal was present. Fixed by dropping the
+/// anchor and the window entirely: every `"..."` string literal anywhere in
+/// a publishable crate's `tests/` file is checked, unconditionally,
+/// regardless of whether `CARGO_MANIFEST_DIR` appears nearby. Coarser on
+/// purpose, and simpler for it -- no quote-parity reasoning tied to a search
+/// anchor, which is what let the two-statement form through in the first
+/// place. A legitimate `..` literal that is not a path escape becomes a
+/// one-line decision at the time it is written, visibly, rather than a hole
+/// today.
 fn tests_path_escape_findings(name: &str, dir: &str) -> Vec<String> {
     let mut files = Vec::new();
     collect_ext(Path::new(&format!("{dir}/tests")), "rs", &mut files);
@@ -268,35 +280,20 @@ fn tests_path_escape_findings(name: &str, dir: &str) -> Vec<String> {
         let Ok(source) = fs::read_to_string(path) else {
             continue;
         };
-        let mut rest = source.as_str();
-        while let Some(start) = rest.find("CARGO_MANIFEST_DIR") {
-            let tail = &rest[start + "CARGO_MANIFEST_DIR".len()..];
-            // Skip past `"CARGO_MANIFEST_DIR"`'s own closing quote first --
-            // otherwise it is the unmatched quote `string_literal_contains_dotdot`
-            // pairs against, which shifts every real literal's parity by one and
-            // reads the code between literals as a literal instead (measured: this
-            // silently missed `env!("CARGO_MANIFEST_DIR").join("../../docs/src/cli.md")`
-            // before the fix).
-            let after = match tail.find('"') {
-                Some(quote) => &tail[quote + 1..],
-                None => tail,
-            };
-            let statement_end = after.find(';').unwrap_or(after.len());
-            if string_literal_contains_dotdot(&after[..statement_end]) {
-                findings.push(format!(
-                    "PUBLISHED TESTS: {name}'s {} joins `CARGO_MANIFEST_DIR` with a literal \
-                     containing `..`, which resolves outside its package root",
-                    path.display()
-                ));
-            }
-            rest = &after[statement_end..];
+        for literal in string_literals_containing_dotdot(&source) {
+            findings.push(format!(
+                "PUBLISHED TESTS: {name}'s {} contains the string literal `\"{literal}\"`, \
+                 which may resolve outside its package root",
+                path.display()
+            ));
         }
     }
     findings
 }
 
-/// Whether any `"..."` string literal in `text` contains `..`.
-fn string_literal_contains_dotdot(text: &str) -> bool {
+/// Every `"..."` string literal in `text` that contains `..`, in order.
+fn string_literals_containing_dotdot(text: &str) -> Vec<&str> {
+    let mut found = Vec::new();
     let mut rest = text;
     while let Some(start) = rest.find('"') {
         let after = &rest[start + 1..];
@@ -304,11 +301,11 @@ fn string_literal_contains_dotdot(text: &str) -> bool {
             break;
         };
         if after[..end].contains("..") {
-            return true;
+            found.push(&after[..end]);
         }
         rest = &after[end + 1..];
     }
-    false
+    found
 }
 
 /// Every `doc(cfg(feature = "X"))` under `dir/src` must name a feature in the
@@ -854,28 +851,37 @@ fn is_relative(target: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{PUBLISHED_CRATES, manifest_findings, string_literal_contains_dotdot};
+    use super::{PUBLISHED_CRATES, manifest_findings, string_literals_containing_dotdot};
 
     #[test]
-    fn a_literal_after_cargo_manifest_dir_s_own_closing_quote_is_detected() {
-        // The bug this test pins: `rest.find("CARGO_MANIFEST_DIR")` lands
-        // before `"CARGO_MANIFEST_DIR"`'s own closing quote, which
-        // `tests_path_escape_findings` must skip past first -- otherwise
-        // that closing quote is the unmatched quote
-        // `string_literal_contains_dotdot` pairs against, shifting every
-        // real literal's parity by one. Proved directly here on the text
-        // this function actually receives, which already has that quote
-        // skipped.
-        assert!(string_literal_contains_dotdot(
-            r#").join("../../docs/src/cli.md")"#
-        ));
+    fn a_dotdot_literal_is_found_regardless_of_what_precedes_it() {
+        assert_eq!(
+            string_literals_containing_dotdot(r#").join("../../docs/src/cli.md")"#),
+            vec!["../../docs/src/cli.md"]
+        );
     }
 
     #[test]
     fn a_literal_with_no_dotdot_is_not_flagged() {
-        assert!(!string_literal_contains_dotdot(
-            r#").join("tests/door/problem.toml")"#
-        ));
+        assert!(
+            string_literals_containing_dotdot(r#").join("tests/door/problem.toml")"#).is_empty()
+        );
+    }
+
+    #[test]
+    fn a_dotdot_literal_is_found_across_two_statements() {
+        // Architect review 161 N1: the earlier version bounded its search to
+        // the text between `CARGO_MANIFEST_DIR` and the next `;`, so this
+        // -- the same escape C1 had, written across two statements --
+        // passed silently. The simplified scan has no such window.
+        let source = r#"
+            let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+            let chapter = base.join("../../docs/src/cli.md");
+        "#;
+        assert_eq!(
+            string_literals_containing_dotdot(source),
+            vec!["../../docs/src/cli.md"]
+        );
     }
 
     /// A manifest where every internal entry requires `version`.

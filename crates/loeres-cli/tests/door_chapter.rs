@@ -82,6 +82,10 @@ fn section_7_s_bound_is_exactly_door_exit_traits() {
     // directions -- otherwise the constant `doc-currency` compares §7
     // against could silently drift from what the bound requires, and
     // nothing in this crate would notice.
+    // Architect review 161 N4: the `where` bound above is authoritative --
+    // this literal list is a copy of it for comparison, so a trait added to
+    // or removed from the bound must be added to or removed from this list
+    // too, in the same edit.
     let bound_requires: std::collections::BTreeSet<&str> = [
         "QuadraticObjective",
         "BoxBounds",
