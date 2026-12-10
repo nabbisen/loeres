@@ -31,6 +31,7 @@ const IMPLEMENTED: &[&str] = &[
     "link-audit",
     "differential",
     "published-metadata",
+    "published-identity",
     "doc-build",
     "bench",
     "bench-baseline",
@@ -62,6 +63,7 @@ fn main() -> ExitCode {
         Some("link-audit") => checks::link_audit::run(),
         Some("differential") => checks::differential::run(),
         Some("published-metadata") => checks::published_metadata::run(),
+        Some("published-identity") => checks::published_identity::run(&args[1..]),
         Some("doc-build") => checks::doc_build::run(),
         Some("bench") => checks::bench::run(),
         Some("bench-baseline") => checks::bench_baseline::run(),
@@ -123,6 +125,7 @@ mod tests {
         "link-audit",
         "differential",
         "published-metadata",
+        "published-identity",
         "doc-build",
         "bench",
         "bench-baseline",
@@ -153,6 +156,6 @@ mod tests {
             DISPATCHED.len(),
             "IMPLEMENTED and DISPATCHED must have the same length, not just the same set"
         );
-        assert_eq!(IMPLEMENTED.len(), 25);
+        assert_eq!(IMPLEMENTED.len(), 26);
     }
 }

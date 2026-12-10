@@ -109,8 +109,10 @@ const RESERVED_INERT_FEATURES: &[(&str, &str)] = &[
 ];
 
 /// The six crates that are published, in dependency order (RFC 036 §4.3,
-/// extended by RFC 064 S4 for the door).
-const PUBLISHED_CRATES: &[&str] = &[
+/// extended by RFC 064 S4 for the door). `pub(crate)`, the same way `check_rfcs::RFC_DIRS`
+/// is: `published_identity` (RFC 066 S1) needs this exact set and order, and a second
+/// copy would be the thing RFC 048 already removed once.
+pub(crate) const PUBLISHED_CRATES: &[&str] = &[
     "loeres",
     "loeres-backend-static",
     "loeres-backend-std",

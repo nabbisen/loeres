@@ -98,12 +98,27 @@ from a review's own self-description.
 `cargo xtask release-gate` is not an everyday alias. On a clean tracked revision
 it runs the ordered source suite, builds a tracked-input archive, validates its
 paths, types, exact file set, and SHA-256, then repeats the applicable suite
-inside a gate-owned clean extraction — so the gates are proven against what a
-consumer would actually receive, not only against the working tree.
+inside a gate-owned clean extraction — so the gates are proven against **the
+source archive** a consumer may download, not only against the working tree.
 
 A passing local dry run is not tagged-release evidence, and neither mode
 publishes crates or creates a release. Tagged CI additionally proves that the
 peeled canonical tag equals `HEAD`.
+
+What this does not cover is the installed artifact — the `.crate` a `cargo
+install` or a dependency's own build actually receives from the registry,
+which is packaged separately and never checked here. `cargo xtask
+published-identity` closes that gap with two digests per published crate (RFC
+066): the **package SHA-256**, of the `.crate` file itself, which is what a
+consumer's own `cargo` verifies against the registry's `cksum`, but
+reproducible only with the cargo version that produced it; and the **content
+SHA-256**, of a manifest over every file the `.crate` extracts to, which is
+the cross-environment identity two different cargo versions agree on even
+when their `.crate` bytes do not. Both are recorded in the release's own
+`CHANGELOG.md` entry, the only file this project never rewrites, and
+`--check` re-derives and compares them from a checkout of that release's tag.
+It is a subcommand, not a gate: packaging a dependent crate needs the
+registry to resolve its siblings, which is unavailable before publication.
 
 The evidence records two digests for the same archive, and they answer
 different questions (RFC 028). To verify a download or a rebuild, run

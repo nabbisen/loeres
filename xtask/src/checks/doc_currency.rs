@@ -17,6 +17,8 @@ use loeres_cli::contract::{
 
 use super::check_rfcs::{RFC_DIRS, mask_code_spans};
 use super::link_audit;
+use super::published_identity;
+use super::published_metadata::PUBLISHED_CRATES;
 
 /// RFC 048: the three normative apex specs plus the four current-facing
 /// documents that make release-scope claims of their own — a roadmap, a book
@@ -708,7 +710,80 @@ fn validate_repository() -> Vec<String> {
     check_phase_sequence(&mut errors);
     check_example_guides(&mut errors);
     check_door_contract(&mut errors);
+    check_published_artifact_identity(newest_published.as_deref(), &mut errors);
     errors
+}
+
+/// RFC 066 §2.4: four shape-only assertions on the newest published version's
+/// `**Published artifact identity.**` block. Shape only — it does not verify a
+/// digest's *value*, which needs packaging and the registry; `published-identity
+/// --check` is where value verification lives (§2.4's own distinction, so this
+/// gate is not the class `0.29.0` spent a release removing: an assertion that
+/// silently could not check what its name says).
+fn check_published_artifact_identity(newest_published: Option<&str>, errors: &mut Vec<String>) {
+    let Some(version) = newest_published else {
+        return;
+    };
+    let Some(changelog) = read_required(CHANGELOG_PATH, errors) else {
+        return;
+    };
+    let Some(section) = published_identity::changelog_version_section(&changelog, version) else {
+        errors.push(format!(
+            "PUBLISHED IDENTITY: {CHANGELOG_PATH} has no `## [{version}]` heading"
+        ));
+        return;
+    };
+    let blocks = published_identity::published_artifact_identity_blocks(&section);
+    if blocks.len() != 1 {
+        errors.push(format!(
+            "PUBLISHED IDENTITY: `## [{version}]`'s entry carries {} \
+             `{}` blocks, not exactly one",
+            blocks.len(),
+            published_identity::PUBLISHED_ARTIFACT_IDENTITY_MARKER
+        ));
+        return;
+    }
+    let block = blocks[0];
+    let rows = published_identity::published_artifact_identity_rows(block);
+    let named: BTreeSet<&str> = rows.iter().map(|(name, _, _)| name.as_str()).collect();
+    let expected: BTreeSet<&str> = PUBLISHED_CRATES.iter().copied().collect();
+    for crate_name in expected.difference(&named) {
+        errors.push(format!(
+            "PUBLISHED IDENTITY: `## [{version}]`'s block names no row for {crate_name}"
+        ));
+    }
+    for crate_name in named.difference(&expected) {
+        errors.push(format!(
+            "PUBLISHED IDENTITY: `## [{version}]`'s block names {crate_name}, which is not in \
+             PUBLISHED_CRATES"
+        ));
+    }
+    for (name, package, content) in &rows {
+        if !is_lowercase_hex64(package) {
+            errors.push(format!(
+                "PUBLISHED IDENTITY: `## [{version}]`'s block's {name} package digest \
+                 `{package}` is not 64 lowercase hex characters"
+            ));
+        }
+        if !is_lowercase_hex64(content) {
+            errors.push(format!(
+                "PUBLISHED IDENTITY: `## [{version}]`'s block's {name} content digest \
+                 `{content}` is not 64 lowercase hex characters"
+            ));
+        }
+    }
+    if !published_identity::block_names_a_cargo_version(block) {
+        errors.push(format!(
+            "PUBLISHED IDENTITY: `## [{version}]`'s block names no cargo version"
+        ));
+    }
+}
+
+fn is_lowercase_hex64(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 // ---------------------------------------------------------------------------

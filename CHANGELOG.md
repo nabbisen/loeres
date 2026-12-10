@@ -29,6 +29,24 @@ satisfied by a number naming nothing. `phase_rfc_findings` now also checks every
 phase names against the full set of numbers present anywhere under `rfcs/`, not only `rfcs/done/`;
 `deferred` is unaffected. `rfcs/done/053-a-sequence-the-repository-holds.md` gains Amendment 3.
 
+**What a published crate's bytes actually are is now recorded, not assumed.** RFC 066 S1. A new
+`cargo xtask published-identity [--check]` subcommand computes, per published crate, the package
+SHA-256 (of the `.crate` file) and the content SHA-256 (of a manifest over every extracted file,
+sorted bytewise by path, with the `<name>-<version>/` root prefix stripped) — the same
+cross-environment-identity idea RFC 028 already applied to the source archive, one level further
+out, to the artifact a consumer actually installs. Not a gate: `cargo package` needs the registry
+to resolve a dependent's internal siblings, and five of the six crates cannot be packaged at all
+before publication (measured: `loeres` alone exits `0` at an unpublished workspace version; the
+other five exit `101`). The values live in the release's own entry here, written by the
+post-release commit, because a release's artifact digests are a fact about that release, not the
+tree — this entry cannot carry a block for `0.30.0` itself, only for a version already published,
+so the `0.29.1` entry above gains one retroactively, reproduced and `--check`-verified from that
+tag. `doc-currency` asserts the newest published version's block's shape only (exactly one block,
+names exactly the six published crates in both directions, every digest 64 lowercase hex, a named
+cargo version) — not a digest's value, which needs the registry and is `--check`'s job alone.
+`docs/src/verification.md` states what the clean-extraction gate actually proves (the source
+archive, not the installed artifact) and what covers the gap.
+
 ## [0.29.1] — 2026-12-10 — What the door prints, and where it leads
 
 **Release status:** released (tagged 2026-12-10, distributed 2026-12-10); published to crates.io
@@ -61,6 +79,22 @@ directions, so a name added to one side without the other fails.
 changed chapter would leave it passing against a stale copy. Renamed to
 `a_general_form_problem_with_a_constraint_reads`, which is what it actually checks; its assertions
 are unchanged.
+
+**Published artifact identity.** RFC 066 S1. Two SHA-256 digests per published crate, measured on
+2026-12-10 from a checkout of this tag, packaged with cargo 1.100.1: the package digest (the
+`.crate` file a `cargo install` or registry download receives) and the content digest (the
+manifest of `sha256  path` lines over every extracted file, sorted bytewise by path, with the
+`<name>-<version>/` root prefix stripped). `cargo xtask published-identity --check` reproduces
+both from this same tag.
+
+| crate | package SHA-256 | content SHA-256 |
+| --- | --- | --- |
+| `loeres` | `b871daf817773b1e7efd090f5d730060207ee22933528ac54c6e4b59f78f5a2c` | `421d9d04d41a1c431328a4c21754483c324ddcb8c7fe36e6ef5202444b7ffeda` |
+| `loeres-backend-static` | `18c5f1a8e942e42647d9d55990e12b8cf928629c00e9ddce5798191a6332754c` | `a0a137f00f3b9d1b3d0702c66ea8158774636fee48e353705efacdeb2e295c29` |
+| `loeres-backend-std` | `976b18eeb52d0300b756364f000b963fe1eb2b7db6c14c89fb62af277c92e619` | `f1602ae149fe6effb0737d45ae164e38f1fb835e7a88375b1ec2dc0811ecb7e4` |
+| `loeres-device` | `77b5f8b918d5761273d0fec753caad2535059497bc5067117d22c3a857d04257` | `9a93c2abdab2fad4ccbc4f21c73a49e09b8c10e71a014be726d2b94be634b2e5` |
+| `loeres-cluster` | `cc82eb742cd1c0c266827ae7e80b61c95b8a18c000d5433ddd4edad0afec8955` | `3680480669cd70025d0ccf9a390f14b573a33585a59432798cedf3d5927a8dd4` |
+| `loeres-cli` | `a9c35f06de97bdeabe2e8910802925ebce90b5fab41245a7f6b83cc69983655c` | `2f367be20dc84e65453717bf3dadd1a08534e7d5da8d2ed082344dbd49f123c5` |
 
 ## [0.29.0] — 2026-12-09 — A door whose surface we designed
 
