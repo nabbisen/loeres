@@ -21,6 +21,40 @@ package fix shipping now rather than waiting (decision 5). `rfcs/destination-seq
 S5. The scope document's S1, S2 and S3 — the door's version flag, the `ROADMAP.md` correction and
 RFC 053's third amendment — need no design and are specified in the implementation handoff.
 
+## 0.1 Amendment 1 — §5 item 6 cannot run at implementation time, and §7.1 is why
+
+**Made 2026-12-10, while Accepted, under RFC 000's in-place-amendment rule**, on architect review
+161 §4. The slices stand; one proof's **placement** does not.
+
+**This amendment is not named in the Status line, and must be when this RFC moves to `rfcs/done/`.**
+`doc_currency.rs`'s `parse_design_freeze` requires an Accepted RFC's status to be exactly
+`Accepted (design frozen YYYY-MM-DD)`, so naming it here fails `doc-currency`; but
+`check_done_rfc_amendments_are_named_by_status` requires every `0.N Amendment` heading in a `done/`
+RFC to be named by its Status line. The two gates pull in opposite directions across the folder
+boundary, exactly as RFC 065's Amendment 1 recorded, and nothing else would remind the cut of it.
+
+**The defect.** §5 item 6 requires building `loeres-cli`'s `.crate` and running `cargo test` inside
+the extraction. **§7.1 of this same RFC measures that a dependent crate cannot be packaged at an
+unpublished workspace version** — five of six exit `101`. So item 6 was unsatisfiable on the day it
+was written, by this RFC's own measurement, three sections away. The architect wrote both.
+
+**What the implementation did, and that it was right.** It attempted the real packaging, reported
+the real exit `101`, reconstructed the packaged file set by copying the 19-path listing into an
+empty directory with one hand-edited manifest, ran `cargo test` there — every target passing — and
+**disclosed the substitution**. That is the handling review 157's N5 asked for, and the conclusion
+holds: the question item 6 asks is whether the packaged tests find their inputs inside the package,
+which a copy with the packaged layout answers.
+
+**Adopted.** Item 6 **moves to the cut plan's publication step**, where it becomes the proof the
+`0.29.1` cycle already ran in the other direction: once the sixth crate is published, download the
+published `.crate`, verify its digest against the registry's `cksum`, extract it into its own empty
+directory, and run `cargo test` there. Every test target must pass. That is the real form of the
+assertion, available the moment publication makes it possible and not before.
+
+**What this does not change.** The reconstruction is not promoted to the proof: the release's
+CHANGELOG entry must describe what was actually done, or say nothing about it and let the
+publication-step proof carry the claim (review 161 §3(b)).
+
 ## 1. What is wrong
 
 **The identity story stops at an artifact no user receives.** Every release's `EVIDENCE.md` ends

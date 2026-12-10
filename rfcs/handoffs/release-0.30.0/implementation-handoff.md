@@ -96,10 +96,19 @@ three closed items."*
 Powerful"* and is in the book at `docs/src/SUMMARY.md:13`; the harness is
 `xtask/src/checks/bench.rs` (976 lines), `bench_baseline.rs` (599), `throughput.rs` (379) and
 `lp.rs` (601), reachable as four `cargo xtask` subcommands at `xtask/src/main.rs:66-69`; RFC 039
-S4's decision is recorded at `CHANGELOG.md:1253-1254`. `ROADMAP.md` contains **zero** occurrences of
-`037`, `effectiveness` or `bench`, and its own cited authority
+S4's decision is recorded at `CHANGELOG.md:1253-1254`. `ROADMAP.md` **never cites** RFC 037, the
+chapter or any of the four subcommands, and its own cited authority
 `docs/specs/loeres-roadmap-milestones-v1.md` contains zero occurrences of `benchmark`, `effective`,
 `how powerful` or `unanswered`.
+
+**Corrected 2026-12-10, by the implementer, and the error was the architect's.** This sentence read
+*"`ROADMAP.md` contains **zero** occurrences of `037`, `effectiveness` or `bench`"*, which is false
+as written: that grep returns **2** hits at `98fc008`, because `benchmark` contains `bench` and
+`effectiveness` appears there as ordinary prose. The substantive claim — no *citation* of RFC 037,
+the chapter or the subcommands — held, and is what the sentence now says. The same false form is at
+`rfcs/handoffs/post-0.29.1-scope/scope-and-decision-points.md:214`, left in place as a dated record
+with this correction as its pointer. An absence claim needs the search that produced it, and the
+search has to be the one the claim makes.
 
 ### 2.1 What the replacement must say, and must not
 
