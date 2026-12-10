@@ -60,8 +60,10 @@ pair (`tests/door/problem.toml`, `tests/door/expected-stdout.txt`) that is *insi
 §7's trait-set assertion moves the same way — `TRAITS_SECTION_7_MUST_NAME` becomes
 `loeres_cli::contract::DOOR_EXIT_TRAITS`, the twelfth constant, since `xtask` cannot read a crate's
 own `tests/`; the compiler direction stays in the crate, the chapter direction moves to
-`doc-currency`. A new `published-metadata` clause checks the class, not the instance: no `"..."`
-string literal may appear anywhere in a publishable crate's `tests/` file. `loeres-cli`'s own
+`doc-currency`. A new `published-metadata` clause checks the class, not the instance: no file under
+a publishable crate's `tests/` may contain a quote immediately followed by `..`, or `../` anywhere
+— the two raw byte sequences a `CARGO_MANIFEST_DIR` join can use to escape the package root, checked
+with no string-literal or quote-parity reasoning at all. `loeres-cli`'s own
 `.crate` cannot yet be built to re-run the C1 measurement against the fix — `0.30.0` is not
 published, so `cargo package` still exits `101` on an unresolvable internal dependency — so the
 proof used the packaged file set instead (19 paths now, two of them the new fixtures): copied into
