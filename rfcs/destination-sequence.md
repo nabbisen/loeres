@@ -78,12 +78,18 @@ in `rfcs/done/`.
 
 ## Phase IV — identity for what users receive
 
-**State.** deferred
+**State.** scheduled
 **Properties.** C
-**RFCs.** —
+**RFCs.** 066
 
 Extend RFC 028 to the artifacts users install, as one identity story rather than two. This gates
 every real channel, so it precedes the channel.
+
+**Authorized as the next step on 2026-12-10**, on
+`rfcs/handoffs/post-0.29.1-scope/scope-and-decision-points.md`, which measured the cost of this
+phase **below** the estimate at the end of this file: the six `.crate` files users install are
+reproducible from the tag, six of six, and no gate needs the network to say so. RFC 066 is the
+design.
 
 ## Phase V — the channel
 
@@ -103,5 +109,7 @@ The conformance corpus and the gates become something a user or their auditor ca
 the artifact they received. Properties B and C completed: a solver whose claims the user can
 check without trusting us.
 
-Phases I and II are not prerequisites for each other and Phase I needs nothing. Phases IV and V
-are the expensive half and the half with standing obligations.
+Phases I and II are not prerequisites for each other and Phase I needs nothing. **Phase V** is the
+half with standing obligations. Phase IV was called expensive here until 2026-12-10, when it was
+measured instead: the artifacts users install reproduce from the tag and no gate needs the network,
+so the estimate was wrong and this sentence no longer makes it.

@@ -1,7 +1,19 @@
 # Scope after `0.29.1` — candidates, the philosophy test, and decision points
 
-**Status.** Architect scope, 2026-12-10. **Nothing here is authorized.** Scheduling is the
-architect's role; authorization is the owner's.
+**Status.** Architect scope, 2026-12-10. **Authorized by the owner on 2026-12-10** — *"Yes.
+Authorized."* — on §6's recommended five slices as `0.30.0`, with §8's decisions 2 through 5 as
+recommended there. The analysis below is the record as written and is unedited; §8's closing
+sentence, *"No work starts until the owner authorizes"*, has been satisfied rather than removed.
+RFC 066 is the design for the two slices that needed one.
+
+**Line citations this cycle's own work has since moved.** Authorized on 2026-12-10, the acceptance
+of RFC 066 edited `rfcs/destination-sequence.md` — Phase IV to `scheduled`, and the closing
+cost estimate narrowed because §3.2 below falsified it. So the three citations to that file's
+**line numbers** read correctly at `1e21661`, where this document was written, and no longer do:
+`:79-104` for the phases carrying property C, and `:106-107` for the *"expensive half"* sentence at
+§3.2 and §4. `:85-86`, the channel sentence, is unmoved. The body is left unedited as the record of
+what was measured and recommended; this note is here so a reader following a number is not sent to
+the wrong place.
 
 **Why this directory is not named for a version.** The release's number is the *output* of
 decision 1 below, so naming the directory `release-0.30.0` would presuppose the answer. Precedent
