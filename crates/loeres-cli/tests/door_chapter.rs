@@ -7,17 +7,19 @@
 //! drift from the other or from the binary, and there is no second
 //! implementation of the door's formatting anywhere.
 //!
-//! RFC 065 S2 (§3): the door's `[problem]` keys map onto three `loeres`
-//! traits -- `QuadraticObjective`, `BoxBounds`, `LinearInequalities` --
-//! which the chapter's new §7 names as the exit into Rust. The assertion
-//! is the compiler: if any of the three is renamed or removed, this file
-//! fails to build.
+//! RFC 065 S2 (§3): the door's `[problem]` keys map onto `loeres` traits
+//! which the chapter's new §7 names as the exit into Rust. Architect
+//! review 159 N1: asserting that the traits exist (the compiler) is not
+//! the same claim as asserting that §7 names the traits that exist, in
+//! both directions -- so this file also extracts §7's own
+//! `loeres::`-prefixed identifiers and compares that set, as a set,
+//! against the bound list below.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use loeres::{BoxBounds, LinearInequalities, QuadraticObjective};
+use loeres::{BoxBounds, LinearInequalities, QuadraticObjective, QuadraticProgram};
 
 fn chapter_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/src/cli.md")
@@ -33,27 +35,35 @@ fn read_chapter() -> String {
     })
 }
 
-/// The content of the ```` ```{lang} ```` fence that opens somewhere under
-/// `heading` (a line matching it exactly, ignoring trailing whitespace)
-/// and before the chapter's next `## ` heading.
+/// The lines strictly between the line matching `heading` exactly
+/// (ignoring trailing whitespace) and the chapter's next `## ` heading,
+/// or the chapter's end if `heading` names its last section.
 ///
-/// Fails closed: panics, rather than returning an empty or default
-/// string, when the heading, the fence open or the fence close cannot be
-/// found. A fence-locating extractor that silently matches nothing is the
-/// defect RFC 063's implementer hit first: a real-tree test that walked
-/// zero files and reported success.
-fn fenced_block_after(lines: &[&str], heading: &str, lang: &str) -> String {
+/// Fails closed: panics, rather than returning an empty slice, when the
+/// heading cannot be found.
+fn section_after<'a>(lines: &'a [&'a str], heading: &str) -> &'a [&'a str] {
     let heading_index = lines
         .iter()
         .position(|line| line.trim_end() == heading)
         .unwrap_or_else(|| panic!("the door chapter has no heading {heading:?}"));
-
     let section_end = lines[heading_index + 1..]
         .iter()
         .position(|line| line.starts_with("## "))
         .map(|offset| heading_index + 1 + offset)
         .unwrap_or(lines.len());
-    let section = &lines[heading_index + 1..section_end];
+    &lines[heading_index + 1..section_end]
+}
+
+/// The content of the ```` ```{lang} ```` fence that opens somewhere
+/// under `heading`.
+///
+/// Fails closed: panics, rather than returning an empty or default
+/// string, when the fence open or the fence close cannot be found. A
+/// fence-locating extractor that silently matches nothing is the defect
+/// RFC 063's implementer hit first: a real-tree test that walked zero
+/// files and reported success.
+fn fenced_block_after(lines: &[&str], heading: &str, lang: &str) -> String {
+    let section = section_after(lines, heading);
 
     let open_marker = format!("```{lang}");
     let open = section
@@ -71,6 +81,28 @@ fn fenced_block_after(lines: &[&str], heading: &str, lang: &str) -> String {
         panic!("the {open_marker:?} fence under {heading:?} is empty");
     }
     content.join("\n")
+}
+
+/// Every distinct identifier written as `loeres::Identifier` somewhere in
+/// `text`, by scanning for the literal prefix rather than a crate of
+/// markdown tooling -- the chapter's prose, not its TOML or its output,
+/// so a hand-rolled scan over plain text is the whole job.
+fn loeres_identifiers_named_in(text: &str) -> std::collections::BTreeSet<String> {
+    let marker = "loeres::";
+    let mut found = std::collections::BTreeSet::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(marker) {
+        let after = &rest[start + marker.len()..];
+        let end = after
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .unwrap_or(after.len());
+        let identifier = &after[..end];
+        if !identifier.is_empty() {
+            found.insert(identifier.to_owned());
+        }
+        rest = &after[end..];
+    }
+    found
 }
 
 fn write_scratch(name: &str, contents: &str) -> PathBuf {
@@ -117,12 +149,47 @@ fn the_chapters_own_example_prints_the_chapters_own_output() {
     );
 }
 
+/// The traits §7 tells a reader to implement or names as what that gives
+/// them for free. Kept beside the `where` clause below, which must bound
+/// `T` by exactly this set -- the two are compared, as sets, against each
+/// other's namesake further down, so the two lists cannot drift apart
+/// silently: either one changing without the other fails this test.
+const TRAITS_SECTION_7_MUST_NAME: &[&str] = &[
+    "QuadraticObjective",
+    "BoxBounds",
+    "LinearInequalities",
+    "QuadraticProgram",
+];
+
 #[test]
-fn the_three_traits_section_7_points_to_still_exist() {
-    fn _requires_the_three_traits<S, T>()
+fn section_7_names_exactly_the_traits_the_bound_requires() {
+    // The compiler direction (RFC 065 §3): if any of these four is
+    // renamed or removed from `loeres`, this fails to build. Never
+    // instantiated -- no concrete implementor of all four is reachable
+    // from this crate (`loeres-cli`'s own implementor is private since
+    // `0.29.0` item A) -- so the bound list itself is what must resolve.
+    fn _requires_the_bound_traits<S, T>()
     where
         S: loeres::BaseScalar,
-        T: QuadraticObjective<S> + BoxBounds<S> + LinearInequalities<S>,
+        T: QuadraticObjective<S> + BoxBounds<S> + LinearInequalities<S> + QuadraticProgram<S>,
     {
     }
+
+    // The chapter direction (architect review 159 N1): §7 must name
+    // exactly this set, not a subset or a superset of it, so a trait
+    // added to the bound without being named in §7 -- or named in §7
+    // without being in the bound -- fails too.
+    let chapter = read_chapter();
+    let lines: Vec<&str> = chapter.lines().collect();
+    let section_7 = section_after(&lines, "## 7. If you outgrow this door").join("\n");
+    let named_in_chapter = loeres_identifiers_named_in(&section_7);
+    let required_by_bound: std::collections::BTreeSet<String> = TRAITS_SECTION_7_MUST_NAME
+        .iter()
+        .map(|name| name.to_string())
+        .collect();
+
+    assert_eq!(
+        named_in_chapter, required_by_bound,
+        "§7 must name exactly the traits the bound requires, in both directions"
+    );
 }

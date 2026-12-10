@@ -131,9 +131,9 @@ you want to tell non-convergence apart from a refusal.
 
 ## 7. If you outgrow this door
 
-This file's `[problem]` table is not an informal shape of its own: it is
-the `loeres` crate's contract. The objective keys (`quadratic`/`linear`,
-or the sugar form that translates into them) are
+This file's `[problem]` table is not an informal shape of its own: its
+keys map onto the `loeres` crate's traits. The objective keys
+(`quadratic`/`linear`, or the sugar form that translates into them) are
 `loeres::QuadraticObjective`; `lower` and `upper` are `loeres::BoxBounds`;
 `constraint_matrix` and `constraint_rhs` are
 `loeres::LinearInequalities`. Implement all three and you get

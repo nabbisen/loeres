@@ -23,12 +23,17 @@ chapter's own output fence byte for byte. The chapter is the only copy of both; 
 from the binary, this test fails, not a person. No new `xtask` gate: it runs under every
 `cargo test`, every CI run, and `release-gate`, which already builds the binary this test runs.
 
-**The door chapter now points out of itself.** A new §7, *"If you outgrow this door,"* names the
-three `loeres` traits (`QuadraticObjective`, `BoxBounds`, `LinearInequalities`) the `[problem]`
-table's keys actually carry, and points to the Device and Cluster user guides for the Rust path.
-Measured rather than transcribed: the door's objective keys map onto `QuadraticObjective`, a trait
-the original scoping did not name. The same test file asserts the three traits still exist by
-naming them as a generic bound — renaming or removing one fails the build.
+**The door chapter now points out of itself, and §7's own claim is asserted, not just the traits
+it names.** A new §7, *"If you outgrow this door,"* names the `loeres` traits
+(`QuadraticObjective`, `BoxBounds`, `LinearInequalities`, and `QuadraticProgram`, which the other
+three give for free) the `[problem]` table's keys actually carry, and points to the Device and
+Cluster user guides for the Rust path. Measured rather than transcribed: the door's objective keys
+map onto `QuadraticObjective`, a trait the original scoping did not name. Architect review 159
+caught that asserting the traits exist is a different claim from asserting that §7 names the
+traits that exist: a trait renamed inside §7's prose alone passed every gate, including the test
+meant to catch it, because that test only read the library side. The test now also reads §7 itself
+and compares its named `loeres::`-prefixed identifiers against the bound list as a set, in both
+directions, so a name added to one side without the other fails.
 
 **A test named for RFC 064's example did not read it.** `the_rfc_064_example_reads`
 (`crates/loeres-cli/src/read/tests.rs`) embedded the chapter's example as a string literal, so a
