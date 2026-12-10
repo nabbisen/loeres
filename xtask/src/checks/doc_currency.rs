@@ -15,7 +15,7 @@ use loeres_cli::contract::{
     EXIT_SCOPE, EXIT_SOLVED,
 };
 
-use super::check_rfcs::mask_code_spans;
+use super::check_rfcs::{RFC_DIRS, mask_code_spans};
 use super::link_audit;
 
 /// RFC 048: the three normative apex specs plus the four current-facing
@@ -2368,19 +2368,25 @@ fn phase_state_findings(phases: &[DestinationPhase]) -> Vec<String> {
         .collect()
 }
 
-/// Clause 3 (RFC 053 Amendment 2, 0.29.0 item C): a `shipped` phase names at
-/// least one RFC and every RFC it names resolves to a file in
-/// `rfcs/done/`; a `scheduled` phase names at least one RFC and **at least
-/// one** named RFC does not yet resolve there — a part-landed phase is read
-/// off its own `RFCs.` field instead of carried in prose that can go stale
-/// (F21, `rfcs/handoffs/release-0.28.0/cut-plan.md` §6.1). `deferred` stays
-/// entirely unconstrained, deliberately: it asserts nothing about what
-/// landed, and Phases IV, V and VI must not start failing the moment this
-/// branch lands. `done_numbers` is read by `numbered_rfc_file`'s own
-/// filename grammar (RFC 053 asks whether an RFC's *file* is present, a
-/// narrower question than `implemented_scope`'s rendered range), not
-/// re-derived from that range.
-fn phase_rfc_findings(phases: &[DestinationPhase], done_numbers: &BTreeSet<u32>) -> Vec<String> {
+/// Clause 3 (RFC 053 Amendment 2, 0.29.0 item C; Amendment 3): a `shipped`
+/// phase names at least one RFC and every RFC it names resolves to a file
+/// in `rfcs/done/`; a `scheduled` phase names at least one RFC, **every**
+/// named RFC resolves to a file somewhere under `rfcs/` (Amendment 3 --
+/// previously unchecked, so `**RFCs.** 099` passed), and **at least one**
+/// named RFC does not yet resolve under `rfcs/done/` specifically — a
+/// part-landed phase is read off its own `RFCs.` field instead of carried
+/// in prose that can go stale (F21, `rfcs/handoffs/release-0.28.0/cut-plan.md`
+/// §6.1). `deferred` stays entirely unconstrained, deliberately: it asserts
+/// nothing about what landed, and Phases IV, V and VI must not start
+/// failing the moment this branch lands. `done_numbers` and `all_numbers`
+/// are both read by `numbered_rfc_file`'s own filename grammar (RFC 053
+/// asks whether an RFC's *file* is present, a narrower question than
+/// `implemented_scope`'s rendered range), not re-derived from that range.
+fn phase_rfc_findings(
+    phases: &[DestinationPhase],
+    done_numbers: &BTreeSet<u32>,
+    all_numbers: &BTreeSet<u32>,
+) -> Vec<String> {
     let mut findings = Vec::new();
     for phase in phases {
         match phase.state.as_str() {
@@ -2415,6 +2421,19 @@ fn phase_rfc_findings(phases: &[DestinationPhase], done_numbers: &BTreeSet<u32>)
                         phase.numeral
                     ));
                     continue;
+                }
+                for rfc in &phase.rfcs {
+                    let resolves = rfc
+                        .parse::<u32>()
+                        .is_ok_and(|number| all_numbers.contains(&number));
+                    if !resolves {
+                        findings.push(format!(
+                            "PHASE STATE: {DESTINATION_SEQUENCE_PATH}'s Phase {} is \
+                             `scheduled` but names RFC {rfc}, which does not resolve to a \
+                             file under rfcs/",
+                            phase.numeral
+                        ));
+                    }
                 }
                 let all_resolved = phase.rfcs.iter().all(|rfc| {
                     rfc.parse::<u32>()
@@ -2688,6 +2707,37 @@ fn done_rfc_numbers(errors: &mut Vec<String>) -> Option<BTreeSet<u32>> {
     Some(numbers)
 }
 
+/// The RFC numbers present as files under any of `RFC_DIRS`
+/// (`proposed`, `accepted`, `done`, `archive`) -- "does this RFC exist
+/// anywhere in the lifecycle" rather than `done_rfc_numbers`'s narrower
+/// "has it shipped". RFC 053 Amendment 3: a `scheduled` phase may name an
+/// RFC that is merely authorized, so `done_rfc_numbers` is the wrong set
+/// to check it against -- a `scheduled` RFC in `rfcs/accepted/` would
+/// otherwise read as nonexistent. A missing folder is its own finding,
+/// same shape as `done_rfc_numbers`', not folded into the others.
+fn all_rfc_numbers(errors: &mut Vec<String>) -> Option<BTreeSet<u32>> {
+    let mut numbers = BTreeSet::new();
+    for folder in RFC_DIRS {
+        let entries = match fs::read_dir(Path::new("rfcs").join(folder)) {
+            Ok(entries) => entries,
+            Err(error) => {
+                errors.push(format!("PHASE STATE: cannot read rfcs/{folder}: {error}"));
+                return None;
+            }
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            if let Some(number) = numbered_rfc_file(name) {
+                numbers.insert(number);
+            }
+        }
+    }
+    Some(numbers)
+}
+
 fn check_phase_sequence(errors: &mut Vec<String>) {
     let Some(sequence_source) = read_required(DESTINATION_SEQUENCE_PATH, errors) else {
         return;
@@ -2706,8 +2756,10 @@ fn check_phase_sequence(errors: &mut Vec<String>) {
     errors.extend(phase_state_findings(&phases));
     errors.extend(phase_numeral_sequence_findings(&phases));
 
-    if let Some(done_numbers) = done_rfc_numbers(errors) {
-        errors.extend(phase_rfc_findings(&phases, &done_numbers));
+    if let (Some(done_numbers), Some(all_numbers)) =
+        (done_rfc_numbers(errors), all_rfc_numbers(errors))
+    {
+        errors.extend(phase_rfc_findings(&phases, &done_numbers, &all_numbers));
     }
     errors.extend(governing_scoping_findings(&files, &phases));
 }
@@ -4549,7 +4601,8 @@ mod tests {
             rfcs: vec!["047".to_owned()],
         }];
         let done_numbers: BTreeSet<u32> = [49, 50, 51].into_iter().collect();
-        let findings = phase_rfc_findings(&phases, &done_numbers);
+        let all_numbers: BTreeSet<u32> = [47, 49, 50, 51].into_iter().collect();
+        let findings = phase_rfc_findings(&phases, &done_numbers, &all_numbers);
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert!(findings[0].contains("047"), "{findings:?}");
     }
@@ -4562,7 +4615,8 @@ mod tests {
             rfcs: Vec::new(),
         }];
         let done_numbers: BTreeSet<u32> = BTreeSet::new();
-        let findings = phase_rfc_findings(&phases, &done_numbers);
+        let all_numbers: BTreeSet<u32> = BTreeSet::new();
+        let findings = phase_rfc_findings(&phases, &done_numbers, &all_numbers);
         assert!(findings.is_empty(), "{findings:?}");
     }
 
@@ -4579,7 +4633,8 @@ mod tests {
             rfcs: vec!["099".to_owned()],
         }];
         let done_numbers: BTreeSet<u32> = BTreeSet::new();
-        let findings = phase_rfc_findings(&phases, &done_numbers);
+        let all_numbers: BTreeSet<u32> = BTreeSet::new();
+        let findings = phase_rfc_findings(&phases, &done_numbers, &all_numbers);
         assert!(findings.is_empty(), "{findings:?}");
     }
 
@@ -4591,9 +4646,32 @@ mod tests {
             rfcs: Vec::new(),
         }];
         let done_numbers: BTreeSet<u32> = BTreeSet::new();
-        let findings = phase_rfc_findings(&phases, &done_numbers);
+        let all_numbers: BTreeSet<u32> = BTreeSet::new();
+        let findings = phase_rfc_findings(&phases, &done_numbers, &all_numbers);
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert!(findings[0].contains("names no RFC"), "{findings:?}");
+    }
+
+    /// RFC 053 Amendment 3: the gap the amendment closes. Before it, a
+    /// `scheduled` phase naming an RFC that resolves nowhere under `rfcs/`
+    /// passed clean -- the only spelling of "authorized, design not yet
+    /// written" the gate accepted was a reference to nothing.
+    #[test]
+    fn a_scheduled_phase_naming_a_nonexistent_rfc_fails() {
+        let phases = vec![DestinationPhase {
+            numeral: "IV".to_owned(),
+            state: "scheduled".to_owned(),
+            rfcs: vec!["099".to_owned()],
+        }];
+        let done_numbers: BTreeSet<u32> = BTreeSet::new();
+        let all_numbers: BTreeSet<u32> = BTreeSet::new();
+        let findings = phase_rfc_findings(&phases, &done_numbers, &all_numbers);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("names RFC 099"), "{findings:?}");
+        assert!(
+            findings[0].contains("does not resolve to a file under rfcs/"),
+            "{findings:?}"
+        );
     }
 
     /// The branch fired before it was trusted to pass: a `scheduled` phase
@@ -4607,7 +4685,8 @@ mod tests {
             rfcs: vec!["049".to_owned(), "050".to_owned()],
         }];
         let done_numbers: BTreeSet<u32> = [49, 50].into_iter().collect();
-        let findings = phase_rfc_findings(&phases, &done_numbers);
+        let all_numbers: BTreeSet<u32> = [49, 50].into_iter().collect();
+        let findings = phase_rfc_findings(&phases, &done_numbers, &all_numbers);
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert!(findings[0].contains("should be `shipped`"), "{findings:?}");
     }
@@ -4622,7 +4701,8 @@ mod tests {
             rfcs: vec!["049".to_owned(), "099".to_owned()],
         }];
         let done_numbers: BTreeSet<u32> = [49].into_iter().collect();
-        let findings = phase_rfc_findings(&phases, &done_numbers);
+        let all_numbers: BTreeSet<u32> = [49, 99].into_iter().collect();
+        let findings = phase_rfc_findings(&phases, &done_numbers, &all_numbers);
         assert!(findings.is_empty(), "{findings:?}");
     }
 

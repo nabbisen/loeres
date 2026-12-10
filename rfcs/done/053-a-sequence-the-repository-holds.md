@@ -1,6 +1,6 @@
 # RFC 053 - A Sequence The Repository Holds
 
-**Status.** Implemented (v0.24.2). Amendment 1 was made while Accepted; Amendment 2 was made while Implemented; both under RFC 000's in-place-amendment rule.
+**Status.** Implemented (v0.24.2). Amendment 1 was made while Accepted; Amendment 2 and Amendment 3 were made while Implemented; all three under RFC 000's in-place-amendment rule.
 
 **Author tier.** `architect`.
 
@@ -99,6 +99,40 @@ unconstrained. That last point was proved, not assumed: Phases IV, V and VI are 
 branch was shown not to fail them before it was trusted to pass — and, separately, shown to fire on
 a constructed `scheduled` phase whose every RFC already resolved, before the real tree was checked
 clean.
+
+## 0.3 Amendment 3 — 2026-12-10: a `scheduled` phase may not name an RFC that does not exist
+
+Made while Implemented, under RFC 000's in-place-amendment rule, dispatched in
+`rfcs/handoffs/release-0.30.0/implementation-handoff.md` §3 and scoped in
+`rfcs/handoffs/post-0.29.1-scope/scope-and-decision-points.md` §3.5 (decision 3, resolved;
+authorized 2026-12-10).
+
+**The gap.** Amendment 2 gave `scheduled` two constraints: at least one named RFC, and at least
+one not yet in `rfcs/done/`. **Both are satisfied by a number that names nothing.** Measured
+against the gate, each spelling in turn: `deferred` naming no RFC passes (unchanged); `scheduled`
+naming no RFC fails, as Amendment 2 specifies; `scheduled` naming an RFC already in `rfcs/done/`
+fails, as Amendment 2 specifies; **`scheduled` naming an RFC that resolves to no file anywhere
+under `rfcs/` passes, real exit `0`, zero findings** — the only spelling of "authorized, design not
+yet written" the old clause accepted was a reference to nothing. The one precedent makes it
+concrete: `git show 7878a0a:rfcs/destination-sequence.md` has Phase III `scheduled` with
+`**RFCs.** 058` while RFC 064, the RFC it was waiting for, did not exist at that commit — the
+vacuous-claim class `0.29.0` spent a release removing from three other places, present here
+unnoticed since this RFC shipped.
+
+**Adopted.** `scheduled` gains a third constraint: **every named RFC must resolve to a file under
+`rfcs/`, in any lifecycle folder** — `proposed/`, `accepted/`, `done/` or `archive/` — not merely
+fail to be in `rfcs/done/`. This is the practice Phase IV already followed on 2026-12-10: it moved
+to `scheduled` in the commit that accepted RFC 066, the same commit that named RFC 066 in its
+`RFCs.` field, so the RFC existed (in `rfcs/accepted/`) at the moment the phase named it. The
+amendment makes that practice mechanical rather than a convention nobody checks.
+
+**`phase_rfc_findings` grows the new clause, not a new branch.** The `scheduled` arm now checks
+each named RFC against the set of all RFC numbers present anywhere under `rfcs/` (derived the same
+way `done_numbers` already is, by `numbered_rfc_file`'s filename grammar, over the four folders
+`check_rfcs.rs`'s `RFC_DIRS` names — not re-derived from `implemented_scope`'s rendered range,
+which answers a different question, per that function's own doc comment), in addition to the
+existing "already shipped" check against `rfcs/done/` alone. `deferred` stays entirely
+unconstrained; Phases II, V and VI are unaffected.
 
 ## 1. Summary
 

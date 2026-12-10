@@ -23,6 +23,12 @@ string is structurally the workspace version rather than a copy of it; nothing t
 next bump. Exit `2` for a genuine usage error is unchanged. `docs/src/cli.md` §1 states the flag
 exists; no fenced example, since that would pin a version literal into the chapter.
 
+**A `scheduled` phase can no longer name an RFC that does not exist.** `rfcs/destination-sequence.md`'s
+`scheduled` state required at least one named RFC and at least one not yet in `rfcs/done/` — both
+satisfied by a number naming nothing. `phase_rfc_findings` now also checks every RFC a `scheduled`
+phase names against the full set of numbers present anywhere under `rfcs/`, not only `rfcs/done/`;
+`deferred` is unaffected. `rfcs/done/053-a-sequence-the-repository-holds.md` gains Amendment 3.
+
 ## [0.29.1] — 2026-12-10 — What the door prints, and where it leads
 
 **Release status:** released (tagged 2026-12-10, distributed 2026-12-10); published to crates.io

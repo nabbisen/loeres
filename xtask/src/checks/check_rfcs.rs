@@ -12,7 +12,7 @@ struct RfcFile {
     file_name: String,
 }
 
-const RFC_DIRS: &[&str] = &["proposed", "accepted", "done", "archive"];
+pub(crate) const RFC_DIRS: &[&str] = &["proposed", "accepted", "done", "archive"];
 
 pub fn run() -> bool {
     eprintln!("[check-rfcs] RFC lifecycle and index integrity");
