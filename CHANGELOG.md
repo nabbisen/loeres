@@ -62,14 +62,16 @@ pair (`tests/door/problem.toml`, `tests/door/expected-stdout.txt`) that is *insi
 own `tests/`; the compiler direction stays in the crate, the chapter direction moves to
 `doc-currency`. A new `published-metadata` clause checks the class, not the instance: no file under
 a publishable crate's `tests/` may contain a quote immediately followed by `..`, or `../` anywhere
-— the two raw byte sequences a `CARGO_MANIFEST_DIR` join can use to escape the package root, checked
-with no string-literal or quote-parity reasoning at all. `loeres-cli`'s own
-`.crate` cannot yet be built to re-run the C1 measurement against the fix — `0.30.0` is not
-published, so `cargo package` still exits `101` on an unresolvable internal dependency — so the
-proof used the packaged file set instead (19 paths now, two of them the new fixtures): copied into
-a fresh empty directory, with the copy's manifest hand-edited to repoint its three internal
-dependencies at local paths in place of the version requirements a real packaging would write.
-`cargo test` there passes every test target.
+— the two raw byte sequences a *relative* path literal must contain in order to leave the package
+root, checked with no string-literal or quote-parity reasoning at all. An *absolute* literal leaves
+the package root by replacing the path rather than climbing out of it (`Path::join` discards its
+receiver), which no `..` scan can see; C1 and its class are relative, and that is the class this
+closes. `loeres-cli`'s own `.crate` cannot yet be built to re-run the C1 measurement against the
+fix — `0.30.0` is not published, so `cargo package` still exits `101` on an unresolvable internal
+dependency — so the proof used the packaged file set instead (19 paths now, two of them the new
+fixtures): copied into a fresh empty directory, with the copy's manifest hand-edited to repoint its
+three internal dependencies at local paths in place of the version requirements a real packaging
+would write. `cargo test` there passes every test target.
 
 ## [0.29.1] — 2026-12-10 — What the door prints, and where it leads
 
