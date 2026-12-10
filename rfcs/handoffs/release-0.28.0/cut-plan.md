@@ -507,6 +507,16 @@ true of a phase that is simply `shipped`. Deleting it also **subsumes §6.0 step
 paragraphs above" → "two" edit**, since that phrase was inside it. The authorization record is kept
 and restated in the past tense.
 
+**F22 — RETRACTED on 2026-12-10. Its measurement was wrong and the step it removed was correct.
+Do not cite it. The retraction, with the reproduction, is
+`rfcs/handoffs/release-0.29.1/cut-plan.md` §6.4.** In short: both `468749b` and `7405ea6` *do*
+carry the status line under the new placeholder heading, as `git show <commit>:CHANGELOG.md`
+shows. F22 read the diffs, where that line appears as a context line rather than a `+` line
+because the previous placeholder's byte-identical line was reused in place — so it measured the
+diff and stated a claim about the file. Removing the step left `main` unable to pass
+`cargo xtask release-gate` until the following cut, twice. The entry is kept below, unedited, as
+the record of how the step was removed.
+
 **F22 — §6.0 step 6 specified a `**Release status:** unreleased` line under the `0.28.1`
 placeholder, against this repository's own precedent.** Measured on the two preceding post-release
 commits: `468749b` added `## [0.26.1] — unreleased` and `7405ea6` added `## [0.27.3] — unreleased`,
