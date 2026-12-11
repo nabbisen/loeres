@@ -122,7 +122,7 @@ Through the user's own package manager and their own trust root.
 
 **State.** deferred
 **Properties.** B, C
-**RFCs.** 066
+**RFCs.** 066, 067
 
 The conformance corpus and the gates become something a user or their auditor can run against
 the artifact they received. Properties B and C completed: a solver whose claims the user can
@@ -139,6 +139,17 @@ unconstrained precisely so a phase can name what landed without claiming to be s
 this field names RFC 066 because `governing_scoping_findings` asks the reverse question and the
 answer is yes: part of this phase landed. RFC 066's own `Governing scoping` field says §2 of it is
 *one instance* of this phase and not the phase, which is the same claim from the other side.
+
+**RFC 067 is named here on 2026-12-11 and the phase still stays `deferred`.** Its S4 carries
+conformance fixtures inside the packages that assert them, so part of the corpus becomes runnable
+from an artifact a user received; its S1-S3 finish the identity chain RFC 066 started, which is
+property **C** rather than this phase. **The gates half is untouched** — `xtask` remains
+`publish = false`, so running a gate still means cloning — and that half is the larger one. The
+state word is therefore chosen rather than derived, and **no gate can check the choice**:
+`phase_rfc_findings` leaves `deferred` unconstrained and would equally accept `scheduled` here, so
+both spellings pass. `rfcs/handoffs/post-0.30.0-scope/scope-and-decision-points.md` §3.8 records
+why a mechanism that did better would have to read this paragraph, and RFC 067 §11 discloses the
+claim at the point where it makes it.
 
 Phases I and II are not prerequisites for each other and Phase I needs nothing. **Phase V** is the
 half with standing obligations. Phase IV was called expensive here until 2026-12-10, when it was

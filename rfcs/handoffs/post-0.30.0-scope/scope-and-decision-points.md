@@ -18,6 +18,16 @@ slices: *adds functionality a caller can call* → a minor; *fixes a defect, or 
 documents* → the patch already on `main`. Choosing content because it produces a minor inverts
 that, and would put new surface on a door whose surface was deliberately narrowed in `0.29.0`.
 
+**Correction, 2026-12-11, after authorization — this page shipped with one item missing, and it
+was the one the tree had asked this page for.** `rfcs/destination-sequence.md:110` ends a paragraph
+with *"Recorded for a later scope"*, and this document is that later scope. It omitted the item.
+§3.8 now states it. The search that would have caught it is one line —
+`grep -rn 'later scope' rfcs/` returns exactly that hit — and I did not run it; I enumerated
+candidates from the properties, the phases and the residual list, which is three complete sources
+and not the fourth. The ranking in §4 does not change, and §8's authorized decisions stand: the
+item is *do not schedule*. What changes is that RFC 067 now has to make a phase-state claim knowing
+no mechanism can check it, which §3.8 records and the RFC must carry.
+
 **Wrong answer two: carry the previous scope's list forward.** `0.30.0` closed the item that topped
 the last three philosophy tests, so the ranking is genuinely different now, and the single largest
 candidate on this page did not exist two releases ago — it is a consequence of what `0.30.0`
@@ -54,7 +64,7 @@ Re-measured at `ab88fec`. Table source: `rfcs/accepted/047-the-state-worth-aimin
 read — twelve digests — and B asks that every such claim be asserted by a gate. It is not. The next
 release's natural subject is therefore not a new property; it is finishing the one just moved.
 
-## 3. What is open — seven candidates, each measured
+## 3. What is open — eight candidates, each measured
 
 ### 3.1 Candidate 1 — the identity chain has three links and nothing closes the middle one
 
@@ -192,6 +202,30 @@ this cycle. None is scheduled; each is recorded so the next scope decides rather
 | the two baseline near-miss citations | nobody | their value is in not moving |
 | `ROADMAP.md:42`'s `## Next (approved 2026-09-12)` heading, nine releases old | a visitor | every sentence under it is true and it says so; `ROADMAP.md:11` points forward to the sequence file |
 
+### 3.8 Candidate 8 — a phase's state word is checked by folder location, not by its own sentence
+
+**Added by the correction in §0, from `rfcs/destination-sequence.md:110`.** RFC 053's Amendment 2
+(`0.29.0` item C) and Amendment 3 (`0.30.0`) made `phase_rfc_findings`
+(`xtask/src/checks/doc_currency.rs:2604`) derive a phase's state from where the RFCs it names
+resolve: `scheduled` requires at least one named RFC not yet in `rfcs/done/`, and once every named
+RFC is in `done/` the phase must read `shipped`. The sequence file states the consequence itself:
+*"The word therefore records that the design landed, not that the current release's artifacts are
+identified — a narrower claim than this file made before those amendments, and one worth a
+mechanism rather than this paragraph."*
+
+**Measured:** `deferred` is left entirely unconstrained by that check, so a phase carrying named
+RFCs may read `deferred` or `scheduled` and **both spellings pass**. Phase VI is the live instance:
+it names RFC 066 (in `done/`) and will name RFC 067, and no gate can say which word is true.
+
+**It is not scheduled, and the reason is that the alternative is worse.** A mechanism that checked a
+phase's state against its own sentence would have to read that sentence — the thing a gate cannot
+do, and the thing RFC 047's property G exists to stop us faking with a phrase list (§3.6). The
+honest intermediate is the one this project already uses: the phase's paragraph states which piece
+landed and what remains, in prose, and the state word is chosen by the architect and recorded with
+its reasoning. **RFC 067 must therefore make a claim about Phase VI that no gate verifies**, and say
+so where it makes it. That is a disclosure, which is the shape P1 and P5 collide on, and it is
+carried deliberately rather than closed with machinery that could not work.
+
 ## 4. The philosophy test
 
 The five limbs as `rfcs/handoffs/post-0.28.0-carry-forward/philosophy-test.md` §1 states them, with
@@ -206,6 +240,7 @@ its two consequences: **P5 ranks by reach**, and **P1 and P5 collide on disclaim
 | **6** | a released entry's prose can state publication state | P5, P3, P4 | readers of the newest entry | **schedule if cheap; it is an RFC question** |
 | **5** | Phase V, the channel | P2, P4 | would-be packagers | **do not schedule — blocked by RFC 047 §5 item 2** |
 | **7** | the residual table | P1, P3 | nobody, or one reader | **do not schedule** |
+| **8** | a phase's state word is unverifiable against its own sentence | P3, P4, (P1) | the architect and the owner | **do not schedule — the mechanism would have to read prose** |
 
 **Per-limb notes where a verdict turns on one.**
 
@@ -314,6 +349,9 @@ is a defect fix and could ship alone, which makes it the natural first slice reg
   P1 and P5 collide on. It stays listed rather than closed because closing it well means deciding
   whether the clause should parse paths at all, and that is a larger design than its reach justifies
   today.
+- **A mechanism for phase-state truth** (§3.8). Cost of leaving it: `rfcs/destination-sequence.md`
+  is the file the owner steers by, and one field in it carries a word chosen by judgment and checked
+  only for folder consistency. RFC 067 inherits that and must disclose it at the point of use.
 - **The seven other residuals.** Reach zero to one reader (§3.7).
 
 ## 8. Decisions, the owner's
