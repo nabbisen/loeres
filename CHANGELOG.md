@@ -15,6 +15,18 @@ from `0.20.2` onward say which of the two hold.
 
 **Release status:** unreleased
 
+**The verification chapter stops overstating `CHANGELOG.md`'s invariant.** RFC 067 S1. It claimed
+`CHANGELOG.md` was *"the only file this project never rewrites"* — false, measured twice: commit
+`7768fa4` changed the `0.30.0` entry by 36 insertions and 7 deletions after the cut, and commit
+`1169833` added `0.29.1`'s identity block after that release had already shipped and been
+published. The chapter now states the invariant that actually holds: a released entry's heading,
+date and body claims are fixed at the cut; its status line and identity block are completed once,
+afterwards, because neither fact can exist before publication; and a body claim is corrected only
+when a later event falsifies it, in place and dated. `doc-currency` already asserts the second of
+the three (RFC 066 §2.4); the first and third are process claims, not artifact claims, and no gate
+is added for them (RFC 047 property B covers artifact claims, and that gap is disclosed rather than
+closed — `rfcs/handoffs/release-0.30.1/philosophy-test.md` §2).
+
 ## [0.30.0] — 2026-12-11 — What you installed, and how to check it
 
 **Release status:** released (tagged 2026-12-11, distributed 2026-12-11); published to crates.io

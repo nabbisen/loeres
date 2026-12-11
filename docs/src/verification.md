@@ -115,10 +115,18 @@ reproducible only with the cargo version that produced it; and the **content
 SHA-256**, of a manifest over every file the `.crate` extracts to, which is
 the cross-environment identity two different cargo versions agree on even
 when their `.crate` bytes do not. Both are recorded in the release's own
-`CHANGELOG.md` entry, the only file this project never rewrites, and
-`--check` re-derives and compares them from a checkout of that release's tag.
-It is a subcommand, not a gate: packaging a dependent crate needs the
-registry to resolve its siblings, which is unavailable before publication.
+`CHANGELOG.md` entry. A released entry's heading, date and body claims are
+fixed at the cut and are what the release page carries; its status line and
+identity block are completed once, afterwards, since neither fact can exist
+before the release ships and is published; and a body claim is corrected
+only when a later event falsifies it, in place and dated, never rewritten to
+say something different about the same facts. `doc-currency` asserts the
+second of these — that a released-and-published entry carries exactly one
+identity block — but not the first or the third, which are claims about this
+project's own process rather than about the artifact. `--check` re-derives
+and compares the two digests from a checkout of that release's tag. It is a
+subcommand, not a gate: packaging a dependent crate needs the registry to
+resolve its siblings, which is unavailable before publication.
 
 The evidence records two digests for the same archive, and they answer
 different questions (RFC 028). To verify a download or a rebuild, run
