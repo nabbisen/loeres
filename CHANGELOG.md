@@ -27,6 +27,18 @@ the three (RFC 066 §2.4); the first and third are process claims, not artifact 
 is added for them (RFC 047 property B covers artifact claims, and that gap is disclosed rather than
 closed — `rfcs/handoffs/release-0.30.1/philosophy-test.md` §2).
 
+**Publishing now asserts that what it published is the tag's bytes.** RFC 067 S2. A new
+`--against-registry` mode on `cargo xtask published-identity` closes the link the previous release
+left open: that the recorded **package** digest equals the registry's own `cksum` for the workspace
+version, and that the version is not yanked. It fetches each crate's sparse-index entry
+(`https://index.crates.io/<a>/<b>/<name>`, the two-character-pair layout every name in
+`PUBLISHED_CRATES` is long enough to use) by shelling out to `curl` and reads the JSON response with
+a hand-rolled field reader, not a new dependency — `grep -rn 'reqwest\|ureq' xtask/` stays empty, and
+neither `xtask/Cargo.toml` nor `Cargo.lock` changed. It is a subcommand, not a gate: `cargo xtask
+check` never calls it, and reaches no network either way. It runs in the same post-release window
+`--check` already does — after the identity block is written, before the version bump — so the
+release process gains a second assertion in its existing step rather than a new one.
+
 ## [0.30.0] — 2026-12-11 — What you installed, and how to check it
 
 **Release status:** released (tagged 2026-12-11, distributed 2026-12-11); published to crates.io

@@ -284,6 +284,15 @@ bytes under the version the tag names.
   differ between the workspace build and the published build is a missing file.
 - **Publication is irreversible.** Check `cargo xtask published-metadata` and the package
   listings before the first `cargo publish`.
+- **After publication, one window carries two assertions, not two steps.** The post-release
+  commit writes the release's `**Published artifact identity.**` block (RFC 066 §2.4) and bumps
+  the version; `cargo xtask published-identity --check` must run **before** the bump, because the
+  block does not exist before it and `cargo package` refuses a dirty manifest after it. In that
+  same window, `cargo xtask published-identity --against-registry` compares the block's recorded
+  **package** digest against the registry's own `cksum` for that version and asserts the version
+  is not yanked (RFC 067 §3) — closing the one link `--check` cannot: that the registry holds what
+  this project rebuilt, not only that this project can rebuild what it wrote down. Neither is a
+  gate; `cargo xtask check` reaches neither, by design (RFC 067 §6: no network in any gate).
 
 ### What is deliberately exempt (RFC 045 S3)
 

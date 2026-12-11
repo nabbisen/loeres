@@ -17,6 +17,14 @@
 //!   `<name>-<version>/` root prefix stripped. This is the cross-environment
 //!   identity: two cargo versions that disagree on the package digest agree on this
 //!   one when the content is actually the same.
+//!
+//! `--against-registry` (RFC 067 S2) is a second, independent mode on this same
+//! subcommand: it reaches no registry resolution and runs no `cargo package`, so
+//! it works at any time, including after publication. It closes the one link
+//! `--check` cannot -- that the registry's own `cksum` for the workspace version
+//! equals the recorded **package** digest, and that the version is not yanked --
+//! by shelling out to `curl` against the sparse index. Still not a gate; still
+//! never called from `cargo xtask check`, which stays offline (RFC 067 S6).
 
 use super::published_metadata::PUBLISHED_CRATES;
 use std::collections::BTreeMap;
@@ -39,6 +47,9 @@ struct Digests {
 }
 
 pub fn run(args: &[String]) -> bool {
+    if args.iter().any(|arg| arg == "--against-registry") {
+        return run_against_registry();
+    }
     eprintln!("[published-identity] RFC 066 S1 two-anchor published artifact identity");
     let check = args.iter().any(|arg| arg == "--check");
     let version = match workspace_version() {
@@ -382,30 +393,36 @@ pub(crate) fn block_names_a_cargo_version(block: &str) -> bool {
     false
 }
 
+/// The recorded digests for `version`'s release entry, by crate name. Shared by
+/// `--check` (which recomputes both digests from the tag and compares) and
+/// `--against-registry` (which compares the package digest alone against the
+/// registry's own `cksum`) -- one parse of the block, not two independent ones.
+fn recorded_digests(version: &str) -> Result<BTreeMap<String, (String, String)>, String> {
+    let source = fs::read_to_string("CHANGELOG.md")
+        .map_err(|error| format!("cannot read CHANGELOG.md: {error}"))?;
+    let section = changelog_version_section(&source, version)
+        .ok_or_else(|| format!("CHANGELOG.md has no `## [{version}]` heading"))?;
+    let blocks = published_artifact_identity_blocks(&section);
+    let block = blocks.first().ok_or_else(|| {
+        format!(
+            "`## [{version}]`'s entry carries no `{PUBLISHED_ARTIFACT_IDENTITY_MARKER}` block to \
+             compare against"
+        )
+    })?;
+    Ok(published_artifact_identity_rows(block)
+        .into_iter()
+        .map(|(name, package, content)| (name, (package, content)))
+        .collect())
+}
+
 fn check_against_changelog(version: &str, computed: &[(&str, Digests)]) -> bool {
-    let source = match fs::read_to_string("CHANGELOG.md") {
-        Ok(source) => source,
+    let recorded = match recorded_digests(version) {
+        Ok(recorded) => recorded,
         Err(error) => {
-            eprintln!("  CHECK: cannot read CHANGELOG.md: {error}");
+            eprintln!("  CHECK: {error}");
             return false;
         }
     };
-    let Some(section) = changelog_version_section(&source, version) else {
-        eprintln!("  CHECK: CHANGELOG.md has no `## [{version}]` heading");
-        return false;
-    };
-    let blocks = published_artifact_identity_blocks(&section);
-    let Some(block) = blocks.first() else {
-        eprintln!(
-            "  CHECK: `## [{version}]`'s entry carries no `{PUBLISHED_ARTIFACT_IDENTITY_MARKER}` \
-             block to check against"
-        );
-        return false;
-    };
-    let recorded: BTreeMap<String, (String, String)> = published_artifact_identity_rows(block)
-        .into_iter()
-        .map(|(name, package, content)| (name, (package, content)))
-        .collect();
     let mut ok = true;
     for (name, digests) in computed {
         match recorded.get(*name) {
@@ -436,11 +453,166 @@ fn check_against_changelog(version: &str, computed: &[(&str, Digests)]) -> bool 
     ok
 }
 
+/// The sparse-index URL layout crates.io uses for a package's metadata, for a
+/// name of four characters or more: `<base>/<a>/<b>/<name>`, where `<a>` is the
+/// name's first two characters and `<b>` its next two. RFC 067 S2.1: measured,
+/// six of six names in `PUBLISHED_CRATES` resolve this way (`lo/er/loeres`,
+/// `lo/er/loeres-cli`, ...). crates.io also defines shorter-name layouts
+/// (`1/<name>`, `2/<name>`, `3/<c>/<name>`) that no name in this workspace
+/// reaches -- not implemented here; `index_url` asserts the precondition
+/// rather than silently mis-routing a future shorter name.
+const SPARSE_INDEX_BASE: &str = "https://index.crates.io";
+
+fn index_url(name: &str) -> String {
+    assert!(
+        name.len() >= 4,
+        "index_url only implements the four-character-or-more sparse-index layout; \
+         `{name}` is shorter and needs a layout this workspace has never needed"
+    );
+    let (a, rest) = name.split_at(2);
+    let (b, _) = rest.split_at(2);
+    format!("{SPARSE_INDEX_BASE}/{a}/{b}/{name}")
+}
+
+/// `name`'s sparse-index response, line-delimited JSON, one line per published
+/// version. Shelled out to `curl`, never a new HTTP client dependency (RFC 067
+/// S2: "No new dependency may be added for it").
+fn fetch_index(name: &str) -> Result<String, String> {
+    let url = index_url(name);
+    let output = Command::new("curl")
+        .args(["--fail", "--silent", "--show-error", &url])
+        .output()
+        .map_err(|error| format!("cannot run curl: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "curl exited with {} fetching {url}: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// The quoted string value of `"key":"..."` in one line of a sparse-index
+/// response. A minimal, line-oriented reader rather than a JSON parser: RFC
+/// 067 S2 forbids a new dependency, and every field this module reads is a
+/// plain quoted string or an unquoted `true`/`false`, which a general parser
+/// is not needed for.
+fn json_string_field(line: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{key}\":\"");
+    let start = line.find(&needle)? + needle.len();
+    let rest = &line[start..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_owned())
+}
+
+/// The boolean value of `"key":true` or `"key":false` in one line of a
+/// sparse-index response.
+fn json_bool_field(line: &str, key: &str) -> Option<bool> {
+    let needle = format!("\"{key}\":");
+    let start = line.find(&needle)? + needle.len();
+    let rest = line[start..].trim_start();
+    if rest.starts_with("true") {
+        Some(true)
+    } else if rest.starts_with("false") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// The line of `index` whose `"vers"` field equals `version`, if any.
+fn select_version_line<'a>(index: &'a str, version: &str) -> Option<&'a str> {
+    index
+        .lines()
+        .find(|line| json_string_field(line, "vers").as_deref() == Some(version))
+}
+
+/// RFC 067 S2: closes link 3 of the chain S1's chapter describes -- that the
+/// recorded **package** digest equals the registry's own `cksum` for the
+/// workspace version, and that the version is not yanked. Not a gate: this is
+/// the only function in `xtask` that reaches the network, by design (RFC 067
+/// S6: "No network in any gate").
+fn run_against_registry() -> bool {
+    eprintln!("[published-identity] RFC 067 S2 against-registry comparison");
+    let version = match workspace_version() {
+        Ok(version) => version,
+        Err(error) => {
+            eprintln!("  VERSION: {error}");
+            eprintln!("[published-identity] FAIL");
+            return false;
+        }
+    };
+    let recorded = match recorded_digests(&version) {
+        Ok(recorded) => recorded,
+        Err(error) => {
+            eprintln!("  AGAINST-REGISTRY: {error}");
+            eprintln!("[published-identity] FAIL");
+            return false;
+        }
+    };
+    let mut ok = true;
+    for &name in PUBLISHED_CRATES {
+        let Some((recorded_package, _)) = recorded.get(name) else {
+            eprintln!("  AGAINST-REGISTRY: `## [{version}]`'s block names no row for {name}");
+            ok = false;
+            continue;
+        };
+        let index = match fetch_index(name) {
+            Ok(index) => index,
+            Err(error) => {
+                eprintln!("  AGAINST-REGISTRY: {name}: {error}");
+                ok = false;
+                continue;
+            }
+        };
+        let Some(line) = select_version_line(&index, &version) else {
+            eprintln!("  AGAINST-REGISTRY: {name} has no index entry for version {version}");
+            ok = false;
+            continue;
+        };
+        let Some(cksum) = json_string_field(line, "cksum") else {
+            eprintln!("  AGAINST-REGISTRY: {name}'s index entry for {version} names no cksum");
+            ok = false;
+            continue;
+        };
+        let mut crate_ok = true;
+        if &cksum != recorded_package {
+            eprintln!(
+                "  AGAINST-REGISTRY: {name} package SHA-256 mismatch: recorded \
+                 {recorded_package}, registry cksum {cksum}"
+            );
+            crate_ok = false;
+        }
+        match json_bool_field(line, "yanked") {
+            Some(false) => {}
+            Some(true) => {
+                eprintln!("  AGAINST-REGISTRY: {name} version {version} is yanked");
+                crate_ok = false;
+            }
+            None => {
+                eprintln!(
+                    "  AGAINST-REGISTRY: {name}'s index entry for {version} names no yanked field"
+                );
+                crate_ok = false;
+            }
+        }
+        if crate_ok {
+            eprintln!("  {name}: registry cksum matches recorded package digest, yanked=false");
+        } else {
+            ok = false;
+        }
+    }
+    eprintln!("[published-identity] {}", if ok { "PASS" } else { "FAIL" });
+    ok
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        block_names_a_cargo_version, changelog_version_section, published_artifact_identity_blocks,
-        published_artifact_identity_rows,
+        block_names_a_cargo_version, changelog_version_section, index_url, json_bool_field,
+        json_string_field, published_artifact_identity_blocks, published_artifact_identity_rows,
+        select_version_line,
     };
 
     const SOURCE: &str = "\
@@ -527,5 +699,63 @@ Trailing prose, not part of the block.
             "packaged with a recent cargo release."
         ));
         assert!(!block_names_a_cargo_version("cargo is a build tool"));
+    }
+
+    #[test]
+    fn index_url_matches_the_measured_sparse_index_layout() {
+        // RFC 067 S2.1, measured: lo/er/loeres and lo/er/loeres-cli.
+        assert_eq!(index_url("loeres"), "https://index.crates.io/lo/er/loeres");
+        assert_eq!(
+            index_url("loeres-cli"),
+            "https://index.crates.io/lo/er/loeres-cli"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "needs a layout this workspace has never needed")]
+    fn index_url_refuses_a_name_shorter_than_four_characters() {
+        // The precondition RFC 067 S2.1 requires: a future crate name this
+        // short must fail loudly rather than silently mis-route into the
+        // four-character layout.
+        index_url("abc");
+    }
+
+    #[test]
+    fn every_published_crate_name_is_long_enough_for_the_implemented_layout() {
+        for &name in super::PUBLISHED_CRATES {
+            assert!(name.len() >= 4, "{name} is shorter than 4 characters");
+        }
+    }
+
+    #[test]
+    fn json_string_field_reads_a_quoted_value() {
+        let line = r#"{"name":"loeres","vers":"0.30.0","cksum":"aa11","yanked":false}"#;
+        assert_eq!(json_string_field(line, "vers"), Some("0.30.0".to_owned()));
+        assert_eq!(json_string_field(line, "cksum"), Some("aa11".to_owned()));
+        assert_eq!(json_string_field(line, "absent"), None);
+    }
+
+    #[test]
+    fn json_bool_field_reads_true_and_false() {
+        assert_eq!(
+            json_bool_field(r#"{"yanked":false}"#, "yanked"),
+            Some(false)
+        );
+        assert_eq!(json_bool_field(r#"{"yanked":true}"#, "yanked"), Some(true));
+        assert_eq!(json_bool_field(r#"{"yanked":true}"#, "absent"), None);
+    }
+
+    #[test]
+    fn select_version_line_finds_the_matching_vers() {
+        let index =
+            "{\"vers\":\"0.29.1\",\"cksum\":\"one\"}\n{\"vers\":\"0.30.0\",\"cksum\":\"two\"}\n";
+        let line = select_version_line(index, "0.30.0").expect("line present");
+        assert_eq!(json_string_field(line, "cksum"), Some("two".to_owned()));
+    }
+
+    #[test]
+    fn select_version_line_is_none_for_an_absent_version() {
+        let index = "{\"vers\":\"0.29.1\",\"cksum\":\"one\"}\n";
+        assert!(select_version_line(index, "9.9.9").is_none());
     }
 }
