@@ -151,6 +151,22 @@ a convenience that confirms what this project already asserted, not a
 second authority, and it says nothing about whether the registry still
 serves those bytes later (RFC 066 §2.6).
 
+The conformance corpus runs from the published package, not only from this
+checkout (RFC 067 S4): `loeres-cluster` and `loeres-device` each carry their
+own byte-identical copy of the `conformance/smoke` fixtures their own
+in-package tests can assert — all 28 for `loeres-cluster`, the
+`device-reference-smoke` subset of 20 for `loeres-device`. `loeres-device`'s
+copy needs the `owned-arrays` feature, since that is what gates the kernels
+under test; a plain `cargo test` reports a failure naming the command instead
+of a quiet, empty pass, because an empty run is not a reader learning the
+corpus runs, it is the corpus not running. After extracting a published
+`.crate`, run:
+
+```text
+cargo test -p loeres-cluster --test conformance_smoke
+cargo test -p loeres-device --features owned-arrays --test conformance_smoke
+```
+
 The evidence records two digests for the same archive, and they answer
 different questions (RFC 028). To verify a download or a rebuild, run
 `gzip -dc loeres-vX.Y.Z.tar.gz | sha256sum` and compare the result against

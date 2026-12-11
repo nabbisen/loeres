@@ -63,13 +63,28 @@ copy and solves every fixture against that crate's own public API directly — n
 comparison, difficulty scoring, or RFC 016 identity check, which stay `xtask`'s own corpus runner's
 job (RFC 067 §5: each carrying crate asserts the groups *it* can). `loeres-cluster`'s nine "cache"
 fixtures exercise the real RFC 015 validation-evidence cache; `loeres-device` has no cache concept,
-so its three carry as plain solves. Both crates gain `toml` and `serde` as `[dev-dependencies]` to
-parse the fixtures — both already workspace-shared and used elsewhere, so no new external crate
-enters the graph (`git diff Cargo.lock` adds no `[[package]]`); `loeres-device` also gains an
-unconditional `[dev-dependency]` on `loeres-backend-static`, since its own constrained kernel is
-gated behind the `owned-arrays` feature a caller may not have enabled. The two crates stay separate:
-`loeres-cluster` never depends on `loeres-device`, not even as a dev-dependency (RFC 067 §5's
-forbidden design).
+so its three carry as plain solves. `loeres-cluster` gains `toml` and `serde` as `[dev-dependencies]`
+to parse the fixtures — both already workspace-shared and used elsewhere, so no new external crate
+enters the graph. `loeres-device` also gains an unconditional `[dev-dependency]` on
+`loeres-backend-static`, since its own constrained kernel is gated behind the `owned-arrays` feature
+a caller may not have enabled. The two crates stay separate: `loeres-cluster` never depends on
+`loeres-device`, not even as a dev-dependency (RFC 067 §5's forbidden design).
+
+**Architect review 165 found three things this slice got wrong, all now closed.** `loeres-device`'s
+`#![cfg(feature = "owned-arrays")]`-gated test reported `0 passed` at real exit `0` without the
+feature — the exact command a stranger extracting the published `.crate` would type, reading as
+success while running none of the twenty fixtures. The file now compiles unconditionally; without
+`owned-arrays`, `cargo test -p loeres-device --test conformance_smoke` fails loudly, naming the
+command with the feature flag, which `docs/src/verification.md` now also states. Being an edge
+crate, `loeres-device` is not allowed the `toml`/`serde` dev-dependencies after all — RFC 030 §4.2/§5
+already rejected that trade-off for the same reason, twice — so its fixture reader is hand-rolled
+and fails closed: an unrecognized key, a missing required key, or an unparsable value is a hard
+error, proved by corrupting one key and recording the test at real exit `1`, naming the key.
+`published-metadata`'s fixture-parity check compared a packaged copy only against the hardcoded
+`CLUSTER_SMOKE_FIXTURES`/`DEVICE_SMOKE_FIXTURES` lists, never against `conformance/smoke/` itself,
+so a fixture the corpus gained was invisible; a new `corpus_drift_findings` derives both sets
+directly from the source directory and its fixtures' own `conformance_groups`, and a 29th fixture
+now fails the gate by name instead of passing silently.
 
 ## [0.30.0] — 2026-12-11 — What you installed, and how to check it
 

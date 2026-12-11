@@ -133,8 +133,6 @@ version = "0.30.1"
 dependencies = [
  "loeres",
  "loeres-backend-static",
- "serde",
- "toml",
 ]
 
 [[package]]

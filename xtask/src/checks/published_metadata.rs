@@ -79,6 +79,14 @@
 //!   the 20-file `device-reference-smoke` subset for `loeres-device`. `conformance/`
 //!   stays the single source; this asserts every packaged copy is byte-identical to
 //!   it, in both directions, so a copy cannot rot into a second truth.
+//! - **Conformance corpus-vs-settled-list parity** (architect review 165 N3): the
+//!   check above only ever compared a packaged copy against the hardcoded
+//!   `CLUSTER_SMOKE_FIXTURES`/`DEVICE_SMOKE_FIXTURES` lists, so a fixture the source
+//!   corpus gained -- or one whose `device-reference-smoke` membership changed --
+//!   was invisible. This derives both sets straight from `conformance/smoke/` (the
+//!   whole directory for cluster, every fixture naming `device-reference-smoke` in
+//!   its own `conformance_groups` for device) and asserts the settled lists still
+//!   equal them.
 
 use std::fs;
 use std::path::Path;
@@ -213,6 +221,7 @@ pub fn run() -> bool {
         Ok(source) => findings.extend(manifest_findings(&source)),
         Err(error) => findings.push(format!("CARGO: cannot read Cargo.toml: {error}")),
     }
+    findings.extend(corpus_drift_findings());
     let workspace_license = fs::read("LICENSE");
     for name in PUBLISHED_CRATES {
         let dir = format!("crates/{name}");
@@ -257,7 +266,7 @@ pub fn run() -> bool {
     }
     let ok = findings.is_empty();
     eprintln!(
-        "  checked {} published crate(s): requirements, LICENSE, keywords/categories, README links, feature labels, reserved features, README feature tables, tests/ path escapes, conformance fixture parity{}",
+        "  checked {} published crate(s): requirements, LICENSE, keywords/categories, README links, feature labels, reserved features, README feature tables, tests/ path escapes, conformance fixture parity, conformance corpus-vs-settled-list parity{}",
         PUBLISHED_CRATES.len(),
         if matches!(applicability, Applicability::Applicable) {
             ", packaged source"
@@ -426,6 +435,122 @@ fn fixture_parity_findings(name: &str, dir: &str, fixtures: &[&str]) -> Vec<Stri
         )),
     }
     findings
+}
+
+/// Architect review 165 N3: `fixture_parity_findings` only ever compared a
+/// **packaged** copy against the **hardcoded** `CLUSTER_SMOKE_FIXTURES` /
+/// `DEVICE_SMOKE_FIXTURES` lists -- nothing ever enumerated the **source**
+/// directory, so a fixture the corpus gained (or one whose
+/// `device-reference-smoke` membership changed) was invisible to this gate.
+/// This derives both sets directly from `conformance/smoke/` -- the cluster
+/// set is every fixture there (Amendment 1 A1.2: `cluster-reference-smoke`
+/// is the whole suite), the device set is every fixture whose own
+/// `conformance_groups` names `device-reference-smoke` -- and asserts the
+/// settled lists still equal them. The lists stay a readable record of a
+/// settled decision; this stops them being the only thing that knows the
+/// corpus's actual size. Fails closed the same way: a fixture that will not
+/// parse, or that carries no `conformance_groups` array, is a finding, not
+/// a fixture quietly left out of both derived sets.
+fn corpus_drift_findings() -> Vec<String> {
+    let mut findings = Vec::new();
+    let entries = match fs::read_dir(CONFORMANCE_SMOKE_DIR) {
+        Ok(entries) => entries,
+        Err(error) => {
+            return vec![format!(
+                "CORPUS DRIFT: cannot list {CONFORMANCE_SMOKE_DIR}: {error}"
+            )];
+        }
+    };
+    let mut source_fixtures: Vec<String> = Vec::new();
+    let mut device_fixtures: Vec<String> = Vec::new();
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                findings.push(format!(
+                    "CORPUS DRIFT: cannot read a directory entry under {CONFORMANCE_SMOKE_DIR}: \
+                     {error}"
+                ));
+                continue;
+            }
+        };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(".toml") {
+            continue;
+        }
+        let path = format!("{CONFORMANCE_SMOKE_DIR}/{name}");
+        let source = match fs::read_to_string(&path) {
+            Ok(source) => source,
+            Err(error) => {
+                findings.push(format!("CORPUS DRIFT: cannot read {path}: {error}"));
+                continue;
+            }
+        };
+        let document = match source.parse::<toml::Value>() {
+            Ok(document) => document,
+            Err(error) => {
+                findings.push(format!("CORPUS DRIFT: cannot parse {path}: {error}"));
+                continue;
+            }
+        };
+        let groups = match document
+            .get("conformance_groups")
+            .and_then(toml::Value::as_array)
+        {
+            Some(groups) => groups,
+            None => {
+                findings.push(format!(
+                    "CORPUS DRIFT: {path} has no `conformance_groups` array"
+                ));
+                continue;
+            }
+        };
+        source_fixtures.push(name.clone());
+        let is_device = groups
+            .iter()
+            .any(|group| group.as_str() == Some("device-reference-smoke"));
+        if is_device {
+            device_fixtures.push(name);
+        }
+    }
+    source_fixtures.sort();
+    device_fixtures.sort();
+
+    let mut cluster_expected: Vec<String> =
+        CLUSTER_SMOKE_FIXTURES.iter().map(|s| s.to_string()).collect();
+    cluster_expected.sort();
+    if source_fixtures != cluster_expected {
+        findings.push(format!(
+            "CORPUS DRIFT: {CONFORMANCE_SMOKE_DIR} holds {} fixture(s), which does not equal the \
+             settled CLUSTER_SMOKE_FIXTURES list ({} entries): {}",
+            source_fixtures.len(),
+            cluster_expected.len(),
+            set_difference_message(&source_fixtures, &cluster_expected)
+        ));
+    }
+
+    let mut device_expected: Vec<String> =
+        DEVICE_SMOKE_FIXTURES.iter().map(|s| s.to_string()).collect();
+    device_expected.sort();
+    if device_fixtures != device_expected {
+        findings.push(format!(
+            "CORPUS DRIFT: {} fixture(s) under {CONFORMANCE_SMOKE_DIR} name \
+             `device-reference-smoke`, which does not equal the settled DEVICE_SMOKE_FIXTURES \
+             list ({} entries): {}",
+            device_fixtures.len(),
+            device_expected.len(),
+            set_difference_message(&device_fixtures, &device_expected)
+        ));
+    }
+    findings
+}
+
+/// `added`: in `actual` but not `expected`. `missing`: in `expected` but not
+/// `actual`. Named this way round because the settled list is `expected`.
+fn set_difference_message(actual: &[String], expected: &[String]) -> String {
+    let added: Vec<&String> = actual.iter().filter(|f| !expected.contains(f)).collect();
+    let missing: Vec<&String> = expected.iter().filter(|f| !actual.contains(f)).collect();
+    format!("added {added:?}, missing {missing:?}")
 }
 
 /// Every `doc(cfg(feature = "X"))` under `dir/src` must name a feature in the

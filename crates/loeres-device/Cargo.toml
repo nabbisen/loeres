@@ -26,13 +26,17 @@ loeres-backend-static = { workspace = true, optional = true }  # only `owned-arr
 
 [dev-dependencies]
 # RFC 067 S4: this crate's own tests need the owned fixed-size arrays
-# regardless of which features a caller builds the library with, and parse
-# this crate's packaged copy of `conformance/smoke`'s fixtures. All three are
-# already workspace-shared, used elsewhere, so this adds no new external
-# crate to the graph, only a new edge to crates already vetted.
+# regardless of which features a caller builds the library with. Already
+# workspace-shared, used elsewhere, so this adds no new external crate to
+# the graph, only a new edge to a crate already vetted.
+#
+# Architect review 165 N2: this crate is an `EDGE_CRATES` member, and a
+# stranger extracting the published `.crate` is exactly who notices its
+# dependency graph. `toml`/`serde` are deliberately not here -- the
+# fixture reader in `tests/conformance_smoke.rs` is hand-rolled instead,
+# the same choice RFC 030 §4.2/§5 made for differential testing and slice 2
+# of this release made for `published-identity`'s index reader.
 loeres-backend-static = { workspace = true, features = ["owned-arrays"] }
-serde = { workspace = true }
-toml = { workspace = true }
 
 [package.metadata.docs.rs]
 all-features = true
