@@ -73,10 +73,22 @@ Four user-visible changes and one correction:
 5. **`ROADMAP.md`'s T4 claim is corrected** — it said a benchmark harness was unanswered, 24 days
    after the chapter shipped — and RFC 053 gains Amendment 3.
 
-**Title.** `Loeres 0.30.0 — what you installed, and how to check it`. It states exactly what the
-release does: item 1 is *what you installed*, item 2 is *how to check it*, and item 3 is what makes
-item 2 true of the thing users receive rather than of the repository. `0.29.1`'s §7.4 recorded the
-first title that claimed exactly the release's content; this is the second, and the standard holds.
+**Title, and the four places a version string or a title actually appears.** Measured from the
+`0.29.1` artifacts rather than described, because three of the four are not interchangeable:
+
+| | value for `0.30.0` | measured source |
+|---|---|---|
+| the **tag name** | `0.30.0` | `git tag -l` — every tag in this repository is bare `X.Y.Z`, no `v` prefix, no title |
+| the **tag message** | `Loeres 0.30.0 — what you installed, and how to check it` | `git cat-file tag 0.29.1`, whose message is `Loeres 0.29.1 — what the door prints, and where it leads` — **lowercase** after the em dash |
+| the **`CHANGELOG.md` heading** | `## [0.30.0] — <cut date> — What you installed, and how to check it` | `CHANGELOG.md:76`, which **capitalizes** the same words |
+| the **release page title** | `0.30.0` | `.github/workflows/release-page.yml:104` and `:109` pass `--title "${TAG}"` — the page's title **is the tag name**, chosen by the workflow, not by this plan |
+
+So the only choice in the title is the prose clause in rows 2 and 3, and it must appear in both with
+the case each carries. The release page shows `0.30.0` as its title and the entry's heading inside
+its rendered notes. `0.29.1`'s §7.4 recorded the first title that claimed exactly the release's
+content; this is the second, and the standard holds: item 1 is *what you installed*, item 2 is *how
+to check it*, and item 3 is what makes item 2 true of the thing users receive rather than of the
+repository.
 
 ## 3. Before the cut: `CHANGELOG.md`'s entry
 
@@ -152,8 +164,11 @@ crates are published. The architect measured the gate that makes forgetting it i
    a claim about the query before it is a claim about the world. In this repository
    `gh run list --commit <sha>` also returns nothing; resolve by `gh run list --limit N` and filter
    `headSha` locally.
-7. **Verify the release page** is live, non-draft, non-prerelease, and carries the entry's heading
-   and the anchor. `assets: 0` is this project's convention and is **not** a defect.
+7. **Verify the release page** is live, non-draft and non-prerelease, that its **title is
+   `0.30.0`** — `release-page.yml:104`/`:109` set it from the tag name, so a title carrying the
+   prose clause would mean the workflow did not render it — and that its **notes** carry the
+   entry's heading and the anchor. `assets: 0` is this project's convention and is **not** a
+   defect.
 
 ## 5. Publication — separately authorized, and irreversible
 
@@ -340,8 +355,14 @@ has not earned a slice; it is recorded so the next scope can decide rather than 
 ## 8. Decision points for the owner
 
 1. **Authorize the cut** — §4, through the release page, at the title in §2.
-2. **Authorize publication, or defer it** — §5, separately, and irreversibly. Deferring is a real
-   option with a real cost: `0.30.0`'s `--version` fix and its identity block reach nobody who has
-   not cloned the repository, and §6.2's unpublished branch leaves the README naming `0.29`. The
-   cost of publishing is that it cannot be undone, only yanked.
+2. **Authorize publication, or defer it** — §5, separately, and irreversibly. **This decision has
+   a trigger, and the trigger is not the authorization of the cut.** Its window is bounded at both
+   ends by measured constraints: the earliest it can be acted on is **after §4 item 4**, because
+   §5 item 1 publishes from the tag and the tag does not exist before then; the latest it can be
+   left is **before §6's post-release commit**, because §6.2's two branches write different files
+   and the commit cannot be composed without the answer. Inside that window the decision costs
+   nothing to hold. Deferring past it is also a real option with a real cost: `0.30.0`'s
+   `--version` fix and its identity block reach nobody who has not cloned the repository, §6.2's
+   unpublished branch leaves the README naming `0.29`, and §7.2's asymmetry stays open. The cost of
+   publishing is that it cannot be undone, only yanked.
 3. **The cut date** — §3's heading and §6.3's `Shipped` cell both take it, and they must agree.
