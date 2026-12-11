@@ -26,6 +26,50 @@ order**: §9's measurement M2 reversed the dependency between items B and C, so 
 item C** and its **S3 is item B**. The scope document's §6 sequencing paragraph is superseded by
 §8 here.
 
+## 0.1 Amendment 1 — S3 added an unasserted claim, and S4's carrying sets are not symmetric
+
+**Made 2026-12-11, while Accepted, under RFC 000's in-place-amendment rule**, on
+`rfcs/handoffs/release-0.30.1/philosophy-test.md`, written at the owner's instruction to verify each
+slice against the five limbs. The slices stand; two of their details do not.
+
+**This amendment is not named in the Status line, and must be when this RFC moves to `rfcs/done/`.**
+`doc_currency.rs`'s `parse_design_freeze` requires an Accepted RFC's status to be exactly
+`Accepted (design frozen <date>)` — it calls `strip_suffix(')')` — while
+`check_rfcs.rs`'s `check_done_rfc_amendments_are_named_by_status` filters `folder == "done"`. So the
+naming is owed at the move and is forbidden before it. RFC 066's Amendment 1 recorded the same
+tension; this is its second instance and it is now a known cost of amending in place.
+
+**A1.1 — S3 must not add a claim no gate asserts.** As §4 was written, the chapter would carry a
+documented command — *this reproduces the registry comparison* — that nothing checks, in the release
+whose subject is that an unasserted user-readable claim is a defect. Property **B** is in this RFC's
+own `Governing scoping` field, so the slice contradicted its own scoping. **The index URL layout
+becomes a single constant in `xtask`**; S2 builds its request from that constant, and a
+`doc-currency` clause asserts that the command fenced in `docs/src/verification.md` matches it. The
+comparison is an offline string comparison between a constant and a fence — the shape the door
+chapter already uses, source and asserted copy. Without it the documented command rots silently the
+first time the sparse index's layout changes; with it, that change fails the gate offline and fails
+S2 loudly at publication.
+
+**A1.2 — S4's two carrying sets are different sizes, and presuming otherwise would have shipped
+unused surface.** §5 and the scope document's decision 3 both presumed both crates carry the same
+files. Measured per-group file sets in `conformance/smoke`: `cluster-reference-smoke` covers **28
+files, 41,227 bytes**; `device-reference-smoke` covers **20 files, 34,178 bytes**;
+`trusted-cache-smoke` covers **9 files, 7,566 bytes**, all **9 of 9** among the cluster set.
+Therefore `loeres-cluster` carries **28 files** and `loeres-device` carries **20** — each exactly
+what it can assert. Shipping 28 into `loeres-device` would place eight fixtures in an edge crate's
+package that nothing in that package can run, which is P1's own subject.
+
+**A1.2 also closes the question §5 deferred to the implementation.** `trusted-cache-smoke` needed a
+carrier to be identified; it has one already, because its nine files are among `loeres-cluster`'s
+twenty-eight. No second carrier and no widened dependency.
+
+**A1.3 — the open parameter is resolved and §10 is superseded on that point.** The corpus subset is
+**`conformance/smoke` only**, decided on the philosophy test's §6 rather than returned to the owner:
+consequence 1, *P5 ranks by reach*, weighs every `loeres-device` consumer carrying a doubled package
+against an auditor wanting adversarial parity without a clone, and the auditor can clone. The
+blocked point in §5 is therefore unblocked and the implementation may select the file set. The
+owner may overturn it; the change is the file set alone and no mechanism moves.
+
 ## 1. What is wrong
 
 `0.30.0` recorded, for the first time, what users actually receive: two SHA-256 digests for each of
