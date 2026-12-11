@@ -36,9 +36,11 @@ and a slice that adds one has left the RFC. `cargo xtask check-public-api` is th
 **The defect.** `docs/src/verification.md:117-119` reads: *"Both are recorded in the release's own
 `CHANGELOG.md` entry, the only file this project never rewrites, and `--check` re-derives and
 compares them from a checkout of that release's tag."* The clause **"the only file this project
-never rewrites"** is false. Measured: commit `7768fa4` changed `CHANGELOG.md` by 108 insertions and
-1 deletion, all inside the `0.30.0` entry; commit `1169833` added `0.29.1`'s identity block after
-that release had shipped and been published.
+never rewrites"** is false. Measured: commit `7768fa4` changed `CHANGELOG.md` by **36 insertions
+and 7 deletions**, all inside the `0.30.0` entry — this file said 108 and 1 until 2026-12-11, a
+figure the architect took from `git diff 0.29.1..7768fa4` and stated as a commit's, corrected on
+architect review 165 A1 after the implementer measured it; commit `1169833` added `0.29.1`'s
+identity block after that release had shipped and been published.
 
 **The replacement must state RFC 067 §2's three clauses** and must not simply delete the clause.
 Deleting it removes a false statement and also removes the stated reason the record is trustworthy

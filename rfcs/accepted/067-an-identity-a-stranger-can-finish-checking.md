@@ -70,6 +70,34 @@ against an auditor wanting adversarial parity without a clone, and the auditor c
 blocked point in §5 is therefore unblocked and the implementation may select the file set. The
 owner may overturn it; the change is the file set alone and no mechanism moves.
 
+## 0.2 Amendment 2 — a figure measured from the wrong range, and a proof that cannot fail
+
+**Made 2026-12-11, while Accepted, under RFC 000's in-place-amendment rule**, on architect review
+165. Both items were the architect's own defects, found by the implementer and by the review's
+measurements respectively. **Not named in the Status line, for the reason Amendment 1 records.**
+
+**A2.1 — §2's falsification figure was measured from a range and stated as a commit.** §2 read
+*"108 insertions and 1 deletion"* for commit `7768fa4`. Measured:
+`git show --numstat 7768fa4 -- CHANGELOG.md` is **36 7**, while
+`git diff --numstat 0.29.1..7768fa4 -- CHANGELOG.md` is **108 1** — the second is where the figure
+came from, and it spans the cut commit that added the whole `0.30.0` entry as well as the
+post-release edits. §2 now states 36/7. **The claim §2 makes is unchanged and was never in doubt**:
+36 insertions and 7 deletions inside a released entry falsify *"the only file this project never
+rewrites"* exactly as 108 and 1 would have. The implementer reported this rather than using the
+figure or silently correcting it, and kept it out of the chapter's user-facing text.
+
+**A2.2 — §7 proof 7 could be satisfied by a run that executed nothing.** It asked for `cargo test`
+inside the extraction at real exit `0`. Measured in review 165:
+`cargo test -p loeres-device --test conformance_smoke` with no features gives `running 0 tests`,
+`0 passed`, **real exit 0**, because `crates/loeres-device/Cargo.toml` has `default = []` and the
+test file is `#![cfg(feature = "owned-arrays")]`. A proof that cannot tell twenty passing fixtures
+from twenty absent ones is not a proof. Proof 7 now requires the executed count per crate, stated
+and non-zero, and requires the no-feature command a stranger types to be measured too.
+
+**The defect A2.2 exposes is S4's, not only the proof's**, and it is review 165 N1: the release's
+own mechanism does not run for the reader it was built for. The proof was what let that reach a
+review request unflagged.
+
 ## 1. What is wrong
 
 `0.30.0` recorded, for the first time, what users actually receive: two SHA-256 digests for each of
@@ -104,11 +132,12 @@ Three further things are wrong around it, and the fourth is separate:
 release's own `CHANGELOG.md` entry, the only file this project never rewrites, and `--check`
 re-derives and compares them from a checkout of that release's tag."*
 
-**Falsified twice, measured.** Commit `7768fa4` changed `CHANGELOG.md` by 108 insertions and 1
-deletion, every one inside the `0.30.0` entry — the status line flipped from `unreleased`, the
-identity block was added, and one paragraph's tense was corrected because publication had made it
-false. Commit `1169833` added `0.29.1`'s identity block **after `0.29.1` was released and
-published**, which is the same class at a longer delay.
+**Falsified twice, measured.** Commit `7768fa4` changed `CHANGELOG.md` by **36 insertions and 7
+deletions** (Amendment 2 — this read 108 and 1 until 2026-12-11), every one inside the `0.30.0`
+entry — the status line flipped from `unreleased`, the identity block was added, and one paragraph's
+tense was corrected because publication had made it false. Commit `1169833` added `0.29.1`'s
+identity block **after `0.29.1` was released and published**, which is the same class at a longer
+delay.
 
 **The correct words already exist in this project and the chapter overstated them.** RFC 066's own
 §2.3 says the block is *"historical and append-only, so the block cannot rot"*. Append-only is
@@ -280,10 +309,14 @@ the file set**, which is the one named point it cannot pass without it.
 6. **S3's command is run as written.** The documented one-liner is executed against the live index
    for all six crates and its output compared to the recorded block — ten of ten lines of a fence
    is the door chapter's standard and six of six digests is this one's.
-7. **S4 runs from an extraction, not from the tree.** After publication of `0.30.1`, `cargo test`
-   inside the extracted `.crate` of each carrying crate, real exit `0`, with the corpus cases named
-   in the output. Before publication the proof is the packaged file set: `cargo package --list`
-   shows the fixtures, and a copy of the packaged set in an empty directory runs them.
+7. **S4 runs from an extraction, not from the tree, and the count is part of the proof.** After
+   publication of `0.30.1`, `cargo test` inside the extracted `.crate` of each carrying crate, real
+   exit `0`, **with the number of tests executed stated per crate and non-zero**, and the corpus
+   cases named in the output. Before publication the proof is the packaged file set:
+   `cargo package --list` shows the fixtures, and a copy of the packaged set in an empty directory
+   runs them. **The command a stranger actually types must also be measured** — no feature flags —
+   and must not report success while executing nothing (Amendment 2; strengthened after architect
+   review 165 N1 measured `0 passed` at real exit `0`).
 8. **S4's equality gate fires.** Change one byte of one packaged copy, assert the change applied,
    and record the gate at real exit `1` naming the file; restore and record `0`.
 9. **No public item moved.** `cargo xtask check-public-api` real exit `0`, and the `0.30.1` entry
