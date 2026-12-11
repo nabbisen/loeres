@@ -73,6 +73,12 @@
 //!   resolves outside the package root and reads a file `cargo package` never
 //!   ships. A lexical scan over the class, not a packaging run that catches only
 //!   the one instance a given release happens to fix.
+//! - **Conformance fixture parity** (RFC 067 S4, Amendment 1 A1.2): `loeres-cluster`
+//!   and `loeres-device` each hold a packaged copy of the `conformance/smoke`
+//!   fixtures their own in-package tests can assert -- all 28 for `loeres-cluster`,
+//!   the 20-file `device-reference-smoke` subset for `loeres-device`. `conformance/`
+//!   stays the single source; this asserts every packaged copy is byte-identical to
+//!   it, in both directions, so a copy cannot rot into a second truth.
 
 use std::fs;
 use std::path::Path;
@@ -129,6 +135,76 @@ pub(crate) const PUBLISHED_CRATES: &[&str] = &[
     "loeres-cli",
 ];
 
+/// `conformance/smoke`'s single source directory.
+const CONFORMANCE_SMOKE_DIR: &str = "conformance/smoke";
+
+/// RFC 067 Amendment 1 A1.2: `loeres-cluster`'s `cluster-reference-smoke`
+/// group is the whole smoke suite -- measured, not derived here, since the
+/// file set is settled and this gate exists to catch it drifting, not to
+/// recompute it.
+const CLUSTER_SMOKE_FIXTURES: &[&str] = &[
+    "pfo-box-converged-001.toml",
+    "pfo-box-invalid-bound-001.toml",
+    "pfo-box-not-converged-001.toml",
+    "pfo-box-zero-coordinate-001.toml",
+    "pfo-cache-current-iterate-nonfinite-001.toml",
+    "pfo-cache-hot-loop-numerical-domain-001.toml",
+    "pfo-cache-insufficient-scope-valid-001.toml",
+    "pfo-cache-match-001.toml",
+    "pfo-cache-miss-valid-001.toml",
+    "pfo-cache-reject-sentinel-identity-001.toml",
+    "pfo-cache-reject-trusted-evidence-001.toml",
+    "pfo-cache-stale-epoch-001.toml",
+    "pfo-cache-wrong-identity-001.toml",
+    "qp-linear-2d-general-q-001.toml",
+    "qp-linear-2d-hot-loop-nan-001.toml",
+    "qp-linear-2d-infeasible-001.toml",
+    "qp-linear-2d-psd-singular-discriminator-001.toml",
+    "qp-linear-2d-psd-singular-negative-pivot-001.toml",
+    "qp-linear-2d-psd-singular-tolerance-001.toml",
+    "qp-linear-2d-review-054-001.toml",
+    "qp-linear-2d-single-active-001.toml",
+    "qp-linear-2d-three-halfspaces-001.toml",
+    "qp-linear-2d-trust-skip-001.toml",
+    "qp-linear-2d-vertex-001.toml",
+    "qp-linear-2d-zero-row-001.toml",
+    "qp-linear-3d-single-001.toml",
+    "qp-linear-3d-symmetric-001.toml",
+    "qp-linear-3d-vertex-001.toml",
+];
+
+/// RFC 067 Amendment 1 A1.2: `loeres-device`'s `device-reference-smoke`
+/// group -- the 20 of 28 smoke fixtures an edge crate's own package can run.
+const DEVICE_SMOKE_FIXTURES: &[&str] = &[
+    "pfo-box-converged-001.toml",
+    "pfo-box-invalid-bound-001.toml",
+    "pfo-box-not-converged-001.toml",
+    "pfo-box-zero-coordinate-001.toml",
+    "pfo-cache-insufficient-scope-valid-001.toml",
+    "pfo-cache-match-001.toml",
+    "pfo-cache-miss-valid-001.toml",
+    "qp-linear-2d-general-q-001.toml",
+    "qp-linear-2d-infeasible-001.toml",
+    "qp-linear-2d-psd-singular-discriminator-001.toml",
+    "qp-linear-2d-psd-singular-negative-pivot-001.toml",
+    "qp-linear-2d-psd-singular-tolerance-001.toml",
+    "qp-linear-2d-review-054-001.toml",
+    "qp-linear-2d-single-active-001.toml",
+    "qp-linear-2d-three-halfspaces-001.toml",
+    "qp-linear-2d-vertex-001.toml",
+    "qp-linear-2d-zero-row-001.toml",
+    "qp-linear-3d-single-001.toml",
+    "qp-linear-3d-symmetric-001.toml",
+    "qp-linear-3d-vertex-001.toml",
+];
+
+/// Each carrying crate, with the fixture set it must hold byte-identically
+/// under its own `tests/conformance/smoke`.
+const FIXTURE_CARRIERS: &[(&str, &[&str])] = &[
+    ("loeres-cluster", CLUSTER_SMOKE_FIXTURES),
+    ("loeres-device", DEVICE_SMOKE_FIXTURES),
+];
+
 pub fn run() -> bool {
     eprintln!("[published-metadata] RFC 036 published artifact metadata");
     let mut findings = Vec::new();
@@ -155,6 +231,9 @@ pub fn run() -> bool {
         findings.extend(doc_cfg_symmetry_findings(name, &dir));
         findings.extend(inert_feature_findings(name, &dir));
         findings.extend(tests_path_escape_findings(name, &dir));
+        if let Some((_, fixtures)) = FIXTURE_CARRIERS.iter().find(|(carrier, _)| carrier == name) {
+            findings.extend(fixture_parity_findings(name, &dir, fixtures));
+        }
         if matches!(applicability, Applicability::Applicable) {
             findings.extend(packaged_source_findings(name));
         }
@@ -178,7 +257,7 @@ pub fn run() -> bool {
     }
     let ok = findings.is_empty();
     eprintln!(
-        "  checked {} published crate(s): requirements, LICENSE, keywords/categories, README links, feature labels, reserved features, README feature tables, tests/ path escapes{}",
+        "  checked {} published crate(s): requirements, LICENSE, keywords/categories, README links, feature labels, reserved features, README feature tables, tests/ path escapes, conformance fixture parity{}",
         PUBLISHED_CRATES.len(),
         if matches!(applicability, Applicability::Applicable) {
             ", packaged source"
@@ -299,6 +378,54 @@ fn tests_path_escape_findings(name: &str, dir: &str) -> Vec<String> {
 /// with no literal, quote, or escape tracking at all.
 fn contains_path_escape_bytes(text: &str) -> bool {
     text.contains("\"..") || text.contains("../")
+}
+
+/// RFC 067 S4: `dir/tests/conformance/smoke/<fixture>` must byte-equal
+/// `conformance/smoke/<fixture>` for every fixture `name` carries, in both
+/// directions -- a missing or extra file is as much a drift as a changed
+/// byte, since either lets the packaged copy stop meaning what the source
+/// means.
+fn fixture_parity_findings(name: &str, dir: &str, fixtures: &[&str]) -> Vec<String> {
+    let mut findings = Vec::new();
+    let packaged_dir = format!("{dir}/tests/conformance/smoke");
+    for fixture in fixtures {
+        let source_path = format!("{CONFORMANCE_SMOKE_DIR}/{fixture}");
+        let packaged_path = format!("{packaged_dir}/{fixture}");
+        match (fs::read(&source_path), fs::read(&packaged_path)) {
+            (Ok(source), Ok(packaged)) if source == packaged => {}
+            (Ok(_), Ok(_)) => findings.push(format!(
+                "FIXTURE PARITY: {name}'s {packaged_path} does not byte-equal {source_path}"
+            )),
+            (Err(error), _) => findings.push(format!(
+                "FIXTURE PARITY: cannot read {source_path}: {error}"
+            )),
+            (_, Err(error)) => findings.push(format!(
+                "FIXTURE PARITY: {name} is missing {packaged_path}: {error}"
+            )),
+        }
+    }
+    match fs::read_dir(&packaged_dir) {
+        Ok(entries) => {
+            let mut packaged: Vec<String> = entries
+                .filter_map(|entry| entry.ok())
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .collect();
+            packaged.sort();
+            let mut expected: Vec<String> = fixtures.iter().map(|f| f.to_string()).collect();
+            expected.sort();
+            if packaged != expected {
+                findings.push(format!(
+                    "FIXTURE PARITY: {name}'s {packaged_dir} holds a different file set than its \
+                     settled {} fixtures",
+                    fixtures.len()
+                ));
+            }
+        }
+        Err(error) => findings.push(format!(
+            "FIXTURE PARITY: cannot list {packaged_dir}: {error}"
+        )),
+    }
+    findings
 }
 
 /// Every `doc(cfg(feature = "X"))` under `dir/src` must name a feature in the

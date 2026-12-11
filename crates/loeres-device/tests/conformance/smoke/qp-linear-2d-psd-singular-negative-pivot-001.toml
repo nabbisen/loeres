@@ -1,0 +1,147 @@
+fixture_contract = "constrained"
+fixture_id = "qp-linear-2d-psd-singular-negative-pivot-001"
+suite = "smoke"
+problem_class = "box_quadratic_linear_inequalities"
+solver_family = "constrained_projected_first_order"
+dimension = 2
+constraints = 1
+scalar_family = "float"
+validation_state = "validate-all-inputs"
+conformance_groups = ["device-reference-smoke", "cluster-reference-smoke"]
+variant = "solve"
+
+# RFC 061 Amendment 3 A3.1: the discriminator fixture's trailing pivot is
+# exactly 0, and the tolerance fixture's trailing pivot is +2.22e-16 --
+# POSITIVE. Neither discriminates the sign A2.2's minus exists for. This
+# fixture's trailing pivot is NEGATIVE, inside the tolerance band: the
+# property A2.5 should have asked for and did not.
+#
+# Q = [[3, 19], [19, 361/3]] (row-major), symmetric. Exactly singular PSD in
+# EXACT rational arithmetic: det = 3*(361/3) - 19*19 = 361 - 361 = 0, and
+# Q = (1/3) u u^T with u = (3, 19), so Q is rank 1 with null direction
+# (19, -3). `361/3` is not representable; written as `120.33333333333333`,
+# the nearest f64, verified bit-identical to `361.0_f64 / 3.0_f64`.
+#
+# The f64 IMAGE of this matrix is genuinely INDEFINITE -- do not call it
+# PSD. The naive determinant `Q11*Q22 - Q12*Q12` evaluates to exactly 0.0
+# in f64 (two roundings that happen to cancel: 3.0 * 120.33333333333333
+# rounds UP to exactly 361.0, which exactly cancels 19.0*19.0), but that is
+# a double-rounding artifact, not the matrix's true determinant: the EXACT
+# rational determinant of the matrix with these EXACT f64-stored entries
+# (3, 19, 19, 120.33333333333333 read as its own exact binary value) is
+# -1/70368744177664 = -1.4210854715202004e-14 (verified with exact
+# rational arithmetic, and reproduced with a single-rounding `mul_add`
+# evaluation of the same expression) -- negative, confirming the f64
+# image is indefinite, as the rounding-down of 361/3 to 120.33333333333333
+# must produce.
+#
+# The discriminator, measured against the actual pivoted algorithm: pivoting
+# selects index 1 first (|120.33...| > |3|): d1 = 120.33333333333333,
+# l = 19/d1 = 0.15789473684210528, d2 = 3 - l*19 =
+# -4.440892098500626e-16. Tolerance band = -(n*eps*max|Qii|) =
+# -5.34387349186242e-14 (n=2, eps=f64::EPSILON, max|Qii| = 120.33...).
+# d2 is strictly negative and strictly inside the band: a strict `d > 0`
+# pivot test REJECTS this matrix; `require_positive_semidefinite`'s
+# `d >= -tolerance` predicate ACCEPTS it.
+#
+# Architect review 149 N2: the band (-5.34387349186242e-14) and d1*d2
+# (-5.343873...e-14, see below) print as nearly the same number, which
+# reads as this fixture sitting on the acceptance boundary. It does not.
+# d2 is exactly -2*f64::EPSILON here, and the band is n*eps*max|Qii| =
+# 2*eps*d1 for this n=2 instance, so d1*d2 = d1*(-2*eps) = -(2*eps*d1) =
+# -tolerance EXACTLY -- an algebraic identity of this construction (d2 =
+# -2*eps, n = 2), not evidence of proximity to the boundary. The actual
+# acceptance verdict here is decided by d2 against -tolerance (every
+# pivot is tested; d2 is merely the binding one for this instance): |d2|
+# = 2*eps versus tolerance = 2*eps*d1, a margin of d1 ~= 120.33, i.e. d2
+# sits roughly 120x inside the band, not at its edge.
+#
+# Architect review 149 N3: d1*d2 as actually computed by the pivoted
+# algorithm is -5.343873...e-14, a different floating-point rounding path
+# from the naive/mul_add determinants above. There IS a single exact
+# determinant of this exact f64-stored matrix -- -1/70368744177664 =
+# -1.4210854715202004e-14, itself exactly representable in f64 (the value
+# the mul_add/exact-rational evaluation recovers) -- but THREE distinct
+# floating-point APPROXIMATIONS to it, one per evaluation path: the naive
+# formula's 0.0 (double-rounding cancellation), the single-rounding
+# mul_add's exact -1.4210854715202004e-14, and the pivoted algorithm's own
+# d1*d2, -5.343873...e-14 (a third rounding path, through the intermediate
+# multiplier l and a subtraction). All three are approximations of the one
+# true value, not three different "true" determinants; they disagree with
+# each other because they round differently, not because the determinant
+# itself is ambiguous.
+#
+# c = (-3/2, 0): with Q singular, Qx = -c has a solution only if -c lies in
+# Q's range (span of (3,19)); -c = (3/2, 0) is not parallel to (3,19), so no
+# interior stationary point exists anywhere in R^2, and the objective is
+# strictly monotonic along the null direction (19,-3) (c . (19,-3) = -57/2
+# != 0) -- the minimum is forced to the box boundary, with no segment of
+# tied minimisers.
+#
+# Exact-rational derivation (box = [0,1] x [0,1]):
+# f(x) = 3/2 x0^2 + 19 x0 x1 + (361/6) x1^2 - 3/2 x0.
+# Checking all four box edges (confirmed by a fine numerical scan, 200000
+# subdivisions per edge, and an independent 2001x2001 2D grid over the
+# whole box):
+#  - x1 = 0, x0 free in [0,1]: f = 3/2 x0^2 - 3/2 x0, derivative
+#    3 x0 - 3/2 = 0 at x0 = 1/2, interior and a minimum (coefficient 3/2 >
+#    0 is strictly convex on this edge) -- f(1/2, 0) = 3/8 - 3/4 = -3/8.
+#  - x1 = 1, x0 free in [0,1]: f = 3/2 x0^2 + 35/2 x0 + 361/6, derivative
+#    3 x0 + 35/2 > 0 throughout [0,1], minimised at x0 = 0, f = 361/6
+#    ~= 60.17.
+#  - x0 = 0, x1 free in [0,1]: f = (361/6) x1^2, minimised at x1 = 0, f = 0.
+#  - x0 = 1, x1 free in [0,1]: f = 19 x1 + (361/6) x1^2, derivative
+#    19 + (361/3) x1 > 0 throughout [0,1], minimised at x1 = 0, f(1,0) =
+#    3/2 - 3/2 = 0.
+# -3/8 < 0 <= 0 < 361/6, so (1/2, 0) is the global box minimiser,
+# f* = -3/8.
+#
+# x* = (1/2, 0), f* = -3/8: both EXACTLY representable in f64 by
+# construction (c0 = -3/2, x0* = 1/2 are exact), so only Q11 (= 361/3)
+# carries rounding -- the optimum itself is not an artefact of that
+# rounding. KKT at (1/2, 0): gradient Qx* + c = (3*1/2 + 19*0 - 3/2,
+# 19*1/2 + (361/3)*0 + 0) = (0, 19/2). d/dx0 = 0: x0 is INTERIOR,
+# correctly stationary. d/dx1 = 19/2 > 0: x1 is at its LOWER bound with
+# the correct sign for a minimum (increasing x1 would increase f) --
+# non-degenerate.
+#
+# constraint_matrix/rhs (x0+x1 <= 10) is never binding over the box (max
+# x0+x1 in the box is 2) -- present only because the "constrained"
+# fixture_contract's schema requires at least one constraint row, the same
+# reason the other two PSD fixtures carry one.
+#
+# step_scale: this instance does NOT sit on the A6.4 boundary (the
+# opposite situation to the discriminator fixture). lambda_max(Q) = trace
+# = 370/3 ~= 123.33 (rank 1: eigenvalues 0 and trace). max(Q_ii) =
+# 361/3 ~= 120.33. 2*max(Q_ii) = 722/3 ~= 240.67 > lambda_max, so the
+# corpus's usual diagonal convention alpha = 1/max(Q_ii) ~= 0.0083 is
+# STRICTLY inside the provably-convergent band alpha < 2/lambda_max ~=
+# 0.0162 -- the ordinary convention is used unmodified, with no correction
+# needed for this instance.
+
+[config]
+max_iterations = 5000
+tolerance = 1e-12
+step_scale = 0.008310249307479225
+projection_max_sweeps = 100000
+projection_tolerance = 1e-13
+
+[problem]
+lower = [0.0, 0.0]
+upper = [1.0, 1.0]
+initial = [0.0, 0.0]
+quadratic = [3.0, 19.0, 19.0, 120.33333333333333]
+linear = [-1.5, 0.0]
+constraint_matrix = [1.0, 1.0]
+constraint_rhs = [10.0]
+
+[expected]
+status = "converged"
+termination = "convergence-criterion"
+solution = [0.5, 0.0]
+error = "none"
+violation_max = 1e-10
+
+[tolerance]
+solution_abs = 0.000001
+solution_rel = 0.000001

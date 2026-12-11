@@ -122,7 +122,9 @@ dependencies = [
  "loeres",
  "loeres-backend-std",
  "rayon",
+ "serde",
  "tokio",
+ "toml",
 ]
 
 [[package]]
@@ -131,6 +133,8 @@ version = "0.30.1"
 dependencies = [
  "loeres",
  "loeres-backend-static",
+ "serde",
+ "toml",
 ]
 
 [[package]]

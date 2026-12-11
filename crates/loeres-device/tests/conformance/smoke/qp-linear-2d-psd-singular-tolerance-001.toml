@@ -1,0 +1,91 @@
+fixture_contract = "constrained"
+fixture_id = "qp-linear-2d-psd-singular-tolerance-001"
+suite = "smoke"
+problem_class = "box_quadratic_linear_inequalities"
+solver_family = "constrained_projected_first_order"
+dimension = 2
+constraints = 1
+scalar_family = "float"
+validation_state = "validate-all-inputs"
+conformance_groups = ["device-reference-smoke", "cluster-reference-smoke"]
+variant = "solve"
+
+# RFC 061 S5.1: the discriminator fixture (qp-linear-2d-psd-singular-
+# discriminator-001, Q = [[1,1],[1,1]]) factorizes EXACTLY in binary --
+# pivots [1.0, 0.0] -- so it accepts under the tightest possible tolerance
+# and is not evidence about the `n * S::epsilon() * max|Q_ii|` tolerance
+# RFC 061 Amendment 2 adds. This fixture's Q does not factorize exactly.
+#
+# Q = [[7, 3],[3, 9/7]] (row-major), symmetric, rank 1 (det = 7*9/7 - 3*3 =
+# 9 - 9 = 0 exactly in exact rational arithmetic), PSD (trace = 7 + 9/7 > 0,
+# eigenvalues 0 and 58/7). `9/7` is written as `1.2857142857142858`, the
+# nearest f64 to 9/7 and bit-identical to `9.0_f64 / 7.0_f64` (verified).
+#
+# Measured trailing pivot (pivoting selects row/col 0 first, |7| > |9/7|,
+# no swap needed): d1 = 7, l = 3/7, d2 = (9/7 as f64) - l*3 =
+# 2.220446049250313e-16 -- exactly one `f64::EPSILON`, NOT zero. This is
+# the rounding residue a genuinely singular PSD matrix leaves behind
+# (RFC 061 Amendment 2 A2.6), and is what the row-bound check in
+# `require_positive_semidefinite` must accept rather than refuse.
+#
+# c = (-2, 0), same asymmetry reasoning as the discriminator fixture: with
+# Q rank-deficient, the null direction (3, -7) (orthogonal to Q's range,
+# since Q = v v^T for v = (sqrt(7), 3/sqrt(7)), and (3,-7) . v = 0) would
+# leave a whole line of minimisers under a symmetric c; c0 != c1 breaks
+# that degeneracy.
+#
+# Exact-rational derivation (box = [0,1] x [0,1]):
+# f(x) = 1/2 (7 x0^2 + 6 x0 x1 + (9/7) x1^2) - 2 x0.
+# No interior stationary point exists: Qx + c = 0 needs (v.x) v = -c, but
+# -c = (2, 0) is not parallel to v = (sqrt(7), 3/sqrt(7)), so the minimum is
+# on the box boundary. Checking all four faces:
+#  - x0 = 0, x1 free in [0,1]: f = (9/14) x1^2, minimised at x1 = 0 (f = 0).
+#  - x0 = 1, x1 free in [0,1]: f = 1.5 + 3 x1 + (9/14) x1^2, increasing on
+#    [0,1], minimised at x1 = 0 (f = 1.5).
+#  - x1 = 1, x0 free in [0,1]: f = 3.5 x0^2 + x0 + 9/14, derivative
+#    7 x0 + 1 > 0 throughout [0,1], minimised at x0 = 0 (f = 9/14).
+#  - x1 = 0, x0 free in [0,1]: f = 3.5 x0^2 - 2 x0, derivative 7 x0 - 2 = 0
+#    at x0 = 2/7, interior to [0,1] and a minimum (second derivative 7 > 0).
+#    f(2/7, 0) = 3.5*(4/49) - 4/7 = 2/7 - 4/7 = -2/7.
+# -2/7 < 0 < 9/14 < 1.5, so (2/7, 0) is the global box minimiser, f* = -2/7.
+# KKT at (2/7, 0): d f/d x0 = 7*(2/7) + 3*0 - 2 = 0 (free coordinate,
+# stationary, as required); d f/d x1 = 3*(2/7) + (9/7)*0 = 6/7 > 0, the
+# correct sign for a lower-bound-active coordinate in a minimisation --
+# non-degenerate.
+#
+# constraint_matrix/rhs (x0+x1 <= 10) is never binding over the box (max
+# x0+x1 in the box is 2) -- present only because the "constrained"
+# fixture_contract's schema requires at least one constraint row, the same
+# reason the discriminator fixture carries one.
+#
+# step_scale: lambda_max(Q) = trace = 58/7 (rank 1: eigenvalues 0 and
+# trace). max(Q_ii) = 7. Diagonal rule: 1/7, well inside the convergent
+# band alpha < 2/lambda_max = 7/29 (1/7 ~= 0.1429 < 7/29 ~= 0.2414) --
+# unlike the discriminator fixture, this one does not sit on that boundary.
+
+[config]
+max_iterations = 5000
+tolerance = 1e-12
+step_scale = 0.14285714285714285
+projection_max_sweeps = 100000
+projection_tolerance = 1e-13
+
+[problem]
+lower = [0.0, 0.0]
+upper = [1.0, 1.0]
+initial = [0.0, 0.0]
+quadratic = [7.0, 3.0, 3.0, 1.2857142857142858]
+linear = [-2.0, 0.0]
+constraint_matrix = [1.0, 1.0]
+constraint_rhs = [10.0]
+
+[expected]
+status = "converged"
+termination = "convergence-criterion"
+solution = [0.2857142857142857, 0.0]
+error = "none"
+violation_max = 1e-10
+
+[tolerance]
+solution_abs = 0.000001
+solution_rel = 0.000001

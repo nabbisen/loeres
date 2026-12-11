@@ -1,0 +1,69 @@
+fixture_contract = "constrained"
+fixture_id = "qp-linear-2d-psd-singular-discriminator-001"
+suite = "smoke"
+problem_class = "box_quadratic_linear_inequalities"
+solver_family = "constrained_projected_first_order"
+dimension = 2
+constraints = 1
+scalar_family = "float"
+validation_state = "validate-all-inputs"
+conformance_groups = ["device-reference-smoke", "cluster-reference-smoke"]
+variant = "solve"
+
+# RFC 061 S5: Q = [[1,1],[1,1]] (row-major), symmetric, positive
+# SEMIDEFINITE and SINGULAR (eigenvalues 2 and 0). `LDLt` pivots are
+# d1 = 1, d2 = 1 - (1/1)*1 = 0 exactly in binary -- the discriminator
+# between definiteness and semidefiniteness: a strict `> 0` pivot test
+# rejects this matrix, `require_positive_semidefinite`'s `d >= -tolerance`
+# predicate accepts it. constraint_matrix/rhs (x0+x1 <= 10) is never
+# binding over the box below (max x0+x1 in the box is 2) -- the "constrained"
+# fixture_contract is the only corpus path carrying a non-diagonal `quadratic`
+# (RFC 058 S1), and its schema requires at least one constraint row even
+# though this problem is, mathematically, box-only.
+#
+# c = (-2, 0), not (-2,-2): with c1 = c2 the optimal set is a whole segment
+# along the null direction (1,-1) (Q's rank deficiency) and no single point
+# is correct. c1 != c2 makes the objective strictly decreasing along that
+# direction, so the box corner pins a unique minimiser. Verified: for fixed
+# s = x0+x1, f = ½s² - 2x0 is minimised over the box by x0 = min(1, s); both
+# branches minimise at s = 1 -> (1, 0). Gradient there is Qx+c = (1*1+1*0-2,
+# 1*1+1*0) = (-1, 1): strictly active on both bounds (x0 at its upper bound
+# wants to increase further, x1 at its lower bound wants to decrease
+# further) -- non-degenerate, so the expected point is not an artefact of
+# solver tolerance.
+#
+# step_scale: Q's lambda_max = 2 (eigenvalues 0, 2), max(Q_ii) = 1, so the
+# provably-convergent band is alpha < 2/lambda_max = 1. The corpus's usual
+# diagonal convention alpha = 1/max(Q_ii) gives EXACTLY 1 here -- on the
+# boundary, not strictly inside -- so step_scale is set to 1/2 instead.
+# This carries no convergence guarantee beyond what is measured for this
+# fixture; it is not a claim that 1/max(Q_ii) is divergent in general
+# (architect review 144 corrected RFC 058 Amendment 6 for exactly that kind
+# of overstatement elsewhere).
+
+[config]
+max_iterations = 5000
+tolerance = 1e-12
+step_scale = 0.5
+projection_max_sweeps = 100000
+projection_tolerance = 1e-13
+
+[problem]
+lower = [0.0, 0.0]
+upper = [1.0, 1.0]
+initial = [0.0, 0.0]
+quadratic = [1.0, 1.0, 1.0, 1.0]
+linear = [-2.0, 0.0]
+constraint_matrix = [1.0, 1.0]
+constraint_rhs = [10.0]
+
+[expected]
+status = "converged"
+termination = "convergence-criterion"
+solution = [1.0, 0.0]
+error = "none"
+violation_max = 1e-10
+
+[tolerance]
+solution_abs = 0.000001
+solution_rel = 0.000001

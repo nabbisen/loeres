@@ -50,6 +50,27 @@ cannot rot silently if crates.io changes the index layout; that change would fai
 fail S2 loudly at publication. Run live against all six crates at `0.30.0`: six of six `cksum`
 values matched the recorded package digests exactly.
 
+**The conformance corpus now runs from inside the two published crates that can assert it.**
+RFC 067 S4, Amendment 1 A1.2/A1.3. `conformance/smoke` stays the single source; `loeres-cluster`
+and `loeres-device` each hold a byte-identical copy, under their own `tests/conformance/smoke`, of
+exactly the fixtures their own group can assert — all 28 for `loeres-cluster`
+(`cluster-reference-smoke`, with `trusted-cache-smoke`'s nine already inside it), the 20-file
+`device-reference-smoke` subset for `loeres-device`. A new `published-metadata` clause asserts
+byte equality between every packaged copy and its source, in both directions, so a copy cannot rot
+into a second truth; it is wired into `cargo xtask check`, since the comparison is local and
+touches no network. Each crate's own new integration test (`tests/conformance_smoke.rs`) reads its
+copy and solves every fixture against that crate's own public API directly — no cross-backend
+comparison, difficulty scoring, or RFC 016 identity check, which stay `xtask`'s own corpus runner's
+job (RFC 067 §5: each carrying crate asserts the groups *it* can). `loeres-cluster`'s nine "cache"
+fixtures exercise the real RFC 015 validation-evidence cache; `loeres-device` has no cache concept,
+so its three carry as plain solves. Both crates gain `toml` and `serde` as `[dev-dependencies]` to
+parse the fixtures — both already workspace-shared and used elsewhere, so no new external crate
+enters the graph (`git diff Cargo.lock` adds no `[[package]]`); `loeres-device` also gains an
+unconditional `[dev-dependency]` on `loeres-backend-static`, since its own constrained kernel is
+gated behind the `owned-arrays` feature a caller may not have enabled. The two crates stay separate:
+`loeres-cluster` never depends on `loeres-device`, not even as a dev-dependency (RFC 067 §5's
+forbidden design).
+
 ## [0.30.0] — 2026-12-11 — What you installed, and how to check it
 
 **Release status:** released (tagged 2026-12-11, distributed 2026-12-11); published to crates.io

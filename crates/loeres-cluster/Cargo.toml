@@ -33,6 +33,11 @@ tokio = { workspace = true, optional = true }
 # feature is enabled for this crate's tests only; a normal build of
 # `loeres-cluster` still resolves `loeres-backend-std` with `dense` alone.
 loeres-backend-std = { workspace = true, features = ["sparse"] }
+# RFC 067 S4: parses this crate's packaged copy of `conformance/smoke`'s
+# fixtures; both are already workspace-shared, used elsewhere, so this adds
+# no new external crate to the graph, only a new edge to one already vetted.
+serde = { workspace = true }
+toml = { workspace = true }
 
 [package.metadata.docs.rs]
 all-features = true

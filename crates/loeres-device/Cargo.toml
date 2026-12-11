@@ -24,6 +24,16 @@ panic-gate = []           # CI release-gate instrumentation for panic-path detec
 loeres = { workspace = true }
 loeres-backend-static = { workspace = true, optional = true }  # only `owned-arrays` uses it; see [features]
 
+[dev-dependencies]
+# RFC 067 S4: this crate's own tests need the owned fixed-size arrays
+# regardless of which features a caller builds the library with, and parse
+# this crate's packaged copy of `conformance/smoke`'s fixtures. All three are
+# already workspace-shared, used elsewhere, so this adds no new external
+# crate to the graph, only a new edge to crates already vetted.
+loeres-backend-static = { workspace = true, features = ["owned-arrays"] }
+serde = { workspace = true }
+toml = { workspace = true }
+
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
