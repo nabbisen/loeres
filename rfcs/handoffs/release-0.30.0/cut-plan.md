@@ -393,3 +393,103 @@ has not earned a slice; it is recorded so the next scope can decide rather than 
    unpublished branch leaves the README naming `0.29`, and §7.2's asymmetry stays open. The cost of
    publishing is that it cannot be undone, only yanked.
 3. **The cut date** — §3's heading and §6.3's `Shipped` cell both take it, and they must agree.
+
+## 9. Executed — the cut, publication, and the post-release commit — 2026-12-11
+
+**§4, the cut.** Heading completed per §3, with `**Release status:** unreleased` deliberately left
+in place for §6 to flip. Cut commit **`523dd05`**, seven parts. `cargo xtask check` real exit **0**,
+21 summary lines, the two baseline near-misses. `cargo xtask release-gate --intended-tag 0.30.0`
+real exit **0** PASS, evidence at
+`.git-exclude/release-evidence/523dd057167a4d6be069a8b74092419e00d6c34d-v0.30.0`. Pushed, and
+`ci` `48683818684`, `msrv` `48683818736`, `no-std` `48683818817` were confirmed green **before the
+tag existed** — the step the previous two cut plans omitted. Tag `0.30.0` annotated and PGP-signed,
+`Good signature` (RSA key ending `9A34`), peels to `523dd05`, message
+`Loeres 0.30.0 — what you installed, and how to check it`. Release page live, non-draft,
+non-prerelease, title exactly `0.30.0`, notes carrying the entry heading and the anchor;
+`assets: 0`, this project's convention.
+
+**The coverage pin §6 did not list, and it fired before a tag existed.** After `check` passed on
+the six content parts, `release-gate`'s test stage exited **101** on
+`governing_scoping_findings_examines_exactly_three_rfcs_…` — `left: 4, right: 3`. The pin exists to
+force exactly that notice when a fourth RFC enters the check's scope. Re-measured to **27** stale
+doc-comment figures across **four** RFCs, test and doc comment updated, and the cut commit amended
+to `523dd05`; the amend was verified by **tree object**, not by diff.
+
+**The anchor: `7c414c9cad706e365cfac1e29fca69058b6c15d54638521392330c02500716e3`** (uncompressed
+tar), agreeing three ways — the gate's own `EVIDENCE.md`, `git archive --format=tar 0.30.0`, and the
+same from the commit SHA, both with **no `--prefix`**. The compressed digest
+`7d182a995bf9d9936deec624e061a89594daee3216541e2d0536ead4567032f1` is recorded and not expected to
+reproduce. **481** tracked regular files.
+
+**§4 item 6's trap fired — on my own watcher, not on the plan.** The background watcher waited for
+run names `release` and `release-page`; GitHub reports the second workflow's name as **`release
+page`**, with a space. It was therefore waiting on a set it could never observe, and was still
+waiting when the session ended. The plan's instruction is what produced the answer instead:
+**resolve runs by listing them for the pushed revision and confirming the set is complete.** Five
+runs on `523dd05`, all `success` — the three above plus `release` `48684145488` and `release page`
+`48684603486`. **A watcher's silence was a claim about its query before it was a claim about the
+world**, which is what §4 item 6 says in as many words.
+
+**§5, publication.** Six crates live at `0.30.0`, `yanked: false`, in §5 item 2's forced order, from
+a detached worktree at the tag whose own `git archive` reproduced the anchor before anything was
+uploaded. Propagation **measured** at the hops where cargo had to fetch rather than reuse its cache
+— `Downloaded loeres v0.30.0`, `loeres-backend-std v0.30.0`, `loeres-cluster v0.30.0` — so
+`loeres-cli`'s dry-run resolved on the first attempt. Every crate verified against
+`index.crates.io`, not against `cargo`'s own output. **No credential was read, inspected, written or
+looked for**, and none needed to be.
+
+**The twelve digests agree three ways, which is more than §5 item 7 asked for.** The six package
+digests are identical across the tag rebuild (`published-identity`), each crate's `cksum` in the
+registry index, and `sha256sum` of the `.crate` files downloaded from `static.crates.io`. The six
+content digests were additionally reproduced **by hand** from those downloaded artifacts —
+`find -printf '%P\n' | LC_ALL=C sort | xargs sha256sum | sha256sum`, the algorithm read out of
+`published_identity.rs` rather than recalled — over file sets of 26, 15, 12, 18, 31 and 19, matching
+`cargo package`'s own counts. This is RFC 047 property **C** holding on the artifact rather than on
+a rebuild of it.
+
+**§5 item 8 — N3 is closed.** The published `loeres-cli` `.crate` downloaded, its digest checked
+against the index, extracted into its own empty directory, `cargo test` there: real exit **0**, five
+test targets, **40 passed, 0 failed**. The same command on `0.29.1`'s package gave real exit `101`
+with `0 passed; 2 failed`. Both `tests/door/problem.toml` and `tests/door/expected-stdout.txt` ship
+in the package. This is the assertion the whole `0.30.0` package work existed to make true.
+
+**§5 item 9 — the stranger path, on the published artifact.** `cargo install loeres-cli` into an
+isolated root outside the workspace installed `loeres-cli v0.30.0` as a binary named `loeres`. Run
+on the door chapter's **own** §2 fence, extracted from `docs/src/cli.md` rather than from the
+fixture: stdout byte-identical to the chapter's §3 output fence, **ten of ten lines**, empty stderr,
+exit `0`. The comparison was proved live by mutating one digit of the captured output and measuring
+`diff` at real exit `1`. `loeres --version` and `loeres -V` both print exactly `loeres 0.30.0`.
+
+**§6, the post-release commit — `7768fa4`, on the published branch.** All seven derived rows moved,
+in one commit, as §6.2 requires. **18 files**, against `0.29.1`'s 17: row 2 is live because
+`major_minor("0.30.0")` is `0.30` and the README read `"0.29"` — the first published-branch
+post-release commit since `0.26.0` to touch `README.md`, and the step a copied plan would have
+skipped. Row 3's `Carries RFCs` re-derived from `rfcs/done/` at **66** files. 28 lockfile version
+lines and, under a filter for any changed line that is not one of our own version strings, nothing
+else. `cargo xtask check` real exit **0**, 21 summary lines, two near-misses and no third;
+`cargo test --workspace --all-features` real exit **0**, 16 result lines, **889 passed** — the same
+count as the cut, which is the first evidence that `--version`'s `env!("CARGO_PKG_VERSION")`
+derivation needs no edit at a bump, as the entry claims. CI green on `7768fa4`: 3/3.
+
+**An eighth row, which §6.0's method could not have produced.** The enumeration asks what *reads*
+publication state. The `0.30.0` entry's last paragraph *stated* it, in the present tense —
+*"`0.30.0` is not published"* — and publication made that sentence false inside the release's own
+entry, where no gate looks. It is now past tense, and a new paragraph after it records §5 item 8's
+result. **The lesson is not that the method failed but that it is scoped**: a derivation over
+consumers finds every file a check reads and no sentence a person wrote, and the release's own entry
+is read by users rather than by `xtask`. The next cut's §6 should carry a step for prose in the
+outgoing entry that speaks about publication in the present tense.
+
+**§6.3's `published-identity --check` window, measured rather than reasoned.** Before the bump, with
+the block written and the tree dirty only outside the packages: real exit **0**, all twelve
+reproduced. After the bump, dirty: real exit **1**, `cargo package` refusing the modified
+`Cargo.toml`. After the commit, clean at `0.30.1`: real exit **1** again, with `loeres` alone
+packaging and the other five at `101`, *"failed to prepare local package for uploading"*. **So it
+never reaches the CHANGELOG comparison at all, and my first explanation — that it would fail on the
+missing `## [0.30.1]` block — was wrong.** `published_identity.rs`'s own doc comment had already
+said five of six cannot be packaged at an unpublished version. The window is the tag's tree, or a
+pre-bump tree carrying the block, and nothing else.
+
+**§7.2's disclosed asymmetry closed, as that section said it would.** Phase IV was marked `shipped`
+at the cut while the newest published identity block was `0.29.1`'s retroactive one. From `7768fa4`
+the newest published release carries its own block, measured from its own artifacts.
