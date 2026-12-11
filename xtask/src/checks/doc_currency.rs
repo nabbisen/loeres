@@ -711,6 +711,7 @@ fn validate_repository() -> Vec<String> {
     check_example_guides(&mut errors);
     check_door_contract(&mut errors);
     check_published_artifact_identity(newest_published.as_deref(), &mut errors);
+    check_sparse_index_url_documented(&mut errors);
     errors
 }
 
@@ -786,6 +787,38 @@ fn is_lowercase_hex64(value: &str) -> bool {
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// RFC 067 Amendment 1 A1.1: the reader's one-line convenience command in
+/// `docs/src/verification.md` must name the same sparse-index URL
+/// `published_identity::index_url` computes for `loeres` -- an offline string
+/// comparison between a constant (the function's own output) and a fence,
+/// the shape the door chapter already uses. Without this the documented
+/// command rots silently the first time crates.io changes the index layout;
+/// with it, that change fails here offline and fails S2 loudly at
+/// publication (RFC 067 §4).
+fn check_sparse_index_url_documented(errors: &mut Vec<String>) {
+    let Some(source) = read_required(VERIFICATION_CHAPTER_PATH, errors) else {
+        return;
+    };
+    let expected = published_identity::index_url("loeres");
+    for (number, line) in source.lines().enumerate() {
+        if line.contains("index.crates.io") {
+            if !line.contains(&expected) {
+                errors.push(format!(
+                    "DOC: {VERIFICATION_CHAPTER_PATH}:{} does not name the sparse-index URL \
+                     `{expected}` that published_identity::index_url computes for `loeres`: {}",
+                    number + 1,
+                    line.trim()
+                ));
+            }
+            return;
+        }
+    }
+    errors.push(format!(
+        "DOC: {VERIFICATION_CHAPTER_PATH} names no sparse-index URL for the reader's \
+         convenience command (RFC 067 Amendment 1 A1.1)"
+    ));
+}
+
 // ---------------------------------------------------------------------------
 // RFC 064 I6 item 3: the book's door chapter, asserted against the code.
 // ---------------------------------------------------------------------------
@@ -804,6 +837,9 @@ const DOOR_ROOT_README_PATH: &str = "README.md";
 /// `chapter == binary` without a second implementation of either.
 const DOOR_PROBLEM_FIXTURE_PATH: &str = "crates/loeres-cli/tests/door/problem.toml";
 const DOOR_EXPECTED_STDOUT_FIXTURE_PATH: &str = "crates/loeres-cli/tests/door/expected-stdout.txt";
+
+/// RFC 067 Amendment 1 A1.1: the reader's convenience command's own chapter.
+const VERIFICATION_CHAPTER_PATH: &str = "docs/src/verification.md";
 
 /// Every `SolverError` variant, for `door_exit_status_findings`'s split
 /// count. Duplicated from `crates/loeres/src/error/tests.rs`'s own

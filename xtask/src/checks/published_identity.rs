@@ -463,7 +463,7 @@ fn check_against_changelog(version: &str, computed: &[(&str, Digests)]) -> bool 
 /// rather than silently mis-routing a future shorter name.
 const SPARSE_INDEX_BASE: &str = "https://index.crates.io";
 
-fn index_url(name: &str) -> String {
+pub(crate) fn index_url(name: &str) -> String {
     assert!(
         name.len() >= 4,
         "index_url only implements the four-character-or-more sparse-index layout; \

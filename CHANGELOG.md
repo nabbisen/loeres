@@ -39,6 +39,17 @@ check` never calls it, and reaches no network either way. It runs in the same po
 `--check` already does — after the identity block is written, before the version bump — so the
 release process gains a second assertion in its existing step rather than a new one.
 
+**The verification chapter tells a reader how to check the registry, as a convenience, not the
+authority.** RFC 067 S3. The recorded block plus S2's assertion are the authority; a reader's own
+one-liner — `curl -s https://index.crates.io/lo/er/loeres | grep '"vers":"X.Y.Z"'` — reproduces
+`published-identity --against-registry`'s own comparison for one crate rather than standing as the
+only thing between a user and a wrong byte (RFC 046 §0's own rejection of that shape). A new
+`doc-currency` clause asserts the fenced URL matches `published_identity::index_url`'s own output
+for `loeres`, offline — the door chapter's shape, a constant and an asserted copy — so the command
+cannot rot silently if crates.io changes the index layout; that change would fail here first, and
+fail S2 loudly at publication. Run live against all six crates at `0.30.0`: six of six `cksum`
+values matched the recorded package digests exactly.
+
 ## [0.30.0] — 2026-12-11 — What you installed, and how to check it
 
 **Release status:** released (tagged 2026-12-11, distributed 2026-12-11); published to crates.io

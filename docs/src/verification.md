@@ -127,6 +127,29 @@ project's own process rather than about the artifact. `--check` re-derives
 and compares the two digests from a checkout of that release's tag. It is a
 subcommand, not a gate: packaging a dependent crate needs the registry to
 resolve its siblings, which is unavailable before publication.
+`cargo xtask published-identity --against-registry` closes one further link:
+that the recorded **package** digest equals the registry's own `cksum` for
+the released version, and that the version is not yanked — the value
+`cargo` itself verifies on every download, so this is what the registry can
+actually confirm. The **content** digest has no index counterpart; checking
+it means downloading the `.crate` and hashing a manifest over its extracted
+files, with the algorithm already stated above.
+
+A reader can reproduce the package-digest half of that comparison directly,
+without installing this project's own tooling, by fetching the crate's
+sparse-index entry and reading the `cksum` field for the released version:
+
+```text
+curl -s https://index.crates.io/lo/er/loeres | grep '"vers":"X.Y.Z"'
+```
+
+— substituting the released `X.Y.Z` for the line to read. That `cksum`
+should equal the **package** SHA-256 recorded in that release's own
+`CHANGELOG.md` entry. This command reproduces
+`published-identity --against-registry`'s own assertion for one crate; it is
+a convenience that confirms what this project already asserted, not a
+second authority, and it says nothing about whether the registry still
+serves those bytes later (RFC 066 §2.6).
 
 The evidence records two digests for the same archive, and they answer
 different questions (RFC 028). To verify a download or a rebuild, run
