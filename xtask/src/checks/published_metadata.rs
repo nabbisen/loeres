@@ -516,8 +516,10 @@ fn corpus_drift_findings() -> Vec<String> {
     source_fixtures.sort();
     device_fixtures.sort();
 
-    let mut cluster_expected: Vec<String> =
-        CLUSTER_SMOKE_FIXTURES.iter().map(|s| s.to_string()).collect();
+    let mut cluster_expected: Vec<String> = CLUSTER_SMOKE_FIXTURES
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     cluster_expected.sort();
     if source_fixtures != cluster_expected {
         findings.push(format!(
@@ -529,8 +531,10 @@ fn corpus_drift_findings() -> Vec<String> {
         ));
     }
 
-    let mut device_expected: Vec<String> =
-        DEVICE_SMOKE_FIXTURES.iter().map(|s| s.to_string()).collect();
+    let mut device_expected: Vec<String> = DEVICE_SMOKE_FIXTURES
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     device_expected.sort();
     if device_fixtures != device_expected {
         findings.push(format!(
