@@ -78,7 +78,7 @@ in `rfcs/done/`.
 
 ## Phase IV — identity for what users receive
 
-**State.** scheduled
+**State.** shipped
 **Properties.** C
 **RFCs.** 066
 
@@ -90,6 +90,25 @@ every real channel, so it precedes the channel.
 phase **below** the estimate at the end of this file: the six `.crate` files users install are
 reproducible from the tag, six of six, and no gate needs the network to say so. RFC 066 is the
 design.
+
+**How this phase reached `shipped`, and why the word lands at the cut rather than at publication.**
+RFC 066 is implemented in `0.30.0`: the six `.crate` files have two recorded SHA-256 digests each,
+`cargo xtask published-identity --check` recomputes all twelve offline, and `doc-currency` requires
+a released-and-published entry to carry exactly one identity block — so the anchor now covers what
+users receive and not only what this project archives, which is this phase's own sentence. The
+mechanism is demonstrated on a release that is already published: `0.29.1`'s block was recorded
+retroactively and all twelve of its digests were reproduced independently.
+
+**What is not yet true at the cut commit is `0.30.0`'s own block**, which cannot exist before the
+crates are published. Phase III's paragraph above says publication is what took *it* to `shipped`,
+and that is no longer how the state is determined: RFC 053's **Amendment 2** (`0.29.0` item C) and
+**Amendment 3** (`0.30.0`) made a `scheduled` phase fail once every RFC it names resolves under
+`rfcs/done/`, so the state is now read off the design's folder, which moves at the cut. Phase III
+sat `scheduled` with RFC 064 already in `rfcs/done/` on 2026-12-08 on a green tree, because the
+clause did not exist yet. **The word therefore records that the design landed, not that the current
+release's artifacts are identified** — a narrower claim than this file made before those amendments,
+and one worth a mechanism rather than this paragraph. Recorded for a later scope; `0.30.0`'s cut
+plan §7.2 is the disclosure.
 
 ## Phase V — the channel
 
@@ -103,11 +122,23 @@ Through the user's own package manager and their own trust root.
 
 **State.** deferred
 **Properties.** B, C
-**RFCs.** —
+**RFCs.** 066
 
 The conformance corpus and the gates become something a user or their auditor can run against
 the artifact they received. Properties B and C completed: a solver whose claims the user can
 check without trusting us.
+
+**RFC 066 lands one piece of this and the phase stays `deferred`.** The piece: the six `.crate`
+files users install carry two recorded SHA-256 digests each, in the released `CHANGELOG.md` entry,
+which a stranger checks with `sha256sum` and `tar` alone — no trust in this project and no clone of
+it. What remains is the phase: the **conformance corpus** and the **gates** are not outward.
+`cargo xtask published-identity --check` is the convenient way to verify the digests and `xtask` is
+`publish = false`, so running the gate still means cloning; the corpus is not reachable from a
+published artifact at all. **`deferred` is the accurate state** — `phase_rfc_findings` leaves it
+unconstrained precisely so a phase can name what landed without claiming to be scheduled — and
+this field names RFC 066 because `governing_scoping_findings` asks the reverse question and the
+answer is yes: part of this phase landed. RFC 066's own `Governing scoping` field says §2 of it is
+*one instance* of this phase and not the phase, which is the same claim from the other side.
 
 Phases I and II are not prerequisites for each other and Phase I needs nothing. **Phase V** is the
 half with standing obligations. Phase IV was called expensive here until 2026-12-10, when it was

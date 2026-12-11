@@ -138,6 +138,15 @@ crates are published. The architect measured the gate that makes forgetting it i
      question from whether the gate demands it.
    - **`CHANGELOG.md`'s heading gains its date and title** (§3). The `**Release status:**` line does
      not move.
+   - **`rfcs/destination-sequence.md`'s Phase VI gains `**RFCs.** 066`**, state unchanged at
+     `deferred`. **A sixth part, added during execution**, because §6.0's claim that
+     `governing_scoping_findings` creates no obligation was false — see §6.0, which now records the
+     finding, the bad search behind it, and why the fix names the RFC back rather than moving the
+     prose. Phase IV also gains a *How this phase reached `shipped`* paragraph, matching the
+     convention Phase III's body already sets, and recording that under RFC 053 Amendments 2 and 3
+     the state is read off the design's folder rather than off publication — measured: Phase III sat
+     `scheduled` with RFC 064 already in `rfcs/done/` on 2026-12-08 on a green tree, because the
+     clause did not exist yet.
    Then `cargo xtask check` — **real exit status, captured directly, never read off a pipe** — 21
    summary lines and no more than the two baseline near-misses.
 2. **`cargo xtask release-gate --intended-tag 0.30.0`** on a clean tree. Record the evidence path.
@@ -246,9 +255,27 @@ current-facing records RFC 047's properties as met or unmet:
 Neither is a status claim. **So no step is owed for property C's state**, and §7.2 is where the
 claim that Phase IV is shipped is examined instead.
 
-`governing_scoping_findings` also creates **no** obligation: it applies to files under `rfcs/done/`
-whose `Governing scoping` field names a Phase, and RFC 066's field
-(`rfcs/accepted/066-…:11`) names **RFC 047 property C**, no phase at all.
+**`governing_scoping_findings` — this plan's claim here was false, and the cut found it.** The claim
+was that the check creates no obligation because RFC 066's `Governing scoping` field names *"RFC 047
+property C, no phase at all"*. It names **two phases**: the field's last sentence reads
+*"`rfcs/destination-sequence.md`'s **Phase IV** moves to `scheduled` naming this RFC …; **Phase VI
+stays `deferred`** — §2 of this RFC is one instance of it and not the phase."* The check's
+conjunction is *the sequence file's path **and** a phase numeral*, both present, so moving RFC 066
+into `rfcs/done/` produced a real finding: *"names Phase VI, but … Phase VI RFCs field holds `—`,
+not 66"*. **The error was reading the field's first sentence and calling the search done** — an
+absence claim with the wrong search behind it, in a plan whose whole method is to re-derive rather
+than assume.
+
+**Resolved by answering the gate's question rather than relocating the prose that tripped it.** The
+check asks the reverse of `phase_rfc_findings`: this RFC says a phase governs part of its work, so
+does that phase name it back? For Phase VI the answer is yes — Phase VI is *"the gates become
+something a user or their auditor can run against the artifact they received"*, and RFC 066's
+digests are checkable with `sha256sum` and `tar` alone, with no clone. So **Phase VI's `RFCs.` field
+becomes `066` and its state stays `deferred`**, which `phase_rfc_findings` leaves unconstrained
+exactly so a phase can record what landed without claiming to be scheduled; a paragraph there now
+states which piece landed and that the corpus and the gates are still not outward. Moving the
+sentence out of RFC 066's field would have silenced a correct gate by relocating prose, which is the
+disclaimer-instead-of-a-fix shape this project removes.
 
 ### 6.1 The derived set
 

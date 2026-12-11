@@ -1,6 +1,6 @@
 # RFC 066 - An Artifact A Stranger Can Check
 
-**Status.** Accepted (design frozen 2026-12-10)
+**Status.** Implemented (v0.30.0). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule.
 
 **Design approval.** Project owner authorized this scope and its slices on 2026-12-10
 ("Yes. Authorized."); the architect froze the design on the measurements in §7, two of which

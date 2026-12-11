@@ -2833,14 +2833,19 @@ fn governing_scoping_phase_numerals(field: &str) -> Vec<String> {
 /// numeral, and what that phase's `RFCs.` field actually holds.
 ///
 /// **Coverage, measured rather than assumed from the handoff that scoped
-/// this:** of the 24 `rfcs/done/` files carrying a `Governing scoping`
-/// field, **two** name `rfcs/destination-sequence.md` and a phase
-/// numeral in that field — RFC 054 (`Phase II`) and RFC 058 (`Phase
-/// III`) — not the one the scoping handoff's own fact table stated
-/// before this was implemented. An RFC that takes a phase's work without
-/// declaring it in `Governing scoping` stays invisible to this check,
-/// because nothing connects them; this does not assert "all phase claims
-/// are now asserted."
+/// this:** of the **27** `rfcs/done/` files carrying a `Governing
+/// scoping` field, **four** name `rfcs/destination-sequence.md` and a
+/// phase numeral in that field — RFC 054 (`Phase II`), RFC 058 (`Phase
+/// III`), RFC 064 (`Phase III`) and RFC 066 (`Phase IV` **and** `Phase
+/// VI`, the first field to name two) — not the one the scoping handoff's
+/// own fact table stated before this was implemented. The figures were
+/// `24` and `two` when this was written and both had gone stale by two
+/// releases; the companion unit test pins the count, which is what
+/// forced them to be re-measured at the `0.30.0` cut rather than read
+/// off this comment. An RFC that takes a phase's work without declaring
+/// it in `Governing scoping` stays invisible to this check, because
+/// nothing connects them; this does not assert "all phase claims are now
+/// asserted."
 ///
 /// Architect review 151 N2: there is a second invisible class, and it is
 /// the reason the figure above is "two of the three declarations in the
@@ -5068,7 +5073,7 @@ mod tests {
     /// drift. `cargo xtask check` does not run the test suite, so the
     /// release gate is where it surfaced.
     #[test]
-    fn governing_scoping_findings_examines_exactly_three_rfcs_on_the_real_tree_and_is_clean() {
+    fn governing_scoping_findings_examines_exactly_four_rfcs_on_the_real_tree_and_is_clean() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .expect("xtask's manifest dir has a parent")
@@ -5092,7 +5097,10 @@ mod tests {
                     .is_some_and(|field| !governing_scoping_phase_numerals(&field).is_empty())
             })
             .count();
-        assert_eq!(examined, 3, "expected RFC 054, RFC 058 and RFC 064 only");
+        assert_eq!(
+            examined, 4,
+            "expected RFC 054, RFC 058, RFC 064 and RFC 066 only"
+        );
 
         let findings = governing_scoping_findings(&files, &phases);
         assert!(findings.is_empty(), "{findings:?}");
