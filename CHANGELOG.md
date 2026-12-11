@@ -11,9 +11,13 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.30.0] — 2026-12-11 — What you installed, and how to check it
+## [0.30.1] — unreleased
 
 **Release status:** unreleased
+
+## [0.30.0] — 2026-12-11 — What you installed, and how to check it
+
+**Release status:** released (tagged 2026-12-11, distributed 2026-12-11); published to crates.io
 
 **`loeres --version` and `loeres -V` now print the version you installed, instead of exiting `2`
 with `clap`'s own "unexpected argument" error.** The flag was never decided and never documented —
@@ -66,12 +70,37 @@ a publishable crate's `tests/` may contain a quote immediately followed by `..`,
 root, checked with no string-literal or quote-parity reasoning at all. An *absolute* literal leaves
 the package root by replacing the path rather than climbing out of it (`Path::join` discards its
 receiver), which no `..` scan can see; C1 and its class are relative, and that is the class this
-closes. `loeres-cli`'s own `.crate` cannot yet be built to re-run the C1 measurement against the
-fix — `0.30.0` is not published, so `cargo package` still exits `101` on an unresolvable internal
-dependency — so the proof used the packaged file set instead (19 paths now, two of them the new
-fixtures): copied into a fresh empty directory, with the copy's manifest hand-edited to repoint its
-three internal dependencies at local paths in place of the version requirements a real packaging
-would write. `cargo test` there passes every test target.
+closes. At the cut, `loeres-cli`'s own `.crate` could not be built to re-run the C1 measurement
+against the fix — `0.30.0` was not published yet, so `cargo package` exited `101` on an
+unresolvable internal dependency — so the proof used the packaged file set instead (19 paths now,
+two of them the new fixtures): copied into a fresh empty directory, with the copy's manifest
+hand-edited to repoint its three internal dependencies at local paths in place of the version
+requirements a real packaging would write. `cargo test` there passed every test target.
+
+**The proof RFC 066 §5 item 6 actually asks for ran at publication, on the artifact itself.** That
+item requires `cargo test` inside an extraction of the published `.crate`, which §7.1 of the same
+RFC measured impossible before publication; Amendment 1 moved it to the publication step rather
+than weakening it. On 2026-12-11 the published `loeres-cli` `.crate` was downloaded, its SHA-256
+checked against the registry index, and extracted into an empty directory. `cargo test` there gave
+real exit `0`: five test targets, 40 passed, 0 failed — including the two `door_chapter` tests that
+gave `0 passed; 2 failed` from `0.29.1`'s package. The item is closed, and the class it belongs to
+is held by the `published-metadata` clause above rather than by this measurement.
+
+**Published artifact identity.** RFC 066 S1. Two SHA-256 digests per published crate, measured on
+2026-12-11 from a checkout of this tag, packaged with cargo 1.100.1: the package digest (the
+`.crate` file a `cargo install` or registry download receives) and the content digest (the
+manifest of `sha256  path` lines over every extracted file, sorted bytewise by path, with the
+`<name>-<version>/` root prefix stripped). `cargo xtask published-identity --check` reproduces
+both from this same tag.
+
+| crate | package SHA-256 | content SHA-256 |
+| --- | --- | --- |
+| `loeres` | `bb4b9eb60905980bd1b49f5b5bcf8efff28f15e1d1c5ca494a6d21fcf4e7a139` | `ae59303ec0e0c2c313d5888d8d327d93a0b127456296086db14e1003648a0429` |
+| `loeres-backend-static` | `343caf61c407e946c6b1f611a8791c9f94788aeb48357c40ba5f1ba7491dd72c` | `4bd09a264f71e9b9b6b32b74d4a2cf17a5b24f3529d46d7bf4748e05d218c268` |
+| `loeres-backend-std` | `8842c74cfc2b862c938408c8702d693db33cc395b5e71351bb6a3bd8423d19cf` | `5af7a8d0ea614c6646900479c0d23f0aa40c565573f958b1329165d4b5870939` |
+| `loeres-device` | `85dd55e07c9329d30d3c75496325692fca5bb4065e21025dba79457f3d142568` | `2cd53e3104111f3caf91b021bb36d443292fad0f41edd134a637d30186f145e3` |
+| `loeres-cluster` | `3d7d87c816853b2bfd096672bd6fb12afddeec4491ac539adcd0fc0c4529a921` | `1e8e3f3894913c784e164d5aa66d6582e34d5b53aedd66b91667c822fb0cf725` |
+| `loeres-cli` | `141c1d509a7f3c6219bbd89cbfa6d788e1987541f24ed35cf51f860facf54540` | `b0659355a95da256a519e6e05de3901b66daa82439d494874f8f76eaecb388e3` |
 
 ## [0.29.1] — 2026-12-10 — What the door prints, and where it leads
 

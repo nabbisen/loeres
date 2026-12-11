@@ -10,8 +10,8 @@
 **Primary change theme:** Convert second-architect feedback into requirements-level constraints while avoiding premature implementation design.
 
 > **Release currency metadata.**
-> This tree: **0.30.0**.
-> Last reconciled repository release: **0.29.1**.
+> This tree: **0.30.1**.
+> Last reconciled repository release: **0.30.0**.
 > Implemented scope: **RFCs 001-046, 048-066**.
 >
 > The implemented baseline includes the core contracts, static storage and the
