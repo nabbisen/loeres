@@ -138,21 +138,29 @@ sha256sum loeres-X.Y.Z.crate
 ```
 
 — substituting the released `X.Y.Z`. That value should equal the **package**
-SHA-256 recorded in that release's own `CHANGELOG.md` entry. A second form
-reproduces the same value without downloading the crate at all, by fetching
-its sparse-index entry and reading the `cksum` field for the released
-version:
+SHA-256 recorded in that release's own `CHANGELOG.md` entry. **This proves
+the bytes you have in hand match the record** — it says nothing about
+whether the registry still serves those same bytes to the next person who
+downloads them.
+
+A second form reproduces the same *value* without downloading the crate at
+all, by fetching its sparse-index entry and reading the `cksum` field for
+the released version:
 
 ```text
 curl -s https://index.crates.io/lo/er/loeres | grep '"vers":"X.Y.Z"'
 ```
 
 — substituting the released `X.Y.Z` for the line to read. That `cksum`
-should equal the same **package** SHA-256. This command reproduces
-`published-identity --against-registry`'s own assertion for one crate; it is
-a convenience that confirms what this project already asserted, not a
-second authority, and it says nothing about whether the registry still
-serves those bytes later (RFC 066 §2.6).
+should equal the same **package** SHA-256. **This is a different assurance
+from the first form, not a second way to the same one**: it proves the
+*registry's own claim* matches this project's record, and says nothing
+about any file you have — running only this form, without having
+downloaded anything, confirms what the registry says, not what you
+received. This command reproduces `published-identity --against-registry`'s
+own assertion for one crate; it is a convenience that confirms what this
+project already asserted, not a second authority, and it says nothing about
+whether the registry still serves those bytes later (RFC 066 §2.6).
 
 The **content** digest is the cross-environment identity two different
 cargo versions agree on even when their `.crate` bytes do not. Its reader

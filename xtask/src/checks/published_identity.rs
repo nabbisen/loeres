@@ -316,11 +316,24 @@ pub(crate) fn changelog_version_section(source: &str, version: &str) -> Option<S
 /// row: the house style (RFC 066 §7.4's own table) puts one blank line between
 /// the lead sentence and the table, so "up to the next blank line" alone would
 /// cut the block off before its rows.
+///
+/// Only a marker occurrence that starts its own line counts as a block
+/// (architect review 170 N4). `0.30.2`'s own `CHANGELOG.md` entry quotes the
+/// marker mid-sentence inside a code span, to describe the error message a
+/// reader used to get; a `find`-only scan counted that quotation as a
+/// second block, so the post-release commit of this very release would have
+/// failed `doc-currency` on a defect already in the tree -- exactly F23's
+/// shape, a mention satisfying a count meant to see only the real thing.
 pub(crate) fn published_artifact_identity_blocks(section: &str) -> Vec<&str> {
     let mut blocks = Vec::new();
     let mut offset = 0;
     while let Some(relative) = section[offset..].find(PUBLISHED_ARTIFACT_IDENTITY_MARKER) {
-        let start = offset + relative + PUBLISHED_ARTIFACT_IDENTITY_MARKER.len();
+        let marker_start = offset + relative;
+        if !marker_starts_a_line(section, marker_start) {
+            offset = marker_start + PUBLISHED_ARTIFACT_IDENTITY_MARKER.len();
+            continue;
+        }
+        let start = marker_start + PUBLISHED_ARTIFACT_IDENTITY_MARKER.len();
         let mut search_from = start;
         let end = loop {
             match section[search_from..].find("\n\n") {
@@ -340,6 +353,19 @@ pub(crate) fn published_artifact_identity_blocks(section: &str) -> Vec<&str> {
         offset = end;
     }
     blocks
+}
+
+/// True when the `PUBLISHED_ARTIFACT_IDENTITY_MARKER` occurrence starting at
+/// byte `marker_start` of `section` begins its own line (only whitespace, if
+/// anything, precedes it on that line) -- as `paragraph_states_newest_published`
+/// (`doc_currency.rs`) reads its own lead as a prefix rather than searching
+/// for it as a substring anywhere in the text.
+fn marker_starts_a_line(section: &str, marker_start: usize) -> bool {
+    let line_start = section[..marker_start]
+        .rfind('\n')
+        .map(|index| index + 1)
+        .unwrap_or(0);
+    section[line_start..marker_start].trim().is_empty()
 }
 
 /// Every well-formed `| \`name\` | \`package\` | \`content\` |` row in a block, in
@@ -799,5 +825,47 @@ Trailing prose, not part of the block.
     fn select_version_line_is_none_for_an_absent_version() {
         let index = "{\"vers\":\"0.29.1\",\"cksum\":\"one\"}\n";
         assert!(select_version_line(index, "9.9.9").is_none());
+    }
+
+    /// Architect review 170 N4: `0.30.2`'s own `CHANGELOG.md` entry quotes
+    /// the marker mid-sentence inside a code span, to describe the error
+    /// message a reader used to get. A `find`-only scan counted that
+    /// quotation as a second block; only a marker that starts its own
+    /// line counts now, so the quoted mention is skipped and the one real
+    /// block is still found.
+    #[test]
+    fn published_artifact_identity_blocks_skips_a_mid_line_quoted_mention() {
+        let section = "Some prose quoting \
+            `` `## [0.30.2]`'s entry carries no `**Published artifact identity.**` block to \
+            compare against ``, which is just an error message, not a block.\n\n\
+            **Published artifact identity.** The real block.\n\n\
+            | crate | package SHA-256 | content SHA-256 |\n\
+            | --- | --- | --- |\n\
+            | `loeres` | `aa` | `bb` |\n";
+        let blocks = published_artifact_identity_blocks(section);
+        assert_eq!(blocks.len(), 1, "{blocks:?}");
+        assert!(blocks[0].contains("The real block."), "{blocks:?}");
+    }
+
+    #[test]
+    fn published_artifact_identity_blocks_still_counts_two_real_blocks() {
+        let section = "**Published artifact identity.** First.\n\n\
+            | crate | package SHA-256 | content SHA-256 |\n\
+            | --- | --- | --- |\n\
+            | `loeres` | `aa` | `bb` |\n\n\
+            **Published artifact identity.** Second.\n\n\
+            | crate | package SHA-256 | content SHA-256 |\n\
+            | --- | --- | --- |\n\
+            | `loeres` | `cc` | `dd` |\n";
+        let blocks = published_artifact_identity_blocks(section);
+        assert_eq!(blocks.len(), 2, "{blocks:?}");
+    }
+
+    #[test]
+    fn published_artifact_identity_blocks_finds_none_in_prose_only_mentions() {
+        let section = "This paragraph only quotes \
+            `**Published artifact identity.**` inside a code span, never as \
+            its own line, so it names no block at all.\n";
+        assert!(published_artifact_identity_blocks(section).is_empty());
     }
 }

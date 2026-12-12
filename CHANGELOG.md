@@ -106,8 +106,9 @@ deleted, with a pointer naming the function and test that closed it, dated to th
 
 **A deferral cannot survive a cycle without a person having re-read it.** RFC 068 S6.
 `doc-currency` now finds the newest `rfcs/handoffs/post-*-scope/` directory, sorted by its own
-version, and asserts it names every row of `rfcs/deferral-register.md` (bare `Dn` or range
-`Dx-Dy`) and that each row's `Confirmed` cell equals that document's own cycle — failing closed,
+version, and asserts it names every row of `rfcs/deferral-register.md`, each as its own bare
+token (`D4`; architect review 170 N1 withdrew the range form `D5-D13`, below), and that each
+row's `Confirmed` cell equals that document's own cycle — failing closed,
 citing RFC 063's zero-files-walked-and-passed precedent, if no directory matches the naming
 convention at all. Rule 1 of the register (no tracked document defers work by prose alone) is
 deliberately **not** mechanized: that would need a gate reading deferral language, a phrase
@@ -126,6 +127,56 @@ strengthening condition implemented as the whole test can silently replace what 
 corrupting the just-added D1 citation gives real exit `1` additionally naming D1 as missing;
 editing register row D1's `Confirmed` cell to a stale cycle gives real exit `1` naming both the
 wrong and the correct cycle. Both restored; back to the single D14 finding each time.
+
+**Architect review 170: No-Go on the cut, five findings with one common root cause.** Measured in
+a detached worktree, never the project tree: `git diff -- xtask/` added **0** test functions
+across every slice above, so every negative behaviour each one proved was a working-tree
+mutation that leaves nothing behind — nobody could re-run it, and nothing stopped the next edit
+from reopening it (N6). Three of the other four findings are exactly what one such test would
+have caught before it shipped; each is now also a test in the suite, not only a mutation proof.
+
+- **N1 — the range form let fourteen deferrals through on one token, unread.** One sentence,
+  `Rows D1-D14 are all deferred.`, took `doc-currency` to real exit `0` with zero findings, D14
+  included — measured over the document as it stood: 5 rows named individually, 8 resting only on
+  a range, 1 nowhere. RFC 068 Amendment 2 withdraws the range form and narrows §7's claim to what
+  the mechanism can actually hold: contact, by row, not reading. `scope_document_named_row_ids`
+  now recognises bare `Dn` only — a hyphen stays part of a token's extent rather than becoming a
+  separator, so `D1-D14` is one token that fails to parse and names nothing, rather than splitting
+  into the two bare ids either side of it.
+- **N2 — a cosmetic edit erased a row from both halves of the check.** Bolding `D14`'s id cell to
+  `**D14**`, in a file whose other cells already use bold, took the row out of the citation
+  requirement and the `Confirmed` check at once — real exit `0`, zero findings, including for the
+  one open finding this release was disclosing. `deferral_register_rows` now strips `*`, `` ` ``
+  and whitespace from the id cell before testing it.
+- **N3 — the corpus guard could not tell the two crates' corpora apart.** Both `loeres-cluster`
+  and `loeres-device` name their corpus test file `tests/conformance_smoke.rs`, so asserting only
+  that a command's output named that path could not detect a command that ran the *wrong* crate's
+  corpus under the *right* crate's banner. Measured: pointing the device guard's extracted command
+  at `loeres-cluster`'s own invocation still gave real exit `0`, `PASS` — the cluster corpus ran
+  twice and not one of the twenty device fixtures executed. `run_and_assert_corpus_command` now
+  also asserts the command's own `-p`/`--package` argument names the crate it is run for.
+- **N4 — this release's own entry would have broken the identity-block count at its own
+  publication.** `0.30.2`'s entry quotes the marker inside a code span, to show the error message
+  a reader used to get; `published_artifact_identity_blocks` counted that quotation as a second
+  block. Simulating this release's publication gave real exit `1`, `` `## [0.30.2]`'s entry
+  carries 2 `**Published artifact identity.**` blocks, not exactly one `` — the post-release commit
+  of the very release whose S5 retires F23's "mention satisfies a count" note, failing on that
+  same shape one function away. Only a marker that starts its own line now counts as a block.
+- **N5 — the chapter named two assurances as one.** `sha256sum <download>` proves the bytes a
+  reader has match the record; the sparse-index `cksum` proves the registry's own claim matches
+  the record and says nothing about any file the reader has. A reader who ran only the second form
+  could reasonably believe they had verified the file in front of them. Each form's paragraph in
+  `docs/src/verification.md` now states what it establishes.
+
+Every new check, parser and assertion this release adds now has a unit test asserting it fires on
+the defect it exists for, in addition to the mutation proofs below — `git diff -- xtask/` against
+this commit adds **25**. Four proof transitions, each mutation confirmed applied before the gate
+ran and confirmed restored after: editing the chapter's device or cluster line alone, each real
+exit `1` naming it; pointing the device guard's message at `loeres-cluster`'s own command, real
+exit `1` naming the missing `-p loeres-device`; and the original `--features banana` probe, still
+caught at real exit `1`. `cargo xtask check` real exit `0`, 21 summary lines, 2 near-miss
+citations; `cargo test --workspace --all-features` real exit `0`, 18 `test result:` lines, **929**
+passed, 0 failed; `fmt`, `clippy` and `check-public-api` each real exit `0`; property F empty.
 
 ## [0.30.1] — 2026-12-12 — What you can finish checking yourself
 

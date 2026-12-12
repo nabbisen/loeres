@@ -183,12 +183,15 @@ fn device_feature_guard_findings() -> Vec<String> {
     // instead of a second hardcoded copy of it, is what gives this gate an
     // independent source: an edited command is the one that runs, so an
     // edited command that cannot run is what makes this fail.
-    findings.extend(run_and_assert_corpus_command(&command));
+    findings.extend(run_and_assert_corpus_command(&command, "loeres-device"));
 
     // Review 168 N8/R1: the cluster side has no message to extract a command
     // from, but the chapter's cluster line must equal some invocation this
     // gate actually runs -- so run the one `CLUSTER_GUARD_COMMAND` names.
-    findings.extend(run_and_assert_corpus_command(CLUSTER_GUARD_COMMAND));
+    findings.extend(run_and_assert_corpus_command(
+        CLUSTER_GUARD_COMMAND,
+        "loeres-cluster",
+    ));
 
     findings
 }
@@ -203,29 +206,74 @@ fn device_feature_guard_findings() -> Vec<String> {
 /// interface (RFC 068 §13): a future cargo changing it fails this loudly,
 /// for no defect of ours, and the fix is this one string -- not accepting a
 /// second shape, which would reopen the hole.
+///
+/// It is **not** crate-specific: both `loeres-cluster` and `loeres-device`
+/// name their corpus test file `tests/conformance_smoke.rs`, so this line
+/// alone cannot tell a run of one crate's corpus from a run of the other's
+/// (architect review 170 N3). `corpus_command_findings` below asserts the
+/// crate separately, from the command's own `-p` argument.
 const CORPUS_TEST_TARGET_LINE: &str = "Running tests/conformance_smoke.rs";
 
 /// Runs `command` (its text split on whitespace, leading `cargo` dropped)
-/// and asserts it exits `0`, with a non-zero `passed` count, **and** that
-/// its output actually names the corpus's own test target -- shared by the
-/// device (extracted) and cluster (fixed) invocations so both are held to
-/// the same standard, with no count hardcoded for either. The third
-/// assertion is RFC 068 S3: a coordinated edit of both the chapter's line
-/// and the guard's message to another *working* `loeres-device` command
-/// (`cargo test -p loeres-device --lib`) satisfied the first two
-/// assertions, running 10 tests and none of the twenty fixtures -- measured
-/// in architect review 169 §3.
-fn run_and_assert_corpus_command(command: &str) -> Vec<String> {
+/// and delegates to `corpus_command_findings`, which holds the actual
+/// assertions and is kept pure (no subprocess) so it can be unit-tested
+/// against a synthetic `status`/`output` without spawning `cargo`.
+fn run_and_assert_corpus_command(command: &str, expected_crate: &str) -> Vec<String> {
     let mut args: Vec<&str> = command.split_whitespace().collect();
     if args.first() == Some(&"cargo") {
         args.remove(0);
     }
-    let mut findings = Vec::new();
     let (status, output) = run_cargo(&args);
+    corpus_command_findings(command, expected_crate, status, &output)
+}
+
+/// Asserts `command` exits `0`, with a non-zero `passed` count, that its
+/// output actually names the corpus's own test target, **and** that
+/// `command` itself names `expected_crate` via `-p`/`--package` -- shared
+/// by the device (extracted) and cluster (fixed) invocations so both are
+/// held to the same standard, with no count hardcoded for either.
+///
+/// The third assertion (`CORPUS_TEST_TARGET_LINE`) is RFC 068 S3: a
+/// coordinated edit of both the chapter's line and the guard's message to
+/// another *working* `loeres-device` command (`cargo test -p loeres-device
+/// --lib`) satisfied exit status and passed count alone, running 10 tests
+/// and none of the twenty fixtures -- measured in architect review 169 §3.
+///
+/// The fourth (the crate check) is architect review 170 N3: because both
+/// crates' corpora share the filename `tests/conformance_smoke.rs`, the
+/// third assertion alone cannot tell them apart. Pointing the *device*
+/// site at a command that actually runs `loeres-cluster`'s corpus still
+/// printed `CORPUS_TEST_TARGET_LINE` and a non-zero passed count -- the
+/// cluster corpus running under the device's own banner, with none of the
+/// twenty device fixtures ever executing, and nothing here noticed. The
+/// crate check reads the command's own `-p`/`--package` argument rather
+/// than searching the command text as a substring, so a crate name that is
+/// merely a prefix of another (there is no such pair in this project today,
+/// but the check must not assume there never will be) cannot satisfy it.
+fn corpus_command_findings(
+    command: &str,
+    expected_crate: &str,
+    status: Option<i32>,
+    output: &str,
+) -> Vec<String> {
+    let mut findings = Vec::new();
+    let args: Vec<&str> = command.split_whitespace().collect();
+    let names_expected_crate = args
+        .iter()
+        .position(|arg| *arg == "-p" || *arg == "--package")
+        .and_then(|index| args.get(index + 1))
+        .is_some_and(|crate_name| *crate_name == expected_crate);
+    if !names_expected_crate {
+        findings.push(format!(
+            "`{command}` does not pass `-p {expected_crate}` -- this corpus run is supposed to \
+             prove {expected_crate}'s corpus ran, and the command names a different crate or \
+             none at all (RFC 068 S3 / architect review 170 N3)"
+        ));
+    }
     if status != Some(0) {
         findings.push(format!("`{command}` exited {status:?}, expected Some(0)"));
     }
-    match passed_count(&output) {
+    match passed_count(output) {
         Some(0) | None => findings.push(format!(
             "`{command}` did not report a non-zero passed count: {}",
             output
@@ -1809,6 +1857,139 @@ impl CategorySummary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const DEVICE_OK_OUTPUT: &str = "     Running tests/conformance_smoke.rs \
+        (target/debug/deps/conformance_smoke-abc123)\n\n\
+        test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; \
+        finished in 0.02s\n";
+
+    const CLUSTER_OK_OUTPUT: &str = "     Running tests/conformance_smoke.rs \
+        (target/debug/deps/conformance_smoke-def456)\n\n\
+        test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; \
+        finished in 0.03s\n";
+
+    const LIB_DRIFT_OUTPUT: &str = "     Running unittests src/lib.rs \
+        (target/debug/deps/loeres_device-abc123)\n\n\
+        test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; \
+        finished in 0.01s\n";
+
+    #[test]
+    fn corpus_command_findings_is_silent_on_a_real_device_run() {
+        let findings = corpus_command_findings(
+            "cargo test -p loeres-device --features owned-arrays --test conformance_smoke",
+            "loeres-device",
+            Some(0),
+            DEVICE_OK_OUTPUT,
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn corpus_command_findings_is_silent_on_a_real_cluster_run() {
+        let findings = corpus_command_findings(
+            "cargo test -p loeres-cluster --test conformance_smoke",
+            "loeres-cluster",
+            Some(0),
+            CLUSTER_OK_OUTPUT,
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    /// Architect review 169 R3: a working `loeres-device` command that
+    /// does not run the corpus (`--lib`, 10 unrelated library tests) must
+    /// still fail -- on the test-target line, since the command does name
+    /// `-p loeres-device` correctly.
+    #[test]
+    fn corpus_command_findings_catches_the_lib_drift() {
+        let findings = corpus_command_findings(
+            "cargo test -p loeres-device --lib",
+            "loeres-device",
+            Some(0),
+            LIB_DRIFT_OUTPUT,
+        );
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("names no `Running tests/conformance_smoke.rs` line"),
+            "{findings:?}"
+        );
+    }
+
+    /// Architect review 170 N3: both crates' corpora share the filename
+    /// `tests/conformance_smoke.rs`, so a command that genuinely runs
+    /// `loeres-cluster`'s own 28-fixture corpus -- real exit `0`, a
+    /// non-zero passed count, and the exact `CORPUS_TEST_TARGET_LINE` --
+    /// must still fail when it is asked to stand in for `loeres-device`'s
+    /// corpus, because it does not name `-p loeres-device`.
+    #[test]
+    fn corpus_command_findings_catches_cross_crate_drift() {
+        let findings = corpus_command_findings(
+            "cargo test -p loeres-cluster --test conformance_smoke",
+            "loeres-device",
+            Some(0),
+            CLUSTER_OK_OUTPUT,
+        );
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("does not pass `-p loeres-device`"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn corpus_command_findings_accepts_the_long_form_package_flag() {
+        let findings = corpus_command_findings(
+            "cargo test --package loeres-device --features owned-arrays --test conformance_smoke",
+            "loeres-device",
+            Some(0),
+            DEVICE_OK_OUTPUT,
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn corpus_command_findings_catches_a_missing_package_flag() {
+        let findings = corpus_command_findings(
+            "cargo test --test conformance_smoke",
+            "loeres-device",
+            Some(0),
+            DEVICE_OK_OUTPUT,
+        );
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("does not pass `-p loeres-device`"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn corpus_command_findings_catches_a_nonzero_exit() {
+        let findings = corpus_command_findings(
+            "cargo test -p loeres-device --features owned-arrays --test conformance_smoke",
+            "loeres-device",
+            Some(101),
+            DEVICE_OK_OUTPUT,
+        );
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("exited Some(101)"), "{findings:?}");
+    }
+
+    #[test]
+    fn corpus_command_findings_catches_a_zero_passed_count() {
+        let zero_passed = "     Running tests/conformance_smoke.rs (...)\n\n\
+            test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; \
+            finished in 0.00s\n";
+        let findings = corpus_command_findings(
+            "cargo test -p loeres-device --features owned-arrays --test conformance_smoke",
+            "loeres-device",
+            Some(0),
+            zero_passed,
+        );
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("did not report a non-zero passed count"),
+            "{findings:?}"
+        );
+    }
 
     #[test]
     fn smoke_fixtures_parse_and_validate() {

@@ -1028,17 +1028,26 @@ fn check_roadmap_points_forward(errors: &mut Vec<String>) {
     let Some(source) = read_required(ROADMAP_PATH, errors) else {
         return;
     };
+    errors.extend(roadmap_points_forward_findings(&source));
+}
+
+/// The pure half of `check_roadmap_points_forward`, so the two-link
+/// assertion is unit-testable against synthetic text without touching
+/// `ROADMAP.md` on disk.
+fn roadmap_points_forward_findings(source: &str) -> Vec<String> {
+    let mut findings = Vec::new();
     for (path, label) in [
         ("rfcs/destination-sequence.md", "the destination sequence"),
         ("rfcs/deferral-register.md", "the deferral register"),
     ] {
         if !source.contains(path) {
-            errors.push(format!(
+            findings.push(format!(
                 "DOC: {ROADMAP_PATH} does not link `{path}` ({label}), which `## Current status` \
                  must point forward to rather than restate (RFC 068 S4)"
             ));
         }
     }
+    findings
 }
 
 /// `rfcs/deferral-register.md`'s own path.
@@ -1050,6 +1059,7 @@ const DEFERRAL_REGISTER_PATH: &str = "rfcs/deferral-register.md";
 /// matches `D<digits>` -- the register's five tables (§2-§5.1) share that
 /// shape even though the middle column count differs between them (the
 /// residuals table in §5 has no `why deferred` column).
+#[derive(Debug)]
 struct DeferralRow {
     id: String,
     confirmed: String,
@@ -1070,9 +1080,16 @@ fn deferral_register_rows(source: &str) -> Vec<DeferralRow> {
         let Some(first) = cells.first() else {
             continue;
         };
-        let is_row_id = first.len() > 1
-            && first.starts_with('D')
-            && first[1..].bytes().all(|byte| byte.is_ascii_digit());
+        // Architect review 170 N2: the id cell is normalised (bold markers,
+        // backticks, and whitespace stripped) before the `D<digits>` test,
+        // so that `**D14**` -- bold, in a file whose other cells already
+        // use bold -- is still read as the row `D14` rather than silently
+        // dropped from both halves of this check.
+        let normalized_id =
+            first.trim_matches(|byte: char| "*`".contains(byte) || byte.is_whitespace());
+        let is_row_id = normalized_id.len() > 1
+            && normalized_id.starts_with('D')
+            && normalized_id[1..].bytes().all(|byte| byte.is_ascii_digit());
         if !is_row_id {
             continue;
         }
@@ -1080,21 +1097,23 @@ fn deferral_register_rows(source: &str) -> Vec<DeferralRow> {
             continue;
         };
         rows.push(DeferralRow {
-            id: (*first).to_owned(),
+            id: normalized_id.to_owned(),
             confirmed: (*confirmed).to_owned(),
         });
     }
     rows
 }
 
-/// Every register-row ID a document names, either bare (`D4`) or as a range
-/// (`D5-D13`, naming `D5` through `D13` inclusive) -- the register's own
-/// `post-0.30.1-scope` document uses both forms, so a check that only
-/// recognised the bare form would report a false absence for every ID a
-/// range already covers. Tokens are bounded by non-alphanumeric,
-/// non-hyphen characters, so `D4` inside a longer word never matches, and a
-/// token is a candidate range only when its hyphen-separated halves are
-/// both exactly `D<digits>`.
+/// Every register-row ID a document names, as a bare token (`D4`) only. RFC
+/// 068 Amendment 2 withdrew the range form (`D5-D13`, naming `D5` through
+/// `D13` inclusive): one sentence, `Rows D1-D14 are all deferred.`, took
+/// this check to zero findings with no row actually read, so a range is no
+/// longer accepted at all -- the scope document now names every row
+/// individually. Tokens are bounded by non-alphanumeric, non-hyphen
+/// characters -- the hyphen stays part of a token's extent, not a
+/// separator, specifically so `D1-D14` is read as **one** token that fails
+/// `parse_d_id` and names nothing, rather than splitting into the two bare
+/// tokens `D1` and `D14` either side of it.
 fn scope_document_named_row_ids(source: &str) -> BTreeSet<String> {
     let is_token_byte = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
     let mut named = BTreeSet::new();
@@ -1111,19 +1130,8 @@ fn scope_document_named_row_ids(source: &str) -> BTreeSet<String> {
             end += 1;
         }
         let token = &source[start..end];
-        match token.split_once('-') {
-            Some((low, high)) => {
-                if let (Some(low_id), Some(high_id)) = (parse_d_id(low), parse_d_id(high)) {
-                    for number in low_id..=high_id {
-                        named.insert(format!("D{number}"));
-                    }
-                }
-            }
-            None => {
-                if parse_d_id(token).is_some() {
-                    named.insert(token.to_owned());
-                }
-            }
+        if parse_d_id(token).is_some() {
+            named.insert(token.to_owned());
         }
         index = end;
     }
@@ -1141,10 +1149,15 @@ fn parse_d_id(token: &str) -> Option<u32> {
 }
 
 /// RFC 068 S6: the newest scope document under `rfcs/handoffs/post-*-scope/`
-/// must name every row of `rfcs/deferral-register.md` (bare or by range),
-/// and each row's own `Confirmed` cell must equal that document's cycle --
-/// so a deferral cannot survive a cycle without a person having re-read it
-/// (RFC 068 §7). "Newest" is derived from the directory's own version,
+/// must name every row of `rfcs/deferral-register.md`, each as its own bare
+/// token (`D4`; RFC 068 Amendment 2 withdrew the range form `D5-D13`, since
+/// one sentence naming the full `D1-D14` span discharged all fourteen rows
+/// with none of them actually read -- architect review 170 N1), and each
+/// row's own `Confirmed` cell must equal that document's cycle. This proves
+/// *contact*, not reading -- a `sed` could bump every `Confirmed` cell at
+/// once -- so the claim is only that a deferral cannot survive a cycle
+/// unless both documents are edited for it, by row (RFC 068 §7, as narrowed
+/// by Amendment 2). "Newest" is derived from the directory's own version,
 /// sorted as a semver triple; a cycle that names its directory differently
 /// would silently become invisible to this check, so it **fails closed**
 /// when none matches rather than silently walking zero files and passing --
@@ -1203,7 +1216,31 @@ fn check_deferral_register_confirmed_this_cycle(errors: &mut Vec<String>) {
         return;
     };
     let named = scope_document_named_row_ids(&scope_source);
-    for row in deferral_register_rows(&register_source) {
+    let rows = deferral_register_rows(&register_source);
+    errors.extend(deferral_rows_confirmed_for_cycle(
+        &named,
+        &rows,
+        &cycle,
+        &scope_path,
+    ));
+}
+
+/// The comparison half of `check_deferral_register_confirmed_this_cycle`,
+/// pulled out from the directory scan so it can be unit-tested against
+/// synthetic rows without touching the filesystem. **Both branches are
+/// independent and must be checked separately** (architect review 170
+/// N1 / RFC 068 §9 proof 10's own precedent, RFC 064 A1.2): a row named but
+/// `Confirmed` for the wrong cycle, and a row not named at all, are two
+/// different defects, and a test that only ever exercises one could not
+/// tell a mechanism that checks both from one that checks only one.
+fn deferral_rows_confirmed_for_cycle(
+    named: &BTreeSet<String>,
+    rows: &[DeferralRow],
+    cycle: &str,
+    scope_path: &str,
+) -> Vec<String> {
+    let mut errors = Vec::new();
+    for row in rows {
         if !named.contains(&row.id) {
             errors.push(format!(
                 "DEFERRAL: {scope_path} does not name row `{}` of {DEFERRAL_REGISTER_PATH} \
@@ -1219,6 +1256,7 @@ fn check_deferral_register_confirmed_this_cycle(errors: &mut Vec<String>) {
             ));
         }
     }
+    errors
 }
 
 // ---------------------------------------------------------------------------
@@ -3712,18 +3750,21 @@ fn table_symmetry_findings(directories: &[String], label: &str, table: &str) -> 
 
 #[cfg(test)]
 mod tests {
+    use super::published_identity;
     use super::{
-        BTreeSet, DOCUMENTATION_CONVENTION_CITATIONS, DestinationPhase, changelog_marks_released,
-        citation_findings, current_before_historical, governing_scoping_field,
-        governing_scoping_findings, governing_scoping_phase_numerals, implemented_scope_at,
-        import_model_findings, index_status_matches, is_under_rfcs_done, major_minor,
-        newest_published_version, numbered_rfc_file, paragraph_states_newest_published,
-        parse_changelog_release_status, parse_design_freeze, parse_destination_phases,
-        parse_ordinary_apex_currency, phase_numeral_sequence_findings, phase_reference_findings,
-        phase_rfc_findings, phase_state_findings, readme_requirement_findings,
-        release_table_findings, render_scope, retired_conditional_prose_in, stale_phrases_in,
-        suitability_claim_docs, suitability_claim_findings_in, table_cell_findings_under,
-        table_findings_in,
+        BTreeSet, DOCUMENTATION_CONVENTION_CITATIONS, DeferralRow, DestinationPhase,
+        changelog_marks_released, check_fenced_block_claim, citation_findings,
+        current_before_historical, deferral_register_rows, deferral_rows_confirmed_for_cycle,
+        governing_scoping_field, governing_scoping_findings, governing_scoping_phase_numerals,
+        implemented_scope_at, import_model_findings, index_status_matches, is_under_rfcs_done,
+        major_minor, newest_published_version, numbered_rfc_file,
+        paragraph_states_newest_published, parse_changelog_release_status, parse_d_id,
+        parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
+        phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
+        phase_state_findings, readme_requirement_findings, release_table_findings, render_scope,
+        retired_conditional_prose_in, roadmap_points_forward_findings,
+        scope_document_named_row_ids, stale_phrases_in, suitability_claim_docs,
+        suitability_claim_findings_in, table_cell_findings_under, table_findings_in,
     };
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -5840,5 +5881,199 @@ mod tests {
         files.sort();
         files.dedup();
         assert_eq!(files.len(), 3, "{findings:?}");
+    }
+
+    /// Architect review 170 N1: RFC 068 Amendment 2 withdrew the range form.
+    /// One sentence naming `D1-D14` must satisfy **nothing** -- not even
+    /// the two bare ids at its ends -- because the hyphen keeps the whole
+    /// span as a single token that fails `parse_d_id`, rather than
+    /// splitting into two bare tokens either side of it.
+    #[test]
+    fn scope_document_named_row_ids_rejects_the_range_form() {
+        let named = scope_document_named_row_ids("Rows D1-D14 are all deferred.");
+        assert!(named.is_empty(), "{named:?}");
+    }
+
+    #[test]
+    fn scope_document_named_row_ids_still_accepts_bare_ids() {
+        let named = scope_document_named_row_ids("See D1, D4 and D14 for detail.");
+        assert_eq!(
+            named,
+            BTreeSet::from(["D1".to_owned(), "D4".to_owned(), "D14".to_owned()])
+        );
+    }
+
+    #[test]
+    fn scope_document_named_row_ids_does_not_match_d_inside_a_longer_word() {
+        let named = scope_document_named_row_ids("D14x and xD14 are not row ids.");
+        assert!(named.is_empty(), "{named:?}");
+    }
+
+    /// Architect review 170 N2: a bolded id cell, in a file whose other
+    /// cells already use bold, must still be read as the row -- not
+    /// silently dropped from both the citation check and the `Confirmed`
+    /// check.
+    #[test]
+    fn deferral_register_rows_recognizes_a_bolded_id() {
+        let source = "| # | item |\n|---|---|\n\
+                       | **D14** | an item | post-`0.30.1` |\n";
+        let rows = deferral_register_rows(source);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].id, "D14");
+        assert_eq!(rows[0].confirmed, "post-`0.30.1`");
+    }
+
+    #[test]
+    fn deferral_register_rows_still_recognizes_a_bare_id() {
+        let source = "| D4 | an item | post-`0.30.1` |\n";
+        let rows = deferral_register_rows(source);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].id, "D4");
+    }
+
+    #[test]
+    fn deferral_register_rows_ignores_a_non_row_line() {
+        let source = "| # | item |\n|---|---|\n| not a row | an item |\n";
+        assert!(deferral_register_rows(source).is_empty());
+    }
+
+    /// RFC 068 §9 proof 10 / RFC 064 A1.2's own lesson: a row not named,
+    /// and a row named but confirmed for the wrong cycle, are two
+    /// independent defects. Each is proven alone, and then together, so a
+    /// mechanism that only ever checked one of the two could not pass this.
+    #[test]
+    fn deferral_rows_confirmed_for_cycle_catches_an_unnamed_row() {
+        let named = BTreeSet::new();
+        let rows = vec![DeferralRow {
+            id: "D4".to_owned(),
+            confirmed: "post-`0.30.1`".to_owned(),
+        }];
+        let findings =
+            deferral_rows_confirmed_for_cycle(&named, &rows, "post-`0.30.1`", "scope.md");
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("does not name row `D4`"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn deferral_rows_confirmed_for_cycle_catches_a_stale_confirmed_cycle() {
+        let named = BTreeSet::from(["D4".to_owned()]);
+        let rows = vec![DeferralRow {
+            id: "D4".to_owned(),
+            confirmed: "post-`0.30.0`".to_owned(),
+        }];
+        let findings =
+            deferral_rows_confirmed_for_cycle(&named, &rows, "post-`0.30.1`", "scope.md");
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("is confirmed `post-`0.30.0``, not `post-`0.30.1``"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn deferral_rows_confirmed_for_cycle_catches_both_defects_independently() {
+        let named = BTreeSet::new();
+        let rows = vec![DeferralRow {
+            id: "D4".to_owned(),
+            confirmed: "post-`0.30.0`".to_owned(),
+        }];
+        let findings =
+            deferral_rows_confirmed_for_cycle(&named, &rows, "post-`0.30.1`", "scope.md");
+        assert_eq!(findings.len(), 2, "{findings:?}");
+    }
+
+    #[test]
+    fn deferral_rows_confirmed_for_cycle_is_silent_when_both_hold() {
+        let named = BTreeSet::from(["D4".to_owned()]);
+        let rows = vec![DeferralRow {
+            id: "D4".to_owned(),
+            confirmed: "post-`0.30.1`".to_owned(),
+        }];
+        let findings =
+            deferral_rows_confirmed_for_cycle(&named, &rows, "post-`0.30.1`", "scope.md");
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn parse_d_id_rejects_a_hyphenated_token() {
+        assert_eq!(parse_d_id("D14"), Some(14));
+        assert_eq!(parse_d_id("D1-D14"), None);
+        assert_eq!(parse_d_id("D"), None);
+        assert_eq!(parse_d_id("Dx"), None);
+    }
+
+    /// RFC 068 S4: `ROADMAP.md` must link both files, each checked
+    /// independently so a mechanism that only recognised one could not
+    /// pass this.
+    #[test]
+    fn roadmap_points_forward_findings_requires_both_links() {
+        let both = "See rfcs/destination-sequence.md and rfcs/deferral-register.md.";
+        assert!(roadmap_points_forward_findings(both).is_empty());
+
+        let only_sequence = "See rfcs/destination-sequence.md.";
+        let findings = roadmap_points_forward_findings(only_sequence);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("deferral-register.md"), "{findings:?}");
+
+        let only_register = "See rfcs/deferral-register.md.";
+        let findings = roadmap_points_forward_findings(only_register);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("destination-sequence.md"),
+            "{findings:?}"
+        );
+
+        let neither = "Nothing here.";
+        assert_eq!(roadmap_points_forward_findings(neither).len(), 2);
+    }
+
+    /// RFC 068 S1: the chapter's fenced reader commands are the asserted
+    /// copy of the `xtask` constants, following `check_sparse_index_url_documented`'s
+    /// precedent. Mutating the fence must fail naming the expected text;
+    /// the real constants, fenced correctly, must pass.
+    #[test]
+    fn check_fenced_block_claim_matches_the_real_identity_constants() {
+        let good = format!(
+            "```text\n{}\n```\n",
+            published_identity::PACKAGE_SHA256_DOWNLOAD_COMMAND
+        );
+        let mut errors = Vec::new();
+        check_fenced_block_claim(
+            &good,
+            "sha256sum loeres-",
+            published_identity::PACKAGE_SHA256_DOWNLOAD_COMMAND,
+            &mut errors,
+            "test",
+        );
+        assert!(errors.is_empty(), "{errors:?}");
+
+        let mutated = "```text\nsha256sum loeres-X.Y.Z.tar.gz\n```\n";
+        let mut errors = Vec::new();
+        check_fenced_block_claim(
+            mutated,
+            "sha256sum loeres-",
+            published_identity::PACKAGE_SHA256_DOWNLOAD_COMMAND,
+            &mut errors,
+            "test",
+        );
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].contains("does not match"), "{errors:?}");
+    }
+
+    #[test]
+    fn check_fenced_block_claim_fails_closed_when_no_fence_matches_the_anchor() {
+        let mut errors = Vec::new();
+        check_fenced_block_claim(
+            "no fenced block here at all",
+            "sha256sum loeres-",
+            "irrelevant",
+            &mut errors,
+            "test",
+        );
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].contains("names no fenced block"), "{errors:?}");
     }
 }
