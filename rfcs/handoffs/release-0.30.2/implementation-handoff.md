@@ -250,3 +250,120 @@ it, a reader verifies the artifact they downloaded with `sha256sum` and `tar`,
 corpus, the roadmap stops promising a future it does not hold, a three-release-old deferral note is
 gone, and every remaining deferral has a trigger tied to this schedule. If a slice you implement
 does not move one of those sentences, it is not this release's work.
+
+## 10. Findings that hold the cut (architect review 170, 2026-12-12)
+
+**No-Go.** `cargo xtask check` is real exit `0` after the architect's own commit `27221ed`, which
+resolved the D14 escalation — **the green gate is not a Go.** Five findings below; N1's design half
+and the D14 answer are already written and are not yours to carry.
+
+Every figure here was measured in a detached worktree at `08d1e3c`. Each probe is given so you can
+reproduce it before fixing, and each must become a **test in the suite**, not a working-tree
+mutation.
+
+### 10.1 N6 — six new checks, zero new tests (root cause; fix this first)
+
+`git diff 34675d1..08d1e3c -- xtask/` adds **0** test functions, and the suite total is **904** —
+identical to the pre-release baseline. Every negative behaviour in the request was proven by a
+working-tree mutation that leaves nothing behind, so none of it can be re-run and nothing stops the
+next edit from reopening it. **P3**: it must hold without a person remembering.
+
+The standard is this project's own, and your own request cites it: F23 was closed by
+`paragraph_states_newest_published` **plus**
+`paragraph_states_newest_published_is_not_satisfied_by_a_mention_elsewhere`.
+
+**Required.** A negative test per new check, asserting it **fires** on the defect it exists for.
+N2, N3 and N4 are each what one such test would have caught at authoring time.
+
+### 10.2 N2 — a bolded row id removes a deferral from the gate entirely
+
+`deferral_register_rows` (`xtask/src/checks/doc_currency.rs:1058`) accepts a row only when the
+first cell is bare `D<digits>`.
+
+**Probe.** Change `| D14 |` to `| **D14** |` in `rfcs/deferral-register.md` — bold, in a file whose
+other cells already use bold. `cargo xtask doc-currency` → real exit **`0`**, **zero** DEFERRAL
+findings. The row leaves *both* halves of the check, its citation requirement and its `Confirmed`
+cycle.
+
+**Required.** Normalise the first cell (strip `*`, `` ` ``, whitespace) before the id test. Test:
+a bolded id is still seen as a row.
+
+### 10.3 N3 — the corpus guard is crate-blind; R3's class is still open
+
+`CORPUS_TEST_TARGET_LINE` (`xtask/src/checks/conformance.rs:206`) is
+`"Running tests/conformance_smoke.rs"`, a filename **both** crates' corpora use, so the assertion
+cannot tell them apart.
+
+**Probe.** Replace `docs/src/verification.md:201` with
+`cargo test -p loeres-cluster --test conformance_smoke`. The chapter then names `loeres-device` in
+**zero** fences. `cargo xtask conformance` → real exit **`0`**, **PASS** — the cluster corpus runs
+twice and not one of the twenty device fixtures executes.
+
+**Required.** Pass the expected crate into `run_and_assert_corpus_command` (called at `:186` for
+device, `:191` for cluster) and assert the command names it; keep the `Running` assertion. Two
+tests: the `--lib` drift you already proved, and this cross-crate drift.
+
+### 10.4 N4 — this release's own entry breaks the block count at publication
+
+`0.30.2`'s `CHANGELOG.md` entry quotes `**Published artifact identity.**` inside a code span, and
+the block detector counts occurrences of that literal.
+
+**Probe.** Flip `0.30.2`'s status to `released … published to crates.io` and insert a real identity
+block. `cargo xtask doc-currency` → real exit **`1`**:
+`IDENTITY: '## [0.30.2]'s entry carries 2 '**Published artifact identity.**' blocks, not exactly`
+one. **So the post-release commit of this release fails on a defect already in the tree.**
+
+**Required.** Detect the block as a **line-leading** marker — the real block starts a line, the
+quoted mention does not — exactly as `paragraph_states_newest_published` reads its lead as a
+prefix. Test: a quoted mention mid-line is not a block. **Do not reword the entry to dodge it**;
+that leaves the detector fragile and loses a true account of what the command used to print.
+
+### 10.5 N1 — the range form is withdrawn (the design half is already done)
+
+One sentence, `Rows D1-D14 are all deferred.`, took `doc-currency` to real exit `0` with zero
+findings, D14 included — fourteen deferrals discharged by one token. Measured over the document as
+it stood: **5** rows named individually, **8** resting on the range, **1** nowhere.
+
+**The range form was the architect's, not yours**, and your doc comment said so correctly. RFC 068
+**Amendment 2** withdraws it and narrows S6's claim; the scope document now names all fourteen rows
+individually and the range is gone from it.
+
+**Required of you, code only.** `scope_document_named_row_ids`
+(`xtask/src/checks/doc_currency.rs:1098`) recognises **bare `Dn` only** — delete the range branch.
+Test: a `D1-D14` token satisfies **nothing**.
+
+### 10.6 N5 — the chapter presents two different assurances as one
+
+New prose in `docs/src/verification.md`: *"A second form reproduces the same value without
+downloading the crate at all…"*. `sha256sum <download>` proves **your bytes** match our record;
+the index `cksum` proves **the registry's claim** matches our record and says nothing about any
+download. A reader who runs only the second may believe they verified the file they have. **P5**,
+user-facing, and this is the slice whose point is that each digest has an audience.
+
+**Required.** One clause on each form stating what it establishes. Assert nothing new — the fences
+are already pinned to their constants.
+
+### 10.7 Your three judgment calls, ruled
+
+- **§8.1 D14 — answered, and not by any of your three options.** Rule 7 of
+  `rfcs/deferral-register.md` §1: *a row born after the newest scope document froze is cited by a
+  dated in-place amendment to that document.* Written as `## 7.1` of
+  `rfcs/handoffs/post-0.30.1-scope/scope-and-decision-points.md`. Your refusal to invent a
+  citation was correct and the escalation was right; only the conclusion that no honest home
+  existed was wrong — an amendment that *introduces* a subject is not fabrication. Note that
+  option 3 was never available: a red `doc-currency` propagates to `release-gate`, and no tag may
+  be cut against a red gate.
+- **§8.2 yank seam — no.** Do not add a mock seam to `published_identity.rs`: surface existing only
+  to make a once-per-release proof convenient is what **P1** rejects. Instead **record the probe
+  method** — the canned index line, the assertion, the revert-and-`git diff` confirmation — in your
+  next request back, so it is reproducible by someone who is not its author.
+- **§8.3 and §8.4 — accepted as disclosed.** No action from you. The trigger's first real exercise
+  is the architect's to verify at the post-release commit.
+
+### 10.8 Credit
+
+The `git checkout --` near-miss in §2 was caught and reported rather than quietly repaired; narrow
+`sed` reversals confirmed by `git diff --stat` are now the method on both sides of this handoff.
+`development.md`'s fixed-point text, including that moving the block into the cut commit only
+relocates the problem, is written better than it was asked for. And `--against-registry` genuinely
+runs from `main` at real exit `0` across six crates — this cycle's lead finding is closed.
