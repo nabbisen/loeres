@@ -121,6 +121,26 @@ restored, real exit `0`. The gate's own doc comment is corrected to say this pla
 document literal against a value computed independently in code, which is exactly the second source
 this gate lacked until now.
 
+**Architect review 168 enumerated every claim in the same paragraph at once, rather than finding one
+more by reading it again, and found two.** The chapter's own two fenced commands —
+`cargo test -p loeres-cluster --test conformance_smoke` and
+`cargo test -p loeres-device --features owned-arrays --test conformance_smoke` — were asserted by
+nothing: renaming either test target or feature would leave a stranger's first read of the book
+pointing at a command that errors, with every gate green. Both were correct today, measured, so this
+was drift risk, not a live falsehood. Separately, the guard gate proved its extracted command
+*worked*, not that it ran *this* corpus — measured by swapping in `cargo test -p loeres --lib`, which
+still left the gate at real exit `0`. A hardcoded expected passed count would have fixed that by
+reintroducing the hardcoded-list defect two rounds old, so neither finding is closed with a count. One
+new `doc-currency` clause instead ties three sites to two sources: the chapter's cluster line to the
+fixed invocation the guard gate itself runs, and the chapter's device line to the same command the
+guard gate extracts from its own message and runs. A wrong-but-working edit to either the chapter or
+the message now disagrees with the other, which is what fails it — proved by four mutations, each
+restored: an edited chapter line (both crates, separately) at real exit `1`; the working-but-wrong
+message edit, green at the guard gate as before but now caught by the new clause at real exit `1`;
+and the original `--features banana` probe, still caught by the guard gate itself at real exit `1`.
+The guard gate's own doc comment states the now-conditional claim precisely, rather than leave it
+unconditional for an edit this release had already shown it does not catch.
+
 ## [0.30.0] — 2026-12-11 — What you installed, and how to check it
 
 **Release status:** released (tagged 2026-12-11, distributed 2026-12-11); published to crates.io

@@ -75,6 +75,50 @@ pub fn run(args: &[String]) -> bool {
     ok
 }
 
+/// The device guard's source file and function name, named once so the
+/// extractor and the error messages that name them cannot drift apart.
+const DEVICE_GUARD_SOURCE: &str = "crates/loeres-device/tests/conformance_smoke.rs";
+const DEVICE_GUARD_FN: &str = "fn conformance_smoke_requires_owned_arrays";
+
+/// The cluster corpus's own test target -- unlike the device side, cluster
+/// has no `owned-arrays`-shaped gap for a guard to close (review 166 §1: its
+/// `default = []` crate was never exposed to review 165's N1), so there is no
+/// message to extract this from. It is this gate's own fixed invocation, run
+/// directly below, and the one `check_conformance_commands_documented`
+/// (`doc_currency.rs`) asserts the chapter's cluster line equals.
+pub(crate) const CLUSTER_GUARD_COMMAND: &str =
+    "cargo test -p loeres-cluster --test conformance_smoke";
+
+/// The command the device guard's own `panic!` message names, read out of
+/// `DEVICE_GUARD_SOURCE` rather than duplicated -- the same reasoning
+/// `check_sparse_index_url_documented` (`doc_currency.rs`) uses for the
+/// sparse-index URL. `doc_currency`'s `check_conformance_commands_documented`
+/// calls this too, so the chapter, the message and the command this gate
+/// runs are three readings of the same two sources, not three copies.
+pub(crate) fn device_guard_command() -> Result<String, String> {
+    let source = fs::read_to_string(DEVICE_GUARD_SOURCE)
+        .map_err(|error| format!("cannot read {DEVICE_GUARD_SOURCE}: {error}"))?;
+    let fn_at = source.find(DEVICE_GUARD_FN).ok_or_else(|| {
+        format!("{DEVICE_GUARD_SOURCE} no longer defines `{DEVICE_GUARD_FN}` -- review 165 N1's guard is gone")
+    })?;
+    let tail = &source[fn_at..];
+    let panic_at = tail.find("panic!(").ok_or_else(|| {
+        format!("{DEVICE_GUARD_SOURCE}'s `{DEVICE_GUARD_FN}` no longer calls `panic!`")
+    })?;
+    let close_at = tail[panic_at..].find(");").ok_or_else(|| {
+        format!("{DEVICE_GUARD_SOURCE}'s `{DEVICE_GUARD_FN}` panic! call has no closing `);`")
+    })?;
+    let message_source = &tail[panic_at..panic_at + close_at];
+    backtick_span_starting_with(message_source, "cargo test")
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            format!(
+                "{DEVICE_GUARD_SOURCE}'s `{DEVICE_GUARD_FN}` message names no \
+                 `` `cargo test ...` `` command"
+            )
+        })
+}
+
 /// Architect review 166 N6: `cargo test -p loeres-device --test
 /// conformance_smoke` with no feature flag is the only invocation that ever
 /// compiles `conformance_smoke_requires_owned_arrays` (review 165 N1's
@@ -90,52 +134,34 @@ pub fn run(args: &[String]) -> bool {
 /// build, which is the defect this exists to catch, in miniature.
 ///
 /// The feature-on command is read out of the guard test's own `panic!`
-/// message and actually **run**, rather than compared against a second,
-/// hardcoded copy of the same text (review 167 N7: a message-match against a
-/// copy taken from the same string it is compared to holds by construction,
-/// whatever the command says — `check_sparse_index_url_documented`
-/// (`doc_currency.rs`) is not the same shape, since it compares a *document*
-/// literal against a value *computed independently in code*; here, running
-/// the extracted command is what gives this check a second, independent
-/// source to disagree with). So a renamed test target fails this gate (the
-/// hardcoded `GUARD_SOURCE`/`GUARD_FN` path and symbol stop matching), and an
-/// edited message fails it too, but only because the edited command is the
-/// one that runs and is asserted against — not because the text is compared
-/// to itself. The no-feature invocation and its `101` stay hardcoded: that is
-/// the stranger's bare invocation by definition, not something read out of
-/// the message.
+/// message (`device_guard_command`) and actually **run**, rather than
+/// compared against a second, hardcoded copy of the same text (review 167
+/// N7: a message-match against a copy taken from the same string it is
+/// compared to holds by construction, whatever the command says). Running it
+/// proves the command *works*, but not that it runs *this corpus* — review
+/// 168 R1 measured that swapping in a working-but-wrong command
+/// (`cargo test -p loeres --lib`) still passes here. That gap is closed one
+/// level up, in `doc_currency`'s `check_conformance_commands_documented`,
+/// which ties this function's extracted command (and `CLUSTER_GUARD_COMMAND`
+/// below) to `docs/src/verification.md`'s own two fenced lines — not by
+/// adding an expected fixture count here, which would be review 165 N3's
+/// hardcoded-list defect over again. So a renamed test target fails *this*
+/// gate (the hardcoded `DEVICE_GUARD_SOURCE`/`DEVICE_GUARD_FN` path and
+/// symbol stop matching); an edited message that still runs *something* does
+/// not fail this gate, but does fail `check_conformance_commands_documented`
+/// once it no longer equals the chapter's fenced line (review 168 R2). The
+/// no-feature invocation and its `101` stay hardcoded: that is the
+/// stranger's bare invocation by definition, not something read out of the
+/// message.
 fn device_feature_guard_findings() -> Vec<String> {
-    const GUARD_SOURCE: &str = "crates/loeres-device/tests/conformance_smoke.rs";
-    const GUARD_FN: &str = "fn conformance_smoke_requires_owned_arrays";
-
-    let source = match fs::read_to_string(GUARD_SOURCE) {
-        Ok(source) => source,
-        Err(error) => return vec![format!("cannot read {GUARD_SOURCE}: {error}")],
-    };
-    let Some(fn_at) = source.find(GUARD_FN) else {
-        return vec![format!(
-            "{GUARD_SOURCE} no longer defines `{GUARD_FN}` -- review 165 N1's guard is gone"
-        )];
-    };
-    let tail = &source[fn_at..];
-    let Some(panic_at) = tail.find("panic!(") else {
-        return vec![format!(
-            "{GUARD_SOURCE}'s `{GUARD_FN}` no longer calls `panic!`"
-        )];
-    };
-    let Some(close_at) = tail[panic_at..].find(");") else {
-        return vec![format!(
-            "{GUARD_SOURCE}'s `{GUARD_FN}` panic! call has no closing `);`"
-        )];
-    };
-    let message_source = &tail[panic_at..panic_at + close_at];
-    let Some(command) = backtick_span_starting_with(message_source, "cargo test") else {
-        return vec![format!(
-            "{GUARD_SOURCE}'s `{GUARD_FN}` message names no `` `cargo test ...` `` command"
-        )];
-    };
-
     let mut findings = Vec::new();
+    let command = match device_guard_command() {
+        Ok(command) => command,
+        Err(error) => {
+            findings.push(error);
+            return findings;
+        }
+    };
 
     let (no_feature_status, no_feature_output) =
         run_cargo(&["test", "-p", "loeres-device", "--test", "conformance_smoke"]);
@@ -144,7 +170,7 @@ fn device_feature_guard_findings() -> Vec<String> {
             "`cargo test -p loeres-device --test conformance_smoke` (no features) exited {no_feature_status:?}, expected Some(101) -- the no-feature guard is not failing the way it must"
         ));
     }
-    if !no_feature_output.contains(command) {
+    if !no_feature_output.contains(&command) {
         findings.push(format!(
             "`cargo test -p loeres-device --test conformance_smoke`'s output does not contain \
              the guard's own command text `{command}`"
@@ -157,27 +183,40 @@ fn device_feature_guard_findings() -> Vec<String> {
     // instead of a second hardcoded copy of it, is what gives this gate an
     // independent source: an edited command is the one that runs, so an
     // edited command that cannot run is what makes this fail.
-    let mut feature_args: Vec<&str> = command.split_whitespace().collect();
-    if feature_args.first() == Some(&"cargo") {
-        feature_args.remove(0);
+    findings.extend(run_and_assert_corpus_command(&command));
+
+    // Review 168 N8/R1: the cluster side has no message to extract a command
+    // from, but the chapter's cluster line must equal some invocation this
+    // gate actually runs -- so run the one `CLUSTER_GUARD_COMMAND` names.
+    findings.extend(run_and_assert_corpus_command(CLUSTER_GUARD_COMMAND));
+
+    findings
+}
+
+/// Runs `command` (its text split on whitespace, leading `cargo` dropped) and
+/// asserts it exits `0` with a non-zero `passed` count -- shared by the
+/// device (extracted) and cluster (fixed) invocations so both are held to the
+/// same standard, with no count hardcoded for either.
+fn run_and_assert_corpus_command(command: &str) -> Vec<String> {
+    let mut args: Vec<&str> = command.split_whitespace().collect();
+    if args.first() == Some(&"cargo") {
+        args.remove(0);
     }
-    let (feature_status, feature_output) = run_cargo(&feature_args);
-    if feature_status != Some(0) {
-        findings.push(format!(
-            "`{command}` exited {feature_status:?}, expected Some(0)"
-        ));
+    let mut findings = Vec::new();
+    let (status, output) = run_cargo(&args);
+    if status != Some(0) {
+        findings.push(format!("`{command}` exited {status:?}, expected Some(0)"));
     }
-    match passed_count(&feature_output) {
+    match passed_count(&output) {
         Some(0) | None => findings.push(format!(
             "`{command}` did not report a non-zero passed count: {}",
-            feature_output
+            output
                 .lines()
                 .rfind(|line| line.contains("test result:"))
                 .unwrap_or("(no `test result:` line found)")
         )),
         Some(_) => {}
     }
-
     findings
 }
 

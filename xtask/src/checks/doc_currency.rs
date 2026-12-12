@@ -16,6 +16,7 @@ use loeres_cli::contract::{
 };
 
 use super::check_rfcs::{RFC_DIRS, mask_code_spans};
+use super::conformance;
 use super::link_audit;
 use super::published_identity;
 use super::published_metadata::{CLUSTER_SMOKE_FIXTURES, DEVICE_SMOKE_FIXTURES, PUBLISHED_CRATES};
@@ -713,6 +714,7 @@ fn validate_repository() -> Vec<String> {
     check_published_artifact_identity(newest_published.as_deref(), &mut errors);
     check_sparse_index_url_documented(&mut errors);
     check_conformance_fixture_counts_documented(&mut errors);
+    check_conformance_commands_documented(&mut errors);
     errors
 }
 
@@ -870,6 +872,67 @@ fn check_numeral_claim(source: &str, anchor: &str, expected: &str, errors: &mut 
     errors.push(format!(
         "DOC: {VERIFICATION_CHAPTER_PATH} names no fixture-count sentence carrying `{anchor}` \
          (RFC 067 S4 / architect review 166 N5)"
+    ));
+}
+
+/// Architect review 168 N8/R1: the chapter's own two fenced commands at
+/// `docs/src/verification.md:165-167` were asserted by nothing, and the
+/// device guard's message could be edited to a command that *works* without
+/// running this corpus -- review 168 measured that swapping in
+/// `cargo test -p loeres --lib` still left `conformance` at real exit `0`.
+/// The fix is not a hardcoded expected count (that would be review 165 N3's
+/// defect again, the first time a fixture is added); it is one source of
+/// truth across three sites: this asserts the chapter's cluster line equals
+/// `conformance::CLUSTER_GUARD_COMMAND`, the fixed invocation
+/// `device_feature_guard_findings` itself runs, and the chapter's device line
+/// equals `conformance::device_guard_command()`, the command that same gate
+/// extracts from the guard's own `panic!` message and also runs. So an edit
+/// to either side -- the chapter or the message -- now disagrees with the
+/// other, which is what makes it fail (review 168 R2): not because the text
+/// is compared to itself, and not only because the edited command fails to
+/// run, but because the chapter and the message must still name the same
+/// command.
+fn check_conformance_commands_documented(errors: &mut Vec<String>) {
+    let Some(source) = read_required(VERIFICATION_CHAPTER_PATH, errors) else {
+        return;
+    };
+    check_corpus_command_claim(
+        &source,
+        "loeres-cluster",
+        conformance::CLUSTER_GUARD_COMMAND,
+        errors,
+    );
+    match conformance::device_guard_command() {
+        Ok(expected) => check_corpus_command_claim(&source, "loeres-device", &expected, errors),
+        Err(error) => errors.push(format!("DOC: {error}")),
+    }
+}
+
+/// One crate's half of `check_conformance_commands_documented`: find the
+/// fenced line naming both "cargo test" and `crate_name`, and assert it
+/// equals `expected` exactly rather than some other command.
+fn check_corpus_command_claim(
+    source: &str,
+    crate_name: &str,
+    expected: &str,
+    errors: &mut Vec<String>,
+) {
+    for (number, line) in source.lines().enumerate() {
+        if line.contains("cargo test") && line.contains(crate_name) {
+            if line.trim() != expected {
+                errors.push(format!(
+                    "DOC: {VERIFICATION_CHAPTER_PATH}:{} does not name `{expected}`, the command \
+                     the conformance gate itself runs for {crate_name}: {}",
+                    number + 1,
+                    line.trim()
+                ));
+            }
+            return;
+        }
+    }
+    errors.push(format!(
+        "DOC: {VERIFICATION_CHAPTER_PATH} names no `cargo test` command for {crate_name} \
+         (architect review 168 N8)"
     ));
 }
 
