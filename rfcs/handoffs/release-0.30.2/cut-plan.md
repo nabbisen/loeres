@@ -179,7 +179,7 @@ apex `last_reconciled`.
 |---|---|---|---|
 | 1 | the `0.30.2` **status line** | the input every other row reads | ends **`; not published to crates.io`** |
 | 2 | README's four dependency minors | consumer 1, clause 1 | **dead** — already `"0.30"`; measured |
-| 3 | the **release table**'s new `0.30.2` row | consumer 2, row-set symmetry + lineage | `| \`0.30.2\` | <distributed date> | 001-046, 048-068 |` |
+| 3 | the **release table**'s new `0.30.2` row | consumer 2, row-set symmetry + lineage | three cells: `0.30.2`, the **distributed** date, and `001-046, 048-068` |
 | 4 | the **`What is on crates.io.` paragraph** | consumer 2, clause 5 | **not written** — keeps naming `0.30.1`, which stays the newest published version |
 | 5 | apex **`Last reconciled`** → `0.30.2`, **`This tree`** → `0.30.3`, all seven files | `changelog_marks_released` + RFC 024's strict `>` | `Implemented scope` already moved in the cut commit |
 | 6 | `## [0.30.3] — unreleased` **with its `**Release status:** unreleased` line**; version + 6 pins + 8 lockfiles → `0.30.3` | `docs/src/development.md:428-436` | the next patch |
