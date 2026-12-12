@@ -7,6 +7,11 @@ RFC numbers are stable forever. Moving an RFC between `proposed/`, `accepted/`,
 number or slug. Loeres uses RFC 000's five-folder variant: implementation may
 start only from `accepted/`.
 
+Work this project defers is controlled from the [deferral register](deferral-register.md), not
+from the prose of whichever document deferred it. Every deferral carries a trigger — a release, an
+event or a measurable condition — and the command that says whether it is still open. A deferral
+without a row there is not deferred; it is forgotten.
+
 Normative documents cite architecture reviews as evidence that a decision was
 considered. The [review evidence index](review-evidence-index.md) resolves
 each citation to a hash-pinned, tiered identity record; it binds evidence

@@ -107,8 +107,9 @@ and that is no longer how the state is determined: RFC 053's **Amendment 2** (`0
 sat `scheduled` with RFC 064 already in `rfcs/done/` on 2026-12-08 on a green tree, because the
 clause did not exist yet. **The word therefore records that the design landed, not that the current
 release's artifacts are identified** — a narrower claim than this file made before those amendments,
-and one worth a mechanism rather than this paragraph. Recorded for a later scope; `0.30.0`'s cut
-plan §7.2 is the disclosure.
+and one worth a mechanism rather than this paragraph. Controlled as **D4** in
+`rfcs/deferral-register.md`, which carries its trigger and records that it is on its second
+deferral; `0.30.0`'s cut plan §7.2 is the disclosure.
 
 ## Phase V — the channel
 

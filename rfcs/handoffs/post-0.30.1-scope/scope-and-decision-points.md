@@ -321,7 +321,7 @@ last cycle is that §3.1 gives a reason to believe the minor is not merely unran
 *unnecessary*: the user-facing half of the phase it would serve looks reachable with no new
 surface at all.
 
-## 6. Scope recommendation — one RFC, five items, in order
+## 6. Scope recommendation — one RFC, six items, in order
 
 **RFC 068**, *the verification a reader can actually run*. Items in dependency order; A is the
 theme and C is independent of it.
@@ -346,8 +346,22 @@ theme and C is independent of it.
 - **E. Delete the stale deferral paragraph** (candidate 7), naming in its place the commit and the
   test that closed F23, so the record stays a record.
 
+- **F. Tie every deferral to the schedule** — added to this RFC's scope on the owner's
+  instruction after authorization: *"All what were deferred or will be deferred should be
+  controlled with relation to the schedule. When, what trigger or what condition."*
+  `rfcs/deferral-register.md` is written and carries all thirteen deferrals this project holds,
+  each with a trigger of one of those three kinds and the command that says whether it is still
+  open. What the RFC adds is the **mechanism**: `doc-currency` asserts that the newest scope
+  document under `rfcs/handoffs/post-*-scope/` names every register row, and that each row's
+  `Confirmed` cycle matches that document — so a deferral cannot be carried past a cycle without
+  a person having re-read it, which is the control the instruction asks for.
+  **One of the register's six rules cannot be mechanized and the RFC must say so**: rule 1, that no
+  tracked document defers work by prose alone, would need a gate that recognises deferral language,
+  and that is a phrase blocklist — property **G** exists to condemn one. Rule 1 stays a convention
+  enforced at review, stated as such in the register's §1 rather than implied to be checked.
+
 **Candidates 4+5 are deliberately not items.** They need a design pass before they can be scoped,
-and §8 decision 3 asks whether to spend it this cycle.
+and §8 decision 3 records the owner's disposition.
 
 ## 7. Deliberately out of scope, with the cost of that
 
@@ -360,11 +374,17 @@ and §8 decision 3 asks whether to spend it this cycle.
 - **The corpus remainder.** Cost: the parity claim a reader can reproduce stays narrower than the
   one asserted internally, and the difference is stated in the chapter — a disclaimer, which is
   where P1 and P5 collide, carried deliberately for the second cycle.
-- **Candidates 4+5 if decision 3 says defer.** Cost: `rfcs/destination-sequence.md` is the file the
-  owner steers by, and two of its claim classes stay prose-checked. Every RFC that names a phase
+- **Candidates 4+5, deferred by decision 3** and controlled as **D4** in
+  `rfcs/deferral-register.md`, which records that this is the **second** deferral and that rule 5
+  therefore forces it to be scheduled or retired next cycle, cost no longer being a sufficient
+  reason. Cost of the deferral: `rfcs/destination-sequence.md` is the file the owner steers by, and
+  two of its claim classes stay prose-checked. Every RFC that names a phase
   keeps inheriting §3.4's hazard and must disclose it at the point of use, as RFC 067 did.
 - **The residual table** (§3.10), reach zero to one reader — except that `EVIDENCE.md:13` is now
-  false rather than stale, for the architect's eyes only.
+  false rather than stale, for the architect's eyes only. All of it is now rows **D5-D13** of
+  `rfcs/deferral-register.md`, each with a trigger and a closure check that was **run**, not
+  assumed: D5's was wrong on first writing, counting lines where it had to count occurrences, and
+  would have opened the row falsely every cycle.
 
 ## 8. Decisions, the owner's
 
@@ -389,6 +409,13 @@ and §8 decision 3 asks whether to spend it this cycle.
    cut, and the pattern — a gate that reads prose and a word no gate can check — is one the project
    has twice declined to fix while twice paying for it. **I recommend deferring**, and recording
    that this is the second deferral, so a third needs a reason beyond cost.
+
+   **Decided 2026-12-12: deferred, and the deferral is controlled.** The owner authorized this
+   recommendation and added the standing instruction that every deferral be controlled against the
+   schedule — *"When, what trigger or what condition."* This item is **D4** of
+   `rfcs/deferral-register.md`; its trigger is a third instance, and rule 5 escalates it next cycle
+   whether or not one appears. The instruction applies to the other twelve deferrals too, which is
+   why §6 gained item **F**.
 
 ## 9. Risks
 

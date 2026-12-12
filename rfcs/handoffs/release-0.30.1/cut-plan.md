@@ -316,7 +316,10 @@ evidence-directory naming on non-publishing runs; `EVIDENCE.md:13`'s stale *"**P
 performed or authorized"*; `docs/src/development.md:166` at 87 characters; `CHANGELOG.md:26` at 103;
 the two baseline near-misses; `ROADMAP.md:42`'s dated `## Next` heading; and the phase-state
 mechanism (§3.8). **None is a correctness defect and all are disclosed**; they are not fixed in a
-patch whose scope is RFC 067.
+patch whose scope is RFC 067. **Each now has a row in `rfcs/deferral-register.md`** carrying its
+trigger and its closure check, on the owner's instruction after this release that every deferral be
+controlled against the schedule — so this paragraph is the explanation and the register is the
+control.
 
 ### 7.4 Phase V remains blocked, and this release does not change that
 
