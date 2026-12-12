@@ -1,6 +1,6 @@
 # RFC 068 - The Verification A Reader Can Run
 
-**Status.** Accepted (design frozen 2026-12-12)
+**Status.** Implemented (v0.30.2). Amendments 1 and 2 were made while Accepted, under RFC 000's in-place-amendment rule.
 
 **Design approval.** Project owner authorized this scope on 2026-12-12 ("Authorized with your
 recommendations."), on `rfcs/handoffs/post-0.30.1-scope/scope-and-decision-points.md` §8 decisions

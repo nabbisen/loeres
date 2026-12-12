@@ -5552,7 +5552,7 @@ mod tests {
     /// drift. `cargo xtask check` does not run the test suite, so the
     /// release gate is where it surfaced.
     #[test]
-    fn governing_scoping_findings_examines_exactly_five_rfcs_on_the_real_tree_and_is_clean() {
+    fn governing_scoping_findings_examines_exactly_six_rfcs_on_the_real_tree_and_is_clean() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .expect("xtask's manifest dir has a parent")
@@ -5577,8 +5577,8 @@ mod tests {
             })
             .count();
         assert_eq!(
-            examined, 5,
-            "expected RFC 054, RFC 058, RFC 064, RFC 066 and RFC 067 only"
+            examined, 6,
+            "expected RFC 054, RFC 058, RFC 064, RFC 066, RFC 067 and RFC 068 only"
         );
 
         let findings = governing_scoping_findings(&files, &phases);
