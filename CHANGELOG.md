@@ -86,6 +86,27 @@ so a fixture the corpus gained was invisible; a new `corpus_drift_findings` deri
 directly from the source directory and its fixtures' own `conformance_groups`, and a 29th fixture
 now fails the gate by name instead of passing silently.
 
+**Architect review 166 found two more things, both introduced while closing review 165's findings,
+both now closed.** The verification chapter's *"all 28 for `loeres-cluster`, the
+`device-reference-smoke` subset of 20 for `loeres-device`"* named two numerals nothing asserted —
+`corpus_drift_findings` ties the settled lists to the corpus, but nothing tied the chapter's own
+prose to those lists, so the first legitimate corpus-size change would have left every gate green
+while the chapter stated a stale count. A new `doc-currency` clause, on S3's own precedent, asserts
+each numeral against `CLUSTER_SMOKE_FIXTURES.len()`/`DEVICE_SMOKE_FIXTURES.len()` directly; the two
+`xtask` doc comments stating the same counts now state none, rather than carrying a number no gate
+reads. Separately, nothing ever ran the one command that proves review 165's `loeres-device` guard
+still works — CI and every workspace build unify `owned-arrays` on, which is exactly the feature the
+guard exists to catch the *absence* of, so restoring the file-level `#![cfg(feature =
+"owned-arrays")]` the prior fix removed, or deleting the guard test, left every gate and workflow
+green. `conformance`'s own gate now runs `cargo test -p loeres-device --test conformance_smoke`
+with and without the feature, asserting the no-feature run exits `101` **and** contains the guard's
+own panic message (read out of the test's source rather than duplicated), and the feature-on run
+exits `0` with a non-zero passed count. Exit status alone cannot tell a real guard failure apart
+from a broken build — measured directly: deliberately breaking the test binary's compilation also
+exits `101` — which is why the message is asserted too; proved by restoring the old `cfg` (gate
+fails, naming the wrong exit code and the missing message) and, separately, by breaking compilation
+(gate still fails, this time on the missing message alone, with the exit code unchanged at `101`).
+
 ## [0.30.0] — 2026-12-11 — What you installed, and how to check it
 
 **Release status:** released (tagged 2026-12-11, distributed 2026-12-11); published to crates.io

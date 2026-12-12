@@ -18,7 +18,7 @@ use loeres_cli::contract::{
 use super::check_rfcs::{RFC_DIRS, mask_code_spans};
 use super::link_audit;
 use super::published_identity;
-use super::published_metadata::PUBLISHED_CRATES;
+use super::published_metadata::{CLUSTER_SMOKE_FIXTURES, DEVICE_SMOKE_FIXTURES, PUBLISHED_CRATES};
 
 /// RFC 048: the three normative apex specs plus the four current-facing
 /// documents that make release-scope claims of their own — a roadmap, a book
@@ -712,6 +712,7 @@ fn validate_repository() -> Vec<String> {
     check_door_contract(&mut errors);
     check_published_artifact_identity(newest_published.as_deref(), &mut errors);
     check_sparse_index_url_documented(&mut errors);
+    check_conformance_fixture_counts_documented(&mut errors);
     errors
 }
 
@@ -816,6 +817,59 @@ fn check_sparse_index_url_documented(errors: &mut Vec<String>) {
     errors.push(format!(
         "DOC: {VERIFICATION_CHAPTER_PATH} names no sparse-index URL for the reader's \
          convenience command (RFC 067 Amendment 1 A1.1)"
+    ));
+}
+
+/// Architect review 166 N5: the verification chapter's "all `N` for
+/// `loeres-cluster`, ... subset of `M` for `loeres-device`" sentence names two
+/// numerals that `corpus_drift_findings` (review 165 N3) never taught anyone to
+/// read — it ties `CLUSTER_SMOKE_FIXTURES`/`DEVICE_SMOKE_FIXTURES` to the real
+/// corpus, but nothing ties the chapter's own prose to those lists. Same shape
+/// as `check_sparse_index_url_documented`: a document literal against a
+/// computed value, offline. Without this, the first legitimate corpus size
+/// change leaves the chapter stating a stale count while every other gate is
+/// green.
+fn check_conformance_fixture_counts_documented(errors: &mut Vec<String>) {
+    let Some(source) = read_required(VERIFICATION_CHAPTER_PATH, errors) else {
+        return;
+    };
+    check_numeral_claim(
+        &source,
+        "for `loeres-cluster`",
+        &format!("all {} for `loeres-cluster`", CLUSTER_SMOKE_FIXTURES.len()),
+        errors,
+    );
+    check_numeral_claim(
+        &source,
+        "for `loeres-device`",
+        &format!(
+            "subset of {} for `loeres-device`",
+            DEVICE_SMOKE_FIXTURES.len()
+        ),
+        errors,
+    );
+}
+
+/// One crate's half of `check_conformance_fixture_counts_documented`: find the
+/// line carrying `anchor` (e.g. "for `loeres-cluster`"), and assert it
+/// contains `expected` verbatim rather than some other numeral.
+fn check_numeral_claim(source: &str, anchor: &str, expected: &str, errors: &mut Vec<String>) {
+    for (number, line) in source.lines().enumerate() {
+        if line.contains(anchor) {
+            if !line.contains(expected) {
+                errors.push(format!(
+                    "DOC: {VERIFICATION_CHAPTER_PATH}:{} does not state `{expected}`, the real \
+                     fixture count from the settled list: {}",
+                    number + 1,
+                    line.trim()
+                ));
+            }
+            return;
+        }
+    }
+    errors.push(format!(
+        "DOC: {VERIFICATION_CHAPTER_PATH} names no fixture-count sentence carrying `{anchor}` \
+         (RFC 067 S4 / architect review 166 N5)"
     ));
 }
 

@@ -59,12 +59,158 @@ pub fn run(args: &[String]) -> bool {
     for finding in &symmetry_findings {
         eprintln!("  SYMMETRY: {finding}");
     }
+    // Architect review 166 N6: the guard that closes review 165 N1 is itself
+    // ungated — nothing but a stranger's own bare `cargo test` ever compiled
+    // it. Run that exact invocation here instead.
+    let device_guard_findings = device_feature_guard_findings();
+    for finding in &device_guard_findings {
+        eprintln!("  DEVICE GUARD: {finding}");
+    }
     let ok = fixtures_ok
         && spec_findings.is_empty()
         && door_grammar_findings.is_empty()
-        && symmetry_findings.is_empty();
+        && symmetry_findings.is_empty()
+        && device_guard_findings.is_empty();
     eprintln!("[conformance] {}", if ok { "PASS" } else { "FAIL" });
     ok
+}
+
+/// Architect review 166 N6: `cargo test -p loeres-device --test
+/// conformance_smoke` with no feature flag is the only invocation that ever
+/// compiles `conformance_smoke_requires_owned_arrays` (review 165 N1's
+/// guard) — every workspace-wide build, including this very `conformance`
+/// gate's own, unifies `owned-arrays` on. So nothing short of running that
+/// exact command proves the guard is still live: restoring the file-level
+/// `#![cfg(feature = "owned-arrays")]` review 165 removed, or deleting the
+/// guard test, would leave every other gate green.
+///
+/// Matching the exit status alone is not enough — review 166 measured that a
+/// compile failure and a genuine test failure can share the same exit code,
+/// so a gate that only checked "non-zero" would be satisfied by a broken
+/// build, which is the defect this exists to catch, in miniature. The command
+/// string is read out of the guard test's own `panic!` message rather than
+/// duplicated here, the same reason `check_sparse_index_url_documented`
+/// (`doc_currency.rs`) reads `published_identity::index_url`'s own output
+/// instead of holding a second copy of the URL: a renamed test target or an
+/// edited message must fail this gate, not go unnoticed.
+fn device_feature_guard_findings() -> Vec<String> {
+    const GUARD_SOURCE: &str = "crates/loeres-device/tests/conformance_smoke.rs";
+    const GUARD_FN: &str = "fn conformance_smoke_requires_owned_arrays";
+
+    let source = match fs::read_to_string(GUARD_SOURCE) {
+        Ok(source) => source,
+        Err(error) => return vec![format!("cannot read {GUARD_SOURCE}: {error}")],
+    };
+    let Some(fn_at) = source.find(GUARD_FN) else {
+        return vec![format!(
+            "{GUARD_SOURCE} no longer defines `{GUARD_FN}` -- review 165 N1's guard is gone"
+        )];
+    };
+    let tail = &source[fn_at..];
+    let Some(panic_at) = tail.find("panic!(") else {
+        return vec![format!(
+            "{GUARD_SOURCE}'s `{GUARD_FN}` no longer calls `panic!`"
+        )];
+    };
+    let Some(close_at) = tail[panic_at..].find(");") else {
+        return vec![format!(
+            "{GUARD_SOURCE}'s `{GUARD_FN}` panic! call has no closing `);`"
+        )];
+    };
+    let message_source = &tail[panic_at..panic_at + close_at];
+    let Some(command) = backtick_span_starting_with(message_source, "cargo test") else {
+        return vec![format!(
+            "{GUARD_SOURCE}'s `{GUARD_FN}` message names no `` `cargo test ...` `` command"
+        )];
+    };
+
+    let mut findings = Vec::new();
+
+    let (no_feature_status, no_feature_output) =
+        run_cargo(&["test", "-p", "loeres-device", "--test", "conformance_smoke"]);
+    if no_feature_status != Some(101) {
+        findings.push(format!(
+            "`cargo test -p loeres-device --test conformance_smoke` (no features) exited {no_feature_status:?}, expected Some(101) -- the no-feature guard is not failing the way it must"
+        ));
+    }
+    if !no_feature_output.contains(command) {
+        findings.push(format!(
+            "`cargo test -p loeres-device --test conformance_smoke`'s output does not contain \
+             the guard's own command text `{command}`"
+        ));
+    }
+
+    let (feature_status, feature_output) = run_cargo(&[
+        "test",
+        "-p",
+        "loeres-device",
+        "--features",
+        "owned-arrays",
+        "--test",
+        "conformance_smoke",
+    ]);
+    if feature_status != Some(0) {
+        findings.push(format!(
+            "`cargo test -p loeres-device --features owned-arrays --test conformance_smoke` exited \
+             {feature_status:?}, expected Some(0)"
+        ));
+    }
+    match passed_count(&feature_output) {
+        Some(0) | None => findings.push(format!(
+            "`cargo test -p loeres-device --features owned-arrays --test conformance_smoke` did \
+             not report a non-zero passed count: {}",
+            feature_output
+                .lines()
+                .rfind(|line| line.contains("test result:"))
+                .unwrap_or("(no `test result:` line found)")
+        )),
+        Some(_) => {}
+    }
+
+    findings
+}
+
+/// Runs `cargo <args>` and returns `(real exit code, combined stdout+stderr)`
+/// -- `Command::output()`'s own `ExitStatus`, never a shell pipe's `$?`.
+fn run_cargo(args: &[&str]) -> (Option<i32>, String) {
+    match std::process::Command::new("cargo").args(args).output() {
+        Ok(output) => {
+            let mut combined = String::from_utf8_lossy(&output.stdout).into_owned();
+            combined.push_str(&String::from_utf8_lossy(&output.stderr));
+            (output.status.code(), combined)
+        }
+        Err(error) => (None, format!("failed to spawn cargo {args:?}: {error}")),
+    }
+}
+
+/// The first backtick-delimited span in `text` whose contents start with
+/// `prefix`, e.g. the `` `cargo test ...` `` command inside a panic message
+/// that also carries `` `owned-arrays` `` as an earlier backtick span.
+fn backtick_span_starting_with<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+    let mut rest = text;
+    loop {
+        let start = rest.find('`')? + 1;
+        let after_start = &rest[start..];
+        let end = after_start.find('`')?;
+        let span = &after_start[..end];
+        if span.starts_with(prefix) {
+            return Some(span);
+        }
+        rest = &after_start[end + 1..];
+    }
+}
+
+/// `N` out of a `cargo test` summary's `"test result: ok. N passed; ..."` (or
+/// `FAILED.`) line, the last one in the output -- the final test binary's
+/// summary, not an intermediate rebuild message.
+fn passed_count(output: &str) -> Option<u32> {
+    let line = output.lines().rfind(|line| line.contains("test result:"))?;
+    let after = line.split_once("passed")?.0;
+    after
+        .rsplit(|c: char| !c.is_ascii_digit())
+        .find(|token| !token.is_empty())?
+        .parse()
+        .ok()
 }
 
 /// The per-fixture comparison, pulled out as a pure function of its two

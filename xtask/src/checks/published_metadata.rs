@@ -75,10 +75,15 @@
 //!   the one instance a given release happens to fix.
 //! - **Conformance fixture parity** (RFC 067 S4, Amendment 1 A1.2): `loeres-cluster`
 //!   and `loeres-device` each hold a packaged copy of the `conformance/smoke`
-//!   fixtures their own in-package tests can assert -- all 28 for `loeres-cluster`,
-//!   the 20-file `device-reference-smoke` subset for `loeres-device`. `conformance/`
-//!   stays the single source; this asserts every packaged copy is byte-identical to
-//!   it, in both directions, so a copy cannot rot into a second truth.
+//!   fixtures their own in-package tests can assert -- all of `conformance/smoke` for
+//!   `loeres-cluster`, the `device-reference-smoke` subset for `loeres-device`.
+//!   `conformance/` stays the single source; this asserts every packaged copy is
+//!   byte-identical to it, in both directions, so a copy cannot rot into a second
+//!   truth. (Counts are intentionally not stated here: `doc_currency.rs`'s
+//!   `check_conformance_fixture_counts_documented` is what ties a reader-facing count
+//!   to `CLUSTER_SMOKE_FIXTURES.len()`/`DEVICE_SMOKE_FIXTURES.len()`, architect review
+//!   166 N5 -- a comment is not a gate, so it does not get to repeat a number the gate
+//!   owns.)
 //! - **Conformance corpus-vs-settled-list parity** (architect review 165 N3): the
 //!   check above only ever compared a packaged copy against the hardcoded
 //!   `CLUSTER_SMOKE_FIXTURES`/`DEVICE_SMOKE_FIXTURES` lists, so a fixture the source
@@ -149,8 +154,10 @@ const CONFORMANCE_SMOKE_DIR: &str = "conformance/smoke";
 /// RFC 067 Amendment 1 A1.2: `loeres-cluster`'s `cluster-reference-smoke`
 /// group is the whole smoke suite -- measured, not derived here, since the
 /// file set is settled and this gate exists to catch it drifting, not to
-/// recompute it.
-const CLUSTER_SMOKE_FIXTURES: &[&str] = &[
+/// recompute it. `pub(crate)` so `doc_currency::check_conformance_fixture_counts_documented`
+/// (architect review 166 N5) can assert its length against the reader-facing
+/// chapter instead of holding a second copy of the count.
+pub(crate) const CLUSTER_SMOKE_FIXTURES: &[&str] = &[
     "pfo-box-converged-001.toml",
     "pfo-box-invalid-bound-001.toml",
     "pfo-box-not-converged-001.toml",
@@ -182,8 +189,9 @@ const CLUSTER_SMOKE_FIXTURES: &[&str] = &[
 ];
 
 /// RFC 067 Amendment 1 A1.2: `loeres-device`'s `device-reference-smoke`
-/// group -- the 20 of 28 smoke fixtures an edge crate's own package can run.
-const DEVICE_SMOKE_FIXTURES: &[&str] = &[
+/// group -- the subset of smoke fixtures an edge crate's own package can run.
+/// `pub(crate)`, for the same reason as `CLUSTER_SMOKE_FIXTURES` above.
+pub(crate) const DEVICE_SMOKE_FIXTURES: &[&str] = &[
     "pfo-box-converged-001.toml",
     "pfo-box-invalid-bound-001.toml",
     "pfo-box-not-converged-001.toml",
