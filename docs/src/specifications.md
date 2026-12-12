@@ -14,8 +14,8 @@ contributors edit those documents directly; readers can browse them here.
 This is the one home for release currency. The README links here (RFC 035 §3.3).
 
 > **Release currency metadata.**
-> This tree: **0.30.1**.
-> Last reconciled repository release: **0.30.0**.
+> This tree: **0.30.2**.
+> Last reconciled repository release: **0.30.1**.
 > Implemented scope: **RFCs 001-046, 048-067**.
 >
 
@@ -51,9 +51,17 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 | `0.29.0` | 2026-12-09 | 001-046, 048-064 |
 | `0.29.1` | 2026-12-10 | 001-046, 048-065 |
 | `0.30.0` | 2026-12-11 | 001-046, 048-066 |
+| `0.30.1` | 2026-12-12 | 001-046, 048-067 |
 
-**What is on crates.io.** The newest published version of every Loeres crate is `0.30.0`,
-published on 2026-12-11, carrying RFCs 001-046, 048-066. `0.30.0` adds one thing a user can
+**What is on crates.io.** The newest published version of every Loeres crate is `0.30.1`,
+published on 2026-12-12, carrying RFCs 001-046, 048-067. `0.30.1` adds no capability and moves no
+API; it closes the gap `0.30.0` opened. `0.30.0` recorded twelve SHA-256 digests a user can
+read, and nothing asserted that they match what the registry actually serves — that link was
+closed by hand. `cargo xtask published-identity --against-registry` now compares every recorded
+package digest against the sparse index's own `cksum` and asserts the version is not yanked, and
+the two crates whose packages can assert the conformance corpus now carry it, so `cargo test`
+inside an extracted `.crate` runs those fixtures instead of none. `0.30.0` before it adds one
+thing a user can
 type — `loeres --version` and `loeres -V` print the version you installed instead of exiting
 `2` — and it makes the packages themselves checkable: this release's entry records two SHA-256
 digests per published crate, the `.crate` file a download receives and a manifest over its

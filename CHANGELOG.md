@@ -11,9 +11,13 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.30.1] — 2026-12-12 — What you can finish checking yourself
+## [0.30.2] — unreleased
 
 **Release status:** unreleased
+
+## [0.30.1] — 2026-12-12 — What you can finish checking yourself
+
+**Release status:** released (tagged 2026-12-12, distributed 2026-12-12); published to crates.io
 
 **The verification chapter stops overstating `CHANGELOG.md`'s invariant.** RFC 067 S1. It claimed
 `CHANGELOG.md` was *"the only file this project never rewrites"* — false, measured twice: commit
@@ -140,6 +144,24 @@ message edit, green at the guard gate as before but now caught by the new clause
 and the original `--features banana` probe, still caught by the guard gate itself at real exit `1`.
 The guard gate's own doc comment states the now-conditional claim precisely, rather than leave it
 unconditional for an edit this release had already shown it does not catch.
+
+**Published artifact identity.** RFC 066 S1. Two SHA-256 digests per published crate, measured on
+2026-12-12 from a checkout of this tag, packaged with cargo 1.100.1: the package digest (the
+`.crate` file a `cargo install` or registry download receives) and the content digest (the
+manifest of `sha256  path` lines over every extracted file, sorted bytewise by path, with the
+`<name>-<version>/` root prefix stripped). `cargo xtask published-identity --check` reproduces
+both from this same tag, and `--against-registry` — new in this release, RFC 067 S2 — compares
+every package digest below against the sparse index's own `cksum`, so the link the architect
+closed by hand at `0.30.0` is now a command anyone can run.
+
+| crate | package SHA-256 | content SHA-256 |
+| --- | --- | --- |
+| `loeres` | `c59cfca6fa9a983e1cb365434eda9add012946520a8280858691af222d67359f` | `695c8eca333cb93928c854b9351c352436bd7edbc034ce628b5a744d76de2380` |
+| `loeres-backend-static` | `6c6704d752bd82b424993fa7f7ba34ea675310dc8dd807b6eb3dfd05bb8890b7` | `df6d555bc4139356e34ff95478885d22f2c9c2c5b2fe29fdbb6ece83ce6f9ab8` |
+| `loeres-backend-std` | `3af0e0cd00996c68d9764fb24296b7793079df098cf8e701b9949d3adce02182` | `d522ab0ae694d3579db3fcd8e4e12b6665793b760cb3956d87efeb4a78864133` |
+| `loeres-device` | `25f977ba088bb374fdd864971eaf1022ff5e36e6e65b8c77a966d7439383f0f1` | `7811a98a1b91ab7b0a2d148388bebe0376a523c90ad2d33c626ac8ba16e85fb8` |
+| `loeres-cluster` | `753bd03daa5ddd89bf6306c4f836fd52a97e09453a170fe3dde5cbfaeef0858f` | `a9538f5093be9aa3d0f1973b1eee9bffb9773bd1ca998c8f8c6e12ff7d130c77` |
+| `loeres-cli` | `425a9164cc5f95c3c039ecd5fe1af77fb51b8ed7391980312db0c7d87c5f3ae5` | `e9b9750c78e49b430b7bf2744bd28b401bd7c2d855c576b63adf190a6f110966` |
 
 ## [0.30.0] — 2026-12-11 — What you installed, and how to check it
 
