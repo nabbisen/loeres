@@ -148,13 +148,21 @@ have caught before it shipped; each is now also a test in the suite, not only a 
   requirement and the `Confirmed` check at once — real exit `0`, zero findings, including for the
   one open finding this release was disclosing. `deferral_register_rows` now strips `*`, `` ` ``
   and whitespace from the id cell before testing it.
-- **N3 — the corpus guard could not tell the two crates' corpora apart.** Both `loeres-cluster`
-  and `loeres-device` name their corpus test file `tests/conformance_smoke.rs`, so asserting only
-  that a command's output named that path could not detect a command that ran the *wrong* crate's
-  corpus under the *right* crate's banner. Measured: pointing the device guard's extracted command
-  at `loeres-cluster`'s own invocation still gave real exit `0`, `PASS` — the cluster corpus ran
-  twice and not one of the twenty device fixtures executed. `run_and_assert_corpus_command` now
-  also asserts the command's own `-p`/`--package` argument names the crate it is run for.
+- **N3 — withdrawn by the architect at review 171; it was not a defect.** The finding held that
+  the corpus guard could not tell the two crates' corpora apart, since both name their corpus test
+  file `tests/conformance_smoke.rs`. The `conformance` step alone indeed cannot: pointing the
+  device guard's extracted command at `loeres-cluster`'s own invocation left
+  `cargo xtask conformance` at real exit `0`, `PASS`. **But the gate was never fooled**, which the
+  finding did not establish before asserting it. `doc-currency` ties the chapter's fence to the
+  test file's guard message, so on the pre-fix tree `cargo xtask check` is real exit `1` for every
+  shape of that edit: changing the guard message alone gives `DOC: docs/src/verification.md:201
+  does not name ...`; changing the chapter's line alone gives `DOC: ... names no 'cargo test'
+  command for loeres-device` (architect review 168 N8); and changing both consistently to the
+  cluster command leaves no device command named at all, which is the same finding. The architect
+  reported one gate step's result as the gate's. `run_and_assert_corpus_command` now also asserts
+  the command's own `-p`/`--package` argument names the crate it is run for — **kept, as
+  defence in depth rather than a fix**: the step now proves its own precondition instead of
+  depending on a check in a different gate step, and eight unit tests exercise it.
 - **N4 — this release's own entry would have broken the identity-block count at its own
   publication.** `0.30.2`'s entry quotes the marker inside a code span, to show the error message
   a reader used to get; `published_artifact_identity_blocks` counted that quotation as a second
