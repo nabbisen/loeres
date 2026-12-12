@@ -297,8 +297,9 @@ The RFC 028 anchor at `27cfd4d`, agreeing across the gate's `EVIDENCE.md` and
 `git archive --format=tar 27cfd4dc…` read as its own exit status rather than a pipe's:
 `bfe6bc68c61536bdb74258ce83e23ce327ec10dbf515ed04d4841f93bf5abe16`, over **542** tracked files.
 The compressed **archive** digest is
-`29a7bf156d3f112350980eaa204f2e567dc9f4bdf9bfd424d281b46b99317cb4` and is **not** the anchor — EVIDENCE.md lists it first, and reading "the first 64-hex string" out
-of that file gave the wrong value once during this execution.
+`29a7bf156d3f112350980eaa204f2e567dc9f4bdf9bfd424d281b46b99317cb4` and is **not** the anchor —
+EVIDENCE.md lists it first, and reading "the first 64-hex string" out of that file gave the wrong
+value once during this execution.
 
 **Both die with the cut commit.** N7's fix makes a new commit, so the anchor, the evidence
 directory and the CI set are all recomputed from step 2.
