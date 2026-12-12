@@ -193,10 +193,28 @@ fn device_feature_guard_findings() -> Vec<String> {
     findings
 }
 
-/// Runs `command` (its text split on whitespace, leading `cargo` dropped) and
-/// asserts it exits `0` with a non-zero `passed` count -- shared by the
-/// device (extracted) and cluster (fixed) invocations so both are held to the
-/// same standard, with no count hardcoded for either.
+/// `cargo test`'s own "Running" line for `tests/conformance_smoke.rs`,
+/// measured for both crates (RFC 068 §11 M2) rather than assumed: the
+/// device drift command `cargo test -p loeres-device --lib` instead prints
+/// `Running unittests src/lib.rs (...)`, so this string, and not an exit
+/// status or a passed count, is what tells a run of the corpus apart from a
+/// run of something else that merely also exits `0` with tests passing
+/// (architect review 169 R3). It is cargo's own text, not a stable
+/// interface (RFC 068 §13): a future cargo changing it fails this loudly,
+/// for no defect of ours, and the fix is this one string -- not accepting a
+/// second shape, which would reopen the hole.
+const CORPUS_TEST_TARGET_LINE: &str = "Running tests/conformance_smoke.rs";
+
+/// Runs `command` (its text split on whitespace, leading `cargo` dropped)
+/// and asserts it exits `0`, with a non-zero `passed` count, **and** that
+/// its output actually names the corpus's own test target -- shared by the
+/// device (extracted) and cluster (fixed) invocations so both are held to
+/// the same standard, with no count hardcoded for either. The third
+/// assertion is RFC 068 S3: a coordinated edit of both the chapter's line
+/// and the guard's message to another *working* `loeres-device` command
+/// (`cargo test -p loeres-device --lib`) satisfied the first two
+/// assertions, running 10 tests and none of the twenty fixtures -- measured
+/// in architect review 169 §3.
 fn run_and_assert_corpus_command(command: &str) -> Vec<String> {
     let mut args: Vec<&str> = command.split_whitespace().collect();
     if args.first() == Some(&"cargo") {
@@ -216,6 +234,16 @@ fn run_and_assert_corpus_command(command: &str) -> Vec<String> {
                 .unwrap_or("(no `test result:` line found)")
         )),
         Some(_) => {}
+    }
+    if !output.contains(CORPUS_TEST_TARGET_LINE) {
+        findings.push(format!(
+            "`{command}` ran something other than the corpus's own test target -- its output \
+             names no `{CORPUS_TEST_TARGET_LINE}` line (RFC 068 S3 / architect review 169 R3): {}",
+            output
+                .lines()
+                .find(|line| line.contains("Running"))
+                .unwrap_or("(no `Running` line found)")
+        ));
     }
     findings
 }

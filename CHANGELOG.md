@@ -67,6 +67,22 @@ tag" instruction — `0.30.1`'s, `0.30.0`'s, and `0.29.1`'s (written retroactive
 it was added) — are corrected in place and dated, replaced rather than deleted, so each still tells
 a reader what to do and why the digits are believable.
 
+**The corpus guard now asserts the command ran the corpus's own test target, not just that
+something exited `0` with tests passing.** RFC 068 S3, closing architect review 169's R3. A
+coordinated edit of both `docs/src/verification.md`'s device fenced line and
+`crates/loeres-device/tests/conformance_smoke.rs`'s guard message to another *working*
+`loeres-device` command, `cargo test -p loeres-device --lib`, satisfied the guard's existing two
+assertions — real exit `0`, non-zero `passed` — while running 10 unrelated library tests and none
+of the twenty device fixtures. `run_and_assert_corpus_command` now also asserts the command's
+output names `cargo test`'s own "Running tests/conformance_smoke.rs" line — cargo's own text, not
+a stable interface, so a future cargo change fails this loudly for no defect of ours, and the fix
+is one string, not a second accepted shape. Measured directly (not transcribed): `cargo test -p
+loeres-cluster --test conformance_smoke` and `cargo test -p loeres-device --features
+owned-arrays --test conformance_smoke` each print that exact line; `cargo test -p loeres-device
+--lib` prints `Running unittests src/lib.rs (...)` instead. With the fix, the drift mutation gives
+real exit `1` naming the defect; without it (isolated via a scoped stash of only this file's
+change), the same mutation gave real exit `0`.
+
 ## [0.30.1] — 2026-12-12 — What you can finish checking yourself
 
 **Release status:** released (tagged 2026-12-12, distributed 2026-12-12); published to crates.io
