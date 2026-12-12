@@ -337,6 +337,13 @@ working-but-wrong command would no longer match the chapter.
 unconditional, and R1 is its exception. Once the unification lands it becomes true as written; if it
 lands differently, the phrase needs its condition.
 
+**Where the changes go.** The new clause in `xtask/src/checks/doc_currency.rs`, beside
+`check_sparse_index_url_documented`, which is its precedent and its shape. The cluster invocation it
+compares against, and the R2 doc-comment phrase, in `xtask/src/checks/conformance.rs` —
+`device_feature_guard_findings`, whose hardcoded feature-on argument list at `:143-151` became the
+extracted command in `1197aae`. The asserted text itself is `docs/src/verification.md:165-167`. No
+other file is in scope: this round's diff should touch those three and `CHANGELOG.md`.
+
 **The drip is the architect's, and it stops here.** Review 166 N5 examined this paragraph and
 asserted its two numerals without looking at the two commands beside them; review 167 examined the
 guard's message and not the chapter it points at. §2 of review 168 is the enumeration that was owed
