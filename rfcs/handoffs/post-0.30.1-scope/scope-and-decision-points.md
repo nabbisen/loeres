@@ -412,6 +412,13 @@ about a published version's yank state, and a yank has never been performed. Wri
 for an act that has not occurred, to support a claim deliberately not made, would be surface
 built for a disclaimer. Its trigger is therefore the event itself.
 
+**Added 2026-12-12 (architect review 173), under register rule 7.** A second deferral was born
+after this document froze: **D15** of `rfcs/deferral-register.md` — `doc-build`'s failure
+diagnostics are colour-fragile, though its verdict, which is the command's exit status, is not. It
+was found while enumerating whether N7's colour defect had siblings elsewhere in `xtask`: it does
+not, and the enumeration is in the row. As with D14, naming it here records when it arose and
+where its control lives, not that this cycle weighed it.
+
 ## 8. Decisions, the owner's
 
 1. **Authorize RFC 068's scope** — items A-E of §6. The alternative is **item A alone**, which is a
