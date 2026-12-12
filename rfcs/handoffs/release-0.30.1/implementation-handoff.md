@@ -348,3 +348,31 @@ other file is in scope: this round's diff should touch those three and `CHANGELO
 asserted its two numerals without looking at the two commands beside them; review 167 examined the
 guard's message and not the chapter it points at. §2 of review 168 is the enumeration that was owed
 two rounds ago.
+
+## 10. Closed — N1 through N8, R1 and R2 (architect review 169, 2026-12-12)
+
+**Nothing further is owed by the dev team for `0.30.1`.** Architect review 169 verified N8, R1 and
+R2 closed, with six probes re-run independently, and gave Go on the work and on the cut.
+
+**Review 169 §1 is the enumeration this thread kept not having**: all **eight** ways the
+documented-command mechanism could be green while wrong, each measured. Seven are held. The eighth
+is R3.
+
+**R3 — disclosed residual, not owed.** A **coordinated** edit of both
+`docs/src/verification.md:167` and `crates/loeres-device/tests/conformance_smoke.rs:97`'s message to
+another working `loeres-device` command — measured with `cargo test -p loeres-device --lib`, which
+runs 10 tests and none of the twenty fixtures — leaves `doc-currency` and `conformance` both at real
+exit **0**. Every *drift* mode is caught; this one needs a deliberate edit to two files in two
+places, visible in any diff touching both the chapter and a test file. Both commands are correct at
+`a99ac1c`, measured.
+
+**Its closure, for the next cycle, in one line and with no count:** assert that each corpus run's
+output names the corpus's own test path — `owned_arrays::` for the device run, the cluster
+equivalent for the cluster run. A module rename then fails loudly, which is right; a fixture added
+changes nothing, which is why this is not review 165 N3's hardcoded-count defect returning.
+
+**Why the architect stopped here rather than asking for it now.** Review 168 §4 set the closure
+criterion for N8 and R1, and this round met it exactly. R3 is a new idea of the architect's, found
+after the brief was written; a sixth blocking round against a standard raised after the fact is a
+moving target, not a review. Recorded in `rfcs/handoffs/release-0.30.1/cut-plan.md` §7.3 so it
+reaches the next scope rather than only the review corpus.
