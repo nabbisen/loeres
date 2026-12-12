@@ -225,3 +225,45 @@ slice's, and RFC 067 §7 proof 7 records it there.
   when the RFC moves to `done/` — which is the architect's step at the cut, not a slice's.
 - **Do not add a phrase blocklist anywhere.** Property **G** exists because one was once mistaken
   for a currency check.
+
+## 7. After the slices — two findings that hold the cut (architect review 166, 2026-12-12)
+
+The four slices are done and architect reviews 165 and 166 closed their findings N1-N4. Two further
+items, both introduced while closing N1 and N3, hold the cut. Both are one gate clause. The full
+measurements are in architect review 166; this section is the tracked record of what is owed.
+
+**N5 — `docs/src/verification.md`'s fixture counts are asserted by nothing.** The new paragraph
+states *"all 28 for `loeres-cluster`, the `device-reference-smoke` subset of 20 for
+`loeres-device`"*. `corpus_drift_findings` now ties `CLUSTER_SMOKE_FIXTURES` and
+`DEVICE_SMOKE_FIXTURES` to `conformance/smoke/` itself, so the lists can no longer drift from the
+corpus — but nothing ties the chapter's two numerals to the lists.
+`grep -rn 'CLUSTER_SMOKE\|DEVICE_SMOKE\|device-reference-smoke\|conformance_groups'
+xtask/src/checks/doc_currency.rs` returns no hits. The same counts also sit in
+`xtask/src/checks/published_metadata.rs:78` and `:185`.
+
+So the first legitimate corpus change leaves the chapter saying *"all 28"* of a package carrying 29,
+with every gate green. **Assert the two numerals against the two list lengths**, on the precedent of
+the `doc-currency` clause slice 3 added for `docs/src/verification.md:143`'s sparse-index URL — the
+same shape, a document literal against a computed value. Either assert the two `xtask` doc comments
+the same way or stop naming counts in them.
+
+**N6 — no gate or workflow runs the command that proves N1 is fixed.** `cargo test -p loeres-device
+--test conformance_smoke` with no features is the only invocation that compiles
+`conformance_smoke_requires_owned_arrays`: every workspace-wide build unifies `owned-arrays` on, and
+`.github/workflows/ci.yml:23` runs `--workspace --all-features`. So restoring the file-level
+`#![cfg(feature = "owned-arrays")]`, or deleting the guard test, leaves `cargo xtask check`,
+`release-gate` and all three workflows green while N1 returns unchanged. The command inside the
+panic message is unasserted too, so renaming the test target silently stales the text a
+stranger is told to type.
+
+This is the property **B** shape Amendment 1 struck from S3 — a reader-facing command no gate
+asserts — re-entering through S4's own fix. **Run the no-feature invocation in a gate and assert
+real exit `101` *and the panic message***, plus the feature-on invocation at real exit `0` with a
+non-zero test count. Matching the message matters: a gate that accepts any non-zero status would be
+satisfied by a compile error, which is the same defect in miniature. Prove it fires two ways —
+restore the file-level `cfg` and record real exit `1`; separately break the binary's compilation and
+show the gate still fails for the right reason.
+
+**Neither is a correctness defect and nothing false ships today.** The cut is held because `0.30.1`
+exists to repair a false sentence in this chapter, and a repair nothing watches repeats the shape of
+the original defect.
