@@ -95,6 +95,15 @@ present — a positive, offline check that deliberately does not try to detect a
 promises a future it does not hold, since that would require reading intent (property G). Removing
 either link from the gate's fence: real exit `1` naming the missing link; restored: real exit `0`.
 
+**A stale deferral paragraph in `rfcs/handoffs/release-0.28.0/cut-plan.md` is replaced with a
+pointer to what closed it.** RFC 068 S5. F23 recorded that `release_table_crates_io_paragraph`'s
+version clause was a substring test a running paragraph of version mentions could satisfy
+vacuously — a hazard `0.29.0` already fixed: `paragraph_states_newest_published` reads the
+paragraph's lead as a prefix, not a substring, and
+`paragraph_states_newest_published_is_not_satisfied_by_a_mention_elsewhere` is the dedicated
+negative test naming the exact hazard this entry recorded. The paragraph is replaced, not
+deleted, with a pointer naming the function and test that closed it, dated to this release.
+
 ## [0.30.1] — 2026-12-12 — What you can finish checking yourself
 
 **Release status:** released (tagged 2026-12-12, distributed 2026-12-12); published to crates.io

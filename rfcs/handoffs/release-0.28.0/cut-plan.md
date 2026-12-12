@@ -524,18 +524,11 @@ commits: `468749b` added `## [0.26.1] — unreleased` and `7405ea6` added `## [0
 `parse_changelog_release_status`, which is queried per version rather than over all headings, so
 this is a consistency question in a document users read and not a gate question.
 
-**F23 — clause 5's version check is a substring test over a paragraph that names many versions,
-and it passed vacuously during F20's proof.** `release_table_crates_io_paragraph` asks
-`paragraph.contains("`<newest_published>`")`. The paragraph is a running history that deliberately
-names every recent release, so that test is satisfied by *any* mention anywhere in it. In F20's
-proof the lead sentence was reverted to `0.27.0` and the version clause **still passed**, because
-`0.28.0` appears a sentence later in the same paragraph; only the `RFCs` clause fired. The clause
-therefore cannot distinguish "names the newest published version **as** the newest" from "mentions
-it somewhere". This is the same hazard the project already took seriously for `is_published`, where
-`not published to crates.io` contains `published to crates.io` and the fix was to read the final
-`"; "` clause rather than a substring. **Not scheduled here** — it is a gate-strengthening slice,
-not release work, and the `RFCs` clause currently makes the pair sound in practice because that
-figure moves with every release. Recorded for a future slice.
+**F23 — closed in `0.29.0`.** `xtask/src/checks/doc_currency.rs`'s `paragraph_states_newest_published`
+reads the crates.io paragraph's lead as a **prefix** rather than a substring, so "names the newest
+published version as the newest" and "mentions it somewhere" no longer collapse into the same test.
+`paragraph_states_newest_published_is_not_satisfied_by_a_mention_elsewhere` is the dedicated
+negative test naming the exact hazard this entry originally recorded (RFC 068 S5).
 
 ## 7. Risks
 
