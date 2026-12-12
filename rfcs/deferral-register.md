@@ -38,6 +38,11 @@ them, with no return date. Three costs were measured rather than supposed:
    alone is what rule 5 forbids.
 6. **A retired row is deleted, not struck through**, with the release that closed it named in the
    `CHANGELOG.md` entry. A register of dead rows is the defect this file exists to prevent (P1).
+7. **A row born after the newest scope document froze is cited by a dated in-place amendment to
+   that document**, naming the RFC or release that created it. It is not owed a new scope document,
+   and it is never exempted: an exemption is prose asserting that a mechanism does not apply, which
+   is what this file exists to replace. Added by RFC 068 Amendment 2 after D14 — created by that
+   RFC's own Amendment 1, mid-cycle — had no honest home and the mechanism correctly said so.
 
 ## 2. Deferred by a named authority
 

@@ -385,10 +385,32 @@ and §8 decision 3 records the owner's disposition.
   two of its claim classes stay prose-checked. Every RFC that names a phase
   keeps inheriting §3.4's hazard and must disclose it at the point of use, as RFC 067 did.
 - **The residual table** (§3.10), reach zero to one reader — except that `EVIDENCE.md:13` is now
-  false rather than stale, for the architect's eyes only. All of it is now rows **D5-D13** of
-  `rfcs/deferral-register.md`, each with a trigger and a closure check that was **run**, not
-  assumed: D5's was wrong on first writing, counting lines where it had to count occurrences, and
-  would have opened the row falsely every cycle.
+  false rather than stale, for the architect's eyes only. All of it is now rows **D5**, **D6**,
+  **D7**, **D8**, **D9**, **D10**, **D11**, **D12** and **D13** of `rfcs/deferral-register.md` —
+  named one by one rather than as a range, for the reason RFC 068 Amendment 2 records — each with
+  a trigger and a closure check that was **run**, not assumed: D5's was wrong on first writing,
+  counting lines where it had to count occurrences, and would have opened the row falsely every
+  cycle.
+
+## 7.1 Added 2026-12-12 — a deferral created after this document froze
+
+**Added 2026-12-12 (RFC 068 Amendment 2, architect review 170).** This document was final before
+RFC 068's own Amendment 1 existed, and that amendment created one further deferral: **D14** of
+`rfcs/deferral-register.md` — *no procedure exists for yanking a published version*, with an
+`event:` trigger.
+
+It is recorded here because the register's mechanism requires every row to be named in the newest
+scope document, and D14 was born mid-cycle, after this one froze. Naming it here is not a
+retrospective claim that it was weighed in this cycle's scoping — it was not, and could not have
+been. What is true, and what this paragraph records, is that the deferral arose in this cycle,
+which authority created it, and where its control now lives. Rule 7 of the register now states this
+as the general case, so no later row born mid-cycle needs a decision of its own.
+
+**Why it was deferred rather than scoped.** RFC 066 §2.6 is an explicit non-claim — *"Whether
+crates.io still serves those bytes is the registry's to answer"* — so this project asserts nothing
+about a published version's yank state, and a yank has never been performed. Writing a procedure
+for an act that has not occurred, to support a claim deliberately not made, would be surface
+built for a disclaimer. Its trigger is therefore the event itself.
 
 ## 8. Decisions, the owner's
 

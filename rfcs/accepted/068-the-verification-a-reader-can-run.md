@@ -82,6 +82,44 @@ No yank procedure is documented today, and by §2.6 none is owed for the *claim*
 is that the release's own entry say so. That is recorded as **D14** in `rfcs/deferral-register.md`
 with an `event:` trigger, rather than widened into this RFC's scope.
 
+## 0.2 Amendment 2 — what the register mechanism can hold, and who cites a row born mid-cycle
+
+Architect review 170 falsified §7's claim by probe and found the mechanism's keying incomplete.
+Both corrections are recorded here rather than by editing §7 silently, under RFC 000's
+in-place-amendment rule.
+
+**The range form is withdrawn, and it was mine.** `scope_document_named_row_ids` expanded any
+`Dx-Dy` token into every id between, because this RFC's own governing scope document wrote `rows
+**D5-D13**` and a recogniser of bare ids alone would have reported a false absence for eight rows.
+The implementation was faithful to the tracked document. The consequence was not: one sentence,
+`Rows D1-D14 are all deferred.`, took `doc-currency` to real exit `0` with zero findings, D14
+included — fourteen deferrals discharged by one token, none of them read. Measured over the
+document as it stood, **5** rows were named individually, **8** rested only on the range, and one
+was named nowhere. So ranges are not recognised: bare `Dn` only, and the scope document's range is
+expanded to the eight ids it covered.
+
+**And §7's claim is narrowed to what any such mechanism can hold.** Per-row tokens prove contact,
+not reading — one `sed` could bump every `Confirmed` cell. Claiming a re-read where only an edit is
+asserted is prose standing in for a mechanism, which is the documentation analogue of
+`#[allow(dead_code)]`. The claim now says what is true: a deferral cannot survive a cycle unless
+both documents are edited for it, by row.
+
+**A row born after the newest scope document froze is cited by a dated amendment to that
+document.** This was undecided and it surfaced immediately: D14 was created by Amendment 1 *during*
+the post-`0.30.1` cycle, after that cycle's scope document was final, so the mechanism demanded a
+citation the document could not honestly carry, and the implementer rightly escalated rather than
+invent one. Three answers were rejected. A new scope document for the release being cut inverts the
+cycle, since its `Confirmed` cells would name a cycle that has not happened. A register-level
+exemption is prose asserting that a mechanism does not apply. And shipping with the finding open is
+not available at all: a red `doc-currency` propagates to `release-gate`, and no tag may be cut
+against a red gate.
+
+What is honest is the instrument that cycle already used for D1, D2 and D3 on the same day: a dated
+in-place amendment. An amendment that *introduces* a subject is not fabrication — fabrication would
+be implying the row was weighed when the document froze. Recording that it arose mid-cycle, after
+the freeze, with its trigger, is simply true. The rule is now rule 7 of
+`rfcs/deferral-register.md` §1, so that the next row born mid-cycle is not re-litigated.
+
 ## 1. What is wrong
 
 **Both verification commands this project documents fail from every commit in the repository.**
@@ -258,8 +296,11 @@ analogue of dead code, and the remedy is removal rather than annotation.
 of the owner's three kinds and the command that reports whether it is still open. What this slice
 adds is the mechanism: **`doc-currency` asserts that the newest scope document under
 `rfcs/handoffs/post-*-scope/` names every register row, and that each row's `Confirmed` cycle is
-that document's own.** A deferral then cannot survive a cycle without a person having re-read it,
-which is what the instruction asks for.
+that document's own.** A deferral then cannot survive a cycle without **both the register and
+that cycle's scope document being edited for it, row by row** — which is what the instruction
+asks for, stated as what a mechanism can hold. It is contact, not comprehension: nothing here
+asserts that a person understood a row, and a claim that it does would be the shape **P1** and
+**P5** collide on. What it holds is that silence is no longer enough. See §0.2.
 
 **Rule 1 is not mechanizable and the register says so.** *No tracked document defers work by prose
 alone* would need a gate that recognises deferral language, and that is a phrase blocklist —
