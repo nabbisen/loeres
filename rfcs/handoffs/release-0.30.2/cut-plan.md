@@ -384,3 +384,11 @@ resumption — plus:
 5. **A `release-gate` evidence directory already exists for any commit that has been gated once.**
    Re-gating the same commit is real exit `1`, `cannot create fresh evidence directory`. Move the
    previous run aside rather than deleting it, as review 171 did.
+6. **CI is always coloured, and now we know why.** The pinned `dtolnay/rust-toolchain` action runs a
+   step named *"enable colors in Cargo output"* that sets `CARGO_TERM_COLOR=always` when unset —
+   observed in the `published-identity` run at this release's post-release commit. Review 172 said
+   only that nothing in `.github/workflows/` sets it and the runner colourises "on its own"; the
+   cause is this action, and it applies to **every** job that installs a toolchain. So any gate step
+   that parses cargo's human-readable output will see escapes in CI, always. That is N7's root
+   condition, D15's standing trigger, and the thing to check first the next time a gate is green
+   locally and red in CI.
