@@ -303,3 +303,41 @@ did not say against what; a reviewer who asks for a comparison owes both sides o
 **Nothing false ships today** — the command in the message is correct, measured. The cut is held
 because the owner, asked on 2026-12-12 whether to ship with cheap findings open or close them
 first, chose to close them first, and this is the same trade-off at the same scale.
+
+## 9. N7 closed; one clause left (architect review 168, 2026-12-12)
+
+N1-N7 are closed. One finding holds the cut, and **review 168 §2 enumerates every claim in
+`docs/src/verification.md:154-167` and what holds it**, so this is the complete remaining list for
+that paragraph rather than another single item found by reading it again. Full measurements are in
+architect review 168.
+
+**N8 — the chapter's own two commands are asserted by nothing.** `docs/src/verification.md:165-167`
+fences `cargo test -p loeres-cluster --test conformance_smoke` and
+`cargo test -p loeres-device --features owned-arrays --test conformance_smoke`.
+`grep -rn 'conformance_smoke' xtask/src/checks/doc_currency.rs` returns **no hits**. Rename either
+test target, or the `owned-arrays` feature, and the shipped book tells a stranger to run a command
+that errors, with every gate and workflow green. **Both commands work today** — measured, `5 passed`
+and `3 passed` — so this is drift risk, not a live falsehood. Reach is why it ranks above the
+guard's panic message: the message is read only by someone who already ran the wrong command; the
+chapter is what a stranger reads first.
+
+**R1 — the guard gate accepts a working-but-wrong command.** Replacing the message's command with
+`cargo test -p loeres --lib` leaves `cargo xtask conformance --suite smoke` at real exit **0**,
+PASS: the gate proves the command *works*, not that it runs *this corpus*. **Do not fix this with an
+expected passed count.** A hardcoded `3` is the N5 defect two rounds old, and the first device
+fixture added would make it false.
+
+**One clause closes both: one source of truth for these commands.** Assert the chapter's two fenced
+lines against the command `device_feature_guard_findings` extracts and runs, and against the cluster
+invocation the gate can run the same way. Then the chapter is gated, the message is gated, and the
+commands are proved to work by being run — **with no count anywhere**. R1 dissolves, because a
+working-but-wrong command would no longer match the chapter.
+
+**R2 — one phrase.** The corrected doc comment's *"an edited message fails it too"* is
+unconditional, and R1 is its exception. Once the unification lands it becomes true as written; if it
+lands differently, the phrase needs its condition.
+
+**The drip is the architect's, and it stops here.** Review 166 N5 examined this paragraph and
+asserted its two numerals without looking at the two commands beside them; review 167 examined the
+guard's message and not the chapter it points at. §2 of review 168 is the enumeration that was owed
+two rounds ago.
