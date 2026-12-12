@@ -367,3 +367,78 @@ The `git checkout --` near-miss in §2 was caught and reported rather than quiet
 `development.md`'s fixed-point text, including that moving the block into the cut commit only
 relocates the problem, is written better than it was asked for. And `--against-registry` genuinely
 runs from `main` at real exit `0` across six crates — this cycle's lead finding is closed.
+
+## 11. N7 — the cut is held: CI is red on the cut commit (architect review 172, 2026-12-12)
+
+**The cut plan's step 3 did its job.** The cut commit `27cfd4d` is pushed and **no tag exists**
+(`git tag -l 0.30.2` → `0`). Of its four runs, `msrv`, `no-std` and `published-identity` succeeded
+— the last being that workflow's first real firing on GitHub — and **`ci` failed**: run
+`48983435494`, job `gates`, step `Run cargo xtask check`, `[conformance] FAIL`.
+
+**The corpus is fine.** The same log reports `fixtures: 28 total / 28 passed / 0 failed`. What
+failed is the gate's assertion *about* the run.
+
+### 11.1 The defect
+
+Slice 3's `CORPUS_TEST_TARGET_LINE` match is **colour-fragile**. The child emits
+
+```
+\x1b[1m\x1b[92m     Running\x1b[0m tests/conformance_smoke.rs (…)
+```
+
+so the literal `Running tests/conformance_smoke.rs` occurs **zero** times — an ANSI reset sits
+between the two words. The finding message even prints the output it says lacks the line.
+
+**Reproduce it:**
+
+```sh
+CARGO_TERM_COLOR=always cargo xtask conformance --suite smoke   # real exit 1, two guard findings
+cargo xtask conformance --suite smoke                           # real exit 0
+```
+
+Counting literals in the **child's** own output under colour: `Running tests/conformance_smoke.rs`
+→ **0**; `test result:` → **1**; `test result: ok.` → **1**.
+
+**Nothing in `.github/workflows/` sets `CARGO_TERM_COLOR`.** The runner colourises on its own, so
+the gate cannot assume an uncoloured child — and a contributor whose terminal colours cargo gets a
+red gate on a clean tree.
+
+### 11.2 Scope — one of four assertions, enumerated
+
+| assertion | reads | affected |
+| --- | --- | --- |
+| `CORPUS_TEST_TARGET_LINE` present | the child's **cargo** output | **yes** |
+| non-zero passed count | `test result:`, from the **test harness** | no — measured intact |
+| `-p`/`--package` names the expected crate | the **command string** | no |
+| real exit `Some(0)` | the **exit status** | no |
+
+Do not "fix" the other three. Enumerated here so a second instance cannot survive the round.
+
+### 11.3 Required
+
+1. **Pin the child's environment, not the command string**: set `CARGO_TERM_COLOR=never` on the
+   spawned process. **Do not append `--color=never`** — the gate runs the command the chapter
+   documents byte for byte and `doc-currency` asserts that equality, so an extra flag would make the
+   gate run something it does not document, which is the drift slice 3 exists to prevent.
+2. **Strip ANSI escapes from captured output before matching**, so the assertion survives a future
+   cargo that colours anyway.
+3. **A unit test whose sample output is coloured**, asserting `corpus_command_findings` is silent on
+   `"\x1b[1m\x1b[92m     Running\x1b[0m tests/conformance_smoke.rs"`. **Assert the escape is
+   present in the fixture string** — a sample that lost its escapes in editing proves nothing, which
+   is the same trap as a `sed` that matches nothing.
+4. Report **both** real exit statuses: with `CARGO_TERM_COLOR=always` and with it unset.
+
+### 11.4 Why review 171's teeth-test missed it, so the next one does not
+
+Review 171 reverted this fix and watched the right test fail — **locally**, where cargo
+auto-disables colour for a non-TTY. The 25 tests feed synthetic `(command, status, output)`
+triples and **not one contains an escape sequence**. A local pass is not an environment-independent
+pass; when a check parses a subprocess's human-readable output, the fixture must include what the
+environment can add to it.
+
+### 11.5 What not to redo
+
+The cut commit's five parts are correct — **the fix lands on top of `27cfd4d`, not instead of it.**
+Do not touch the RFC move, the apex scope line, the coverage pin, the README row or the CHANGELOG
+heading. The anchor and the release-evidence directory are commit-scoped and die with the new
+commit; recomputing them is the architect's step, not yours.

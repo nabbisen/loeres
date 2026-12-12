@@ -59,7 +59,10 @@ are named here rather than discovered during execution.
    R4 trap `0.30.1` hit and recorded.
 8. `release-gate --intended-tag 0.30.2` at `30e2c9d`: real exit `0`, PASS. Two independent runs
    agree byte for byte — uncompressed tar SHA-256
-   `e34616cec2e1d826edce4ab33b48501aae89ea9003f8f3d3921b3f8a433ced02`, **542** tracked files.
+   `e34616cec2e1d826edce4ab33b48501aae89ea9003f8f3d3921b3f8a433ced02`, **541** tracked files.
+   (Review 171 and its commit message say 542: `TRACKED_CONTENT_MANIFEST.tsv`'s first line is a
+   `type mode git_object path` header, and `wc -l` counted it. `git archive --format=tar 30e2c9d`
+   holds 541 non-directory entries. The anchor itself is unaffected.)
    **That run predates this plan's cut commit and is superseded by step 2 below.**
 
 ## 2. What this release contains
@@ -123,8 +126,10 @@ step is owed.** This is the instruction `0.30.0`'s §9 forwarded, discharged by 
    not three: `ci`, `msrv`, `no-std`, and **`published-identity`** — the cut commit touches
    `CHANGELOG.md`, which is that workflow's trigger. It will compare `0.30.1`'s recorded digests,
    since `newest_published_version` still reads `0.30.1`, and must pass.
-4. **Tag**: annotated and PGP-signed, message `Loeres 0.30.2 — What you can verify with nothing but
-   a download`. Verify the signature and that the tag peels to the pushed cut commit.
+4. **Tag**: annotated and PGP-signed, message `Loeres 0.30.2 — what you can verify with nothing
+   but a download` — **lowercase after the em dash**, which is the measured form of both `0.30.0`
+   and `0.30.1`'s tags (`git tag -l --format='%(contents:subject)'`), not the entry
+   heading's case. Verify the signature and that the tag peels to the pushed cut commit.
 5. **Compute the RFC 028 anchor three ways** — SHA-256 of the **uncompressed** tar. The compressed
    digest is **not** the anchor and must not be recorded as one. Cross-check with
    `git archive --format=tar 0.30.2 | sha256sum`, **no `--prefix`**, reading each command's own exit
@@ -243,3 +248,67 @@ No published artifact, no `crates/` source file, no public API item (`check-publ
 item 1 gives the reason; if the owner wants `0.30.2` on crates.io despite no source change, that is
 a separate authorization and §5 would gain the `0.30.1` plan's publication steps plus §6 rows 4
 and 7.
+
+## 9. Executed — held at step 3 — 2026-12-12
+
+**The cut is held. No tag exists** (`git tag -l 0.30.2` → `0`). Architect review 172 carries the
+finding; `rfcs/handoffs/release-0.30.2/implementation-handoff.md` §11 carries the fix.
+
+**Steps 1 and 2 executed and are correct, and are not to be redone:**
+
+1. The cut commit is **`27cfd4d`**, five parts as §4 item 1 specifies. `cargo xtask check` real exit
+   **`0`**, 21 summary lines, 21 PASS, 0 FAIL, and exactly the two baseline near-misses at
+   `rfcs/handoffs/release-0.29.1/philosophy-test.md:134` and
+   `rfcs/handoffs/post-0.30.1-scope/scope-and-decision-points.md:306`.
+   - The coverage pin's figure was **re-measured, not incremented**, and came out as the plan
+     predicted: `054`, `058`, `064`, `066`, `067`, `068` are exactly the `rfcs/done/` files whose
+     `Governing scoping` names both the sequence file and a phase numeral. **Six.**
+2. `cargo xtask release-gate --intended-tag 0.30.2` real exit **`0`**, **PASS (non-publishing
+   candidate evidence)**, 0 FAILED in the suite it runs. Evidence at
+   `.git-exclude/release-evidence/27cfd4dc6fa640e9cbd5b851c72ae3f1b2b00620-v0.30.2`.
+
+**Step 3 is where it stopped, and §0 item 2's derivation was right.** Four runs registered at the
+cut commit, not three: `ci`, `msrv`, `no-std` and **`published-identity`**. Three succeeded —
+including `published-identity`'s **first real firing on GitHub**, which discharges the item review
+171 §4 had to accept as unobservable in this sandbox. `ci` **failed**: run `48983435494`, job
+`gates`, step `Run cargo xtask check`, `[conformance] FAIL`, on slice 3's colour-fragile
+target-line assertion. All 28 fixtures passed in that same run; the corpus is fine and the
+assertion about it is not.
+
+**Steps 4 through 7 were not reached.** No tag, no anchor recorded as final, no release page.
+
+### 9.1 Corrections made to this plan while executing it
+
+- **§1 item 8's tracked-file figure was wrong by one, and so was review 171's.**
+  `TRACKED_CONTENT_MANIFEST.tsv`'s first line is a `type mode git_object path` header, and `wc -l`
+  counted it. Measured from the archives: **541** non-directory entries at `30e2c9d`, **542** at
+  `27cfd4d`. The anchors are unaffected.
+- **§4 step 4's tag message case was wrong.** Both prior tags read lowercase after the em dash
+  (`git tag -l --format='%(contents:subject)'` gives `Loeres 0.30.1 — what you can finish checking
+  yourself`). The plan had capitalised it from the entry heading. Corrected before use, so the tag
+  that eventually lands matches its two predecessors.
+- **§6.1 row 3 carried a nested table row inside a code span**, whose escaped pipes still count as
+  cell separators — 8 cells against a 4-cell header. `doc-currency` caught it at real exit `1`
+  before the cut, and the three values are named in prose instead.
+
+### 9.2 Measured two ways, and recomputed when the cut resumes
+
+The RFC 028 anchor at `27cfd4d`, agreeing across the gate's `EVIDENCE.md` and
+`git archive --format=tar 27cfd4dc…` read as its own exit status rather than a pipe's:
+`bfe6bc68c61536bdb74258ce83e23ce327ec10dbf515ed04d4841f93bf5abe16`, over **542** tracked files.
+The compressed **archive** digest is
+`29a7bf156d3f112350980eaa204f2e567dc9f4bdf9bfd424d281b46b99317cb4` and is **not** the anchor — EVIDENCE.md lists it first, and reading "the first 64-hex string" out
+of that file gave the wrong value once during this execution.
+
+**Both die with the cut commit.** N7's fix makes a new commit, so the anchor, the evidence
+directory and the CI set are all recomputed from step 2.
+
+### 9.3 Forwarded to the next cut plan
+
+1. **Expect one run per workflow that the commit's paths trigger, and derive the set** rather than
+   carrying a count. This cycle it was four at the cut commit, where `0.30.1`'s was three.
+2. **`EVIDENCE.md` lists the compressed archive digest before the uncompressed anchor.** Read the
+   anchor by its label, never by position.
+3. **A gate that parses a subprocess's human-readable output is environment-dependent until it
+   pins the environment.** N7 is the instance; the general form is that a local green is not an
+   environment-independent green.
