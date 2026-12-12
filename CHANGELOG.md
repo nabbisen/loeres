@@ -15,6 +15,23 @@ from `0.20.2` onward say which of the two hold.
 
 **Release status:** unreleased
 
+**`published-identity --against-registry` now runs from `main`, keyed on the published version,
+not the workspace one.** RFC 068 S2. `run_against_registry()` read `workspace_version()`, which on
+`main` is the *next* patch — so the command looked for an identity block that cannot exist there
+and failed from every commit between releases. Measured before the change: real exit `1`,
+`` `## [0.30.2]`'s entry carries no `**Published artifact identity.**` block to compare against ``.
+It now resolves through `doc_currency::newest_published_version` (made `pub(crate)`, not
+re-derived — one source for "published", not two), propagating that function's own findings and
+failing closed when it names no published version at all. `run`/`--check`'s version resolution is
+untouched: it repackages, so it still needs the tagged commit, and exactly one of the file's two
+`workspace_version()` call sites changed. Measured after: real exit `0`, six lines, each naming its
+crate and `yanked=false`. Two negative runs close the proof: an altered package digest gives real
+exit `1` naming both the recorded and the registry value; a simulated `yanked=true` gives real exit
+`1` naming the crate. `doc-currency`'s existing requirement that a released-and-published entry
+carry exactly one identity block (`check_published_artifact_identity`) is what keeps this keying
+from silently comparing a stale release while a newer, unblocked one ships with no block at all
+(RFC 068 §13's stated risk).
+
 ## [0.30.1] — 2026-12-12 — What you can finish checking yourself
 
 **Release status:** released (tagged 2026-12-12, distributed 2026-12-12); published to crates.io

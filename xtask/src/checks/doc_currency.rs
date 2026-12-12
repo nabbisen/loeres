@@ -2373,7 +2373,7 @@ pub(crate) fn is_published(changelog: &str, version: &str) -> Result<bool, Strin
 /// every one of the released entries in the committed tree carries one of
 /// the two literals, so this is unreachable there and is exercised only by
 /// a unit test (RFC 052 corrections §1.1).
-fn newest_published_version(changelog: &str) -> (Option<String>, Vec<String>) {
+pub(crate) fn newest_published_version(changelog: &str) -> (Option<String>, Vec<String>) {
     let mut findings = Vec::new();
     let newest = changelog_heading_versions(changelog)
         .into_iter()

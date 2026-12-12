@@ -533,15 +533,40 @@ fn select_version_line<'a>(index: &'a str, version: &str) -> Option<&'a str> {
 /// workspace version, and that the version is not yanked. Not a gate: this is
 /// the only function in `xtask` that reaches the network, by design (RFC 067
 /// S6: "No network in any gate").
+///
+/// RFC 068 S2 keys this on the **published** version rather than the
+/// **workspace** version. What this compares -- a recorded block against the
+/// registry -- depends on neither the tree's version nor the tree's commit,
+/// so `workspace_version()` was never the right source; it is only correct
+/// for `run`/`--check`, which repackages and therefore needs the tagged
+/// commit (that call site is untouched). Deriving the version from
+/// `doc_currency::newest_published_version` rather than re-deriving it here
+/// keeps one source of truth: that function already fails closed on an
+/// unrecognized publication clause (pinned by
+/// `newest_published_version_fails_closed_on_an_unrecognized_publication_clause`),
+/// and a second copy of that derivation would be a second place for the two
+/// ideas of "published" to drift apart.
 fn run_against_registry() -> bool {
     eprintln!("[published-identity] RFC 067 S2 against-registry comparison");
-    let version = match workspace_version() {
-        Ok(version) => version,
+    let changelog = match fs::read_to_string("CHANGELOG.md") {
+        Ok(changelog) => changelog,
         Err(error) => {
-            eprintln!("  VERSION: {error}");
+            eprintln!("  VERSION: cannot read CHANGELOG.md: {error}");
             eprintln!("[published-identity] FAIL");
             return false;
         }
+    };
+    let (newest_published, publication_findings) =
+        super::doc_currency::newest_published_version(&changelog);
+    let mut ok = true;
+    for finding in &publication_findings {
+        eprintln!("  VERSION: {finding}");
+        ok = false;
+    }
+    let Some(version) = newest_published else {
+        eprintln!("  VERSION: CHANGELOG.md names no published release to compare against");
+        eprintln!("[published-identity] FAIL");
+        return false;
     };
     let recorded = match recorded_digests(&version) {
         Ok(recorded) => recorded,
@@ -551,7 +576,6 @@ fn run_against_registry() -> bool {
             return false;
         }
     };
-    let mut ok = true;
     for &name in PUBLISHED_CRATES {
         let Some((recorded_package, _)) = recorded.get(name) else {
             eprintln!("  AGAINST-REGISTRY: `## [{version}]`'s block names no row for {name}");
