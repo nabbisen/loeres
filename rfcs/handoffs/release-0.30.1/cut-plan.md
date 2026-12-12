@@ -60,7 +60,10 @@ of the figures below moved.
 6. `cargo xtask check` real exit **0**, 21 summary lines, 21 PASS, 0 FAIL, **2** near-misses.
    `cargo test --workspace --all-features` real exit **0**, 18 result lines, **904** passed.
    `cargo xtask release-gate --intended-tag 0.30.1` real exit **0** (review 166 §6).
-7. Phase VI is `deferred` and names `**RFCs.** 066, 067`. **Read from the code, not assumed:**
+7. **Corrected 2026-12-12 at execution — this item was wrong; see §9.** It considered only
+   Phase VI, and RFC 067's `Governing scoping` field names **two** numerals. The original text
+   follows, with its Phase VI reasoning intact and still correct. Phase VI is `deferred` and names
+   `**RFCs.** 066, 067`. **Read from the code, not assumed:**
    `phase_rfc_findings`'s doc comment states *"`deferred` stays entirely unconstrained,
    deliberately … Phases IV, V and VI must not start failing the moment this branch lands."* So
    RFC 067 entering `done/` demands **no** state change, and RFC 067's own `Governing scoping`
@@ -318,3 +321,81 @@ stays `deferred` with `**RFCs.** —`.
    the tag exists and §4 item 7 is verified.
 3. **The entry's title** is the architect's to draft; the owner may replace it. It becomes the tag
    message and the release-page notes heading, so it is fixed at the cut.
+
+## 9. Executed — the cut — 2026-12-12
+
+**§4 item 1, the cut commit — `680ec0d`, five parts plus one the plan did not foresee.** RFC 067
+moved to `rfcs/done/`; `rfcs/README.md`'s row moved to the Done table after `066`, leaving `047`
+alone in Accepted; the apex `Implemented scope` became `RFCs 001-046, 048-067` in all seven
+documents; the coverage pin became `…exactly_five_rfcs…` with its message naming RFC 067; the
+heading became `## [0.30.1] — 2026-12-12 — What you can finish checking yourself`. **No version
+string, no phase state and no README line moved**, as §0 items 1-2 and §1 item 7 derived — each a
+step a copied plan would have carried.
+
+**The sixth part: §1 item 7 was wrong, and in the same way `0.30.0`'s plan was wrong.** Moving the
+file into `rfcs/done/` gave `doc-currency` real exit **1**: *"RFC 067's Governing scoping field
+names Phase V, but `rfcs/destination-sequence.md`'s Phase V RFCs field holds `—`, not 67"*. The
+field names **two** numerals — Phase VI, and Phase V in the sentence *"Phase V is not entered"* —
+and this plan read the first and called the search done. **§0 item 3 of this very plan cites the
+`0.30.0` instance of that error**, where the plan claimed RFC 066's field named no phase and it
+named two. Citing a lesson is not applying it. The numerals should have been counted with a
+`grep -o 'Phase [IVX]*'`, which is one command and now sits in RFC 067 §0.3.
+
+**Resolved against the gate's premise, not by feeding it.** For Phase VI the premise holds and
+nothing changed. For the *channel* phase it does not: the sentence says the phase **is not
+entered**, so adding `067` to its `RFCs.` field would have recorded a contribution to a phase this
+release deliberately does not advance — read as progress by anyone scanning the file, and read by
+`phase_rfc_findings` the moment that state word changes. The fact is stated without the numeral,
+naming the phase by its own heading and by RFC 047 §5 item 2. **This is the opposite call from
+`0.30.0`'s** — there the fix was to name the RFC back, because there the gate was right — and the
+difference is which way the premise ran. Recorded as RFC 067 **Amendment 3**, with the gate's scope
+limit (any numeral in a field citing the sequence file reads as a governing claim; this is the
+tree's first negative mention) sent to the post-`0.30.1` scope rather than narrowed by detecting
+negation, which property **G** forbids.
+
+**§4 item 1's gates.** `cargo xtask check` real exit **0**, 21 summary lines, 21 PASS, 0 FAIL, the
+two baseline near-misses and no third. `cargo test --workspace --all-features` real exit **0**, 18
+result lines, **904** passed, 0 FAILED — run explicitly because `check` does not execute the suite
+and the coverage pin lives there; it is green at five.
+
+**§4 item 2.** `cargo xtask release-gate --intended-tag 0.30.1` real exit **0**, PASS, evidence at
+`.git-exclude/release-evidence/680ec0ddbee13d852b8e4cacd24e479b84b67193-v0.30.1`.
+
+**§4 item 3 — CI green before the tag existed.** `ci` `48941676610`, `msrv` `48941676595`,
+`no-std` `48941676589`, all `success` on `680ec0d` with no tag in existence. The step the two cut
+plans before `0.30.0` omitted, kept and honoured.
+
+**§4 item 4, the tag.** Annotated and PGP-signed. `git tag -v 0.30.1`: *"Good signature from
+nabbisen"*, RSA key `25757DA6CBF7022C4E14CCAC1B3066B87DB99A34` — the same key as `0.30.0`. Peels to
+`680ec0ddbee13d852b8e4cacd24e479b84b67193`, compared against the pushed cut commit and **equal**.
+Message `Loeres 0.30.1 — what you can finish checking yourself`.
+
+**§4 item 5, the anchor, agreeing three ways.**
+**`d3c8f9fba2df0bdec776cc6046bfbf409f177ae9560a8aee6c57073e354765e7`** — the gate's own
+`EVIDENCE.md` line *"Uncompressed tar SHA-256"*, `git archive --format=tar 0.30.1`, and the same
+from the commit SHA, both with **no `--prefix`**. The two archives are byte-identical under `cmp`
+(real exit `0`), and each `git archive` exit status was read **directly, not off the pipe into
+`sha256sum`**. The compressed digest
+`44c25820fe014e87e9a40073078fca8b9bc8a90faa0fef9282de7544f4dfbf43` is recorded and was not expected
+to reproduce. **536** tracked files.
+
+**§4 item 6, the runs, resolved by `headSha` and not by name.** **Five** on `680ec0d`, all
+`success`: the three above plus `release` `48941893042` and `release page` `48942231773`. The
+filter trap §4 item 6 warns about did not fire, because no name filter was used.
+
+**§4 item 7, the release page.** Live at
+`https://github.com/nabbisen/loeres/releases/tag/0.30.1`. `name` **`0.30.1`** and `tagName`
+`0.30.1` — the title is the tag name, so the workflow rendered it rather than carrying the prose
+clause; `isDraft` false, `isPrerelease` false, `targetCommitish` `main`, `publishedAt`
+`2026-12-12T06:34:07Z`, **0** assets, this project's convention. Notes **175** lines, first line the
+entry's own heading, the anchor at line **134**, and **no `Release status` line** — the workflow
+omits it, as at `0.30.0`.
+
+**A plan detail that was stale and is now measured.** `0.30.0`'s §9 recorded the release page's
+asset count as `assetCount`. That field does not exist in this `gh`: `gh release view --json
+assetCount` is real exit **1** and lists the valid fields, `assets` among them. Read with `assets`,
+the value is the expected **0**. Carried here so the next cut's item 7 does not spend a failed call
+on it.
+
+**`**Release status:** unreleased` is still in place**, as §3 requires. It moves in §6, and §5 is
+not authorized by this plan.
