@@ -12,7 +12,7 @@
 > **Release currency metadata.**
 > This tree: **0.30.1**.
 > Last reconciled repository release: **0.30.0**.
-> Implemented scope: **RFCs 001-046, 048-066**.
+> Implemented scope: **RFCs 001-046, 048-067**.
 >
 > The implemented baseline includes the core contracts, static storage and the
 > bounded device projected-first-order kernel, dynamic dense/CSR storage,

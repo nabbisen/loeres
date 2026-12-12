@@ -1,6 +1,6 @@
 # RFC 067 - An Identity A Stranger Can Finish Checking
 
-**Status.** Accepted (design frozen 2026-12-11)
+**Status.** Implemented (v0.30.1). Amendments 1 and 2 were made while Accepted; Amendment 3 was made while Implemented; all three under RFC 000's in-place-amendment rule.
 
 **Design approval.** Project owner authorized this scope on 2026-12-11 ("Yes."), on
 `rfcs/handoffs/post-0.30.0-scope/scope-and-decision-points.md` §8 decisions 1 and 2 — items A-D at
@@ -19,7 +19,10 @@ the gap between the two. Scoped and measured in
 implements as S1-S4 and whose §3.8 this RFC inherits rather than closes.
 `rfcs/destination-sequence.md`'s **Phase VI** names this RFC and **stays `deferred`**: S4 is one
 piece of its corpus half and the gates half is untouched, so the phase is not scheduled to
-completion. **Phase V is not entered**, by RFC 047 §5 item 2's own words.
+completion. **The *channel* phase is not entered** — distribution through the user's own package
+manager and trust root — by RFC 047 §5 item 2's own words: the binary-identity question is
+undecided, and this release ships no prebuilt artifact. Named without its numeral, for the reason
+§0.3 records.
 
 **Numbering.** S1-S4 are the scope document's items A-D in that lettering, but **not in that
 order**: §9's measurement M2 reversed the dependency between items B and C, so this RFC's **S2 is
@@ -97,6 +100,41 @@ and non-zero, and requires the no-feature command a stranger types to be measure
 **The defect A2.2 exposes is S4's, not only the proof's**, and it is review 165 N1: the release's
 own mechanism does not run for the reader it was built for. The proof was what let that reach a
 review request unflagged.
+
+## 0.3 Amendment 3 — a negative phase mention is not a governing claim, and the gate cannot tell
+
+**Made 2026-12-12, at the `0.30.1` cut, under RFC 000's in-place-amendment rule.** Found by the
+gate, on the architect's own plan.
+
+**What happened.** Moving this file into `rfcs/done/` made `governing_scoping_findings` report:
+*"RFC 067's Governing scoping field names Phase V, but `rfcs/destination-sequence.md`'s Phase V
+RFCs field holds `—`, not 67"*, real exit **1**. The field named **two** numerals, Phase VI and
+Phase V, and `rfcs/handoffs/release-0.30.1/cut-plan.md` §1 item 7 considered only the first. **That
+is the `0.30.0` cut's error repeated** — there the plan claimed RFC 066's field named no phase and
+it named two — and this plan's own §0 item 3 cites that lesson while committing it again. The
+numerals were never counted; one sentence was read and the search called done.
+
+**Why the field changed rather than Phase V's `RFCs.`** The check asks: *this RFC says a phase
+governs part of its work, so does that phase name it back?* For Phase VI the answer is yes and the
+field is unchanged. For the *channel* phase the premise is false: the sentence said the phase **is
+not entered**. Answering the gate by adding `067` to that phase's `RFCs.` field would record this
+RFC as a contribution to a phase it deliberately does not advance, which a reader would take for
+progress — P5, and the phase's own `RFCs.` field is what `phase_rfc_findings` reads when the state
+word later changes. So the fact is stated without the numeral, naming the phase by its own heading
+and its blocking authority, which is more precise than the numeral was: it says *why* the channel is
+closed, not merely which phase is.
+
+**This is not prose relocated to silence a correct gate** — the shape RFC 066's cut rejected on the
+record. There the gate's premise held and the answer was to name the RFC back. Here the premise does
+not hold: the gate reads **any** numeral in a field that cites the sequence file as a governing
+claim, so a negative mention is indistinguishable from a positive one. This RFC is the first field
+in the tree to mention a phase negatively.
+
+**The gate's scope limit is recorded, not closed.** Narrowing it by detecting negation in prose
+would be a phrase blocklist, which property **G** forbids and which exists because one was once
+mistaken for a currency check. The alternative worth scoping is structural — a field that names
+phases in a declared list rather than in sentences — and it belongs in the post-`0.30.1` scope
+document, with this amendment as the instance that motivated it.
 
 ## 1. What is wrong
 
