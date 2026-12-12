@@ -24,6 +24,64 @@ implements as S1-S6. `rfcs/destination-sequence.md`'s **Phase VI** names this RF
 because `governing_scoping_findings` reads any numeral in this field as a governing claim (RFC 067
 §0.3, controlled as **D4** in `rfcs/deferral-register.md`).
 
+## 0.1 Amendment 1 — the trigger is an event in this repository, never a clock
+
+**Made 2026-12-12, before implementation, under RFC 000's in-place-amendment rule.** The owner
+refused all three options §12 decision 1 offered: *"No. 'Daily'-like datetime window is useless for
+this project. Do not take a hasty way. Consider carefully instead. Clarify the trigger or the
+condition on it."*
+
+**The premise was never measured, and it is false.** §3 assumed the repository carries a standing
+`yanked=false` claim that can go stale unobserved. Surveyed: **no tracked document claims any
+published version is not yanked.** Every occurrence — `docs/src/specifications.md:61`,
+`docs/src/verification.md:132`, `CHANGELOG.md:37`, `docs/src/development.md:293` — describes what
+the **command** asserts when it runs, which is true whenever it runs.
+
+**And the stronger reason, which decides it.** RFC 066 §2.6 is an *explicit non-claim*: *"Whether
+crates.io still serves those bytes is the registry's to answer, and a reader compares our recorded
+value against the `cksum` the index serves."* A polling job would have this project continuously
+assert precisely what an **Implemented** RFC deliberately declines to assert. So decision 1 is
+**withdrawn rather than re-answered with a different clock**: no interval is correct, because the
+claim a clock would protect is one this project does not make.
+
+**The condition, derived instead of chosen.** The comparison's outcome can change in exactly three
+ways, and they are exhaustive:
+
+1. **The recorded side changes** — a digest in a `**Published artifact identity.**` block is added
+   or edited. That is a commit touching `CHANGELOG.md` and nothing else.
+2. **The registry side changes** — impossible for a published version: *"a published version can be
+   yanked but never replaced"* (`docs/src/development.md:282`), which is the premise the whole
+   two-anchor identity design rests on.
+3. **The version is yanked** — an act only this project's own owners can perform, deliberately, and
+   one RFC 066 §2.6 places outside what we claim.
+
+Only (1) is an event a mechanism here should watch, and it is a repository event with an exact
+file.
+
+**So the trigger is `on: push` with `branches: [main]` and `paths: ['CHANGELOG.md']`, plus
+`workflow_dispatch`.** Measured as this project's existing idiom rather than asserted as one:
+`ci.yml`, `msrv.yml` and `no-std.yml` all use `on: push` with `branches: [main]`; `release.yml`
+already narrows a `push` by ref filter; and **every** workflow carries `workflow_dispatch`, for the
+reason recorded at commit `b5e03ac` — *a run GitHub never created could not be asked for*. No new
+trigger kind is introduced, which is what §11 M5's measurement was actually good for.
+
+**What it earns, on two counts rather than one.** It verifies a **new** block at the post-release
+commit without the cut plan having to remember §5 item 8 — which is candidate 2's whole point, and
+that same plan's §1 item 7 was wrong at this very cut. And it catches a **later edit** to a
+recorded block, which is not hypothetical: S1 of this RFC performs two dated in-place corrections
+to released identity blocks, so blocks do get edited, and an edit that touched a digit would
+silently falsify the record at the moment it landed.
+
+**One reversal inside the amendment: an unreachable registry now fails rather than skips.** §3
+originally treated it as a skip, to keep a scheduled job quiet. With the trigger tied to a block
+having changed, a skip would let that change land unverified — the opposite of the point. It fails,
+and `workflow_dispatch` re-runs it, which is why every workflow carries that trigger.
+
+**A yank, if this project ever performs one, is a documentation act and not a monitoring problem.**
+No yank procedure is documented today, and by §2.6 none is owed for the *claim*; what would be owed
+is that the release's own entry say so. That is recorded as **D14** in `rfcs/deferral-register.md`
+with an `event:` trigger, rather than widened into this RFC's scope.
+
 ## 1. What is wrong
 
 **Both verification commands this project documents fail from every commit in the repository.**
@@ -125,15 +183,19 @@ states both reasons rather than one: RFC 066 §7.1 measured that at an unpublish
 five of six crates cannot be packaged at all (real exit `101`), and every gate in this project must
 run offline, which a registry comparison cannot.
 
-**The trigger is a schedule, and §12 decision 1 is why that is not the architect's call.** The claim
-`--against-registry` asserts is *"registry cksum matches recorded package digest,
-**yanked=false**"*, and **the yank half can become false with nobody touching the repository**. Only
-a time-based run catches that. §11 M5 measured that this project has **five** workflows and **none**
-uses a `schedule:` trigger, so this would be its first, and a standing scheduled job is machinery
-the owner carries: it can fail when crates.io is unreachable and it reports when nobody asked. The
-design is a dedicated workflow, daily, failing **only** on a digest mismatch or a yank and treating
-an unreachable registry as a skip rather than a failure — but a first-of-its-kind trigger is a
-decision, not a detail.
+**The trigger is an event in this repository, and never a clock** (§0.1, which derives it and
+records why the first draft of this section was wrong). The comparison's outcome can change only
+when a recorded digest is added or edited, which is a commit touching `CHANGELOG.md`: a published
+version's registry bytes cannot change, and a yank is an act only this project can perform and one
+RFC 066 §2.6 explicitly places outside our claims. **No tracked document claims a version is not
+yanked** — every occurrence describes what the command asserts when run.
+
+So: a dedicated workflow on `push`, `branches: [main]`, `paths: ['CHANGELOG.md']`, plus
+`workflow_dispatch`. It introduces **no new trigger kind** — three workflows already use
+`on: push` with `branches: [main]`, `release.yml` already narrows a push by ref filter, and every
+workflow carries `workflow_dispatch`. An unreachable registry **fails** the job rather than
+skipping it, because the job runs only when a block changed and a skip would let that change land
+unverified; `workflow_dispatch` is the re-run.
 
 ## 4. S3 — a corpus run must prove it ran the corpus
 
@@ -189,7 +251,7 @@ analogue of dead code, and the remedy is removal rather than annotation.
 
 ## 7. S6 — every deferral is tied to the schedule, and one rule says it is not mechanized
 
-`rfcs/deferral-register.md` exists and holds all **thirteen** deferrals, each with a trigger of one
+`rfcs/deferral-register.md` exists and holds all **fourteen** deferrals, each with a trigger of one
 of the owner's three kinds and the command that reports whether it is still open. What this slice
 adds is the mechanism: **`doc-currency` asserts that the newest scope document under
 `rfcs/handoffs/post-*-scope/` names every register row, and that each row's `Confirmed` cycle is
@@ -238,8 +300,10 @@ Amendment 2 had to rewrite a proof for exactly that reason.
    command fails.
 5. **S2 fails closed on a yank and on a mismatch.** Two negative runs: a recorded digit altered →
    real exit **1** naming both values; a simulated `yanked=true` → real exit **1** naming the crate.
-6. **S2's workflow fires and tolerates an unreachable registry.** The workflow runs on its trigger
-   and reports; with the registry unreachable it **skips** rather than fails. Both observed.
+6. **S2's workflow fires on the event and only on the event.** A commit touching `CHANGELOG.md`
+   on `main` runs it; a commit touching no `CHANGELOG.md` does **not** — both observed, because a
+   path filter that matches everything looks exactly like one that works. With the registry
+   unreachable the job **fails** and `workflow_dispatch` re-runs it, also observed.
 7. **S3 distinguishes a corpus run from a non-corpus run.** The documented commands pass with
    **5** and **3** tests executed, stated per crate. Then the R3 edit — **both** the chapter line
    and the guard message changed to `cargo test -p loeres-device --lib` — gives `conformance` real
@@ -272,8 +336,8 @@ whole, then S2's workflow, then S3, then S4, S5, S6 in any order.
 
 **S5 and S6 are independent of everything else** and may land first if that suits the implementer.
 
-**S2's workflow must not land before §12 decision 1 is answered.** The code change is
-unconditional; the trigger is not.
+**S2's workflow is no longer held.** §12 decision 1 was withdrawn (§0.1), so the trigger is
+settled and the workflow may land with the rest of S2.
 
 ## 11. Measurements taken before the freeze
 
@@ -294,9 +358,20 @@ unconditional; the trigger is not.
 - **M4 — the fixed point is real.** `.cargo_vcs_info.json` is inside the package
   (`tar -tzf | grep -c` returns `1`), so both digests depend on the commit's own hash. No
   arrangement of the current algorithm lets a tagged tree carry its own correct digests.
-- **M5 — S2's trigger would be a first.** `.github/workflows/` holds **five** workflows — `ci.yml`,
-  `msrv.yml`, `no-std.yml`, `release.yml`, `release-page.yml` — and **none** uses `schedule:` or
-  `cron:`. §12 decision 1 exists because of this measurement.
+- **M5 — the existing trigger idiom, and what it rules in.** `.github/workflows/` holds **five**
+  workflows — `ci.yml`, `msrv.yml`, `no-std.yml`, `release.yml`, `release-page.yml` — and **none**
+  uses `schedule:` or `cron:`. `ci.yml`, `msrv.yml` and `no-std.yml` use `on: push` with
+  `branches: [main]`; `release.yml` narrows a `push` by ref filter; `release-page.yml` uses
+  `workflow_run`; and **all five** carry `workflow_dispatch`. This measurement first produced §12
+  decision 1 and, after §0.1, produces its withdrawal: S2's trigger uses the idiom three workflows
+  already use, so nothing first-of-its-kind is introduced.
+- **M7 — the claim a clock would have protected does not exist, and is disclaimed.** Surveyed:
+  **no** tracked document claims a published version is not yanked. `docs/src/specifications.md:61`,
+  `docs/src/verification.md:132`, `CHANGELOG.md:37` and `docs/src/development.md:293` each describe
+  what the **command** asserts when it runs. And RFC 066 **§2.6** is an explicit non-claim:
+  *"Whether crates.io still serves those bytes is the registry's to answer."* **This measurement
+  changed the design after the freeze** and is recorded as §0.1; it is the measurement §12 decision
+  1 should have carried before the decision was put to the owner at all.
 - **M6 — the defect's blast radius.** The false instruction is in two **shipped** entries and one
   book chapter. It does **not** reach any crate's code, any gate's logic, or the published packages:
   the artifacts of `0.30.0` and `0.30.1` are correct and their recorded digests are correct,
@@ -309,9 +384,19 @@ Settled by the owner's authorization: the scope is items A-F; the version is `0.
 already on `main`; candidates 4+5 stay deferred under **D4** with rule 5 escalating them next
 cycle.
 
-**Open — decision 1, S2's trigger.** The registry comparison's `yanked=false` half can become false
-with nobody touching the repository, and only a time-based run catches that. The options, with their
-costs:
+**Decision 1 is closed, and was withdrawn rather than answered — see §0.1.** The owner refused all
+three options and the premise under them. No standing claim about yank state exists in any tracked
+document, and RFC 066 §2.6 explicitly declines to make one, so no interval is correct. The trigger
+is a `push` touching `CHANGELOG.md` on `main`, derived from the three exhaustive ways the
+comparison's outcome can change. **Nothing in this RFC is now open**, and §10's hold on the
+workflow is lifted.
+
+The withdrawn options are kept below as the record of what was offered and why each was wrong, since
+the reasoning that rejected them is the reusable part.
+
+**Withdrawn — the three trigger options as first put.** The registry comparison's `yanked=false`
+half can become false with nobody touching the repository, and only a time-based run catches that.
+The options, with their costs:
 
 - **A daily scheduled workflow (recommended).** Catches a yank within a day. Cost: this project's
   **first** `schedule:` trigger (§11 M5), a standing job that reports when nobody asked, and a
@@ -352,6 +437,11 @@ way; §10 holds the workflow until the owner answers.
   would silently become invisible to the check. The implementation must fail closed when no such
   directory matches, which is the defect RFC 063's implementer hit when a test walked zero files
   and passed.
+- **This RFC put a decision to the owner that it should have measured away.** §12 decision 1 asked
+  which clock should protect a `yanked=false` claim, and §0.1 found the claim does not exist and is
+  explicitly disclaimed by RFC 066 §2.6 — one survey and one re-read of an Implemented RFC, neither
+  of which was run before asking. The risk this leaves is not in the trigger, which is now derived;
+  it is that other decision points in this document may rest on premises measured no better.
 - **This RFC's subject is a defect its own author shipped and reviewed five times.** The risk is not
   that §1 is wrong — it is measured — but that the same review boundary exists elsewhere: a
   paragraph adjacent to one enumerated is exactly where the architect's sweep does not look. §9

@@ -74,6 +74,12 @@ None is a correctness defect and all are disclosed where a reader could meet the
 | D12 | **`CHANGELOG.md`'s long prose lines** — **19** non-table lines over 100 characters, the longest **129**. Restated by count because the previous list named *"`CHANGELOG.md:26` at 103"*, and line 26 is **96** characters: a line number into this file goes stale at every release, since the file grows at the top. | **`condition:`** the count rises above 19, which means a new entry added one rather than inheriting them. | `awk '!/^\|/ && length($0)>100' CHANGELOG.md \| wc -l` returns `19` ⇒ unchanged. | post-`0.30.1` |
 | D13 | **The two `review-evidence` near-misses** — the token `11` adjacent to `review` at `rfcs/handoffs/release-0.29.1/philosophy-test.md:134` and `rfcs/handoffs/release-0.29.1/scope-and-decision-points.md:306`, each a citation-shaped token that is not a citation. | **`condition:`** the count moves from 2, which would mean a real citation was missed or a third false shape appeared. | `cargo xtask check` reports exactly `2` citation-shaped near-misses ⇒ unchanged. | post-`0.30.1` |
 
+## 5.1 Added by RFC 068 Amendment 1
+
+| # | item | why deferred | trigger | closure check | Confirmed |
+|---|---|---|---|---|---|
+| D14 | **No procedure exists for yanking a published version.** `docs/src/development.md:282` states that a published version *"can be yanked but never replaced"*, and nothing says what else must move if one ever is — which release entry records it, and what a reader of that entry is told. | RFC 066 **§2.6** is an explicit non-claim: *"Whether crates.io still serves those bytes is the registry's to answer."* So no standing assertion about yank state is owed, and writing a procedure for an event that has never occurred would be machinery ahead of its need. What is owed, if it ever occurs, is that the release's own entry say so. | **`event:`** this project yanks a published version. Not a clock: RFC 068 §0.1 records that a time-based watch would assert exactly what §2.6 declines to assert. | `grep -c 'yanked' CHANGELOG.md` finds only the sentence describing what `--against-registry` asserts, and no entry recording a yank ⇒ no version has been yanked and the row stands. | post-`0.30.1` |
+
 ## 6. What is **not** in this register, and why
 
 - **Anything scheduled.** RFC 068's items A-E are authorized work, not deferrals: the identity

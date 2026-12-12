@@ -349,7 +349,7 @@ theme and C is independent of it.
 - **F. Tie every deferral to the schedule** — added to this RFC's scope on the owner's
   instruction after authorization: *"All what were deferred or will be deferred should be
   controlled with relation to the schedule. When, what trigger or what condition."*
-  `rfcs/deferral-register.md` is written and carries all thirteen deferrals this project holds,
+  `rfcs/deferral-register.md` is written and carries all fourteen deferrals this project holds,
   each with a trigger of one of those three kinds and the command that says whether it is still
   open. What the RFC adds is the **mechanism**: `doc-currency` asserts that the newest scope
   document under `rfcs/handoffs/post-*-scope/` names every register row, and that each row's
