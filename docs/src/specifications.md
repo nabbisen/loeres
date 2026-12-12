@@ -14,8 +14,8 @@ contributors edit those documents directly; readers can browse them here.
 This is the one home for release currency. The README links here (RFC 035 §3.3).
 
 > **Release currency metadata.**
-> This tree: **0.30.2**.
-> Last reconciled repository release: **0.30.1**.
+> This tree: **0.30.3**.
+> Last reconciled repository release: **0.30.2**.
 > Implemented scope: **RFCs 001-046, 048-068**.
 >
 
@@ -52,6 +52,7 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 | `0.29.1` | 2026-12-10 | 001-046, 048-065 |
 | `0.30.0` | 2026-12-11 | 001-046, 048-066 |
 | `0.30.1` | 2026-12-12 | 001-046, 048-067 |
+| `0.30.2` | 2026-12-12 | 001-046, 048-068 |
 
 **What is on crates.io.** The newest published version of every Loeres crate is `0.30.1`,
 published on 2026-12-12, carrying RFCs 001-046, 048-067. `0.30.1` adds no capability and moves no

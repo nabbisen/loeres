@@ -313,3 +313,74 @@ directory and the CI set are all recomputed from step 2.
 3. **A gate that parses a subprocess's human-readable output is environment-dependent until it
    pins the environment.** N7 is the instance; the general form is that a local green is not an
    environment-independent green.
+
+## 10. Executed — resumed and distributed — 2026-12-12
+
+**`0.30.2` is tagged and distributed. Not published to crates.io**, by §0 item 1's derivation.
+
+The cut resumed at step 2 on a new cut commit, **`2313133`**, because the anchor, the evidence
+directory and the CI set are all commit-scoped and died with `27cfd4d`. `27cfd4d`'s five parts
+remain in history and were not redone.
+
+| step | result |
+|---|---|
+| 2 | `release-gate --intended-tag 0.30.2` real exit **`0`**, PASS (non-publishing candidate evidence) |
+| 3 | **four** runs at the cut commit, all **success**: `ci`, `msrv`, `no-std`, `published-identity` |
+| 4 | tag `0.30.2` signed; *"Good signature from nabbisen"*, RSA key `25757DA6CBF7022C4E14CCAC1B3066B87DB99A34`; peels to `2313133…` locally **and on the remote** (`git ls-remote origin 'refs/tags/0.30.2^{}'`) |
+| 5 | anchor **three ways agreeing**, tars byte-identical (`cmp` real exit `0`), **542** tracked files |
+| 6 | **six** runs at the cut commit, all **success** — the four above plus `release` and `release page` |
+| 7 | page live: `name` `0.30.2`, `tagName` `0.30.2`, `isDraft` False, `isPrerelease` False, `targetCommitish` `main`, `publishedAt` `2026-12-12T14:44:55Z`, **0** assets, notes **241** lines, first line the entry heading, anchor at line **200**, **no** `Release status` line |
+
+**The anchor:** `0da2ece145f481f67c3b081fc0942a440dfe3d69beea0f507390155aea8fb333` — the gate's
+`EVIDENCE.md` read **by label** (§9.3 item 2), `git archive --format=tar 0.30.2`, and the same from
+the commit sha, each command's own exit status read rather than a pipe's. The compressed archive
+digest is **not** this value and is not the anchor.
+
+**N7 is confirmed fixed in the environment that found it.** `ci` failed at `27cfd4d` and succeeded
+at `2313133`; the only difference in that step is the colour pin and the ANSI strip.
+
+### 10.1 The post-release commit — rows 1, 3, 5, 6 only
+
+As §6.1's second branch requires, because `newest_published_version` never moves this cycle:
+
+- **Row 1**: `**Release status:** released (tagged 2026-12-12, distributed 2026-12-12); not
+  published to crates.io` — the final `"; "`-separated clause, which `is_published` reads whole and
+  never as a substring.
+- **Row 3**: `| `0.30.2` | 2026-12-12 | 001-046, 048-068 |`, the `Shipped` cell equal to the
+  **distributed** date and `Carries RFCs` re-derived from `rfcs/done/` at **68** files.
+- **Row 5**: `Last reconciled` → `0.30.2` and `This tree` → `0.30.3` in all seven documents.
+- **Row 6**: `## [0.30.3] — unreleased` with its own `**Release status:** unreleased`; the workspace
+  version and six pins (7 occurrences) and all eight lockfiles → `0.30.3`.
+- **Rows 2, 4 and 7 deliberately not written**, each verified absent rather than assumed: README
+  already reads `"0.30"`; the crates.io paragraph still names `0.30.1`; the `0.30.2` entry carries
+  **0** identity blocks.
+
+**The eight `cargo update` commands were written out literally, one per line.** All eight real exit
+`0` and **all eight files changed** — the check that catches the zsh single-word failure. The
+lockfile diff holds **56** version-string lines and **0** other changed lines, and **0** `name =`
+changes, so no third-party package moved.
+
+`cargo xtask check` real exit **`0`**, 21 PASS, 0 FAIL, the two baseline near-misses at their usual
+sites. Suite **931** passed, 0 failed. `fmt` and `clippy` real exit `0`.
+
+### 10.2 One observation raised and withdrawn
+
+I flagged that the release page might say nothing about a release deliberately not on crates.io —
+a **P5** question about the most visible surface — intending a register row with a `condition:`
+trigger. **Reading the actual page withdrew it.** Its notes carry: *"This page records
+distribution, not publication. Whether this version is on crates.io is stated in `CHANGELOG.md`."*
+I had grepped the notes file for one phrase, `not published to crates.io`, and read its absence as
+silence; the surface says the right thing in different words. **An absence claim needs the right
+search, and the cheapest right search was to read the page.**
+
+### 10.3 Forwarded to the next cut plan
+
+Carrying §9.3's three items forward unchanged — they were written for the next cut, not this
+resumption — plus:
+
+4. **The expected-run count changes with the trigger set, and it changed twice this cycle**: four
+   at a cut-commit push, six once the tag push adds `release` and `release page`. Derive both from
+   the workflows' triggers against the commit's paths; never carry a number.
+5. **A `release-gate` evidence directory already exists for any commit that has been gated once.**
+   Re-gating the same commit is real exit `1`, `cannot create fresh evidence directory`. Move the
+   previous run aside rather than deleting it, as review 171 did.

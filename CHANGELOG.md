@@ -11,9 +11,15 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.30.2] — 2026-12-12 — What you can verify with nothing but a download
+## [0.30.3] — unreleased
 
 **Release status:** unreleased
+
+Nothing yet.
+
+## [0.30.2] — 2026-12-12 — What you can verify with nothing but a download
+
+**Release status:** released (tagged 2026-12-12, distributed 2026-12-12); not published to crates.io
 
 **`published-identity --against-registry` now runs from `main`, keyed on the published version,
 not the workspace one.** RFC 068 S2. `run_against_registry()` read `workspace_version()`, which on
