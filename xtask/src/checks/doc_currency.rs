@@ -717,6 +717,7 @@ fn validate_repository() -> Vec<String> {
     check_conformance_commands_documented(&mut errors);
     check_identity_reader_commands_documented(&mut errors);
     check_roadmap_points_forward(&mut errors);
+    check_deferral_register_confirmed_this_cycle(&mut errors);
     errors
 }
 
@@ -1035,6 +1036,186 @@ fn check_roadmap_points_forward(errors: &mut Vec<String>) {
             errors.push(format!(
                 "DOC: {ROADMAP_PATH} does not link `{path}` ({label}), which `## Current status` \
                  must point forward to rather than restate (RFC 068 S4)"
+            ));
+        }
+    }
+}
+
+/// `rfcs/deferral-register.md`'s own path.
+const DEFERRAL_REGISTER_PATH: &str = "rfcs/deferral-register.md";
+
+/// One row of `rfcs/deferral-register.md`: its `#` cell (e.g. `D4`) and its
+/// `Confirmed` cell (e.g. `` post-`0.30.1` ``), read generically from the
+/// first and last `|`-delimited cells of any table row whose first cell
+/// matches `D<digits>` -- the register's five tables (§2-§5.1) share that
+/// shape even though the middle column count differs between them (the
+/// residuals table in §5 has no `why deferred` column).
+struct DeferralRow {
+    id: String,
+    confirmed: String,
+}
+
+fn deferral_register_rows(source: &str) -> Vec<DeferralRow> {
+    let mut rows = Vec::new();
+    for line in source.lines() {
+        let trimmed = line.trim();
+        if !trimmed.starts_with('|') {
+            continue;
+        }
+        let cells: Vec<&str> = trimmed
+            .trim_matches('|')
+            .split('|')
+            .map(str::trim)
+            .collect();
+        let Some(first) = cells.first() else {
+            continue;
+        };
+        let is_row_id = first.len() > 1
+            && first.starts_with('D')
+            && first[1..].bytes().all(|byte| byte.is_ascii_digit());
+        if !is_row_id {
+            continue;
+        }
+        let Some(confirmed) = cells.last() else {
+            continue;
+        };
+        rows.push(DeferralRow {
+            id: (*first).to_owned(),
+            confirmed: (*confirmed).to_owned(),
+        });
+    }
+    rows
+}
+
+/// Every register-row ID a document names, either bare (`D4`) or as a range
+/// (`D5-D13`, naming `D5` through `D13` inclusive) -- the register's own
+/// `post-0.30.1-scope` document uses both forms, so a check that only
+/// recognised the bare form would report a false absence for every ID a
+/// range already covers. Tokens are bounded by non-alphanumeric,
+/// non-hyphen characters, so `D4` inside a longer word never matches, and a
+/// token is a candidate range only when its hyphen-separated halves are
+/// both exactly `D<digits>`.
+fn scope_document_named_row_ids(source: &str) -> BTreeSet<String> {
+    let is_token_byte = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
+    let mut named = BTreeSet::new();
+    let bytes = source.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        if !is_token_byte(bytes[index]) {
+            index += 1;
+            continue;
+        }
+        let start = index;
+        let mut end = start;
+        while end < bytes.len() && is_token_byte(bytes[end]) {
+            end += 1;
+        }
+        let token = &source[start..end];
+        match token.split_once('-') {
+            Some((low, high)) => {
+                if let (Some(low_id), Some(high_id)) = (parse_d_id(low), parse_d_id(high)) {
+                    for number in low_id..=high_id {
+                        named.insert(format!("D{number}"));
+                    }
+                }
+            }
+            None => {
+                if parse_d_id(token).is_some() {
+                    named.insert(token.to_owned());
+                }
+            }
+        }
+        index = end;
+    }
+    named
+}
+
+/// `token` is exactly `D` followed by one or more digits -- its numeral, if
+/// so.
+fn parse_d_id(token: &str) -> Option<u32> {
+    let digits = token.strip_prefix('D')?;
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// RFC 068 S6: the newest scope document under `rfcs/handoffs/post-*-scope/`
+/// must name every row of `rfcs/deferral-register.md` (bare or by range),
+/// and each row's own `Confirmed` cell must equal that document's cycle --
+/// so a deferral cannot survive a cycle without a person having re-read it
+/// (RFC 068 §7). "Newest" is derived from the directory's own version,
+/// sorted as a semver triple; a cycle that names its directory differently
+/// would silently become invisible to this check, so it **fails closed**
+/// when none matches rather than silently walking zero files and passing --
+/// the defect RFC 063's implementer hit (RFC 068 §13). Rule 1 of the
+/// register (no tracked document defers work by prose alone) is explicitly
+/// **not** mechanized here or anywhere: that would need a gate that reads
+/// deferral language, which is a phrase blocklist, and property G exists to
+/// condemn one.
+fn check_deferral_register_confirmed_this_cycle(errors: &mut Vec<String>) {
+    const HANDOFFS_DIR: &str = "rfcs/handoffs";
+    let entries = match fs::read_dir(HANDOFFS_DIR) {
+        Ok(entries) => entries,
+        Err(error) => {
+            errors.push(format!("DEFERRAL: cannot read {HANDOFFS_DIR}: {error}"));
+            return;
+        }
+    };
+    let mut newest: Option<((u32, u32, u32), String)> = None;
+    for entry in entries {
+        let Ok(entry) = entry else { continue };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(version_str) = name
+            .strip_prefix("post-")
+            .and_then(|rest| rest.strip_suffix("-scope"))
+        else {
+            continue;
+        };
+        let Some(triple) = parse_version_triple(version_str) else {
+            continue;
+        };
+        if newest
+            .as_ref()
+            .is_none_or(|(existing, _)| triple > *existing)
+        {
+            newest = Some((triple, name));
+        }
+    }
+    let Some((_, dir_name)) = newest else {
+        errors.push(format!(
+            "DEFERRAL: no `{HANDOFFS_DIR}/post-*-scope/` directory matches the version-sorted \
+             naming convention; the deferral register's mechanism has nothing to confirm \
+             against (RFC 068 S6 / §13 -- fail closed rather than walk zero files and pass)"
+        ));
+        return;
+    };
+    let scope_path = format!("{HANDOFFS_DIR}/{dir_name}/scope-and-decision-points.md");
+    let cycle = dir_name
+        .strip_prefix("post-")
+        .and_then(|rest| rest.strip_suffix("-scope"))
+        .map(|version| format!("post-`{version}`"))
+        .unwrap_or_default();
+    let Some(scope_source) = read_required(&scope_path, errors) else {
+        return;
+    };
+    let Some(register_source) = read_required(DEFERRAL_REGISTER_PATH, errors) else {
+        return;
+    };
+    let named = scope_document_named_row_ids(&scope_source);
+    for row in deferral_register_rows(&register_source) {
+        if !named.contains(&row.id) {
+            errors.push(format!(
+                "DEFERRAL: {scope_path} does not name row `{}` of {DEFERRAL_REGISTER_PATH} \
+                 (RFC 068 S6)",
+                row.id
+            ));
+        }
+        if row.confirmed != cycle {
+            errors.push(format!(
+                "DEFERRAL: {DEFERRAL_REGISTER_PATH} row `{}` is confirmed `{}`, not `{cycle}`, \
+                 the newest scope document's own cycle (RFC 068 S6)",
+                row.id, row.confirmed
             ));
         }
     }

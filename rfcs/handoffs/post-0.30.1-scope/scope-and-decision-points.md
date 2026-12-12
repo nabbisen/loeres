@@ -204,20 +204,23 @@ to fix and it is a **deletion**, which is where P1 points.
 undecided, and *"no channel that ships a prebuilt artifact can be entered honestly before it has
 one."* Unchanged by this release, and `0.30.1` deliberately stated so without naming the phase's
 numeral (§3.4). Scoping it would require amending an Accepted RFC to permit work its own text
-forbids, which is the inverse of P4.
+forbids, which is the inverse of P4. **Added 2026-12-12 (RFC 068 S6):** this deferral is now
+controlled as **D1** in `rfcs/deferral-register.md`.
 
 ### 3.9 Candidate 9 — Phase VI's two remaining halves
 
 **The corpus remainder.** `conformance/smoke`'s 28 fixtures are carried; the adversarial and
 extended corpus is not. The 28-file subset was the owner's decision last cycle, taken on the stated
 cost that every consumer of a carrying crate downloads whatever is carried. Nothing measured this
-cycle changes that trade.
+cycle changes that trade. **Added 2026-12-12 (RFC 068 S6):** this deferral is now controlled as
+**D3** in `rfcs/deferral-register.md`.
 
 **The gates half, which is the larger one.** `xtask` is `publish = false`, so running a gate still
 means cloning — the sentence Phase VI exists to delete. The only shape that reaches a user is a
 subcommand on the published door, which is functionality a caller can call, and therefore the one
 candidate on this page that would honestly force a minor. Its costs are unchanged from last
-cycle's §5 and are restated in §8 decision 2.
+cycle's §5 and are restated in §8 decision 2. **Added 2026-12-12 (RFC 068 S6):** this deferral is
+now controlled as **D2** in `rfcs/deferral-register.md`.
 
 **§3.1 changes this item's shape, though.** The user-facing half of Phase VI may not need `xtask`
 published at all: what a reader needs is to verify the artifact they downloaded, and that is

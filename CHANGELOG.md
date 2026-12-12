@@ -104,6 +104,29 @@ paragraph's lead as a prefix, not a substring, and
 negative test naming the exact hazard this entry recorded. The paragraph is replaced, not
 deleted, with a pointer naming the function and test that closed it, dated to this release.
 
+**A deferral cannot survive a cycle without a person having re-read it.** RFC 068 S6.
+`doc-currency` now finds the newest `rfcs/handoffs/post-*-scope/` directory, sorted by its own
+version, and asserts it names every row of `rfcs/deferral-register.md` (bare `Dn` or range
+`Dx-Dy`) and that each row's `Confirmed` cell equals that document's own cycle — failing closed,
+citing RFC 063's zero-files-walked-and-passed precedent, if no directory matches the naming
+convention at all. Rule 1 of the register (no tracked document defers work by prose alone) is
+deliberately **not** mechanized: that would need a gate reading deferral language, a phrase
+blocklist, which property G exists to condemn. Running this check against the real tree found
+`rfcs/handoffs/post-0.30.1-scope/scope-and-decision-points.md` — the only, and therefore newest,
+scope document — naming none of D1, D2, D3, or D14. D1, D2, and D3 are real deferrals already
+discussed in that document's §3.8/§3.9, predating the register; they are cited there now, dated.
+**D14 is not cited anywhere in that document** — it was created by RFC 068 Amendment 1, after
+that document was finalized, which never discusses yanking at all. Fabricating a citation would
+rewrite history to pass a tool. `cargo xtask doc-currency` therefore reports one true, open
+finding — that no scope document yet names D14 — rather than a fabricated clean pass; see the
+review request for this slice.
+
+Both proof branches verified separately, by construction (RFC 064 A1.2 precedent — a
+strengthening condition implemented as the whole test can silently replace what it strengthens):
+corrupting the just-added D1 citation gives real exit `1` additionally naming D1 as missing;
+editing register row D1's `Confirmed` cell to a stale cycle gives real exit `1` naming both the
+wrong and the correct cycle. Both restored; back to the single D14 finding each time.
+
 ## [0.30.1] — 2026-12-12 — What you can finish checking yourself
 
 **Release status:** released (tagged 2026-12-12, distributed 2026-12-12); published to crates.io
