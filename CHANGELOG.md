@@ -32,6 +32,18 @@ carry exactly one identity block (`check_published_artifact_identity`) is what k
 from silently comparing a stale release while a newer, unblocked one ships with no block at all
 (RFC 068 §13's stated risk).
 
+**The comparison now fires on an event in this repository, never a clock.** RFC 068 S2 /
+Amendment 1. A new workflow, `.github/workflows/published-identity.yml`, runs
+`published-identity --against-registry` on `push` to `main` touching `CHANGELOG.md`, plus
+`workflow_dispatch`. Derived rather than chosen: the comparison's outcome can change in exactly
+three ways, and only one is an event this repository can watch — a recorded digest is added or
+edited; the registry side cannot change for a version already published; a yank is an act only
+this project's own owners perform, one RFC 066 §2.6 already places outside what we claim, so no
+standing `yanked=false` claim exists anywhere for a clock to protect. No new trigger kind: three
+workflows already use `push`/`branches: [main]`, and every workflow already carries
+`workflow_dispatch`. An unreachable registry fails the job rather than skipping it, since the job
+only ever runs when a recorded block changed and a skip would let that change land unverified.
+
 **Both recorded digests now have a documented command a reader can run on their own download, with
 no clone, no `xtask` and no tag.** RFC 068 S1. `docs/src/verification.md` told a reader that
 `` `--check` re-derives and compares the two digests from a checkout of that release's tag ``,

@@ -33,6 +33,10 @@ const REQUIRED_FILES: &[&str] = &[
     // reader to this file for publication status (§3 below); the gate must
     // require the file its own page cites.
     "CHANGELOG.md",
+    // RFC 068 S2: the workflow that runs `published-identity --against-registry`
+    // on an event in this repository. Absent from an extraction, a release
+    // would silently have no mechanism firing the comparison at all.
+    ".github/workflows/published-identity.yml",
     "docs/book.toml",
     "rfcs/README.md",
     "conformance/README.md",

@@ -1,0 +1,28 @@
+name: published-identity
+
+# RFC 068 S2 / Amendment 1 (§0.1): the comparison this job runs can change in
+# exactly three ways -- a recorded digest is added or edited (a commit
+# touching CHANGELOG.md and nothing else), the registry side (impossible for
+# a published version), or a yank (an act only this project's own owners
+# perform, and one RFC 066 §2.6 explicitly places outside what we claim). So
+# the trigger is this repository's own event, never a clock: no scheduled
+# job asserts a `yanked=false` claim this project does not make anywhere.
+on:
+  push:
+    branches: [main]
+    paths: ["CHANGELOG.md"]
+  workflow_dispatch:
+
+jobs:
+  against-registry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+      # No continue-on-error, no `if:` guard: an unreachable registry fails
+      # this job rather than skipping it, because the job only ever runs
+      # when a recorded block changed, and a skip would let that change land
+      # unverified -- the opposite of the point (RFC 068 §0.1). `workflow_dispatch`
+      # above is this project's standing re-run, for a run GitHub never
+      # created because the network was unavailable when it would have.
+      - run: cargo xtask published-identity --against-registry
