@@ -298,6 +298,17 @@ and `3 passed`. Closure is one line and carries no count: assert each corpus run
 corpus's own test path. **It must reach the post-`0.30.1` scope document**, not only the review
 corpus.
 
+**R4, new at the cut and exposed by the gate that caught the plan's error** (§9, RFC 067 §0.3).
+`governing_scoping_findings` treats **any** phase numeral in a `Governing scoping` field that also
+cites `rfcs/destination-sequence.md` as a claim that the phase governs the RFC's work. RFC 067's
+field mentioned a phase **negatively** — *"Phase V is not entered"* — and the gate read it as a
+governing claim, real exit **1**. It is the first field in the tree to do so, measured with
+`grep -o 'Phase [IVX]*'` over the field. The instance is closed by naming the phase without its
+numeral; **the class is not**. Narrowing the gate by detecting negation in prose would be a phrase
+blocklist, which property **G** forbids and which exists because one was once mistaken for a
+currency check. The mechanism worth scoping is structural — a field that declares its phases in a
+list rather than in sentences — and it **must reach the post-`0.30.1` scope document** with R3.
+
 Carried from `rfcs/handoffs/post-0.30.0-scope/scope-and-decision-points.md` §7 and unchanged by this
 release: probe-B; the hand-maintained `DOOR_EXIT_TRAITS`; the escape clause's absolute-literal and
 `parent()` blind spots; `device-size-reference` having no runnable test target; the `-v0.30.1`
@@ -399,3 +410,78 @@ on it.
 
 **`**Release status:** unreleased` is still in place**, as §3 requires. It moves in §6, and §5 is
 not authorized by this plan.
+
+## 10. Executed — publication and reconciliation — 2026-12-12
+
+**Authorized by the owner separately from the cut, as `docs/src/development.md:240-242` requires.**
+
+**§5 items 1-5.** Six crates from a detached worktree at the tag, never from `main`; the worktree's
+`git archive --format=tar HEAD` reproduced the anchor
+`d3c8f9fba2df0bdec776cc6046bfbf409f177ae9560a8aee6c57073e354765e7` **before** any upload. Order as
+`PUBLISHED_CRATES` gives it, `loeres-cli` last, each real publish preceded by its dry-run: twelve
+commands, twelve real exit **0**. No step read, inspected or looked for a credential.
+
+**§5 item 6, against the index and not against `cargo`'s output.** Six `index.crates.io` entries
+fetched with `curl`, each carrying a `0.30.1` version with `yanked=false`. Compared to
+`published-identity`'s independently derived package digests **programmatically, not by eye**: six
+of six equal, zero mismatches, asserted in the comparison script.
+
+**§5 item 7.** The twelve digests recorded in the entry. `published-identity --check` real exit
+**0**, PASS, from a checkout of the tag carrying the block.
+
+**Why that window is the tag's tree — measured, where §6.3 had only asserted it.** `--check` in the
+main tree gave real exit **1** on **all twelve** digests. The cause is not reasoning: every package
+embeds `.cargo_vcs_info.json`, and it records the **workspace HEAD sha1** — `5eae73285b…` in the
+main tree against `680ec0dd…` at the tag, read out of both `.crate` files. `CHANGELOG.md` is in
+**no** package (`tar -tzf | grep -c CHANGELOG` is `0`), which is what makes writing the block into
+a checkout of the tag harmless to the bytes, and what makes the recorded block's own sentence —
+*"reproduces both from this same tag"* — true as written rather than nearly true. **The next cut
+plan's §6.3 should carry the cause, not just the rule**; a rule whose reason is unrecorded is a
+rule someone re-derives under pressure.
+
+**§5 item 8 — RFC 067 S2's purpose, met for the first time.**
+`published-identity --against-registry` real exit **0**, six lines, each *"registry cksum matches
+recorded package digest, yanked=false"*. Run before the bump, inside the window item 8 defines. The
+link the architect closed by hand with `curl` at `0.30.0` is now one command.
+
+**§5 item 9, RFC 067 §7 proof 7 as Amendment 2 rewrote it.** Both artifacts downloaded from
+`static.crates.io` and their SHA-256 compared to the index `cksum` **before extraction** — match,
+both — each extracted into its own new empty directory. `loeres-cluster` carries **28** fixtures at
+`tests/conformance/smoke/` and runs **5 tests, 5 passed**, real exit 0. `loeres-device` carries
+**20** and runs **3, 3 passed** with `--features owned-arrays`. Both counts match RFC 067
+Amendment 1 A1.2's measured figures. **Counts stated and non-zero**, which is the whole of what
+A2.2 added after review 165 measured `0 passed` at real exit `0`.
+
+**Two measurements the amended proof does not require, taken because a green result has to be
+earned.** Moving the cluster corpus aside **inside the extraction** gives real exit **101** with
+three test functions `FAILED` — so the 5 passing tests do read the 28 files, rather than passing
+over an absent corpus. And the device command **without** its feature gives real exit **101** on
+the published artifact, printing the flag and the full command by name: review 165's N1, observed
+where a user meets it.
+
+**A probe of mine that was wrong, recorded because it would have read as a defect.** The first
+fixture count ran `find conformance/smoke` and returned **0**, which looks exactly like a package
+that ships no corpus. The packaged path is `tests/conformance/smoke/`. The package was right and
+the probe was wrong; the tar's own path list settled it in one command.
+
+**§5 item 10, the stranger path.** `cargo install loeres-cli --version 0.30.1` into an isolated root
+outside the workspace, real exit **0**. `loeres --version` printed exactly `loeres 0.30.1`, compared
+as a whole string. The door chapter's §2 problem file and its documented output block were both
+**extracted from the chapter rather than retyped**; `diff` real exit **0**, **ten of ten lines**.
+
+**§6, the published branch: rows 1, 3, 4, 5, 6, 7.** Row 2 confirmed dead by measurement, not
+assumption. Row 3's `Carries RFCs` re-derived from `rfcs/done/` at **67** files — `001-046,
+048-067` — because `release_table_lineage` only bounds the maximum and `048-066` would have passed
+the gate and been false. Row 5 moved `Last reconciled` to `0.30.1` and `This tree` to `0.30.2` in
+all seven apex documents.
+
+**Row 6's eight lockfile updates were written out literally, one command per line.** Eight real
+exit **0** and **eight** files changed — the check that matters, because the same step once passed
+through an unquoted zsh variable and seven of eight silently did nothing at real exit `0`. §6.3's
+filter for any changed lockfile line that is not one of our own version strings produced **zero**
+lines, against **56** version-string lines.
+
+**Gates after the post-release commit.** `cargo xtask check` real exit **0**, 21 summary lines, 21
+PASS, 0 FAIL, the two baseline near-misses and no third. Suite real exit **0**, 18 result lines,
+**904** passed, 0 FAILED. `fmt` and `clippy` real exit **0**. CI green on `0f52763` — `ci`, `msrv`,
+`no-std`. The publication worktree is removed; `git worktree list` holds the main tree alone.
