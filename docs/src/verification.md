@@ -123,33 +123,67 @@ only when a later event falsifies it, in place and dated, never rewritten to
 say something different about the same facts. `doc-currency` asserts the
 second of these — that a released-and-published entry carries exactly one
 identity block — but not the first or the third, which are claims about this
-project's own process rather than about the artifact. `--check` re-derives
-and compares the two digests from a checkout of that release's tag. It is a
-subcommand, not a gate: packaging a dependent crate needs the registry to
-resolve its siblings, which is unavailable before publication.
-`cargo xtask published-identity --against-registry` closes one further link:
-that the recorded **package** digest equals the registry's own `cksum` for
-the released version, and that the version is not yanked — the value
-`cargo` itself verifies on every download, so this is what the registry can
-actually confirm. The **content** digest has no index counterpart; checking
-it means downloading the `.crate` and hashing a manifest over its extracted
-files, with the algorithm already stated above.
+project's own process rather than about the artifact.
 
-A reader can reproduce the package-digest half of that comparison directly,
-without installing this project's own tooling, by fetching the crate's
-sparse-index entry and reading the `cksum` field for the released version:
+**Each digest has an audience and a command a reader can run on their own
+download, with no clone of this repository, no `xtask` and no tag** (RFC 068
+S1) — the published `.crate` carries the published `.cargo_vcs_info.json`, so
+both recorded digests reproduce from a download alone.
+
+The **package** digest is what a consumer's own `cargo` verifies. One form
+hashes the downloaded file directly:
+
+```text
+sha256sum loeres-X.Y.Z.crate
+```
+
+— substituting the released `X.Y.Z`. That value should equal the **package**
+SHA-256 recorded in that release's own `CHANGELOG.md` entry. A second form
+reproduces the same value without downloading the crate at all, by fetching
+its sparse-index entry and reading the `cksum` field for the released
+version:
 
 ```text
 curl -s https://index.crates.io/lo/er/loeres | grep '"vers":"X.Y.Z"'
 ```
 
 — substituting the released `X.Y.Z` for the line to read. That `cksum`
-should equal the **package** SHA-256 recorded in that release's own
-`CHANGELOG.md` entry. This command reproduces
+should equal the same **package** SHA-256. This command reproduces
 `published-identity --against-registry`'s own assertion for one crate; it is
 a convenience that confirms what this project already asserted, not a
 second authority, and it says nothing about whether the registry still
 serves those bytes later (RFC 066 §2.6).
+
+The **content** digest is the cross-environment identity two different
+cargo versions agree on even when their `.crate` bytes do not. Its reader
+form extracts the download and hashes a manifest of `sha256  path` lines
+over every file, sorted bytewise by path with the `<name>-<version>/` root
+prefix stripped — the same algorithm the architect's own tooling runs:
+
+```text
+tar -xzf loeres-X.Y.Z.crate
+cd loeres-X.Y.Z
+find . -type f | sed 's|^\./||' | LC_ALL=C sort \
+  | while IFS= read -r f; do printf '%s  %s\n' "$(sha256sum "$f" | cut -d' ' -f1)" "$f"; done \
+  | sha256sum
+```
+
+`LC_ALL=C sort` is load-bearing: a locale collation produces a different file
+order, and a different order produces a different digest that looks like a
+mismatch in this project's record when nothing is actually wrong. The result
+should equal the **content** SHA-256 recorded for the same crate and
+version.
+
+This project's own pre-publication reproduction of these same two digests is
+an architect's procedure, not a reader's, and is documented in [Local
+Development](development.md) where internal procedures live, not here.
+`cargo xtask published-identity --against-registry` closes one further link,
+and runs from `main` at any time with no splice and no tag checkout (RFC 068
+S2): that the recorded **package** digest equals the registry's own `cksum`
+for the newest published version, and that version is not yanked — the value
+`cargo` itself verifies on every download, so this is what the registry can
+actually confirm. The **content** digest has no index counterpart; checking
+it means downloading the `.crate` and hashing the manifest above.
 
 The conformance corpus runs from the published package, not only from this
 checkout (RFC 067 S4): `loeres-cluster` and `loeres-device` each carry their

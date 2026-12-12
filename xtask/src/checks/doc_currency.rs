@@ -715,6 +715,7 @@ fn validate_repository() -> Vec<String> {
     check_sparse_index_url_documented(&mut errors);
     check_conformance_fixture_counts_documented(&mut errors);
     check_conformance_commands_documented(&mut errors);
+    check_identity_reader_commands_documented(&mut errors);
     errors
 }
 
@@ -933,6 +934,80 @@ fn check_corpus_command_claim(
     errors.push(format!(
         "DOC: {VERIFICATION_CHAPTER_PATH} names no `cargo test` command for {crate_name} \
          (architect review 168 N8)"
+    ));
+}
+
+/// RFC 068 S1: each of the chapter's two download-reproducible reader
+/// commands -- `sha256sum` over the `.crate` and the content-digest manifest
+/// pipeline -- is a fenced copy of an `xtask` constant, following the
+/// `check_sparse_index_url_documented` precedent one level further: a
+/// documented command this project does not assert is the defect RFC 068
+/// exists to remove, and it must not reintroduce one slice away from the
+/// one it fixed last.
+fn check_identity_reader_commands_documented(errors: &mut Vec<String>) {
+    let Some(source) = read_required(VERIFICATION_CHAPTER_PATH, errors) else {
+        return;
+    };
+    check_fenced_block_claim(
+        &source,
+        "sha256sum loeres-",
+        published_identity::PACKAGE_SHA256_DOWNLOAD_COMMAND,
+        errors,
+        "RFC 068 S1, the package digest's download form",
+    );
+    check_fenced_block_claim(
+        &source,
+        "tar -xzf loeres-",
+        published_identity::CONTENT_SHA256_MANIFEST_COMMAND,
+        errors,
+        "RFC 068 S1, the content digest's manifest form",
+    );
+}
+
+/// One reader command's half of `check_identity_reader_commands_documented`:
+/// find the fenced (` ``` `-delimited) block whose first line starts with
+/// `anchor`, and assert its full text equals `expected` exactly. Unlike
+/// `check_corpus_command_claim`, the asserted copy is a whole multi-line
+/// block, not one line, because the content-digest pipeline is itself
+/// several lines.
+fn check_fenced_block_claim(
+    source: &str,
+    anchor: &str,
+    expected: &str,
+    errors: &mut Vec<String>,
+    context: &str,
+) {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut index = 0;
+    while index < lines.len() {
+        if lines[index].trim_start().starts_with("```") {
+            let fence_line = index;
+            let mut end = index + 1;
+            while end < lines.len() && !lines[end].trim_start().starts_with("```") {
+                end += 1;
+            }
+            let block = &lines[fence_line + 1..end];
+            if block.first().is_some_and(|first| first.starts_with(anchor)) {
+                let joined = block.join("\n");
+                if joined != expected {
+                    errors.push(format!(
+                        "DOC: {VERIFICATION_CHAPTER_PATH}:{}-{} fenced block does not match the \
+                         reader command this project asserts ({context}): found {joined:?}, \
+                         expected {expected:?}",
+                        fence_line + 2,
+                        end
+                    ));
+                }
+                return;
+            }
+            index = end + 1;
+            continue;
+        }
+        index += 1;
+    }
+    errors.push(format!(
+        "DOC: {VERIFICATION_CHAPTER_PATH} names no fenced block starting with `{anchor}` \
+         ({context})"
     ));
 }
 

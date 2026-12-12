@@ -284,14 +284,31 @@ bytes under the version the tag names.
   differ between the workspace build and the published build is a missing file.
 - **Publication is irreversible.** Check `cargo xtask published-metadata` and the package
   listings before the first `cargo publish`.
-- **After publication, one window carries two assertions, not two steps.** The post-release
-  commit writes the release's `**Published artifact identity.**` block (RFC 066 §2.4) and bumps
-  the version; `cargo xtask published-identity --check` must run **before** the bump, because the
-  block does not exist before it and `cargo package` refuses a dirty manifest after it. In that
-  same window, `cargo xtask published-identity --against-registry` compares the block's recorded
-  **package** digest against the registry's own `cksum` for that version and asserts the version
-  is not yanked (RFC 067 §3) — closing the one link `--check` cannot: that the registry holds what
-  this project rebuilt, not only that this project can rebuild what it wrote down. Neither is a
+- **`cargo xtask published-identity --check` runs from a tree that is not any commit, and that is
+  a fixed point, not an oversight (RFC 068 §1/§2).** The post-release commit writes the release's
+  `**Published artifact identity.**` block (RFC 066 §2.4) and bumps the version in the same
+  change, so no commit in history ever carries both the block and the tagged version together.
+  `--check`'s window is the tagged commit's checkout with that post-release commit's block applied
+  on top — a tree that was never actually committed. **The reason is structural, not a scheduling
+  accident**: both digests cover `.cargo_vcs_info.json`, which is packaged *inside* the `.crate`
+  (`tar -tzf <crate>.crate | grep -c cargo_vcs_info` is `1`), so writing the block into the tagged
+  commit would change that commit's own hash, which changes the workspace HEAD sha1 every package
+  embeds, which changes the digests the block states. No arrangement of the current algorithm lets
+  a tagged tree carry its own correct digests — moving the block into the cut commit does not fix
+  this, it only relocates it. `--check` is therefore the architect's pre-publication reproduction
+  tool, run once from the spliced tree described above, and it is not documented as a reader's
+  command in [Verification & Evidence](verification.md) because a reader cannot reach that tree at
+  all; what a reader can check from a download alone is documented there instead (RFC 068 S1).
+- **`cargo xtask published-identity --against-registry` runs from `main` at any time, with no
+  splice and no tag checkout (RFC 068 S2).** It compares the newest **published** version's
+  recorded **package** digest against the registry's own `cksum` for that version and asserts the
+  version is not yanked (RFC 067 §3) — closing the one link `--check` cannot: that the registry
+  holds what this project rebuilt, not only that this project can rebuild what it wrote down. It is
+  keyed on the newest *published* version rather than the workspace version precisely so it needs
+  neither the tag nor the bump: what it compares depends on neither the tree's version nor the
+  tree's commit. `doc-currency` still requires that a released-and-published entry carry exactly
+  one identity block, which is what keeps this keying from silently comparing a stale release
+  while a newer one ships with no block at all. Neither `--check` nor `--against-registry` is a
   gate; `cargo xtask check` reaches neither, by design (RFC 067 §6: no network in any gate).
 
 ### What is deliberately exempt (RFC 045 S3)

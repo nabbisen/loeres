@@ -463,6 +463,24 @@ fn check_against_changelog(version: &str, computed: &[(&str, Digests)]) -> bool 
 /// rather than silently mis-routing a future shorter name.
 const SPARSE_INDEX_BASE: &str = "https://index.crates.io";
 
+/// RFC 068 S1: the reader's own form of the **package** digest, reproducible
+/// from a downloaded `.crate` with no clone of this repository, no `xtask`
+/// and no tag. Asserted against the chapter's fence by
+/// `doc_currency::check_identity_reader_commands_documented`, following the
+/// sparse-index precedent `check_sparse_index_url_documented` set: this
+/// constant is the source, the chapter is the asserted copy, never the
+/// reverse.
+pub(crate) const PACKAGE_SHA256_DOWNLOAD_COMMAND: &str = "sha256sum loeres-X.Y.Z.crate";
+
+/// RFC 068 S1 / RFC 068 §11 M3: the reader's own form of the **content**
+/// digest. Measured against a real download before being documented (M3:
+/// over the extracted `loeres-cluster-0.30.1`, this pipeline reproduced the
+/// recorded content digest on the first attempt, across 60 files).
+/// `LC_ALL=C sort` is load-bearing: a locale collation produces a different
+/// file order and a digest that looks like a false mismatch in this
+/// project's record.
+pub(crate) const CONTENT_SHA256_MANIFEST_COMMAND: &str = "tar -xzf loeres-X.Y.Z.crate\ncd loeres-X.Y.Z\nfind . -type f | sed 's|^\\./||' | LC_ALL=C sort \\\n  | while IFS= read -r f; do printf '%s  %s\\n' \"$(sha256sum \"$f\" | cut -d' ' -f1)\" \"$f\"; done \\\n  | sha256sum";
+
 pub(crate) fn index_url(name: &str) -> String {
     assert!(
         name.len() >= 4,

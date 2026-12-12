@@ -32,6 +32,29 @@ carry exactly one identity block (`check_published_artifact_identity`) is what k
 from silently comparing a stale release while a newer, unblocked one ships with no block at all
 (RFC 068 §13's stated risk).
 
+**Both recorded digests now have a documented command a reader can run on their own download, with
+no clone, no `xtask` and no tag.** RFC 068 S1. `docs/src/verification.md` told a reader that
+`` `--check` re-derives and compares the two digests from a checkout of that release's tag ``,
+which is false from every commit in the repository: the identity block is written by the
+post-release commit, so no tag ever carries both itself and its own block, and the structural
+reason is a fixed point stated plainly for the first time — both digests cover
+`.cargo_vcs_info.json`, which is packaged *inside* the `.crate`, so writing the block into the
+tagged commit would change that commit's own hash, which changes the sha1 every package embeds,
+which changes the digests the block states. `--check` is removed from that chapter entirely and
+documented instead in `docs/src/development.md`, with the window (a tree that is not any commit)
+and this fixed point stated as the reason, replacing a sentence that blamed a dirty manifest
+instead. The chapter now carries, for each digest, its audience and a fenced command: `sha256sum
+loeres-X.Y.Z.crate` for the package digest's download form (alongside the existing sparse-index
+`cksum` convenience, kept), and a four-line `tar`/`find`/`sha256sum` manifest pipeline for the
+content digest, with `LC_ALL=C sort` stated as load-bearing — a locale collation produces a
+different file order and a digest that looks like a false mismatch. Both fences are asserted:
+`doc-currency` compares the chapter's copy against an `xtask` constant, following
+`check_sparse_index_url_documented`'s precedent exactly — the constant is the source, the chapter
+is the asserted copy. Three shipped `CHANGELOG.md` entries carrying the same false "from this same
+tag" instruction — `0.30.1`'s, `0.30.0`'s, and `0.29.1`'s (written retroactively, false from the day
+it was added) — are corrected in place and dated, replaced rather than deleted, so each still tells
+a reader what to do and why the digits are believable.
+
 ## [0.30.1] — 2026-12-12 — What you can finish checking yourself
 
 **Release status:** released (tagged 2026-12-12, distributed 2026-12-12); published to crates.io
@@ -166,10 +189,15 @@ unconditional for an edit this release had already shown it does not catch.
 2026-12-12 from a checkout of this tag, packaged with cargo 1.100.1: the package digest (the
 `.crate` file a `cargo install` or registry download receives) and the content digest (the
 manifest of `sha256  path` lines over every extracted file, sorted bytewise by path, with the
-`<name>-<version>/` root prefix stripped). `cargo xtask published-identity --check` reproduces
-both from this same tag, and `--against-registry` — new in this release, RFC 067 S2 — compares
-every package digest below against the sparse index's own `cksum`, so the link the architect
-closed by hand at `0.30.0` is now a command anyone can run.
+`<name>-<version>/` root prefix stripped). `--against-registry` — new in this release, RFC 067 S2
+— compares every package digest below against the sparse index's own `cksum`, so the link the
+architect closed by hand at `0.30.0` is now a command anyone can run. **Corrected 2026-12-12 (RFC
+068 §1).** This paragraph said `--check` reproduces both digests from this same tag; it cannot —
+no commit ever carries both the tag and this block together, since the block is written by the
+*next* commit. A reader instead verifies these digests against a downloaded `.crate`, with no
+clone and no tag, as `docs/src/verification.md` documents; `--check` is the architect's own
+pre-publication reproduction, from a tree that is not any commit (`docs/src/development.md`
+states why).
 
 | crate | package SHA-256 | content SHA-256 |
 | --- | --- | --- |
@@ -255,8 +283,13 @@ is held by the `published-metadata` clause above rather than by this measurement
 2026-12-11 from a checkout of this tag, packaged with cargo 1.100.1: the package digest (the
 `.crate` file a `cargo install` or registry download receives) and the content digest (the
 manifest of `sha256  path` lines over every extracted file, sorted bytewise by path, with the
-`<name>-<version>/` root prefix stripped). `cargo xtask published-identity --check` reproduces
-both from this same tag.
+`<name>-<version>/` root prefix stripped). **Corrected 2026-12-12 (RFC 068 §1).** This paragraph
+said `cargo xtask published-identity --check` reproduces both digests from this same tag; it
+cannot — no commit ever carries both the tag and this block together, since the block is written
+by the *next* commit. A reader instead verifies these digests against a downloaded `.crate`, with
+no clone and no tag, as `docs/src/verification.md` documents; `--check` is the architect's own
+pre-publication reproduction, from a tree that is not any commit (`docs/src/development.md`
+states why).
 
 | crate | package SHA-256 | content SHA-256 |
 | --- | --- | --- |
@@ -304,8 +337,14 @@ are unchanged.
 2026-12-10 from a checkout of this tag, packaged with cargo 1.100.1: the package digest (the
 `.crate` file a `cargo install` or registry download receives) and the content digest (the
 manifest of `sha256  path` lines over every extracted file, sorted bytewise by path, with the
-`<name>-<version>/` root prefix stripped). `cargo xtask published-identity --check` reproduces
-both from this same tag.
+`<name>-<version>/` root prefix stripped). **Corrected 2026-12-12 (RFC 068 §1).** This paragraph
+said `cargo xtask published-identity --check` reproduces both digests from this same tag; it
+cannot — no commit ever carries both the tag and this block together, since the block is written
+by the *next* commit. This entry's instruction was false from the day it was added, since this
+block was itself written retroactively after RFC 066 shipped in `0.30.0` (see above). A reader
+instead verifies these digests against a downloaded `.crate`, with no clone and no tag, as
+`docs/src/verification.md` documents; `--check` is the architect's own pre-publication
+reproduction, from a tree that is not any commit (`docs/src/development.md` states why).
 
 | crate | package SHA-256 | content SHA-256 |
 | --- | --- | --- |
