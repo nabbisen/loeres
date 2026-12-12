@@ -256,6 +256,13 @@ fn corpus_command_findings(
     status: Option<i32>,
     output: &str,
 ) -> Vec<String> {
+    // Architect review 172 / handoff §11 N7: matched against the stripped
+    // text, not `output` as received, so this function holds even when its
+    // caller did not already strip -- `run_cargo` does, but this is the
+    // function the handoff's own required unit test names, with a raw
+    // coloured fixture.
+    let output = strip_ansi_escapes(output);
+    let output = output.as_str();
     let mut findings = Vec::new();
     let args: Vec<&str> = command.split_whitespace().collect();
     let names_expected_crate = args
@@ -298,15 +305,58 @@ fn corpus_command_findings(
 
 /// Runs `cargo <args>` and returns `(real exit code, combined stdout+stderr)`
 /// -- `Command::output()`'s own `ExitStatus`, never a shell pipe's `$?`.
+///
+/// Architect review 172 / handoff §11 (N7): a CI runner colourises a
+/// child's output on its own, so the GitHub Actions `ci` run of this exact
+/// command printed `` \x1b[1m\x1b[92m     Running\x1b[0m
+/// tests/conformance_smoke.rs (...) `` -- the literal
+/// `CORPUS_TEST_TARGET_LINE` occurred **zero** times, with an ANSI reset
+/// sitting between the two words, and `[conformance] FAIL` on a corpus that
+/// had in fact passed 28/28. Two independent lines of defence, per the
+/// handoff's own split: `CARGO_TERM_COLOR=never` is set on *this* process's
+/// environment, not appended to `args` -- the gate must run the command the
+/// chapter documents byte for byte, which `doc-currency` asserts, so an
+/// extra flag would make the gate run something undocumented. And the
+/// captured output is stripped of ANSI escapes regardless, so a CI runner
+/// or a future cargo that colourises anyway (the variable is cargo's own
+/// convention, not a guarantee every environment honours) cannot reopen
+/// this.
 fn run_cargo(args: &[&str]) -> (Option<i32>, String) {
-    match std::process::Command::new("cargo").args(args).output() {
+    match std::process::Command::new("cargo")
+        .args(args)
+        .env("CARGO_TERM_COLOR", "never")
+        .output()
+    {
         Ok(output) => {
             let mut combined = String::from_utf8_lossy(&output.stdout).into_owned();
             combined.push_str(&String::from_utf8_lossy(&output.stderr));
-            (output.status.code(), combined)
+            (output.status.code(), strip_ansi_escapes(&combined))
         }
         Err(error) => (None, format!("failed to spawn cargo {args:?}: {error}")),
     }
+}
+
+/// Strips ANSI CSI escape sequences (`ESC '[' <parameter bytes> <final
+/// letter>`) from `text` -- the only shape cargo's own colouriser emits,
+/// e.g. `\x1b[1m`, `\x1b[92m`, `\x1b[0m`. Not a general ANSI parser (no
+/// OSC/DCS handling): `run_cargo`'s only caller of this function is a
+/// `cargo` subprocess, not an arbitrary terminal program.
+fn strip_ansi_escapes(text: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next();
+            for next in chars.by_ref() {
+                if next.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+            continue;
+        }
+        result.push(ch);
+    }
+    result
 }
 
 /// The first backtick-delimited span in `text` whose contents start with
@@ -1872,6 +1922,49 @@ mod tests {
         (target/debug/deps/loeres_device-abc123)\n\n\
         test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; \
         finished in 0.01s\n";
+
+    /// Architect review 172 / handoff §11 N7's own reproduction: the
+    /// literal bytes a GitHub Actions runner printed for this exact
+    /// command, colourised on its own with nothing in `.github/workflows/`
+    /// requesting it. `\x1b[1m\x1b[92m` bolds and greens "Running",
+    /// `\x1b[0m` resets before the path -- so the uncoloured substring
+    /// `Running tests/conformance_smoke.rs` occurs zero times in the raw
+    /// bytes, which is exactly what made `[conformance] FAIL` on a corpus
+    /// that had in fact passed 28/28.
+    const COLOURED_DEVICE_OUTPUT: &str = "\x1b[1m\x1b[92m     Running\x1b[0m \
+        tests/conformance_smoke.rs (target/debug/deps/conformance_smoke-abc123)\n\n\
+        test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; \
+        finished in 0.02s\n";
+
+    #[test]
+    fn strip_ansi_escapes_removes_cargos_own_colour_codes() {
+        assert!(
+            COLOURED_DEVICE_OUTPUT.contains('\u{1b}'),
+            "the fixture must actually carry an escape byte, or this test and the one below \
+             prove nothing -- the same trap as a `sed` that silently matches nothing"
+        );
+        let stripped = strip_ansi_escapes(COLOURED_DEVICE_OUTPUT);
+        assert!(!stripped.contains('\u{1b}'), "{stripped:?}");
+        assert!(stripped.contains(CORPUS_TEST_TARGET_LINE), "{stripped:?}");
+    }
+
+    /// Handoff §11.3 item 3, required verbatim: a sample output that is
+    /// coloured, asserting `corpus_command_findings` is silent on it.
+    #[test]
+    fn corpus_command_findings_is_silent_on_coloured_output() {
+        assert!(
+            COLOURED_DEVICE_OUTPUT.contains('\u{1b}'),
+            "the fixture must actually carry an escape byte, or this test proves nothing -- \
+             the same trap as a `sed` that silently matches nothing"
+        );
+        let findings = corpus_command_findings(
+            "cargo test -p loeres-device --features owned-arrays --test conformance_smoke",
+            "loeres-device",
+            Some(0),
+            COLOURED_DEVICE_OUTPUT,
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+    }
 
     #[test]
     fn corpus_command_findings_is_silent_on_a_real_device_run() {

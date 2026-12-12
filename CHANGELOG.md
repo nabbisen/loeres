@@ -186,6 +186,27 @@ caught at real exit `1`. `cargo xtask check` real exit `0`, 21 summary lines, 2 
 citations; `cargo test --workspace --all-features` real exit `0`, 18 `test result:` lines, **929**
 passed, 0 failed; `fmt`, `clippy` and `check-public-api` each real exit `0`; property F empty.
 
+**Architect review 172 held the cut: CI was red on the cut commit, on a colour-fragile match.**
+`CORPUS_TEST_TARGET_LINE` searched captured output for the literal `Running
+tests/conformance_smoke.rs`, and a GitHub Actions runner colourises a child's own output with
+nothing in `.github/workflows/` requesting it — the real log read
+`` \x1b[1m\x1b[92m     Running\x1b[0m tests/conformance_smoke.rs (…) ``, with an ANSI reset
+between the two words, so the literal occurred **zero** times and `[conformance] FAIL` on a
+corpus that had in fact passed 28/28. Two independent fixes, as the handoff's own split demands:
+`run_cargo` now sets `CARGO_TERM_COLOR=never` on the spawned process's environment — never
+appended to the command string, since `doc-currency` asserts the gate runs the chapter's command
+byte for byte — and captured output is stripped of ANSI CSI escapes regardless, so a runner or a
+future cargo that colourises anyway cannot reopen this. The stripping also runs inside
+`corpus_command_findings` itself, so the function holds even called with output its caller did
+not already clean. Measured on the cut commit before the fix: `CARGO_TERM_COLOR=always cargo
+xtask conformance --suite smoke` real exit `1` (both the device and the cluster command's
+findings, naming the uncoloured text they could not find); `CARGO_TERM_COLOR` unset, real exit
+`0` — the defect was invisible locally and loud only under a runner's own colour. After the fix,
+both give real exit `0`. A dedicated unit test feeds `corpus_command_findings` the exact coloured
+bytes above, with its own assertion that the fixture still carries an escape byte — the same
+discipline a mutation proof needs, applied to a fixture instead of a `sed`; reverting the fix
+alone makes that one test fail and nothing else.
+
 ## [0.30.1] — 2026-12-12 — What you can finish checking yourself
 
 **Release status:** released (tagged 2026-12-12, distributed 2026-12-12); published to crates.io
