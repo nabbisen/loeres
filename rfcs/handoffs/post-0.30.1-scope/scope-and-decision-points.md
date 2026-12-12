@@ -332,7 +332,8 @@ theme and C is independent of it.
   against the recorded content digest. State `--check`'s real role, the architect's pre-publication
   reproduction from a tree that is the tag plus the released entry, in
   `docs/src/development.md` where procedures live, and **not** in the chapter a reader checks
-  artifacts from. The shipped `0.30.0` and `0.30.1` entries carry the false sentence; per
+  artifacts from. Three shipped entries carry the false sentence — `0.30.1`, `0.30.0` and `0.29.1`,
+  the last written retroactively — and per
   `docs/src/verification.md`'s own third clause, an in-place dated correction is admitted, and this
   cycle must perform one rather than leave two released entries misinstructing readers.
 - **B. Make it fire without a person remembering** (candidate 2), only after A fixes what would

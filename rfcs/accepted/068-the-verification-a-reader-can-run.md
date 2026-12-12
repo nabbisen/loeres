@@ -68,9 +68,9 @@ trigger kind is introduced, which is what §11 M5's measurement was actually goo
 **What it earns, on two counts rather than one.** It verifies a **new** block at the post-release
 commit without the cut plan having to remember §5 item 8 — which is candidate 2's whole point, and
 that same plan's §1 item 7 was wrong at this very cut. And it catches a **later edit** to a
-recorded block, which is not hypothetical: S1 of this RFC performs two dated in-place corrections
-to released identity blocks, so blocks do get edited, and an edit that touched a digit would
-silently falsify the record at the moment it landed.
+recorded block, which is not hypothetical: S1 of this RFC performs **three** dated in-place
+corrections to released identity blocks, so blocks do get edited, and an edit that touched a digit
+would silently falsify the record at the moment it landed.
 
 **One reversal inside the amendment: an unreachable registry now fails rather than skips.** §3
 originally treated it as a skip, to keep a scheduled job quiet. With the trigger tied to a block
@@ -158,12 +158,15 @@ applied, which is not a commit — belongs in `docs/src/development.md` with the
 stated as the reason. It is removed from the chapter a reader checks artifacts from, because a
 reader cannot run it at all.
 
-**The two shipped entries are corrected in place and dated.** `docs/src/verification.md`'s own third
-clause admits dated in-place correction of a released entry, and this release performs two: the
-false sentence in the `0.30.0` and `0.30.1` identity blocks is replaced by what a reader can
-actually do. **It is replaced and not deleted** — deleting it would remove a false instruction and
-also the reader's only account of why the digits are believable, which is the failure RFC 067 S1
-avoided when it narrowed the previous false claim in this same chapter.
+**All three shipped entries are corrected in place and dated.** `docs/src/verification.md`'s own
+third clause admits dated in-place correction of a released entry, and this release performs
+**three**. Enumerated rather than assumed: `grep -n 'from this same tag' CHANGELOG.md` returns
+`0.30.1`'s at `:153`, `0.30.0`'s at `:242` and **`0.29.1`'s at `:291`** — that last written
+retroactively, since RFC 066 shipped in `0.30.0`, so its instruction was false from the day it was
+added. The false sentence in each is replaced by what a reader can actually do. **It is replaced
+and not deleted** — deleting it would remove a false instruction and also the reader's only account
+of why the digits are believable, which is the failure RFC 067 S1 avoided when it narrowed the
+previous false claim in this same chapter.
 
 ## 3. S2 — the comparison keys on the published version, and fires without a person
 
