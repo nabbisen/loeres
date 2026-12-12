@@ -267,3 +267,39 @@ show the gate still fails for the right reason.
 **Neither is a correctness defect and nothing false ships today.** The cut is held because `0.30.1`
 exists to repair a false sentence in this chapter, and a repair nothing watches repeats the shape of
 the original defect.
+
+## 8. N5 and N6 closed; one finding left (architect review 167, 2026-12-12)
+
+Reviews 165, 166 and 167 closed N1-N6. One finding holds the cut. Full measurements are in
+architect review 167; this is the tracked record.
+
+**N7 — `device_feature_guard_findings`'s message-match cannot fail.** The gate extracts the command
+from the guard test's own `panic!` message and then asserts the no-feature run's output *contains*
+that command. The output **is** that message, so the assertion holds by construction whenever the
+guard fires, whatever the command says. Measured: editing only the command text inside the message
+to `--features banana` — a command that exits with *"none of the selected packages contains these
+features"* — leaves `cargo xtask conformance --suite smoke` at real exit **0**, PASS. The feature-on
+run the gate performs is hardcoded (`xtask/src/checks/conformance.rs:143-151`), so the command the
+message names is never executed and never checked.
+
+The function's doc comment also claims *"a renamed test target or an edited message must fail this
+gate"*. The first half holds — renaming gives real exit `1`, `cannot read …`. **The second half is
+false.** And its cited precedent, `check_sparse_index_url_documented`, compares a **document**
+literal against a value **computed in code** — two independent sources, which is why that clause can
+fail. Here both sides are one string from one file. The analogy is inverted.
+
+**The fix is the mechanism, not the comment.** Run the **extracted** command for the feature-on
+case instead of the hardcoded argument list: then the message must name a command that works, which
+is the independent source the comparison lacks. Pass it as an argument vector, never through a shell
+— `run_cargo` already takes `&[&str]`; split on whitespace and drop the leading `cargo`. Keep
+asserting the non-zero passed count, so a command that compiles and runs nothing still fails. The
+no-feature run and its `101` stay hardcoded: that is the stranger's bare invocation by definition.
+Correct the doc comment as well, but a corrected comment alone is a disclaimer, and prose saying a
+gap exists does not close it.
+
+**Part of this is the architect's.** Review 166 §8.2 asked for "the panic message" to be matched and
+did not say against what; a reviewer who asks for a comparison owes both sides of it.
+
+**Nothing false ships today** — the command in the message is correct, measured. The cut is held
+because the owner, asked on 2026-12-12 whether to ship with cheap findings open or close them
+first, chose to close them first, and this is the same trade-off at the same scale.
