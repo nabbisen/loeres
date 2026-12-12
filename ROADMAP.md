@@ -39,7 +39,7 @@ of each of its phases, is
 > succeeded. RFC 024 subsequently retired the one-release conditional
 > apparatus from ordinary post-release development.
 
-## Next (approved 2026-09-12)
+## History
 
 Consolidation, then capability: land the authorized RFC 022–024 follow-ups and
 RFC 023, add RFC 025 (codified amendment rule) and RFC 026 (enforced supply-chain
@@ -105,6 +105,13 @@ what `main` carries between releases is a placeholder, not a prediction.
   policy, bounded conformance, and cache/trust fixtures (RFCs 010–013, 017).
 
 ## Current status
+
+**Where this project is headed, and what it has deliberately chosen not to do yet, are answered
+by pointer, not restated here**: the order in which the destination is approached is
+[`rfcs/destination-sequence.md`](rfcs/destination-sequence.md), and everything currently deferred,
+with its trigger for coming back, is [`rfcs/deferral-register.md`](rfcs/deferral-register.md). A
+hand-maintained forward plan in this file would duplicate both and drift from them the way RFC 048
+removed from seven other documents and RFC 053 found still present (RFC 068 S4).
 
 The implemented RFC scope is the `Implemented scope` field of the currency block
 above, and which release carried what is `CHANGELOG.md`. Neither is restated

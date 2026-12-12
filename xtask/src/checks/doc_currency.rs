@@ -716,6 +716,7 @@ fn validate_repository() -> Vec<String> {
     check_conformance_fixture_counts_documented(&mut errors);
     check_conformance_commands_documented(&mut errors);
     check_identity_reader_commands_documented(&mut errors);
+    check_roadmap_points_forward(&mut errors);
     errors
 }
 
@@ -1009,6 +1010,34 @@ fn check_fenced_block_claim(
         "DOC: {VERIFICATION_CHAPTER_PATH} names no fenced block starting with `{anchor}` \
          ({context})"
     ));
+}
+
+/// `ROADMAP.md`'s own path, the file `README.md` sends every reader to as
+/// "Roadmap and status".
+const ROADMAP_PATH: &str = "ROADMAP.md";
+
+/// RFC 068 S4: `ROADMAP.md`'s `## Current status` answers the forward
+/// question **by pointer**, to `rfcs/destination-sequence.md` and
+/// `rfcs/deferral-register.md`, rather than restating a forward plan in
+/// prose. This asserts the two links are present -- a positive, offline
+/// check -- and deliberately does **not** try to detect a heading that
+/// promises a future it does not hold: that would require reading intent,
+/// which is the shape property G exists to condemn (handoff §4).
+fn check_roadmap_points_forward(errors: &mut Vec<String>) {
+    let Some(source) = read_required(ROADMAP_PATH, errors) else {
+        return;
+    };
+    for (path, label) in [
+        ("rfcs/destination-sequence.md", "the destination sequence"),
+        ("rfcs/deferral-register.md", "the deferral register"),
+    ] {
+        if !source.contains(path) {
+            errors.push(format!(
+                "DOC: {ROADMAP_PATH} does not link `{path}` ({label}), which `## Current status` \
+                 must point forward to rather than restate (RFC 068 S4)"
+            ));
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

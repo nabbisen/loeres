@@ -83,6 +83,18 @@ owned-arrays --test conformance_smoke` each print that exact line; `cargo test -
 real exit `1` naming the defect; without it (isolated via a scoped stash of only this file's
 change), the same mutation gave real exit `0`.
 
+**`ROADMAP.md`'s `## Current status` now answers the forward question by pointer, not by
+restating a plan.** RFC 068 S4. The `## Next (approved 2026-09-12)` section held only finished
+work, so it is renamed `## History`. `## Current status` now opens with a paragraph naming
+`rfcs/destination-sequence.md` (the order the destination is approached) and
+`rfcs/deferral-register.md` (everything currently deferred, with its trigger for coming back) by
+pointer, rather than a hand-maintained forward plan that would duplicate both and drift from them
+the way RFC 048 removed from seven other documents and RFC 053 found still present. Capability
+claims already under `## Current status` are untouched. `doc-currency` asserts both links are
+present — a positive, offline check that deliberately does not try to detect a heading that
+promises a future it does not hold, since that would require reading intent (property G). Removing
+either link from the gate's fence: real exit `1` naming the missing link; restored: real exit `0`.
+
 ## [0.30.1] — 2026-12-12 — What you can finish checking yourself
 
 **Release status:** released (tagged 2026-12-12, distributed 2026-12-12); published to crates.io
