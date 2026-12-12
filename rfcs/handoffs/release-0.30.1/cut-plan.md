@@ -35,9 +35,14 @@ tree today. Four differences are not cosmetic:
    `published-identity --against-registry` (RFC 067 S2). §5 gains item 8: the release verifies its
    own published bytes against the registry index, which no previous release could do.
 
-## 1. Measured facts — `fa6c483`, 2026-12-12
+## 1. Measured facts — `e10e846`, 2026-12-12
 
-1. `main` is at `fa6c483`, pushed, CI green (`ci`, `msrv`, `no-std` all `success`).
+**Re-measured at the head the cut will branch from, not carried from this plan's first draft.** It
+was written at `fa6c483`; reviews 166-169 and four implementation rounds have landed since, and two
+of the figures below moved.
+
+1. `main` is at `e10e846`. CI green on each pushed predecessor; green on `e10e846` itself is §4
+   item 3's precondition, not a fact yet.
 2. Workspace version `0.30.1`: `Cargo.toml:36` plus six pins at `:45-50`. **8** tracked lockfiles
    (`git ls-files '*Cargo.lock'`).
 3. `rfcs/done/` holds **66** files, highest numeral `066`. `rfcs/accepted/` holds **two**: `047` and
@@ -49,7 +54,8 @@ tree today. Four differences are not cosmetic:
    `docs/src/threat-model.md:18-20`, `docs/specs/loeres-external-design-v1.md:9-11`,
    `docs/specs/loeres-requirements-v1.md:13-15`,
    `docs/specs/loeres-roadmap-milestones-v1.md:8-10`.
-5. `CHANGELOG.md`'s `0.30.1` entry is **75 lines**, heading `## [0.30.1] — unreleased`, status line
+5. `CHANGELOG.md`'s `0.30.1` entry is **130 lines** — it was 75 at this plan's first draft; the
+   four review rounds each added a paragraph — heading `## [0.30.1] — unreleased`, status line
    `**Release status:** unreleased`.
 6. `cargo xtask check` real exit **0**, 21 summary lines, 21 PASS, 0 FAIL, **2** near-misses.
    `cargo test --workspace --all-features` real exit **0**, 18 result lines, **904** passed.
@@ -63,17 +69,18 @@ tree today. Four differences are not cosmetic:
 
 ## 2. What this release contains
 
-RFC 067 S1-S4, four slices, plus the two review rounds that corrected them. The diff
-`05cacb9..fa6c483` touches **twelve** paths and no others, in two groups. Shipped surface:
+RFC 067 S1-S4, four slices, plus the **five** review rounds that corrected them (165-169). The diff
+`05cacb9..e10e846` touches **fourteen** paths and no others, in two groups. Shipped surface:
 `crates/loeres-cluster`, `crates/loeres-device`, `xtask/src/checks/doc_currency.rs`,
 `xtask/src/checks/published_identity.rs`, `xtask/src/checks/published_metadata.rs`,
-`docs/src/verification.md`, `docs/src/development.md`, `CHANGELOG.md`, `Cargo.lock`. Record only:
+`xtask/src/checks/conformance.rs`, `docs/src/verification.md`, `docs/src/development.md`,
+`CHANGELOG.md`, `Cargo.lock`. Record only: `rfcs/handoffs/release-0.30.1/cut-plan.md`,
 `rfcs/accepted/067-an-identity-a-stranger-can-finish-checking.md` (Amendment 2),
 `rfcs/handoffs/release-0.30.1/implementation-handoff.md` (§7) and `rfcs/review-evidence-index.md`
 (rows 165 and 166) — the architect's own commits, which a first draft of this section omitted while
 claiming "nothing else", and which `git diff --name-only` then named.
 
-**Property F holds over the whole range** — `git diff --stat 05cacb9..fa6c483 -- crates/loeres
+**Property F holds over the whole range** — `git diff --stat 05cacb9..e10e846 -- crates/loeres
 crates/loeres-backend-static` is empty, so no kernel changed.
 
 Reviews: `165` (slices, three findings), `166` (follow-up, N1-N3 closed, N5/N6 raised). Both
@@ -276,6 +283,17 @@ happened at `0.30.0`, where the amend had to be verified **by tree object, not b
 in §4 exists for this reason.
 
 ### 7.3 Residuals shipping, disclosed and unfixed
+
+**R3, new this release and the one residual the release's own work created** (architect review 169
+§3, `rfcs/handoffs/release-0.30.1/implementation-handoff.md` §10). A **coordinated** edit of both
+`docs/src/verification.md:167` and `crates/loeres-device/tests/conformance_smoke.rs:97`'s guard
+message to another working `loeres-device` command leaves `doc-currency` and `conformance` both at
+real exit **0** — measured with `cargo test -p loeres-device --lib`, which runs 10 tests and none of
+the twenty fixtures. All seven *drift* modes are held (review 169 §1 enumerates all eight); this one
+needs a deliberate two-file edit. **Both commands are correct at the cut**, measured at `5 passed`
+and `3 passed`. Closure is one line and carries no count: assert each corpus run's output names the
+corpus's own test path. **It must reach the post-`0.30.1` scope document**, not only the review
+corpus.
 
 Carried from `rfcs/handoffs/post-0.30.0-scope/scope-and-decision-points.md` §7 and unchanged by this
 release: probe-B; the hand-maintained `DOOR_EXIT_TRAITS`; the escape clause's absolute-literal and
