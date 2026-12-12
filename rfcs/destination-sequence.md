@@ -123,7 +123,7 @@ Through the user's own package manager and their own trust root.
 
 **State.** deferred
 **Properties.** B, C
-**RFCs.** 066, 067
+**RFCs.** 066, 067, 068
 
 The conformance corpus and the gates become something a user or their auditor can run against
 the artifact they received. Properties B and C completed: a solver whose claims the user can
@@ -151,6 +151,18 @@ state word is therefore chosen rather than derived, and **no gate can check the 
 both spellings pass. `rfcs/handoffs/post-0.30.0-scope/scope-and-decision-points.md` §3.8 records
 why a mechanism that did better would have to read this paragraph, and RFC 067 §11 discloses the
 claim at the point where it makes it.
+
+**RFC 068 is named here on 2026-12-12 and the phase still stays `deferred`.** Its S1 and S2 make
+the identity half of this phase's goal reachable by a reader for the first time: before them, both
+commands this project documented for checking the recorded digests failed from **every commit in
+the repository**, so *"something a user or their auditor can run against the artifact they
+received"* was true of no command a reader could type. After them a reader verifies the artifact
+they downloaded with `sha256sum` and `tar`, and `published-identity --against-registry` runs from
+`main`. **The gates half is still untouched** — `xtask` remains `publish = false`, so running a gate
+still means cloning — and that half is the larger one, controlled as **D2** in
+`rfcs/deferral-register.md` with its trigger set to the first scope document after RFC 068 item A
+ships. The state word is again chosen rather than derived, for the reason the paragraph above
+records.
 
 Phases I and II are not prerequisites for each other and Phase I needs nothing. **Phase V** is the
 half with standing obligations. Phase IV was called expensive here until 2026-12-10, when it was
