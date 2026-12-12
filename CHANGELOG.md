@@ -107,6 +107,20 @@ exits `101` — which is why the message is asserted too; proved by restoring th
 fails, naming the wrong exit code and the missing message) and, separately, by breaking compilation
 (gate still fails, this time on the missing message alone, with the exit code unchanged at `101`).
 
+**Architect review 167 found one more thing, in the fix review 166 asked for, now closed.** The
+feature-on half of that gate ran a hardcoded argument list rather than the command extracted from
+the guard's own message, so the message-match on the *no-feature* run was comparing the guard's
+output to a substring taken from that same output — true whatever the command said. Measured:
+editing only the command text inside the message to `--features banana`, a command that cannot
+run, left the gate at real exit `0`. The feature-on run now executes the **extracted** command
+itself, as an argument vector and never through a shell, instead of a second copy of it — an edited
+command is the one that runs, so an edited command that cannot run is what now fails the gate.
+Proved by the same mutation: real exit `1`, naming the broken command and the missing passed count;
+restored, real exit `0`. The gate's own doc comment is corrected to say this plainly rather than cite
+`check_sparse_index_url_documented` as a precedent it does not share — that clause compares a
+document literal against a value computed independently in code, which is exactly the second source
+this gate lacked until now.
+
 ## [0.30.0] — 2026-12-11 — What you installed, and how to check it
 
 **Release status:** released (tagged 2026-12-11, distributed 2026-12-11); published to crates.io

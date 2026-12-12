@@ -87,12 +87,23 @@ pub fn run(args: &[String]) -> bool {
 /// Matching the exit status alone is not enough — review 166 measured that a
 /// compile failure and a genuine test failure can share the same exit code,
 /// so a gate that only checked "non-zero" would be satisfied by a broken
-/// build, which is the defect this exists to catch, in miniature. The command
-/// string is read out of the guard test's own `panic!` message rather than
-/// duplicated here, the same reason `check_sparse_index_url_documented`
-/// (`doc_currency.rs`) reads `published_identity::index_url`'s own output
-/// instead of holding a second copy of the URL: a renamed test target or an
-/// edited message must fail this gate, not go unnoticed.
+/// build, which is the defect this exists to catch, in miniature.
+///
+/// The feature-on command is read out of the guard test's own `panic!`
+/// message and actually **run**, rather than compared against a second,
+/// hardcoded copy of the same text (review 167 N7: a message-match against a
+/// copy taken from the same string it is compared to holds by construction,
+/// whatever the command says — `check_sparse_index_url_documented`
+/// (`doc_currency.rs`) is not the same shape, since it compares a *document*
+/// literal against a value *computed independently in code*; here, running
+/// the extracted command is what gives this check a second, independent
+/// source to disagree with). So a renamed test target fails this gate (the
+/// hardcoded `GUARD_SOURCE`/`GUARD_FN` path and symbol stop matching), and an
+/// edited message fails it too, but only because the edited command is the
+/// one that runs and is asserted against — not because the text is compared
+/// to itself. The no-feature invocation and its `101` stay hardcoded: that is
+/// the stranger's bare invocation by definition, not something read out of
+/// the message.
 fn device_feature_guard_findings() -> Vec<String> {
     const GUARD_SOURCE: &str = "crates/loeres-device/tests/conformance_smoke.rs";
     const GUARD_FN: &str = "fn conformance_smoke_requires_owned_arrays";
@@ -140,25 +151,25 @@ fn device_feature_guard_findings() -> Vec<String> {
         ));
     }
 
-    let (feature_status, feature_output) = run_cargo(&[
-        "test",
-        "-p",
-        "loeres-device",
-        "--features",
-        "owned-arrays",
-        "--test",
-        "conformance_smoke",
-    ]);
+    // Review 167 N7: the no-feature check above compares the guard's real
+    // output to a substring read out of that same guard's message, which
+    // holds whatever the command says. Running the *extracted* command here,
+    // instead of a second hardcoded copy of it, is what gives this gate an
+    // independent source: an edited command is the one that runs, so an
+    // edited command that cannot run is what makes this fail.
+    let mut feature_args: Vec<&str> = command.split_whitespace().collect();
+    if feature_args.first() == Some(&"cargo") {
+        feature_args.remove(0);
+    }
+    let (feature_status, feature_output) = run_cargo(&feature_args);
     if feature_status != Some(0) {
         findings.push(format!(
-            "`cargo test -p loeres-device --features owned-arrays --test conformance_smoke` exited \
-             {feature_status:?}, expected Some(0)"
+            "`{command}` exited {feature_status:?}, expected Some(0)"
         ));
     }
     match passed_count(&feature_output) {
         Some(0) | None => findings.push(format!(
-            "`cargo test -p loeres-device --features owned-arrays --test conformance_smoke` did \
-             not report a non-zero passed count: {}",
+            "`{command}` did not report a non-zero passed count: {}",
             feature_output
                 .lines()
                 .rfind(|line| line.contains("test result:"))
