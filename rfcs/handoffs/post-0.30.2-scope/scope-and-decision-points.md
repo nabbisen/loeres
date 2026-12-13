@@ -282,3 +282,57 @@ one:
 - **The binary-identity question becomes the thing a scope document must rank each cycle**, in
   D2's former role. RFC 069 answers it; what the answer *obliges* is the subject of that RFC, not
   of this page.
+
+## 10. Candidate 2's stated cost is falsified — measured 2026-12-13
+
+Decision 1 scoped candidate 2 on the cost its source states: *"one assertion over the same
+`collect_md` traversal"* (`rfcs/handoffs/release-0.27.1/cut-plan.md:54`). **That estimate was never
+tested, and it is wrong.** Measuring before writing the handoff:
+
+| area | brace-identifier tokens |
+| --- | --- |
+| `rfcs/handoffs/` | 30 |
+| `rfcs/done/` | 6 |
+| `rfcs/README.md` | 1 |
+| `docs/`, `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `rfcs/accepted/` | 0 |
+
+**Every one of the 37 is legitimate**, and each was inspected rather than counted: command
+templates in handoffs (`{TAG}`, `{commit}`), mathematical notation in RFC 021 (`T^{commit}`), RFC
+068's documented manifest line format (`{sha256}  {path}`), and quoted Rust format strings — the
+`rfcs/README.md` hit is `` `other => "unsupported schema_version {other}"` ``, RFC 058's catch-all
+arm. **No live instance of the defect exists on `main`.**
+
+### 10.1 Why no shape-based rule works, which is a proof rather than an impression
+
+The original defect was `` `max{B}Qᵢᵢ{B} = 1` `` — **inside a code span**, in a table cell, in a
+current-facing index. So:
+
+- **A rule that exempts code spans misses the defect itself.** The two `{B}` were in one.
+- **A rule that includes code spans fires on all 37.** The legitimate uses are shape-identical:
+  `{commit}` in a handoff and `{B}` in an index row differ by meaning, not by form.
+- **A rule that admits an allow-list of names** — `TAG`, `commit`, `sha256`, `other` — is a phrase
+  list keyed on content, which is what property **G** exists to condemn.
+
+Every structural discriminator available therefore either misses the defect or fires on correct
+documents. That is why this item has survived six releases of prose deferral: **its cost was
+estimated once and never measured**, so each cycle reread an estimate rather than a measurement.
+
+### 10.2 What remains possible, with costs
+
+1. **A narrow shape rule: no brace token whose identifier is a single letter.** Catches the
+   f-string leak class exactly, **0** occurrences today so it is clean and has teeth. Cost: it is
+   close to the blocklist G condemns, and it is a rule written around one instance — P4's
+   objection. It would have caught this defect and would not catch a leak spelled `{name}`.
+2. **A convention change, then a gate.** Declare that current-facing and `accepted/`/`done/`
+   markdown carries no brace token outside fenced blocks, rewrite the seven legitimate inline uses,
+   then assert. Cost: it edits the text of **done** RFCs to satisfy a gate invented after they
+   froze, which RFC 000's amendment discipline governs and which is a larger act than the defect
+   warrants.
+3. **A register row with a trigger, and no gate.** Cost: the class stays uncaught, but it is at
+   last *controlled* rather than deferred by a cut plan's prose — which is the specific state rule
+   1 forbids and the reason decision 4 scoped it.
+
+**I recommend 3, and I am reversing my own §8 decision-4 recommendation to say so.** The item's
+justification was that one assertion ends six releases of uncontrolled deferral; the assertion does
+not exist at that price, and buying it at option 2's price edits frozen RFCs to catch a defect that
+has occurred once and is currently absent. A row with a trigger discharges rule 1 honestly.
