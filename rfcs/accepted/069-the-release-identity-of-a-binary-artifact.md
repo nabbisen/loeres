@@ -1,6 +1,6 @@
 # RFC 069 - The Release Identity Of A Binary Artifact
 
-**Status.** Accepted (design frozen 2026-12-13). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule.
+**Status.** Accepted (design frozen 2026-12-13). Amendments 1 and 2 were made while Accepted, under RFC 000's in-place-amendment rule.
 
 **Design approval.** Project owner authorized this scope on 2026-12-13 ("Understood. Accepted.
 Proceed."), on `rfcs/handoffs/post-0.30.2-scope/scope-and-decision-points.md` §8 decisions 1 and 3.
@@ -54,6 +54,54 @@ decision with the owner, and §0 of this RFC declines to implement a channel.
 ship binaries. That outcome is **not** reached: what failed is one build recipe, measured, with its
 cause identified. It would be reached only if no recipe whose inputs are all nameable produces
 identical bytes across machines, which is a different and so-far untested claim.
+
+## 0.2 Amendment 2 — what the build environment contains, and the blocker stated exactly (2026-12-14)
+
+**Made while Accepted, under RFC 000's in-place-amendment rule, on the cross-machine measurement of
+a candidate remedy.** Recorded at architect review 176.
+
+**Amendment 1 named a fourth input, "the build environment", without saying what is in it.** This
+amendment says, because a candidate remedy was tested against it and failed.
+
+**The measurement.** At commit `08004e6`, one dispatch, one environment, both targets:
+
+| build | CI runner | this project's development host |
+| --- | --- | --- |
+| gnu, dynamic | `d954953…`, 1 476 488 bytes | — |
+| musl, static | `3940417…`, 1 533 640 bytes | `5b09ce5…`, 1 533 656 bytes |
+
+**The musl static build is not reproducible across machines**, sixteen bytes apart, even though
+its C runtime comes from rustup rather than the host.
+
+**Why the candidate failed, and it is not a string.** `readelf -p .comment` on the musl binary holds
+exactly `GCC: (GNU) 9.4.0` and `rustc version 1.100.1 (20ddd0171 2026-11-25)` — both
+toolchain-supplied and identical on every machine that installs that toolchain. **Nothing written
+into the binary varies.** The difference is the **host linker's** layout and padding: Rust's
+`x86_64-unknown-linux-musl` still drives linking through the host `cc`/`ld`, and the hosts carry
+different `binutils`.
+
+**So the fourth input is, at minimum, the C runtime objects *and the linker*.** Amendment 1's
+correction stands and is now specific: musl removes the first from host control and leaves the
+second.
+
+**The remedy this points at is not available on this project's channel.** `rust-lld` ships inside
+the toolchain, so linking with it would make the linker toolchain-supplied too. Measured:
+`-C link-self-contained=+linker` is **rejected on stable** — *"only `y`/`yes`/`on`/`n`/`no`/`off`/
+`-linker` are stable"* — and this project pins `channel = "stable"` and runs an `msrv` workflow. A
+`-B` plus `-fuse-ld=lld` workaround exists, still invokes the host driver, and its own cross-machine
+reproducibility is unmeasured.
+
+**Phase V's blocker, stated exactly.** A reproducible binary requires **pinning the linker**, and
+stable Rust offers this project no supported way to use the toolchain's own. The consequence is
+that a **pinned build container** — which pins the linker along with everything else — is no longer
+the costlier option that buys nothing, as this RFC's scope document once argued; it buys precisely
+the input that is missing. Its costs are unchanged: an image to build, host, pin and maintain by one
+owner, and a trust question moved from *which compiler* to *which image* rather than removed.
+**That choice, and whether to make it at all, is the owner's.**
+
+**§6's named risk is still not reached.** Two recipes have failed with their causes identified. The
+claim that no nameable recipe reproduces across machines remains untested, and a container is an
+untested nameable recipe.
 
 ## 0. What this RFC decides, and what it deliberately does not
 

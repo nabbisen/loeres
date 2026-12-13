@@ -432,6 +432,14 @@ would be the more consequential outcome, and it still ships nothing.
 
 ## 12. The two remedies are not equal — measured 2026-12-13
 
+> **Falsified 2026-12-14 at architect review 176, and left standing rather than rewritten.** The
+> premise below is true — a musl binary's C runtime does come from rustup, not the host — but
+> §12's conclusion that *"the fourth input collapses back into the second"* was too strong. The
+> build environment also contains the **linker**, which musl leaves host-supplied, and the musl
+> build differs across machines by sixteen bytes with an identical `.comment`. §12.1's weighing is
+> therefore **reversed**: a pinned container buys exactly the input that is missing. See RFC 069
+> Amendment 2. I measured one component of the fourth input and generalized to all of it.
+
 The owner authorized pursuing Phase V's remedy. RFC 069 §0.1 named two and chose neither: a target
 linking no system CRT, or a pinned build container. **Measuring the first before writing a
 comparison makes the comparison largely unnecessary.**

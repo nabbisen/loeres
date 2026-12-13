@@ -15,10 +15,15 @@ from `0.20.2` onward say which of the two hold.
 
 **Release status:** unreleased
 
-**Nothing in this entry reaches a user, and it is not a release candidate.** Measured: the tree
-holds six changed files since the `0.30.2` post-release commit and **all six are under `rfcs/`** —
-zero in `crates/`, zero in `docs/`, zero in `README.md`. No `rfcs/` file ships in any package, so a
-tag here would publish a page describing documents its readers cannot receive.
+**Nothing in this entry reaches a user, and it is not a release candidate.** Measured again
+2026-12-14, because the earlier count went stale: the tree holds **16** changed files since the
+`0.30.2` post-release commit — **11** under `rfcs/`, **3** under `xtask/`, one
+`.github/workflows/` file, and `CHANGELOG.md` itself — and **zero** in `crates/`, **zero** in
+`docs/`, **zero** in `README.md`. **None of those paths ship.** `xtask` is `publish = false`, and a
+published package carries only `Cargo.lock`, `Cargo.toml`, `Cargo.toml.orig`,
+`.cargo_vcs_info.json`, `LICENSE`, `README.md` and `src` — so no `rfcs/` file, no `.github/` file
+and not this changelog reaches a reader. A tag here would publish a page describing documents its
+readers cannot receive.
 
 **The condition for cutting this version** is the first change that reaches a user: a commit
 touching `crates/`, `docs/` or the root `README.md`. Until then the placeholder stays unreleased,
@@ -46,6 +51,17 @@ What the tree has gained, for the record:
   sufficient, because the build environment reaches the bytes. Phase V is therefore blocked by a
   build recipe rather than by an open question, which is a narrower state than before, and §6's
   named risk — that this project cannot ship binaries — is **not** reached.
+- **The remedy was then measured too, and it also failed.** A musl static build links its C runtime
+  from rustup's own component rather than from the host, which was the architect's reason for
+  expecting it to close Amendment 1's gap. Across machines it differs by **sixteen bytes**, and its
+  `.comment` section is byte-identical everywhere — so nothing *written into* the binary varies and
+  the cause is the **host linker's** layout. Linking with the toolchain's own `rust-lld` would close
+  it, but `-C link-self-contained=+linker` is rejected on stable and this project pins
+  `channel = "stable"`. **RFC 069's Amendment 2** records that the build environment is the C
+  runtime *and the linker*, and states Phase V's blocker exactly: a reproducible binary needs the
+  linker pinned, which on this channel only a pinned build container can do. Reviewed at architect
+  review 176, which also records that the architect measured one component of that input and
+  generalized to all of it.
 - **A gate could not express an amended Accepted RFC, and now can.** `parse_design_freeze` required
   an `accepted/` RFC's status to be exactly `Accepted (design frozen YYYY-MM-DD)`, while
   `unaccounted_amendments` required that same line to name every amendment ordinal; both could not
