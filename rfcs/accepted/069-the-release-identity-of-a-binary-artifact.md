@@ -1,6 +1,6 @@
 # RFC 069 - The Release Identity Of A Binary Artifact
 
-**Status.** Accepted (design frozen 2026-12-13)
+**Status.** Accepted (design frozen 2026-12-13). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule.
 
 **Design approval.** Project owner authorized this scope on 2026-12-13 ("Understood. Accepted.
 Proceed."), on `rfcs/handoffs/post-0.30.2-scope/scope-and-decision-points.md` §8 decisions 1 and 3.
@@ -17,6 +17,43 @@ depends on its answer; this RFC does not supply one, and no channel that ships a
 can be entered honestly before it has one."* It is deferral **D1** of
 `rfcs/deferral-register.md` and the blocker of `rfcs/destination-sequence.md`'s **Phase V**. This
 RFC **answers** the question. It does not enter a channel, choose one, or ship a binary.
+
+## 0.1 Amendment 1 — the triple is necessary but not sufficient (2026-12-13)
+
+**Made while Accepted, under RFC 000's in-place-amendment rule, on the measurement §4 item 2
+required.** Recorded at architect review 174.
+
+**§1's definition is incomplete as frozen.** It names the identity of a binary as the triple
+(RFC 028 source anchor, exact `rustc` version, target triple) bound to a recorded digest. Measured
+at commit `c9777ab`, that triple **does not determine the binary**: holding all three fixed, the CI
+runner produced `d954953…` at 1 476 488 bytes and a local host `b2b1651…` at 1 476 496 bytes.
+
+**The fourth input is the build environment that supplies the linker and the C runtime objects.**
+The binary carries `GCC: (GNU) 16.2.1 20261122` — the host's C toolchain version, from the system
+CRT objects the linker pulls in — and a `.note.gnu.build-id`. Neither is named by the triple, and
+both reach the bytes.
+
+**So the definition reads, corrected:** a binary's release identity is the source anchor, the exact
+`rustc` version, the target triple **and the build environment**, bound to a recorded digest. The
+original three are each necessary; they are **not jointly sufficient**, and §1's claim that a
+stranger can falsify the binding by rebuilding holds only once the fourth is named too.
+
+**What this does not change.** §1.1's rejection of a signature, a second anchor and a record-only
+digest stands unaltered — each was rejected on grounds independent of how many build inputs there
+are. §2's argument that the project adds no new identity concept also stands: a fourth input makes
+the function's domain larger, not the concept different.
+
+**What it changes about §4 and §5.** Item 2 is **discharged** — the measurement was made, and it
+came back negative. Phase V is therefore blocked by a **build recipe**, not by an open question,
+which is a narrower and more tractable state than before. Two remedies would remove the offending
+input: a target that links no system CRT, such as `x86_64-unknown-linux-musl` with a static CRT, or
+a pinned build container. **Neither is chosen here**, because choosing between them is a scoping
+decision with the owner, and §0 of this RFC declines to implement a channel.
+
+**The honest reading of §6's named risk.** It said the honest answer may be that this project cannot
+ship binaries. That outcome is **not** reached: what failed is one build recipe, measured, with its
+cause identified. It would be reached only if no recipe whose inputs are all nameable produces
+identical bytes across machines, which is a different and so-far untested claim.
 
 ## 0. What this RFC decides, and what it deliberately does not
 
@@ -103,14 +140,7 @@ local build produced `b2b16510315396bdf916ded9d4e81ec69d5a41a94fae953948a0d8240e
 `.note.gnu.build-id`. **So a fourth input — the C toolchain and linker environment — contributes
 bytes, and the triple does not determine the binary.** Recorded at architect review 174.
 
-**Why this is a note and not yet the amendment it should be.** The honest form, an
-`Amendment 1` heading with the Status line naming it, **fails `doc-currency`**, measured: an
-RFC in `accepted/` must carry a Status of exactly `Accepted (design frozen YYYY-MM-DD)` for
-`parse_design_freeze`, while `unaccounted_amendments` requires that same line to name every
-amendment ordinal. The two rules cannot both be satisfied. RFC 068 never met this because its
-Status had become `Implemented` before it was amended. **The gate is owed a fix before this
-RFC can be amended properly**; until then this note stands where a reader meets the claim, so
-nobody reads §1's triple as sufficient.
+**The correction this forces is §0.1, Amendment 1.**
 
 **Three facts follow, and the third is the one that decides §4.**
 

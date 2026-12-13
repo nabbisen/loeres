@@ -4,8 +4,12 @@
 //!
 //! Replaces `docs/src/development.md`'s prescribed
 //! `gh run watch "$(gh run list --branch main --limit 1 ...)" --exit-status`,
-//! which watches only the single most recent run. A push to `main` produces
-//! **three** runs (`ci`, `msrv`, `no-std`); on 2026-11-30 a push produced
+//! which watches only the single most recent run. A push to `main` produced
+//! **three** runs (`ci`, `msrv`, `no-std`) when this was written, and **four**
+//! since `published-identity.yml` landed in `0.30.2` — the set is derived from
+//! the workflow files, not fixed here, which is the next paragraph's point. The
+//! three are kept in this sentence because the incident it records happened
+//! when there were three: on 2026-11-30 a push produced
 //! only two of them — GitHub never created a `ci` run at all — and the
 //! prescribed command would have watched whichever of the two was newest and
 //! exited zero, reading a missing run as a pass.
@@ -430,7 +434,7 @@ mod tests {
     }
 
     #[test]
-    fn expected_push_workflow_names_matches_the_real_five_files_shape() {
+    fn expected_push_workflow_names_matches_the_real_directory_shape() {
         let workflows = vec![
             (
                 "ci.yml".to_owned(),

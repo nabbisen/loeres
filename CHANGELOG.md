@@ -38,6 +38,20 @@ What the tree has gained, for the record:
   and so could never have closed the row.
 - **One candidate was closed rather than deferred**, after a philosophy test reversed the
   architect's own twice-committed recommendation.
+- **The cross-machine measurement RFC 069 §4 item 2 required was made, and it failed.** Holding the
+  commit, the `rustc` version and the target triple fixed, a CI runner and a local host produced
+  binaries eight bytes apart with different digests. The cause is identified: the binary carries the
+  host's C toolchain version from the system CRT objects the linker pulls in, plus a build-id.
+  **RFC 069's Amendment 1 corrects §1 accordingly** — the triple is necessary but not jointly
+  sufficient, because the build environment reaches the bytes. Phase V is therefore blocked by a
+  build recipe rather than by an open question, which is a narrower state than before, and §6's
+  named risk — that this project cannot ship binaries — is **not** reached.
+- **A gate could not express an amended Accepted RFC, and now can.** `parse_design_freeze` required
+  an `accepted/` RFC's status to be exactly `Accepted (design frozen YYYY-MM-DD)`, while
+  `unaccounted_amendments` required that same line to name every amendment ordinal; both could not
+  hold, so RFC 069 could not be amended at all. The status line now admits a trailing clause.
+  Reviewed at architect review 175, where the fix was proved on the real document rather than on a
+  probe.
 
 ## [0.30.2] — 2026-12-12 — What you can verify with nothing but a download
 
