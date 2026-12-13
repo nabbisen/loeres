@@ -429,3 +429,58 @@ rows to be re-confirmed for a cycle that has not happened. **This section is the
 **The slice does not make `0.30.3` a release candidate.** It touches no `crates/`, `docs/` or root
 `README.md`, so the condition in that entry stays unmet. A measurement that comes back *different*
 would be the more consequential outcome, and it still ships nothing.
+
+## 12. The two remedies are not equal — measured 2026-12-13
+
+The owner authorized pursuing Phase V's remedy. RFC 069 §0.1 named two and chose neither: a target
+linking no system CRT, or a pinned build container. **Measuring the first before writing a
+comparison makes the comparison largely unnecessary.**
+
+**What was measured.** `cargo +1.100.1 build --release -p loeres-cli --target
+x86_64-unknown-linux-musl` with `-C target-feature=+crt-static`, twice, from two different absolute
+paths:
+
+- **Byte-identical**, `5b09ce537e544850c895f87f49c18e1e9777a008dd12ebe346b8765c50006bdc`,
+  1 533 656 bytes, `static-pie`.
+- It **still carries** a `GCC: (GNU)` string and a build-id — so the naive reading is that musl
+  changes nothing.
+
+**The naive reading is wrong, and the reason is the whole point.** The strings differ by origin:
+
+| binary | `GCC: (GNU)` | where it comes from |
+| --- | --- | --- |
+| gnu, dynamic | `16.2.1 20261122` | the **host's** gcc — `gcc --version` here is exactly 16.2.1 |
+| musl, static | `9.4.0` | rustup's `self-contained/` objects: `crt1.o`, `crti.o`, `libc.a` |
+
+The host cannot have produced `9.4.0`. Those objects ship **inside the
+`rust-std-x86_64-unknown-linux-musl` component**, so the C artifacts linked into a musl build are
+named by the *exact `rustc` version* rather than by the machine. **That is precisely the property
+RFC 069 §0.1 said the triple was missing** — under musl the fourth input collapses back into the
+second.
+
+**The build-id is not a second problem.** It is a hash over the linked output, so it is derived: the
+same-path and cross-path gnu builds matched *including* their build-ids. It reflects divergence
+rather than causing it.
+
+### 12.1 What this does to the comparison
+
+**It is no longer balanced, conditionally.** If a CI musl build reproduces the local digest, the
+container option costs more and buys nothing: an image to build, host, pin and maintain by one
+owner, and a trust question moved from *"which compiler"* to *"which image"* rather than removed.
+The musl option's costs are real but smaller and one-time: a second target in CI, a static binary
+whose behaviour differs from the gnu one in ways the conformance corpus has never exercised, and a
+user-visible choice about which artifact a channel would carry.
+
+**So no comparison document is owed yet — a measurement is.** Writing a balanced weighing of two
+options when one is a CI run away from being settled would be the hasty way.
+
+### 12.2 Deliberately not amended yet
+
+RFC 069 is **not** amended with this. The local result is mechanistic support, not the
+cross-machine proof its §4 item 2 asks for, and amending a frozen design twice in one day — once
+for a candidate and again for its confirmation — is the churn RFC 000's amendment discipline
+exists to prevent. The amendment comes once, with the complete result.
+
+**D1 is unchanged.** Its condition already reads *identical digests under a recipe whose inputs are
+all named*; the musl recipe is a candidate for that recipe, and the row closes on evidence, not on
+a candidate.
