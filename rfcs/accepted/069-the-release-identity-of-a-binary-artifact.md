@@ -1,0 +1,173 @@
+# RFC 069 - The Release Identity Of A Binary Artifact
+
+**Status.** Accepted (design frozen 2026-12-13)
+
+**Design approval.** Project owner authorized this scope on 2026-12-13 ("Understood. Accepted.
+Proceed."), on `rfcs/handoffs/post-0.30.2-scope/scope-and-decision-points.md` §8 decisions 1 and 3.
+Decision 3 retired the standing instruction to scope `0.31` and put **this question** in its place
+as the project's standing open decision, so this RFC is the cycle's substance rather than a item
+ranked into it.
+
+**Author tier.** `architect`.
+
+**Governing scoping.** RFC 047 **§5 item 2**, *"the binary-identity question"*, which that RFC
+names as a thing it deliberately does not decide: *"What the release identity of a binary artifact
+is, in a project whose anchor is RFC 028's uncompressed-tar SHA-256 of source. Property **C**
+depends on its answer; this RFC does not supply one, and no channel that ships a prebuilt artifact
+can be entered honestly before it has one."* It is deferral **D1** of
+`rfcs/deferral-register.md` and the blocker of `rfcs/destination-sequence.md`'s **Phase V**. This
+RFC **answers** the question. It does not enter a channel, choose one, or ship a binary.
+
+## 0. What this RFC decides, and what it deliberately does not
+
+**Decides.** What the release identity of a binary artifact *is*, as a definition this project can
+hold, and what that definition obliges before any channel can be entered honestly.
+
+**Does not decide.** Which channel (RFC 047 §5 item 4 still stands), when to enter one, or whether
+to ship binaries at all. It does not implement anything: no gate, no workflow, no recorded digest.
+An implementation RFC is owed after §4's obligations are met, and §5 says why that order is not
+negotiable.
+
+**Why the split is real and not ceremony.** §3's measurements show the answer is *available* on one
+axis and *unverified* on the axis that matters most for a stranger. An RFC that both answered and
+implemented would have to assume the unmeasured axis, and property **B** forbids shipping a claim
+no gate asserts.
+
+## 1. The answer
+
+**A binary artifact has no release identity of its own. It inherits the source anchor, through a
+build every input of which is named.**
+
+Concretely, the identity of a binary this project distributes is the triple
+
+> ( RFC 028 uncompressed-tar SHA-256 of the source, the **exact** `rustc` version, the target
+> triple )
+
+bound to a recorded SHA-256 of the resulting binary. The binding is a **claim a stranger can
+falsify**: install that `rustc`, obtain the source whose tar matches the anchor, build, and compare
+digests. Nothing in that procedure requires trusting this project, which is the same standard RFC
+068 item A set for source artifacts — *"no trust in this project and no clone of it"* becomes, for
+a binary, *no trust in this project, and a clone only because building needs one*.
+
+### 1.1 The three answers this rejects, and why
+
+**A signature or attestation over the binary.** The identity would be *"the artifact this project
+says it built"*. It is cheap, it is what most ecosystems do, and it **inverts the project's
+stance**: RFC 068 item A exists precisely so a reader need not trust us, and `docs/src/
+verification.md` now documents a procedure that requires no trust. Adding a channel whose identity
+rests on our signature would mean the binary is the one artifact a user must take on faith, which
+under the owner's fifth principle is the worst place to put it — the user cannot see that the
+assurance changed kind.
+
+**A second anchor, native to binaries.** Two identity models, each needing its own gate, its own
+documentation and its own reader explanation. P1 prefers removing surface to carrying it and P4
+asks for the right mechanism rather than the one that works; a second anchor is additional
+machinery to express something the first anchor already determines.
+
+**A recorded digest with no reproducibility claim.** This detects substitution *by the channel* and
+is strictly better than nothing — but it is not verifiable. A reader could compare only against a
+number we publish, which makes it a claim about our own honesty. Worse, it is a claim **no gate can
+assert**, and property B is the project's rule that such claims do not ship.
+
+## 2. Why this answer is the one the project can hold
+
+It adds no identity concept. RFC 028's anchor already fixes "the source of release X"; this
+definition says a binary is a *function* of that anchor plus two named build inputs, and that the
+function's result is recorded so a stranger can check it. Property **C** — *"the published artifact
+is the reviewed deliverable, and the identity anchor covers what users receive"* — is satisfiable
+under it, because the anchor does cover the binary, by way of the build.
+
+It also states the honest precondition: **if the build is not reproducible, this project has no
+binary identity and must not enter a binary channel.** That is a conclusion the project can live
+with, and §3 shows it is not hypothetical.
+
+## 3. The measurements, run 2026-12-13 against `d23cf9b`
+
+Binary: `loeres`, from `loeres-cli`, `cargo build --release -p loeres-cli`, host
+`x86_64-unknown-linux-gnu`, 1 477 352 bytes. Each build used a separate `CARGO_TARGET_DIR`, so no
+result is an artifact of incremental reuse.
+
+| axis varied | result | digest |
+| --- | --- | --- |
+| nothing (two builds, same source path) | **reproducible** | `70cec5c9c9f6022f31bcd27adfd3d12ffdc8cc8a78d43aaeb78e473c4105d06e` |
+| the absolute source path (a detached worktree elsewhere) | **reproducible** | `70cec5c9c9f6022f31bcd27adfd3d12ffdc8cc8a78d43aaeb78e473c4105d06e` |
+| `rustc` 1.100.1 → 1.100.0, one patch release | **NOT reproducible** | `736d6eb88543768188cc573f0b6f04402932153d5e5fce90bc9690038b84fee1` |
+| the machine | **NOT MEASURED** | — |
+
+**Three facts follow, and the third is the one that decides §4.**
+
+**Path independence is real and was not assumed.** The classic reason a Rust binary is
+irreproducible is embedded absolute paths in debug info; this workspace sets no
+`[profile.release]` section, so the default `debug = false` applies and no path reaches the bytes.
+Measured rather than reasoned: a build from a worktree at a completely different absolute path
+produced a byte-identical binary.
+
+**One patch release of the toolchain changes the bytes.** Not merely the digest — the **size**
+changes too, 1 477 352 against 1 477 240. So the toolchain is not a detail to record for
+completeness; it is a load-bearing input, and *"built with stable"* names nothing.
+
+**`rust-toolchain.toml` pins `channel = "stable"`, which floats.** The pin that exists is exactly
+the pin this answer cannot use. A stranger following "build it yourself and compare" today would
+get whatever `stable` means on the day they try, and the comparison would fail for a reason that
+has nothing to do with the artifact's integrity — a false alarm, which under P5 is worse than no
+check, because the reader cannot tell a real substitution from a toolchain drift.
+
+**The machine axis is unmeasured and I will not infer it.** Both reproducible results come from one
+host. Linker version, `glibc`, and the C toolchain used for any `build.rs` or linked object are all
+plausible sources of divergence that this experiment cannot see. Stating the two local results as
+though they generalize would be the same error as reporting a locally-green gate as CI's verdict,
+which this project has already paid for once this month.
+
+## 4. What the answer obliges, before any channel is entered
+
+In dependency order. None is implemented by this RFC.
+
+1. **Pin the toolchain to an exact version.** `rust-toolchain.toml`'s `channel = "stable"` becomes
+   a concrete version, or the identity triple cannot be populated. This has costs beyond this RFC
+   — a floating `stable` is how the project currently gets compiler fixes without action — so the
+   implementation RFC must decide *whose* toolchain is pinned: the repository's, or only the
+   release build's. **Pinning the repository's would change every contributor's build**, which is
+   a P5 question about a different audience than this RFC's.
+2. **Measure cross-machine reproducibility.** At minimum: a second host with a different `glibc`,
+   and the CI runner, which is the one environment a stranger can inspect. Until this is measured
+   the definition in §1 is a definition without evidence that it is satisfiable here.
+3. **A gate that asserts the triple against the recorded digest**, because property B admits no
+   readable claim without one, and the claim here is the strongest the project would ever publish:
+   *this binary is what that source becomes*.
+4. **A place for the recorded digest that a reader finds without being told.** RFC 066 put source
+   digests in the released `CHANGELOG.md` entry; whether binary digests belong there or beside the
+   artifact is an implementation question, but it is not optional that a reader can find it.
+
+## 5. Phase V stays deferred, and D1 stays open
+
+**Answering the question does not unblock the phase.** RFC 047 §5 item 2 says no channel can be
+entered honestly *"before it has one"* — an answer — and this RFC supplies the answer. But §4's
+obligations are the content of "honestly", and obligation 2 is **unmeasured**. A channel entered
+now would ship a binary whose identity this project has defined and cannot yet demonstrate.
+
+So **D1 stays in the register**, with its text updated to record that the question is answered and
+the blocker is now §4's obligations rather than the absence of a definition. Its trigger changes
+accordingly: it is no longer *"RFC 047 §5 item 2 is answered"* — that fires today — but the
+completion of §4 item 2, the measurement that decides whether the answer is satisfiable.
+
+**RFC 047 itself is not amended.** Its §5 item 2 says the RFC does not supply an answer, and that
+remains true of RFC 047; this RFC supplies it, as a descendant, which is the mechanism §5's own
+preamble describes for everything it declines to decide. Nothing in RFC 047 becomes false.
+
+## 6. Risks
+
+**The honest answer may be that this project cannot ship binaries.** If cross-machine
+reproducibility fails and cannot be made to hold at acceptable cost, §1's definition stands and
+yields: no binary channel. That is a real possible outcome of §4 item 2, and naming it now is
+cheaper than discovering it after a channel is announced. RFC 047 §6 already says which way to cut:
+*"cut breadth of distribution"*, and *"do not cut property C"*.
+
+**An exact toolchain pin is a maintenance obligation with a schedule.** A pinned compiler stops
+receiving fixes until someone moves it, and the project has one owner. The implementation RFC must
+give the pin a trigger of the owner's three kinds, like any other deferred obligation, rather than
+leaving it to be noticed.
+
+**This RFC's own claim is unasserted by a gate.** It states a definition, not a behaviour, so there
+is nothing yet to assert — but that is exactly the condition property **G** watches, and the
+implementation RFC inherits the obligation. Recorded here so that it is a known debt rather than an
+oversight.
