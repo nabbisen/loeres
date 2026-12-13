@@ -250,3 +250,35 @@ cell to read `post-0.30.2`. Ranges and bolded ids are invisible to the check, so
    row with a trigger. Cost of a row: one more controlled item and no gate. Cost of scoping it:
    one assertion and the review round it carries. **I recommend scoping it**, because rule 1 exists
    to forbid exactly the state it has been in.
+
+## 9. The owner's decisions — 2026-12-13
+
+**All four §8 decisions accepted as recommended** ("Understood. Accepted. Proceed.").
+
+1. **Scope.** Candidate 2, plus candidate 3 as an RFC that *answers* the binary-identity question
+   rather than implementing it.
+2. **Version.** `0.30.3`, the placeholder already on `main`. No version slice; the cycle's work is
+   a gate and a design.
+3. **The standing instruction is retired.** *"Scope `0.31`"* is replaced by **the binary-identity
+   question** as the project's standing open decision. This is the first cycle in three not run
+   against an instruction its own measurements contradict, and it is why candidate 3 is the
+   cycle's substance rather than a deferred item.
+4. **Candidate 2 is scoped**, not given a register row. Six releases of prose deferral is the
+   state rule 1 forbids, and one assertion ends it.
+
+### 9.1 What decision 3 obliges that decision 1 does not
+
+Retiring an instruction is itself a claim about the project, and property **G** subjects claims
+about the destination to **B**. Two consequences follow and are owed by this cycle, not a later
+one:
+
+- **D2's cells were rewritten the moment its trigger fired**, because a discharged trigger leaves
+  a row with no live condition — a deferral controlled by nothing. Its `why deferred` now records
+  that the measurement it demanded was made and what it showed; its trigger is now an `event:`,
+  *an auditor or consumer asking to run this project's gates against a published artifact rather
+  than verifying identity and running their own tests*. That request is the only evidence the
+  clone requirement blocks a real person. **No row carries a `release:` trigger now**; the kind
+  remains defined in the register's legend for the next one that needs it.
+- **The binary-identity question becomes the thing a scope document must rank each cycle**, in
+  D2's former role. RFC 069 answers it; what the answer *obliges* is the subject of that RFC, not
+  of this page.
