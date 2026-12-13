@@ -59,8 +59,16 @@ The binary is `target/release/loeres` — note the name is `loeres`, not `loeres
 
 1. **Do not add the file to `REQUIRED_FILES`** in `xtask/src/checks/release_gate/package.rs`. That
    list is release *inputs*; a measurement is not one. The check is a subset test
-   (`require_release_inputs` errors only on a missing required path), so adding the workflow file
-   without listing it is safe — verified before this handoff was written.
+   (`require_release_inputs` errors only on a missing required path).
+
+   **Corrected 2026-12-13 at architect review 174: this trap was wrong, and the implementer was
+   right to deviate from it.** `xtask/src/checks/release_gate/package.rs` holds **two** checks
+   over that directory in opposite directions. I read `require_release_inputs` at `:45`
+   (required ⊆ present) and stopped before `workflow_files_are_required_inputs` at `:104`
+   (present ⊆ required), which reads the real directory and rejects **any** `.yml` absent from
+   `REQUIRED_FILES`, unconditionally, with its own fail-closed test. Then I wrote that I had
+   verified it. **The file must be listed.** The unit to enumerate was *every check over the
+   workflows directory*, not one function of two.
 2. **`xtask/src/checks/watch_runs.rs:310` derives the expected CI run set from the workflow files**
    ("RFC 059 A1.3: the expected set is a fact about the workflow files"). A `workflow_dispatch`-only
    workflow must leave the **push**-triggered expectation unchanged. Prove it; do not assume it.

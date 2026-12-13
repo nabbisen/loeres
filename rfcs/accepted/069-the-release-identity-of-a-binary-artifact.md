@@ -94,6 +94,24 @@ result is an artifact of incremental reuse.
 | `rustc` 1.100.1 → 1.100.0, one patch release | **NOT reproducible** | `736d6eb88543768188cc573f0b6f04402932153d5e5fce90bc9690038b84fee1` |
 | the machine | **NOT MEASURED** | — |
 
+**Measured 2026-12-13, and it changes §1: the machine axis is no longer unmeasured, and the
+triple above is incomplete.** At commit `c9777ab` the CI runner produced
+`d95495370c3c909579d3640b1cbbf721515752320c188e8542d485660873443d` at 1 476 488 bytes while a
+local build produced `b2b16510315396bdf916ded9d4e81ec69d5a41a94fae953948a0d8240eac553d` at
+1 476 496 bytes — same commit, same `rustc 1.100.1`, same target triple. The binary carries
+`GCC: (GNU) 16.2.1 20261122`, the host's C toolchain version from the system CRT objects, and a
+`.note.gnu.build-id`. **So a fourth input — the C toolchain and linker environment — contributes
+bytes, and the triple does not determine the binary.** Recorded at architect review 174.
+
+**Why this is a note and not yet the amendment it should be.** The honest form, an
+`Amendment 1` heading with the Status line naming it, **fails `doc-currency`**, measured: an
+RFC in `accepted/` must carry a Status of exactly `Accepted (design frozen YYYY-MM-DD)` for
+`parse_design_freeze`, while `unaccounted_amendments` requires that same line to name every
+amendment ordinal. The two rules cannot both be satisfied. RFC 068 never met this because its
+Status had become `Implemented` before it was amended. **The gate is owed a fix before this
+RFC can be amended properly**; until then this note stands where a reader meets the claim, so
+nobody reads §1's triple as sufficient.
+
 **Three facts follow, and the third is the one that decides §4.**
 
 **Path independence is real and was not assumed.** The classic reason a Rust binary is
