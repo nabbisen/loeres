@@ -492,3 +492,65 @@ exists to prevent. The amendment comes once, with the complete result.
 **D1 is unchanged.** Its condition already reads *identical digests under a recipe whose inputs are
 all named*; the musl recipe is a candidate for that recipe, and the row closes on evidence, not on
 a candidate.
+
+## 13. The container path, measured locally before it was designed — 2026-12-14
+
+**The owner authorized the container.** Before writing a design, two things were measured, and both
+changed what the design should say.
+
+### 13.1 The cheaper remedy was tried first, and does not work on stable
+
+`-C linker=` **is** stable and `rust-lld` ships inside the toolchain, so naming it directly would
+have made an image unnecessary. Two forms, both real exit **101**:
+
+```
+-C linker=<sysroot>/.../bin/rust-lld -C link-arg=-flavor -C link-arg=gnu
+-C linker-flavor=ld.lld -C linker=<sysroot>/.../bin/gcc-ld/ld.lld
+    rust-lld: error: cannot open gnu: No such file or directory
+```
+
+**Recorded so nobody repeats them.** `rustc` will not arrange a raw-`lld` link for this target
+without `-C link-self-contained=+linker`, which Amendment 2 measured as unstable. I stopped after
+two attempts rather than hunting a third form.
+
+### 13.2 Nobody has to build or host an image — which corrects a cost I stated
+
+The official image resolves by digest, for amd64 linux:
+
+| tag | digest |
+| --- | --- |
+| `rust:1.100.1-slim` | `sha256:6a8589f7477584a6dc4e8a573a3469fd8ce973e6c8124089da5bf37820d1c780` |
+| `rust:1.100.1-bookworm` | `sha256:544d4010f765adba2f996d292a7c7e17ba6e980e9e55752568d861fa292bd601` |
+
+**RFC 069's Amendment 2 overstates the cost.** It says a container means *"an image to build, host,
+pin and maintain by one owner."* Measured: an existing official image pinned **by digest** means
+nobody builds and nobody hosts. The real costs are narrower and should be stated as they are —
+trusting the official image, updating one digest when the toolchain moves, and the pull in CI.
+**The correction lands with the amendment that carries the result, not as a third amendment for a
+candidate** — the same discipline §12.2 set and §12 then had to live with.
+
+### 13.3 The local measurement
+
+Built inside `rust@sha256:6a85…`, source mounted read-only, `CARGO_TARGET_DIR` outside the
+workspace, at commit `a5fa979`:
+
+```
+sha256: 689da62602024a34d2ba1218ccdd36748632007462248a26306dcc98afa43023
+size:   1476320 bytes
+```
+
+**Control: it repeats.** A second run of the same recipe on this machine produced the same digest.
+
+**What the container changed, read from `.comment`.** The binary now names three producers:
+`GCC: (Debian 14.2.0-19) 14.2.0`, `rustc version 1.100.1 (20ddd0171 2026-11-25)`, and
+`Linker: LLD 23.1.5`. The gcc string is **the image's**, not this host's 16.2.1 that review 174
+found — so the input Amendment 2 identified is now supplied by the pinned image. The size differs
+from both earlier gnu builds, which is expected and is not the question; the question is whether
+*this* recipe repeats on a different machine.
+
+### 13.4 One trap worth naming before anyone writes the workflow
+
+`rust-toolchain.toml` pins `channel = "stable"`. Inside the container that file is still read, so
+without an override rustup would fetch **whatever stable is on the day** and silently defeat the
+image pin — a recipe that looks pinned and is not. `RUSTUP_TOOLCHAIN=1.100.1` overrides it, and the
+local measurement set it. This is in handoff 4 as its first trap.
