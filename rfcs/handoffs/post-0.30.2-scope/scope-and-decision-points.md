@@ -336,3 +336,41 @@ estimated once and never measured**, so each cycle reread an estimate rather tha
 justification was that one assertion ends six releases of uncontrolled deferral; the assertion does
 not exist at that price, and buying it at option 2's price edits frozen RFCs to catch a defect that
 has occurred once and is currently absent. A row with a trigger discharges rule 1 honestly.
+
+### 10.3 The blast radius, measured — and it changes the justification
+
+§10.2 argued from *"no clean rule can be written"*. The owner asked the prior question — what the
+issue actually touches — and measuring it gives a better argument than mine.
+
+**What shipped, measured with `cargo package --list`.** A published package carries `Cargo.lock`,
+`Cargo.toml`, `Cargo.toml.orig`, `.cargo_vcs_info.json`, `LICENSE`, `README.md` and `src`.
+**Zero** files from `rfcs/` or `docs/` are in any package. The defect was in `rfcs/README.md`, so
+**no user has ever been able to see it**: it was visible only to someone browsing the repository.
+It is not a test issue, not a code issue, and it never reached a published artifact.
+
+**The one markdown file that does ship is the root `README.md`**, in all six packages, where it is
+also the crates.io landing text — the highest-reach document this project has. It holds **0** brace
+tokens.
+
+**And its most substitution-prone region is already protected by a stronger mechanism than any
+brace rule.** `check_readme_landing` requires the README's Quick Start block to match a marked
+region of `examples/device-mpc-step/src/main.rs` — a file that is **compiled and tested**. A
+placeholder leaked into that block fails the match, and one leaked into the source fails to
+compile. So the shipped README's generated part is asserted against working code, which is the
+form property B asks for.
+
+**What this leaves genuinely uncovered** is prose: the non-generated part of the shipped README,
+and repository documents that no user receives.
+
+### 10.4 The considered recommendation
+
+**A register row with a trigger — but justified by reach, not by the difficulty of writing a gate.**
+The surface where a recurrence could reach a user is one file, whose error-prone region already has
+a stronger check than the one proposed. Spending a gate on brace shapes would add machinery to the
+low-reach zone while the high-reach zone is already covered by better machinery, which inverts P5's
+ordering.
+
+**If more coverage of the shipped README is ever wanted, the P4-correct move is to extend the
+mechanism that already works** — derive more of the README from tested sources — rather than to add
+a second, weaker check of a different kind beside it. Recording that here so the next cycle inherits
+the right mechanism rather than the one this cycle happened to consider.
