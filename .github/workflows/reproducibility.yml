@@ -37,3 +37,27 @@ jobs:
           echo "target: $(rustc +1.100.1 -vV | sed -n 's/^host: //p')"
           echo "size: $(stat -c%s target/release/loeres) bytes"
           echo "sha256: $(sha256sum target/release/loeres | cut -d' ' -f1)"
+      # `rfcs/handoffs/post-0.30.2-scope/scope-and-decision-points.md` §12 / implementation
+      # handoff 3: a musl static build links its C objects from rustup's own
+      # `self-contained/` component rather than from the host's C toolchain, so that input
+      # would be named by the exact rustc version instead of by the machine -- a candidate
+      # remedy for the gap architect review 174 measured in the gnu block above. This is the
+      # cross-machine test of that candidate, beside the unchanged gnu block rather than in a
+      # second workflow, so one dispatch produces both at one commit in one environment.
+      - run: rustup target add --toolchain 1.100.1 x86_64-unknown-linux-musl
+      # RUSTFLAGS is set only on this one step, not job-wide: it must not reach the gnu build
+      # above, which is the control this measurement compares against.
+      - run: >
+          cargo +1.100.1 build --release -p loeres-cli
+          --target x86_64-unknown-linux-musl
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+      # The musl binary is at a target-specific path, not target/release/loeres. Labelled
+      # `musl-*` so this block cannot be confused with the gnu block above; the target line is
+      # the target *being built*, not the host triple, since musl here is a cross build.
+      - run: |
+          echo "musl-commit: $(git rev-parse HEAD)"
+          echo "musl-rustc: $(rustc +1.100.1 --version)"
+          echo "musl-target: x86_64-unknown-linux-musl"
+          echo "musl-size: $(stat -c%s target/x86_64-unknown-linux-musl/release/loeres) bytes"
+          echo "musl-sha256: $(sha256sum target/x86_64-unknown-linux-musl/release/loeres | cut -d' ' -f1)"
