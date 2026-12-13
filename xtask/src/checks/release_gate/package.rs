@@ -37,6 +37,18 @@ const REQUIRED_FILES: &[&str] = &[
     // on an event in this repository. Absent from an extraction, a release
     // would silently have no mechanism firing the comparison at all.
     ".github/workflows/published-identity.yml",
+    // RFC 069 §4 item 2: `workflow_files_are_required_inputs` below reads the
+    // real `.github/workflows/` directory and fails closed on any `.yml`
+    // entry missing here -- unconditionally, with no carve-out for a
+    // dispatch-only or measurement-only workflow, which this one is. The
+    // implementation handoff's own trap 1 said the opposite ("a measurement
+    // is not a release input... safe to leave unlisted"); measured directly
+    // against `cargo xtask check` with the file present and this entry
+    // absent, real exit `1`, `WORKFLOW FILES: .github/workflows/
+    // reproducibility.yml exists in .github/workflows/ but is not in
+    // REQUIRED_FILES`. The handoff's premise did not hold; this entry is
+    // required by the check that already exists, not by this slice's design.
+    ".github/workflows/reproducibility.yml",
     "docs/book.toml",
     "rfcs/README.md",
     "conformance/README.md",

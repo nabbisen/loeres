@@ -1,0 +1,39 @@
+name: reproducibility
+
+# RFC 069 §4 item 2 / rfcs/handoffs/release-0.30.3/implementation-handoff.md: the project's
+# binary-identity triple (RFC 028 source anchor, exact rustc version, target triple) has no
+# evidence it is satisfiable *across machines* until that is measured. This workflow is the
+# measurement, not a gate -- property B forbids asserting an unmeasured claim, and there is no
+# claim here yet. Nothing in this job may block anything, which is also why the only trigger
+# below is a manual dispatch -- a trigger tied to a commit would make an unknown result part of
+# every commit's expected run set, and a clock is not a trigger this project uses (the owner's
+# standing instruction, restated at RFC 068 Amendment 1).
+on:
+  workflow_dispatch:
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
+        with:
+          # RFC 069 §3: the exact version that produced the local reference digest. Named by the
+          # command, not by rust-toolchain.toml -- that file stays untouched, because pinning the
+          # repository's own toolchain is RFC 069 §4 item 1, a separate decision with a different
+          # audience (every contributor's build), and conflating the two would measure the wrong
+          # thing.
+          toolchain: 1.100.1
+      - run: rustc +1.100.1 --version --verbose
+      # No --all-features, no --features: crates/loeres-cli/Cargo.toml declares `default = []`,
+      # so the default build is unambiguous, and a feature flag would change what this measures.
+      - run: cargo +1.100.1 build --release -p loeres-cli
+      # The binary is named `loeres`, not `loeres-cli` -- crates/loeres-cli/Cargo.toml sets
+      # `[[bin]] name = "loeres"`. Each line labelled so the result is attributable and
+      # machine-readable; the architect rebuilds locally at the printed commit SHA and compares.
+      - run: |
+          echo "commit: $(git rev-parse HEAD)"
+          echo "rustc: $(rustc +1.100.1 --version)"
+          echo "target: $(rustc +1.100.1 -vV | sed -n 's/^host: //p')"
+          echo "size: $(stat -c%s target/release/loeres) bytes"
+          echo "sha256: $(sha256sum target/release/loeres | cut -d' ' -f1)"
