@@ -15,7 +15,29 @@ from `0.20.2` onward say which of the two hold.
 
 **Release status:** unreleased
 
-Nothing yet.
+**Nothing in this entry reaches a user, and it is not a release candidate.** Measured: the tree
+holds six changed files since the `0.30.2` post-release commit and **all six are under `rfcs/`** —
+zero in `crates/`, zero in `docs/`, zero in `README.md`. No `rfcs/` file ships in any package, so a
+tag here would publish a page describing documents its readers cannot receive.
+
+**The condition for cutting this version** is the first change that reaches a user: a commit
+touching `crates/`, `docs/` or the root `README.md`. Until then the placeholder stays unreleased,
+which is what the post-release bump convention intends it for.
+
+What the tree has gained, for the record:
+
+- **RFC 069 answers the binary-identity question** that RFC 047 §5 item 2 left undecided. A binary
+  artifact has no release identity of its own: it inherits RFC 028's source anchor through a build
+  whose every input is named — the triple of source anchor, exact `rustc` version and target
+  triple, bound to a recorded digest, falsifiable by a stranger who rebuilds and compares.
+  Measured before it was written: byte-identical across build paths, **not** identical across one
+  `rustc` patch release, and unmeasured across machines — which is why Phase V stays deferred.
+- **The deferral register's D1 and D2 were rewritten when their triggers fired.** A discharged
+  trigger leaves a row controlled by nothing, so each was replaced rather than removed, and D1's
+  closure check was replaced too: the old one read RFC 047 for a sentence that will always be there
+  and so could never have closed the row.
+- **One candidate was closed rather than deferred**, after a philosophy test reversed the
+  architect's own twice-committed recommendation.
 
 ## [0.30.2] — 2026-12-12 — What you can verify with nothing but a download
 

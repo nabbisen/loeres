@@ -55,6 +55,17 @@ to reach `main`. A candidate for the next scope: nothing asserts that tracked ma
 unresolved template placeholder, and the cost would be one assertion over the same
 `collect_md` traversal S3 already uses.
 
+**Closed 2026-12-13, and the cost stated above was wrong.** Measured at that date: the tree
+holds 37 brace-identifier tokens and **every one is legitimate**, shape-identical to the two
+`{B}` this section fixed — so no rule on shape both catches the defect, which sat *inside* a
+code span, and spares correct documents, and a rule keyed on which names are allowed is the
+phrase list property G condemns. The item was closed rather than deferred because nothing is
+owed: zero live instances, and `cargo package --list` shows **no `rfcs/` or `docs/` file ships
+in any package**, so no user could ever meet it. The one document every user receives, the root
+`README.md`, has its substitution-prone region asserted against compiled, tested code. See
+`rfcs/handoffs/post-0.30.2-scope/philosophy-test.md`. **This forward is discharged; a later
+scope document should not rediscover it.**
+
 ## 2. What this release contains
 
 RFC 063's four slices, implemented at `44cb87a`:
