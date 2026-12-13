@@ -61,3 +61,35 @@ jobs:
           echo "musl-target: x86_64-unknown-linux-musl"
           echo "musl-size: $(stat -c%s target/x86_64-unknown-linux-musl/release/loeres) bytes"
           echo "musl-sha256: $(sha256sum target/x86_64-unknown-linux-musl/release/loeres | cut -d' ' -f1)"
+      # `rfcs/handoffs/post-0.30.2-scope/scope-and-decision-points.md` §13 / implementation
+      # handoff 4: review 176 found musl still leaves the linker to the host; a pinned build
+      # container pins the linker along with everything else. A `docker run` step inside this
+      # existing job, not a job-level `container:` key -- a job-level container would run the
+      # gnu and musl steps above inside the image too, destroying the controls this measurement
+      # is compared against. Pinned by digest (never by tag, which would reintroduce exactly
+      # the variance this slice exists to remove); source mounted read-only; output sent
+      # outside the workspace so the container cannot alter the checkout or disturb the
+      # earlier blocks' own `target/`.
+      - run: >
+          docker run --rm
+          -v ${{ github.workspace }}:/src:ro
+          -v /tmp/ctr-out:/out
+          -w /src
+          -e CARGO_TARGET_DIR=/out
+          -e RUSTUP_TOOLCHAIN=1.100.1
+          docker.io/library/rust@sha256:6a8589f7477584a6dc4e8a573a3469fd8ce973e6c8124089da5bf37820d1c780
+          cargo build --release -p loeres-cli
+      # RUSTUP_TOOLCHAIN=1.100.1 on the container run itself is the sharpest trap: this repo's
+      # `rust-toolchain.toml` pins `channel = "stable"` and is still read inside the container,
+      # so without the override rustup would fetch whatever stable is on the day and silently
+      # defeat the image pin -- a recipe that looks pinned and is not. The digest is read back
+      # from the image itself rather than just echoing the literal used above, and
+      # `readelf -p .comment` is printed because that is what identifies which producers
+      # reached the bytes, the same way architect review 176 read it.
+      - run: |
+          echo "ctr-commit: $(git rev-parse HEAD)"
+          echo "ctr-image: $(docker image inspect docker.io/library/rust@sha256:6a8589f7477584a6dc4e8a573a3469fd8ce973e6c8124089da5bf37820d1c780 --format '{{index .RepoDigests 0}}')"
+          echo "ctr-rustc: $(docker run --rm -e RUSTUP_TOOLCHAIN=1.100.1 docker.io/library/rust@sha256:6a8589f7477584a6dc4e8a573a3469fd8ce973e6c8124089da5bf37820d1c780 rustc --version)"
+          echo "ctr-size: $(stat -c%s /tmp/ctr-out/release/loeres) bytes"
+          echo "ctr-sha256: $(sha256sum /tmp/ctr-out/release/loeres | cut -d' ' -f1)"
+          readelf -p .comment /tmp/ctr-out/release/loeres
