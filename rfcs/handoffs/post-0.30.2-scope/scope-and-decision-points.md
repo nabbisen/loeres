@@ -374,3 +374,29 @@ ordering.
 mechanism that already works** — derive more of the README from tested sources — rather than to add
 a second, weaker check of a different kind beside it. Recording that here so the next cycle inherits
 the right mechanism rather than the one this cycle happened to consider.
+
+### 10.5 Superseded by the philosophy test — 2026-12-13
+
+**§10.4's recommendation does not pass the owner's philosophy, and is withdrawn.**
+`rfcs/handoffs/post-0.30.2-scope/philosophy-test.md` tests it limb by limb and it fails three: P1,
+because a row whose condition no mechanism can evaluate is a thing carried without a live purpose;
+P3, because the register's bookkeeping holds while the thing booked cannot be evaluated; and P4,
+because the right mechanism already exists and is stronger, so deferral is the wrong instrument for
+a finished matter. **Consequence 2 is what condemns it**: a trigger that cannot fire leaves the row
+indistinguishable from a disclaimer.
+
+**The disposition that passes is closure.** The defect is fixed, zero live instances exist, zero
+reach is possible because no `rfcs/` or `docs/` file ships, and the one document every user
+receives has its substitution-prone region asserted against compiled code. Closing is not
+deferring, so register rule 1 is not engaged — it forbids deferring work by prose alone, and a
+finished matter is not deferred work.
+
+**What is owed instead is smaller than a gate and is stated rather than filed:** the root cause was
+interpolating into tracked prose, the safe form is literal text or an asserted substitution, and
+that is a practice no gate can assert. Naming it as a known weakness is honest; filing it anywhere
+that implies control would repeat the error this section corrects.
+
+**So three of this cycle's four decisions stand and decision 4 changes**: candidate 2 is neither
+scoped nor given a row. It is closed, and this cycle contains **no implementation work** — RFC 069
+is the deliverable, and the binary-identity measurement it obliges is controlled by D1's replaced
+trigger for a later cycle.
