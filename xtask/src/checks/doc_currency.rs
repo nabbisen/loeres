@@ -1900,10 +1900,17 @@ fn index_row_status(row: &str) -> Option<&str> {
     fields.get(2).copied()
 }
 
+/// The freeze date does not stop being true when an RFC is amended while
+/// still `Accepted` (RFC 000's in-place-amendment rule), so the Status line
+/// must be able to carry both facts -- handoff 2, raised by architect
+/// review 174: `Accepted (design frozen 2026-12-13); Amendment 1 (...).` is
+/// admissible, with the date read up to the **first** `)` and everything
+/// after it ignored, never "whatever text precedes some `)`" -- a bad date
+/// before that first `)` (`Accepted (design frozen 2026-12-1). Amendment
+/// 1.`) must still be `None`, not rescued by a later parenthesis.
 fn parse_design_freeze(status: &str) -> Option<&str> {
-    let date = status
-        .strip_prefix("Accepted (design frozen ")?
-        .strip_suffix(')')?;
+    let rest = status.strip_prefix("Accepted (design frozen ")?;
+    let date = &rest[..rest.find(')')?];
     if valid_date(date) { Some(date) } else { None }
 }
 
@@ -4102,6 +4109,54 @@ mod tests {
         let mismatched_index = parse_design_freeze("Accepted (design frozen 2026-07-16)");
         assert_eq!(source, matching_index);
         assert_ne!(source, mismatched_index);
+    }
+
+    /// Handoff 2 / architect review 174: an in-place amendment while still
+    /// `Accepted` must not make the Status line unparsable -- this is the
+    /// gap that was real exit `1` before the fix.
+    #[test]
+    fn design_freeze_admits_a_trailing_amendment_clause() {
+        assert_eq!(
+            parse_design_freeze(
+                "Accepted (design frozen 2026-12-13); Amendment 1 (2026-12-14) adds the \
+                 measurement."
+            ),
+            Some("2026-12-13")
+        );
+    }
+
+    /// Handoff 2 trap 1: the date is what is between the prefix and the
+    /// *first* `)`, never "whatever precedes some `)`" -- a bad date must
+    /// not be rescued by a later, unrelated parenthesis.
+    #[test]
+    fn design_freeze_does_not_let_a_trailing_clause_rescue_a_bad_date() {
+        assert_eq!(
+            parse_design_freeze("Accepted (design frozen 2026-12-1). Amendment 1."),
+            None
+        );
+    }
+
+    /// Handoff 2 trap 2: the source-against-index mismatch must still fire
+    /// when one side carries a trailing clause and the other does not.
+    #[test]
+    fn design_freeze_mismatch_still_fires_with_a_trailing_clause_on_one_side() {
+        let source = parse_design_freeze(
+            "Accepted (design frozen 2026-12-13); Amendment 1 (2026-12-14) adds the measurement.",
+        );
+        let index = parse_design_freeze("Accepted (design frozen 2026-12-12)");
+        assert_ne!(source, index);
+    }
+
+    /// Handoff 2 §2: `parse_design_freeze` has three callers, and
+    /// `index_status_matches` (the README-row direction) must tolerate the
+    /// clause too, not only the source-vs-index comparison pair.
+    #[test]
+    fn index_status_matches_accepts_a_trailing_amendment_clause_in_the_readme_row() {
+        assert!(index_status_matches(
+            "accepted",
+            "| [069](accepted/069-x.md) | X | Accepted (design frozen 2026-12-13); Amendment 1 \
+             (2026-12-14) | note |"
+        ));
     }
 
     #[test]
