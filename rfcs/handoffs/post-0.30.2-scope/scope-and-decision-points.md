@@ -400,3 +400,32 @@ that implies control would repeat the error this section corrects.
 scoped nor given a row. It is closed, and this cycle contains **no implementation work** — RFC 069
 is the deliverable, and the binary-identity measurement it obliges is controlled by D1's replaced
 trigger for a later cycle.
+
+## 11. The cycle continues — 2026-12-13
+
+**The owner authorized the next step and asked whose turn it is.** It is the dev team's, and the
+handoff is `rfcs/handoffs/release-0.30.3/implementation-handoff.md`.
+
+**The work is RFC 069 §4 item 2** — measure whether the release binary is byte-identical **across
+machines** — because that is the obligation D1's replaced trigger names, and it is the one that
+decides whether RFC 069's definition is satisfiable here at all. It is implementation (a workflow
+and a dispatched run), not design, which is why it is not the architect's.
+
+**Three facts fixed before the handoff, so the slice is specified rather than guessed:**
+
+- **Zero build scripts exist in the tree.** Nothing embeds a timestamp or a path, which is why
+  path-independence held and why the cross-machine prior is better than even.
+- **`require_release_inputs` is a subset test**, so adding a seventh workflow file does not break
+  the release gate — and the new file must *not* join `REQUIRED_FILES`, because a measurement is
+  not a release input.
+- **`crates/loeres-cli/Cargo.toml` declares `default = []`**, so the default build is unambiguous
+  and no feature flag belongs in the command.
+
+**Why this does not open a new scope document.** Scope documents are named for the *previous*
+release, and `0.30.3` has not shipped, so `post-0.30.2-scope` is still the newest. Creating a
+`post-0.30.3-scope` now would also move the register's `Confirmed`-cell target, obliging fifteen
+rows to be re-confirmed for a cycle that has not happened. **This section is the amendment instead.**
+
+**The slice does not make `0.30.3` a release candidate.** It touches no `crates/`, `docs/` or root
+`README.md`, so the condition in that entry stays unmet. A measurement that comes back *different*
+would be the more consequential outcome, and it still ships nothing.
