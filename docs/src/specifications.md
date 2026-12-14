@@ -14,8 +14,8 @@ contributors edit those documents directly; readers can browse them here.
 This is the one home for release currency. The README links here (RFC 035 §3.3).
 
 > **Release currency metadata.**
-> This tree: **0.31.0**.
-> Last reconciled repository release: **0.30.2**.
+> This tree: **0.31.1**.
+> Last reconciled repository release: **0.31.0**.
 > Implemented scope: **RFCs 001-046, 048-068, 071**.
 >
 
@@ -53,10 +53,15 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 | `0.30.0` | 2026-12-11 | 001-046, 048-066 |
 | `0.30.1` | 2026-12-12 | 001-046, 048-067 |
 | `0.30.2` | 2026-12-12 | 001-046, 048-068 |
+| `0.31.0` | 2026-12-15 | 001-046, 048-068, 071 |
 
-**What is on crates.io.** The newest published version of every Loeres crate is `0.30.1`,
-published on 2026-12-12, carrying RFCs 001-046, 048-067. `0.30.1` adds no capability and moves no
-API; it closes the gap `0.30.0` opened. `0.30.0` recorded twelve SHA-256 digests a user can
+**What is on crates.io.** The newest published version of every Loeres crate is `0.31.0`,
+published on 2026-12-15, carrying RFCs 001-046, 048-068, 071. `0.31.0` is the first release in
+which the command-line door refuses a problem outside the class this project solves, rather than
+answering it: a `quadratic` that is not symmetric, or not positive semidefinite, now exits `3`
+with a detail naming what is wrong. A script that read exit `0` from such a file reads `3` from
+`0.31.0`. Before it, `0.30.1` adds no capability and moves no API; it closes the gap `0.30.0`
+opened. `0.30.0` recorded twelve SHA-256 digests a user can
 read, and nothing asserted that they match what the registry actually serves — that link was
 closed by hand. `cargo xtask published-identity --against-registry` now compares every recorded
 package digest against the sparse index's own `cksum` and asserts the version is not yanked, and

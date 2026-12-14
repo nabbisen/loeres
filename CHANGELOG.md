@@ -11,9 +11,13 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.31.0] — 2026-12-15 — A door that refuses what it cannot solve
+## [0.31.1] — unreleased
 
 **Release status:** unreleased
+
+## [0.31.0] — 2026-12-15 — A door that refuses what it cannot solve
+
+**Release status:** released (tagged 2026-12-15, distributed 2026-12-15); published to crates.io
 
 **This entry now reaches a user, and the measurement that said otherwise is superseded.** Until
 2026-12-15 the entry opened with a **zero**: `git diff --name-only ab85e6d..HEAD -- crates/ docs/
@@ -314,6 +318,24 @@ What the tree has gained, for the record:
   beside the claim. The pattern is this cycle's fourth: a count restated as an invariant is still
   wrong if its base is left implicit, and a figure that needs intuition to catch was not doing its
   job.
+
+**Published artifact identity.** RFC 066 S1. Two SHA-256 digests per published crate, measured on
+2026-12-15 from a detached worktree at this tag, packaged with cargo 1.100.1: the package digest
+(the `.crate` file a `cargo install` or registry download receives) and the content digest (the
+manifest of `sha256  path` lines over every extracted file, sorted bytewise by path, with the
+`<name>-<version>/` root prefix stripped). Each package digest below was also compared, before
+this block was written, against the sparse index's own `cksum` for the version it names — six
+comparisons, six matches, `yanked=false` on all six. A reader verifies these against a downloaded
+`.crate` with no clone and no tag, as `docs/src/verification.md` documents.
+
+| crate | package SHA-256 | content SHA-256 |
+| --- | --- | --- |
+| `loeres` | `55b2262fedb947a61a96fbf7e8969202921b93a2f1abae5459ddba9182a8f11e` | `84196e6f87324f554ebdabecaee5704b187b61bff452f7ab96073d4b7262d1a9` |
+| `loeres-backend-static` | `9251291663b0a57c3b37904a6380dec95a23db87b6e1d86cd06e7ea9ed521188` | `64f58f7ddde9b2750e71e3a7d1277e807e9daca802c3ecd9e6d3d3376e1c29c1` |
+| `loeres-backend-std` | `b54bfc3dcfede3b4d926fafa5cfb37bd89e319ebe893d1c78e6cf2b4b4c80efd` | `d8103eca7d2d06a672a1db32118d30c29a2cc81d11d80fb8fe09cd68a4ccf757` |
+| `loeres-device` | `882a25106208a1dc8c284f42b188830c1955fd99beb7680b95517d76b1e7d65d` | `ef9737bd479013e81a67c86fff9cd14115487ea18105c74ae96c495b2bfd6825` |
+| `loeres-cluster` | `a758331943830378b35eb66eac39910a14be9d13af8829399bc84ce4d33387d5` | `cf5e6c2dcaf52034ed0d1d1123e8ede616fafd049c061d104be1299a2ec2b77f` |
+| `loeres-cli` | `2c03e8c374cd708f66f1e2df2efe16dae31169d4766e172c974466dab504563f` | `dc511f195414b7bff811387d2ed7f24804bcccf2463743430df39137034d21c4` |
 
 ## [0.30.2] — 2026-12-12 — What you can verify with nothing but a download
 

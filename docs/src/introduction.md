@@ -1,8 +1,8 @@
 # Introduction
 
 > **Release currency metadata.**
-> This tree: **0.31.0**.
-> Last reconciled repository release: **0.30.2**.
+> This tree: **0.31.1**.
+> Last reconciled repository release: **0.31.0**.
 > Implemented scope: **RFCs 001-046, 048-068, 071**.
 >
 
