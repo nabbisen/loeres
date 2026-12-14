@@ -41,6 +41,16 @@ constraint_rhs = [10.0]
 - `constraint_matrix` with `constraint_rhs` — both or neither. `m`, the
   number of linear inequalities, is `constraint_rhs`'s length; there is no
   separate `constraints` key.
+- `quadratic` (and, by construction, the sugar form's `Q = diag(quadratic_diag)`)
+  must describe a symmetric, positive semidefinite `Q` — the class this
+  project solves. A file outside that class is refused rather than answered
+  (status `3`; see §5), with a detail naming what is wrong:
+  `quadratic` is not symmetric: this project only solves a quadratic program
+  whose Hessian is symmetric (a transposition typo or a swapped row/column
+  is the commonest cause), or `quadratic` (or `quadratic_diag`) is
+  indefinite: this project only finds a minimum, and an indefinite Hessian
+  has none; check for a sign error (the commonest cause) before assuming
+  the file itself is out of scope.
 - `initial` — optional. Its default is the componentwise clamp of the zero
   vector into `[lower, upper]`. The default need not satisfy
   `constraint_matrix · x ≤ constraint_rhs`; the solve's projection is what
@@ -122,19 +132,6 @@ you want to tell non-convergence apart from a refusal.
 
 ## 6. What this door does not do
 
-- **It does not check that `Q` is symmetric, or that it is positive
-  semidefinite.** The problem class this project solves requires both. The
-  door reads your `Q` as written, and if it is outside that class the solve
-  can stop at a point that satisfies the first-order condition without being
-  a minimum — reported as status `0`, which qualifies what the status `0`
-  row above means. A single sign error in `quadratic_diag`, or a transposed
-  entry in `quadratic`, is enough.
-- **Until it does, verifying `Q` is yours.** Symmetric, and every eigenvalue
-  `≥ 0`. The door itself can give you one hint and no more: solve the same
-  file from two different `initial` vectors. If `x` moves, either your `Q`
-  is outside the class or your problem has more than one minimum, and the
-  door cannot tell those two apart. If `x` does not move, you have learned
-  nothing — an out-of-class `Q` can be stable from every start you try.
 - It does not detect infeasibility as a status. An infeasible polyhedron is
   reported as status `1`, with a `max_constraint_violation` that does not
   shrink as `projection_max_sweeps` is raised.

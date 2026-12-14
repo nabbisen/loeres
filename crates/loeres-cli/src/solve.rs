@@ -1,8 +1,9 @@
 //! The step the file does not state, and the solve itself (RFC 064 §3.2/§3.3).
 
 use loeres::{
-    BoxBounds, LinearInequalities, MatrixView, QuadraticObjective, QuadraticProgram, RefusalClass,
-    SolveStatus, SolverError, VectorView, refusal_class,
+    BoxBounds, LinearInequalities, MatrixAccess, MatrixView, QuadraticObjective, QuadraticProgram,
+    RefusalClass, SolveStatus, SolverError, VectorView, refusal_class,
+    require_positive_semidefinite, require_symmetric,
 };
 use loeres_backend_std::DenseVector;
 use loeres_cluster::{
@@ -24,6 +25,22 @@ pub const STEP_SCALE_SUGGESTED: &str = "`suggested_step_scale` (no `step_scale` 
 pub const ALL_ZERO_OBJECTIVE_DETAIL: &str = "this objective has no curvature (`quadratic` or \
     `quadratic_diag` is all zero), so there is no safe step to suggest; supply `step_scale` in \
     `[config]`";
+
+/// RFC 071 §2.1: `require_symmetric`'s refusal detail, following
+/// `ALL_ZERO_OBJECTIVE_DETAIL`'s shape. The offending `(row, col)` is not
+/// part of this constant -- a `&'static str` cannot hold a runtime value --
+/// and is appended separately by this crate's `solve` function via a
+/// `Refusal` field, found on the refusal path only.
+pub const ASYMMETRIC_QUADRATIC_DETAIL: &str = "`quadratic` is not symmetric: this project only \
+    solves a quadratic program whose Hessian is symmetric (a transposition typo or a swapped \
+    row/column is the commonest cause)";
+
+/// RFC 071 §2.1: `require_positive_semidefinite`'s refusal detail. Names no
+/// index, deliberately -- the check returns a verdict, not a factor (RFC 061
+/// Amendment 2 A2.4), so there is no offending entry to report.
+pub const INDEFINITE_QUADRATIC_DETAIL: &str = "`quadratic` (or `quadratic_diag`) is indefinite: \
+    this project only finds a minimum, and an indefinite Hessian has none; check for a sign \
+    error (the commonest cause) before assuming the file itself is out of scope";
 
 /// RFC 064 §3.3: the process exit numbers a door-side, exhaustive match
 /// assigns to each [`RefusalClass`] -- not a kernel concept, so they live
@@ -130,6 +147,13 @@ impl<'a> LinearInequalities<f64> for BorrowedProgram<'a> {
 pub struct Refusal {
     pub error: SolverError,
     pub detail: Option<&'static str>,
+    /// RFC 071 §2.1: the first offending `(row, col)` with
+    /// `quadratic[row][col] != quadratic[col][row]`, found on the refusal
+    /// path only, where `require_symmetric` has already decided the
+    /// verdict. `None` for every other refusal, including the
+    /// semidefiniteness one -- that check returns a verdict and not a
+    /// factor (RFC 061 Amendment 2 A2.4), so there is no entry to name.
+    pub index: Option<(usize, usize)>,
 }
 
 /// A completed solve: everything RFC 064 §3.2's output contract requires.
@@ -156,6 +180,28 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
         Err(error) => return refused(error),
     };
 
+    // RFC 071 §2: after `shape()` so a wrong-length `quadratic` is still
+    // refused as a dimension problem rather than a class problem; before
+    // `suggested_step_scale()` because RFC 064 §3.2 proves that function's
+    // bound only for symmetric positive semidefinite `Q`. Symmetry first:
+    // `require_positive_semidefinite`'s own doc comment forbids the other
+    // order -- `LDLᵗ` over an asymmetric matrix is meaningless.
+    if let Err(error) = require_symmetric(program.hessian()) {
+        return Outcome::Refused(Refusal {
+            error,
+            detail: Some(ASYMMETRIC_QUADRATIC_DETAIL),
+            index: first_asymmetric_pair(program.hessian()),
+        });
+    }
+    let mut psd_workspace = vec![0.0_f64; shape.variables * shape.variables];
+    if let Err(error) = require_positive_semidefinite(program.hessian(), &mut psd_workspace) {
+        return Outcome::Refused(Refusal {
+            error,
+            detail: Some(INDEFINITE_QUADRATIC_DETAIL),
+            index: None,
+        });
+    }
+
     let (step_scale, step_scale_origin) = match config.step_scale {
         Some(value) => (value, STEP_SCALE_FROM_FILE),
         None => match program.suggested_step_scale() {
@@ -169,6 +215,7 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
                 return Outcome::Refused(Refusal {
                     error: SolverError::UnsupportedProblemStructure,
                     detail: Some(ALL_ZERO_OBJECTIVE_DETAIL),
+                    index: None,
                 });
             }
             Err(error) => return refused(error),
@@ -217,7 +264,31 @@ fn refused(error: SolverError) -> Outcome {
     Outcome::Refused(Refusal {
         error,
         detail: None,
+        index: None,
     })
+}
+
+/// RFC 071 §2.1: on the refusal path only, where `require_symmetric` has
+/// already decided the verdict, the first `(i, j)` with `i < j` and
+/// `quadratic[i][j] != quadratic[j][i]` -- the same order `require_symmetric`
+/// itself scans in (`crates/loeres/src/access/matrix.rs:118-124`), so
+/// "first" names the same pair here as there. An access error (which cannot
+/// happen for a square matrix already proven square by `require_symmetric`
+/// returning `Ok` on its own dimension check) is treated as "not this pair"
+/// rather than propagated -- this function only ever adds detail to a
+/// refusal that is already decided, and never changes the verdict.
+fn first_asymmetric_pair(hessian: &MatrixView<'_, f64>) -> Option<(usize, usize)> {
+    let dims = hessian.dims();
+    for i in 0..dims.rows {
+        for j in (i + 1)..dims.cols {
+            if let (Ok(upper), Ok(lower)) = (hessian.get(i, j), hessian.get(j, i)) {
+                if upper != lower {
+                    return Some((i, j));
+                }
+            }
+        }
+    }
+    None
 }
 
 /// RFC 064 A1.2: status `0` requires `SolveReport::status() ==

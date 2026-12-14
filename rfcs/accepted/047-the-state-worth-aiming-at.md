@@ -79,6 +79,39 @@ both conjuncts are now checkable on request rather than unverifiable; neither is
 default. No other RFC 047 section is touched. This RFC remains **Accepted (design frozen
 2026-10-29)**; Phases IV-VI remain unimplemented.
 
+## 0.3 Amendment 3 (2026-12-14)
+
+**Addition.** §2.2's problem-class clause described only the library's side of each precondition —
+*"checkable on request … and neither checked by default."* It said nothing about what a **front
+door** — whose audience cannot make that request — must do. **Change.** §2.2 gains a new
+paragraph, immediately after the block quote and before the *"`Q` is a general `n × n` matrix"*
+paragraph, binding every front door to check both preconditions before it solves. **Reason.**
+RFC 071 (*"A Door That Refuses What It Cannot Solve"*) found the command-line door answering
+problems outside §2.2's class and calling them `solved`; the owner decided 2026-12-14 (*"Yes."*)
+that the obligation belongs here rather than only in RFC 071, because every future front door
+inherits it and property **G** then subjects the claim to a gate. Authorized at RFC 071 §7.3.1,
+whose text is transcribed below verbatim rather than paraphrased.
+
+### A3.1 The paragraph, verbatim
+
+> **A front door checks both.** The clause above scopes the library, whose caller can make the
+> request. A front door's audience cannot: a user who writes a problem file has no place to ask.
+> So every front door — the command-line door, and any later one — establishes symmetry and
+> positive semidefiniteness before it solves, and refuses a problem that fails either rather than
+> answering it. The library's default is unchanged by this; a door is not a default.
+
+### A3.2 Scope of this amendment
+
+§2.2 only, and only by addition. Amendments 1 and 2 were repairs, each striking a sentence that
+had gone false; this one adds an obligation that was never stated, and strikes nothing. The
+problem class does not change, no property is restated, no anti-goal is touched, and no other
+RFC 047 section is edited. §2.2's existing *"neither checked by default"* stays exactly as
+Amendment 2 left it — the new paragraph's own last clause says so, so the two cannot be read as
+contradicting each other. This RFC remains **Accepted (design frozen 2026-10-29)**; Phases IV-VI
+remain unimplemented. Lands in the same commit as RFC 071 S1: amending before S1 exists would
+describe a door that does not check; amending after would leave this paragraph silent about a
+door that had already started refusing.
+
 ## 1. Why a destination needs to be tracked
 
 This project's evidence apparatus is unusually complete and points inward. Twenty gates, a
@@ -143,6 +176,12 @@ review 114 §2.1):
 > semidefinite, each checkable on request (`require_symmetric`, RFC 058 S2;
 > `require_positive_semidefinite`, RFC 061 S1) and neither checked by default. There are no
 > equality constraints and no free variables.**
+
+> **A front door checks both.** The clause above scopes the library, whose caller can make the
+> request. A front door's audience cannot: a user who writes a problem file has no place to ask.
+> So every front door — the command-line door, and any later one — establishes symmetry and
+> positive semidefiniteness before it solves, and refuses a problem that fails either rather than
+> answering it. The library's default is unchanged by this; a door is not a default.
 
 `Q` is a general `n × n` matrix, not a diagonal one. `m` may be zero. Equality constraints and
 unbounded variables are **absent from the design**, not unimplemented: `LinearInequalities` is

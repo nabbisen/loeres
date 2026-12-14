@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 
 use loeres::{RefusalClass, SolverError, refusal_class};
 use loeres_cli::contract::{
-    DEFAULT_MAX_ITERATIONS, DEFAULT_PROJECTION_MAX_SWEEPS, DEFAULT_PROJECTION_TOLERANCE,
-    DEFAULT_TOLERANCE, DOOR_EXIT_TRAITS, EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL,
-    EXIT_PRECISION, EXIT_SCOPE, EXIT_SOLVED,
+    ASYMMETRIC_QUADRATIC_DETAIL, DEFAULT_MAX_ITERATIONS, DEFAULT_PROJECTION_MAX_SWEEPS,
+    DEFAULT_PROJECTION_TOLERANCE, DEFAULT_TOLERANCE, DOOR_EXIT_TRAITS, EXIT_FILE_NOT_FOUND,
+    EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION, EXIT_SCOPE, EXIT_SOLVED,
+    INDEFINITE_QUADRATIC_DETAIL,
 };
 
 use super::check_rfcs::{RFC_DIRS, mask_code_spans};
@@ -1531,6 +1532,32 @@ fn check_door_contract(errors: &mut Vec<String>) {
     errors.extend(door_exit_status_findings(&chapter));
     errors.extend(door_fixture_findings(&chapter));
     errors.extend(door_section_7_trait_findings(&chapter));
+    errors.extend(door_precondition_refusal_findings(&chapter));
+}
+
+/// RFC 071 §3: the chapter must contain both precondition-refusal detail
+/// strings verbatim, read from `loeres_cli::contract` rather than compared
+/// against a resemblance of them -- the same precedent
+/// `check_identity_reader_commands_documented` (RFC 068 S1) establishes.
+/// Whitespace-normalized (`normalize_whitespace`), not a per-line
+/// `contains`, because each detail is one long sentence and this chapter's
+/// prose wraps at a column width that need not fall on the same boundary as
+/// the Rust string literal's own backslash-continuations.
+fn door_precondition_refusal_findings(chapter: &str) -> Vec<String> {
+    let normalized_chapter = normalize_whitespace(chapter);
+    let mut findings = Vec::new();
+    for (name, detail) in [
+        ("ASYMMETRIC_QUADRATIC_DETAIL", ASYMMETRIC_QUADRATIC_DETAIL),
+        ("INDEFINITE_QUADRATIC_DETAIL", INDEFINITE_QUADRATIC_DETAIL),
+    ] {
+        if !normalized_chapter.contains(&normalize_whitespace(detail)) {
+            findings.push(format!(
+                "DOOR PRECONDITION REFUSAL: {DOOR_CHAPTER_PATH} does not contain \
+                 `loeres_cli::contract::{name}` verbatim: {detail:?}"
+            ));
+        }
+    }
+    findings
 }
 
 /// The lines strictly between the line matching `heading` exactly (ignoring
@@ -3965,15 +3992,17 @@ fn table_symmetry_findings(directories: &[String], label: &str, table: &str) -> 
 mod tests {
     use super::published_identity;
     use super::{
-        BTreeSet, DOCUMENTATION_CONVENTION_CITATIONS, DeferralRow, DestinationPhase,
+        ASYMMETRIC_QUADRATIC_DETAIL, BTreeSet, DOCUMENTATION_CONVENTION_CITATIONS,
+        DOOR_CHAPTER_PATH, DeferralRow, DestinationPhase, INDEFINITE_QUADRATIC_DETAIL,
         REPRODUCIBILITY_WORKFLOW_IMAGE, REPRODUCIBILITY_WORKFLOW_PATH,
         REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION, changelog_marks_released, check_fenced_block_claim,
         citation_findings, current_before_historical, deferral_register_rows,
-        deferral_rows_confirmed_for_cycle, governing_scoping_field, governing_scoping_findings,
-        governing_scoping_phase_numerals, implemented_scope_at, import_model_findings,
-        index_status_matches, is_under_rfcs_done, major_minor, newest_published_version,
-        numbered_rfc_file, paragraph_states_newest_published, parse_changelog_release_status,
-        parse_d_id, parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
+        deferral_rows_confirmed_for_cycle, door_precondition_refusal_findings,
+        governing_scoping_field, governing_scoping_findings, governing_scoping_phase_numerals,
+        implemented_scope_at, import_model_findings, index_status_matches, is_under_rfcs_done,
+        major_minor, newest_published_version, normalize_whitespace, numbered_rfc_file,
+        paragraph_states_newest_published, parse_changelog_release_status, parse_d_id,
+        parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
         phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
         phase_state_findings, read_required, readme_requirement_findings, release_table_findings,
         render_scope, reproducibility_workflow_pin_findings, retired_conditional_prose_in,
@@ -6488,5 +6517,119 @@ mod tests {
         assert!(found.is_none());
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert!(errors[0].contains("MISSING/UNREADABLE"), "{errors:?}");
+    }
+
+    /// RFC 071 §9 proofs 4/5: `real_reproducibility_workflow_source`'s own
+    /// pattern, applied to the door chapter, so a mutation test starts from
+    /// a copy of the real tracked file rather than the file itself.
+    fn real_door_chapter_source() -> String {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("xtask's manifest dir has a parent")
+            .to_path_buf();
+        fs::read_to_string(root.join(DOOR_CHAPTER_PATH)).expect("docs/src/cli.md")
+    }
+
+    /// RFC 071 §9 proof 5: the real chapter is clean, and the number of
+    /// strings compared (two) is reported alongside, so a clean result is
+    /// distinguishable from a scan that compared nothing.
+    #[test]
+    fn door_precondition_refusal_findings_is_clean_on_the_real_chapter() {
+        let chapter = real_door_chapter_source();
+        let normalized = normalize_whitespace(&chapter);
+        assert_eq!(
+            normalized
+                .matches(&normalize_whitespace(ASYMMETRIC_QUADRATIC_DETAIL))
+                .count(),
+            1
+        );
+        assert_eq!(
+            normalized
+                .matches(&normalize_whitespace(INDEFINITE_QUADRATIC_DETAIL))
+                .count(),
+            1
+        );
+        let findings = door_precondition_refusal_findings(&chapter);
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    /// RFC 071 §9 proof 4: mutate a copy of the chapter so the symmetry
+    /// refusal's detail differs by one character; assert the mutation
+    /// applied (the verbatim phrase disappears, the mutated one appears
+    /// exactly once) before asserting exactly one finding naming it.
+    #[test]
+    fn door_precondition_refusal_findings_fires_on_the_asymmetric_detail_mutated_by_one_character()
+    {
+        let chapter = real_door_chapter_source();
+        assert_eq!(
+            normalize_whitespace(&chapter)
+                .matches("symmetric (a transposition typo")
+                .count(),
+            1
+        );
+        let mutated = chapter.replacen(
+            "symmetric (a transposition typo",
+            "symmetric (A transposition typo",
+            1,
+        );
+        let normalized_mutated = normalize_whitespace(&mutated);
+        assert_eq!(
+            normalized_mutated
+                .matches(&normalize_whitespace(ASYMMETRIC_QUADRATIC_DETAIL))
+                .count(),
+            0
+        );
+        assert_eq!(
+            normalized_mutated
+                .matches("symmetric (A transposition typo")
+                .count(),
+            1
+        );
+
+        let findings = door_precondition_refusal_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("ASYMMETRIC_QUADRATIC_DETAIL"),
+            "{findings:?}"
+        );
+    }
+
+    /// RFC 071 §9 proof 4, the semidefiniteness refusal's half: same shape,
+    /// one character changed in the other constant only.
+    #[test]
+    fn door_precondition_refusal_findings_fires_on_the_indefinite_detail_mutated_by_one_character()
+    {
+        let chapter = real_door_chapter_source();
+        assert_eq!(
+            normalize_whitespace(&chapter)
+                .matches("a minimum, and an indefinite")
+                .count(),
+            1
+        );
+        let mutated = chapter.replacen(
+            "a minimum, and an indefinite",
+            "a minimum, And an indefinite",
+            1,
+        );
+        let normalized_mutated = normalize_whitespace(&mutated);
+        assert_eq!(
+            normalized_mutated
+                .matches(&normalize_whitespace(INDEFINITE_QUADRATIC_DETAIL))
+                .count(),
+            0
+        );
+        assert_eq!(
+            normalized_mutated
+                .matches("a minimum, And an indefinite")
+                .count(),
+            1
+        );
+
+        let findings = door_precondition_refusal_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("INDEFINITE_QUADRATIC_DETAIL"),
+            "{findings:?}"
+        );
     }
 }

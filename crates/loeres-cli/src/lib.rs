@@ -82,7 +82,18 @@ fn solve_file(path: &Path) -> i32 {
                 // false of this file, as it was for an all-zero objective
                 // under `UnsupportedProblemStructure` (architect review 153
                 // §5, M1).
-                Some(detail) => eprintln!("loeres: refused: {detail}"),
+                //
+                // RFC 071 §2.1: the symmetry refusal's offending `(row,
+                // col)` is not part of `detail` -- a `&'static str` cannot
+                // hold a runtime value -- so it is appended here, as a
+                // second clause, only when `refusal.index` is `Some`.
+                Some(detail) => match refusal.index {
+                    Some((row, col)) => eprintln!(
+                        "loeres: refused: {detail}: `quadratic[{row}][{col}]` != \
+                         `quadratic[{col}][{row}]`"
+                    ),
+                    None => eprintln!("loeres: refused: {detail}"),
+                },
                 // No door-side detail: name the error code rather than
                 // repeat the class phrase already in the parenthetical
                 // (architect review 152 §4, N2).

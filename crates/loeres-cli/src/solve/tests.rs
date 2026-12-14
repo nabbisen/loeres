@@ -130,6 +130,146 @@ fn a_tight_projection_cap_reports_status_1_even_though_the_report_converged() {
     }
 }
 
+/// RFC 071 §2.1: an asymmetric `quadratic` is refused, not solved, and the
+/// refusal names the detail plus the first offending `(row, col)`.
+#[test]
+fn an_asymmetric_quadratic_is_refused_naming_the_offending_pair() {
+    let problem = Problem {
+        n: 2,
+        m: 0,
+        quadratic: vec![2.0, 1.0, 0.0, 2.0],
+        linear: vec![-1.0, -1.0],
+        lower: vec![-1.0, -1.0],
+        upper: vec![1.0, 1.0],
+        constraint_matrix: Vec::new(),
+        constraint_rhs: Vec::new(),
+        initial: vec![0.0, 0.0],
+        initial_is_default: true,
+    };
+    let config = default_config();
+    match solve(&problem, &config) {
+        Outcome::Refused(refusal) => {
+            assert_eq!(refusal.error, SolverError::UnsupportedProblemStructure);
+            assert_eq!(exit_status_for_error(refusal.error), EXIT_SCOPE);
+            let detail = refusal
+                .detail
+                .expect("the symmetry refusal must name a detail");
+            assert_eq!(detail, ASYMMETRIC_QUADRATIC_DETAIL);
+            assert_eq!(refusal.index, Some((0, 1)));
+        }
+        Outcome::Solved(_) => panic!("an asymmetric quadratic must be refused, not solved"),
+    }
+}
+
+/// RFC 071 §2.1: an indefinite (but symmetric) `quadratic` is refused, and
+/// names no index -- the check returns a verdict, not a factor.
+#[test]
+fn an_indefinite_quadratic_is_refused_naming_no_index() {
+    let problem = Problem {
+        n: 2,
+        m: 0,
+        quadratic: vec![1.0, 2.0, 2.0, 1.0],
+        linear: vec![0.0, 0.0],
+        lower: vec![-1.0, -1.0],
+        upper: vec![1.0, 1.0],
+        constraint_matrix: Vec::new(),
+        constraint_rhs: Vec::new(),
+        initial: vec![0.0, 0.0],
+        initial_is_default: true,
+    };
+    let config = default_config();
+    match solve(&problem, &config) {
+        Outcome::Refused(refusal) => {
+            assert_eq!(refusal.error, SolverError::UnsupportedProblemStructure);
+            assert_eq!(exit_status_for_error(refusal.error), EXIT_SCOPE);
+            let detail = refusal
+                .detail
+                .expect("the semidefiniteness refusal must name a detail");
+            assert_eq!(detail, INDEFINITE_QUADRATIC_DETAIL);
+            assert_eq!(refusal.index, None);
+        }
+        Outcome::Solved(_) => panic!("an indefinite quadratic must be refused, not solved"),
+    }
+}
+
+/// RFC 071 §2.1 via `quadratic_diag`: one negative diagonal entry is the
+/// cheapest mistake to make (RFC 071 §1 row 3), and must refuse rather than
+/// report that coordinate's maximum as solved.
+#[test]
+fn a_negative_quadratic_diag_entry_is_refused() {
+    let problem = Problem {
+        n: 2,
+        m: 0,
+        // `Q = diag(-1.0, 2.0)`, as `read::read` would build it from
+        // `quadratic_diag = [-1.0, 2.0]`.
+        quadratic: vec![-1.0, 0.0, 0.0, 2.0],
+        linear: vec![0.0, 0.0],
+        lower: vec![-1.0, -1.0],
+        upper: vec![1.0, 1.0],
+        constraint_matrix: Vec::new(),
+        constraint_rhs: Vec::new(),
+        initial: vec![0.0, 0.0],
+        initial_is_default: true,
+    };
+    let config = default_config();
+    match solve(&problem, &config) {
+        Outcome::Refused(refusal) => {
+            assert_eq!(refusal.error, SolverError::UnsupportedProblemStructure);
+            assert_eq!(exit_status_for_error(refusal.error), EXIT_SCOPE);
+            assert_eq!(refusal.detail, Some(INDEFINITE_QUADRATIC_DETAIL));
+        }
+        Outcome::Solved(_) => panic!("a negative quadratic_diag entry must be refused"),
+    }
+}
+
+/// RFC 071 §2.3 / handoff trap 2: singular-but-positive-semidefinite `Q`
+/// must still be accepted and solved -- the regression RFC 061's pivot
+/// tolerance exists to prevent, and worse than the defect this RFC closes
+/// because it would refuse correct work. `Q = [[1,1],[1,1]]`, eigenvalues
+/// `2` and `0`: fact 14 / RFC 071 A1.1's discriminator matrix.
+#[test]
+fn a_singular_but_psd_quadratic_is_accepted_and_solved() {
+    let problem = Problem {
+        n: 2,
+        m: 0,
+        quadratic: vec![1.0, 1.0, 1.0, 1.0],
+        linear: vec![-1.0, -1.0],
+        lower: vec![-1.0, -1.0],
+        upper: vec![1.0, 1.0],
+        constraint_matrix: Vec::new(),
+        constraint_rhs: Vec::new(),
+        initial: vec![0.0, 0.0],
+        initial_is_default: true,
+    };
+    let config = default_config();
+    match solve(&problem, &config) {
+        Outcome::Solved(_) => {}
+        Outcome::Refused(refusal) => panic!(
+            "a singular-but-PSD quadratic must be accepted, got a refusal: {:?}",
+            refusal.error
+        ),
+    }
+}
+
+/// RFC 071 handoff trap 1, both paths: an all-zero objective is symmetric
+/// and positive semidefinite (every pivot zero), so both new checks accept
+/// it, and the behaviour it had before this slice must be unchanged.
+#[test]
+fn an_all_zero_objective_with_step_scale_still_solves() {
+    let mut problem = unconstrained_problem();
+    problem.quadratic = vec![0.0];
+    problem.linear = vec![-1.0];
+    let mut config = default_config();
+    config.step_scale = Some(0.1);
+    match solve(&problem, &config) {
+        Outcome::Solved(_) => {}
+        Outcome::Refused(refusal) => panic!(
+            "an all-zero objective with an explicit step_scale must still solve, got: {:?}",
+            refusal.error
+        ),
+    }
+}
+
 #[test]
 fn exit_status_for_class_is_exhaustive_and_matches_rfc_064_s3() {
     assert_eq!(exit_status_for_class(RefusalClass::Scope), EXIT_SCOPE);

@@ -2,16 +2,16 @@
 //! `[problem]` grammar, the `[config]` defaults, and the six exit statuses.
 //! `xtask`'s `doc-currency` gate asserts the book against these, rather than
 //! against a resemblance of them -- the reason this module is public while
-//! `cli`, `read` and `solve` are not (0.29.0 item A). Exactly these twelve;
-//! nothing is re-exported here for convenience.
+//! `cli`, `read` and `solve` are not (0.29.0 item A). Exactly these
+//! fourteen; nothing is re-exported here for convenience.
 
 pub use crate::read::{
     DEFAULT_MAX_ITERATIONS, DEFAULT_PROJECTION_MAX_SWEEPS, DEFAULT_PROJECTION_TOLERANCE,
     DEFAULT_TOLERANCE, PROBLEM_KEYS,
 };
 pub use crate::solve::{
-    EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION, EXIT_SCOPE,
-    EXIT_SOLVED,
+    ASYMMETRIC_QUADRATIC_DETAIL, EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL,
+    EXIT_PRECISION, EXIT_SCOPE, EXIT_SOLVED, INDEFINITE_QUADRATIC_DETAIL,
 };
 
 /// The traits the door chapter's §7, *"If you outgrow this door,"* names as

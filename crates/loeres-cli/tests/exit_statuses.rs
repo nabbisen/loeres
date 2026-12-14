@@ -184,6 +184,126 @@ fn status_3_out_of_scope() {
 }
 
 #[test]
+fn rfc_071_symmetric_indefinite_q_is_refused() {
+    // RFC 071 §1 row 1: `Q = [[1,2],[2,1]]`, eigenvalues 3 and -1 -- the
+    // file the defect measurement built from, which the release binary
+    // before this slice reported `status = 0 (solved)` for.
+    let path = write_problem(
+        "rfc071-row1",
+        r#"
+        [problem]
+        lower = [-1.0, -1.0]
+        upper = [1.0, 1.0]
+        quadratic = [1.0, 2.0, 2.0, 1.0]
+        linear = [0.0, 0.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("is indefinite"), "{stderr}");
+}
+
+#[test]
+fn rfc_071_the_same_symmetric_indefinite_q_with_a_different_initial_is_also_refused() {
+    // RFC 071 §1 row 2: the same file, differing only in `initial` -- the
+    // row that proved the defect needed no numerical argument, since the
+    // old door answered this one differently (a unit lower) and called it
+    // solved too.
+    let path = write_problem(
+        "rfc071-row2",
+        r#"
+        [problem]
+        lower = [-1.0, -1.0]
+        upper = [1.0, 1.0]
+        quadratic = [1.0, 2.0, 2.0, 1.0]
+        linear = [0.0, 0.0]
+        initial = [0.9, -0.9]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("is indefinite"), "{stderr}");
+}
+
+#[test]
+fn rfc_071_a_negative_quadratic_diag_entry_is_refused() {
+    // RFC 071 §1 row 3: one minus sign in the sugar form -- the cheapest
+    // mistake to make, and the point it reports as solved today is that
+    // coordinate's maximum.
+    let path = write_problem(
+        "rfc071-row3",
+        r#"
+        [problem]
+        lower = [-1.0, -1.0]
+        upper = [1.0, 1.0]
+        quadratic_diag = [-1.0, 2.0]
+        center = [0.0, 0.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("is indefinite"), "{stderr}");
+}
+
+#[test]
+fn rfc_071_an_asymmetric_q_is_refused_naming_the_offending_pair() {
+    // RFC 071 §1 row 4: a transposition typo, the case RFC 058 S2's own
+    // rationale predicted -- a confident converged answer to a different
+    // problem than the file states.
+    let path = write_problem(
+        "rfc071-row4",
+        r#"
+        [problem]
+        lower = [-1.0, -1.0]
+        upper = [1.0, 1.0]
+        quadratic = [2.0, 1.0, 0.0, 2.0]
+        linear = [-1.0, -1.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("is not symmetric"), "{stderr}");
+    assert!(
+        stderr.contains("quadratic[0][1]") && stderr.contains("quadratic[1][0]"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn rfc_071_a_singular_but_psd_q_is_accepted_and_solved() {
+    // RFC 071 §0.1 Amendment 1 / A1.1: half the proof and the half that
+    // was missing from the RFC's own first draft -- a door file (not a
+    // corpus fixture) carrying `Q = [[1,1],[1,1]]`, singular and positive
+    // semidefinite (fact 14 / the corpus's own discriminator matrix).
+    let path = write_problem(
+        "rfc071-accept",
+        r#"
+        [problem]
+        lower = [-1.0, -1.0]
+        upper = [1.0, 1.0]
+        quadratic = [1.0, 1.0, 1.0, 1.0]
+        linear = [-1.0, -1.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
 fn a_door_detail_refusal_prints_the_detail_alone() {
     // Architect review 153 §5 (M1): `refusal_vocabulary_case`'s class
     // phrase for `UnsupportedProblemStructure` is a three-way catch-all,
