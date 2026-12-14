@@ -72,6 +72,13 @@ What the tree has gained, for the record:
   image. Deferral register **D1's condition has fired** — Phase V is **unblocked, not done**: a gate
   binding identity to digest, a reader-findable place for the digest, and the decision to distribute
   at all all remain. Reviewed at architect review 177.
+- **`rfcs/destination-sequence.md`'s Phase V was a four-line stub and is now a paragraph**, naming
+  RFC 069 and recording the three measured recipes in order. `deferred` stays, for a different
+  reason than before: the phase is no longer waiting on evidence but on work and on a decision. The
+  same edit corrects **Phase VI**, which still described D2's *old* trigger — the first scope
+  document after RFC 068 item A shipped, which fired and was discharged at that document's §4 — and
+  now names D2's live `event:`. This is the defect class the deferral register's own preamble was
+  written against: a note outliving the item it describes.
 - **A gate could not express an amended Accepted RFC, and now can.** `parse_design_freeze` required
   an `accepted/` RFC's status to be exactly `Accepted (design frozen YYYY-MM-DD)`, while
   `unaccounted_amendments` required that same line to name every amendment ordinal; both could not

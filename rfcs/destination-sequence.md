@@ -115,9 +115,38 @@ deferral; `0.30.0`'s cut plan §7.2 is the disclosure.
 
 **State.** deferred
 **Properties.** —
-**RFCs.** —
+**RFCs.** 069
 
 Through the user's own package manager and their own trust root.
+
+**RFC 069 is named here on 2026-12-14 and the phase still stays `deferred`.** It answers the
+binary-identity question RFC 047 §5 item 2 left open: a binary inherits RFC 028's source anchor
+through a build whose every input is named, bound to a recorded digest a stranger can reproduce.
+Naming an `accepted/` RFC is permitted because `phase_rfc_findings` constrains only `shipped` and
+`scheduled`; its doc comment states that `deferred` *"stays entirely unconstrained, deliberately"*,
+which is the same allowance Phase VI's paragraphs below rely on.
+
+**What changed is that the blocker is now a solved problem rather than an open question**, and it
+took three measured recipes to get there. A host gnu build does **not** reproduce across machines,
+because the host's C toolchain version is written into the binary. A musl static build does
+**not** either: its `.comment` section is identical everywhere, so the cause is the host linker's
+layout rather than anything written in. A build inside the official Rust image **pinned by digest**
+does reproduce — byte-identical from a CI runner under `docker` and a development host under
+`podman` — because the image names the compiler *and* the linker, and passes only named variables
+into the build. RFC 069's Amendments 1, 2 and 3 carry those three results in order.
+
+**`deferred` is the accurate state, and for a different reason than before.** The phase is no longer
+waiting on evidence; it is waiting on work and on a decision. RFC 069 §4 item 3 — a gate asserting
+that the identity binds to the recorded digest — and item 4 — a reader-findable place for that
+digest — are both unbuilt, and whether this project distributes binaries at all is a scope question
+the owner authorizes. A channel does not exist because a recipe reproduces. Controlled as **D1** in
+`rfcs/deferral-register.md`, whose `condition:` trigger fired on the third measurement and whose
+replacement trigger is the next scope document.
+
+**This paragraph's `State.` line is load-bearing outside this file.** D1's closure check greps this
+phase's heading and the two lines under it for the word `deferred`; removing or rewording it would
+report the row closed without anyone deciding that. The check is anchored `'^## Phase V —'`, because
+`'^## Phase V'` alone also matches Phase VI below.
 
 ## Phase VI — point the evidence outward
 
@@ -160,8 +189,13 @@ received"* was true of no command a reader could type. After them a reader verif
 they downloaded with `sha256sum` and `tar`, and `published-identity --against-registry` runs from
 `main`. **The gates half is still untouched** — `xtask` remains `publish = false`, so running a gate
 still means cloning — and that half is the larger one, controlled as **D2** in
-`rfcs/deferral-register.md` with its trigger set to the first scope document after RFC 068 item A
-ships. The state word is again chosen rather than derived, for the reason the paragraph above
+`rfcs/deferral-register.md`. **That row's trigger is no longer the one this sentence named until
+2026-12-14.** The first scope document after RFC 068 item A shipped was
+`rfcs/handoffs/post-0.30.2-scope/scope-and-decision-points.md`, so the trigger fired and was
+discharged there; §4 of it ranked the gates half third of four against the owner's philosophy, and
+D2's live trigger is now an **`event:`** — an auditor or consumer actually asking to run *this
+project's* gates against a published artifact, rather than verifying its identity and running their
+own tests. Until that request arrives the gap is one this project asserts on their behalf. The state word is again chosen rather than derived, for the reason the paragraph above
 records.
 
 Phases I and II are not prerequisites for each other and Phase I needs nothing. **Phase V** is the
