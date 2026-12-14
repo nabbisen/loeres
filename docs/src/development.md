@@ -410,8 +410,14 @@ The bump touches four places, every one of them gated:
 1. the workspace version, and the six internal `[workspace.dependencies]` pins that must move
    with it or `published-metadata` fails closed;
 2. all eight lockfiles;
-3. the apex `This tree` field, which `doc-currency` will otherwise demand with three
-   `APEX RELEASE` findings;
+3. the apex `This tree` field in **all seven** `APEX_DOCS`
+   (`xtask/src/checks/doc_currency.rs:31-39`), which `doc-currency` will otherwise demand with
+   seven `APEX RELEASE` findings — one per document. This said *"three"* until 2026-12-15 and was
+   correct when written (2026-10-07, when `APEX_DOCS` held only the three `docs/specs/` files);
+   RFC 048 added the four current-facing documents on 2026-10-29 and the figure went stale
+   silently, since the gate fails closed and every bump in the seven weeks between simply bumped
+   seven. Corrected by architect review 180, which also corrected the same figure where
+   `rfcs/handoffs/release-0.31.0/implementation-handoff.md` had repeated it;
 4. the `## [x.y.z] — unreleased` `CHANGELOG.md` heading, because `release-gate` requires
    **exactly one** `## [<workspace version>]` heading and the placeholder's heading no longer
    matches. This is the gate's *first* preflight check, ahead of the tag and cleanliness

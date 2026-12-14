@@ -15,45 +15,50 @@ from `0.20.2` onward say which of the two hold.
 
 **Release status:** unreleased
 
-**Nothing in this entry reaches a user, and it is not a release candidate.** The load-bearing
-measurement is a **zero**, and a zero needs its base named — which the earlier wording did not do,
-and which is why it was wrong. Measured 2026-12-14 against the post-release bump **`ab85e6d`**, the
-commit that opened this placeholder: `git diff --name-only ab85e6d..HEAD -- crates/ docs/ README.md`
-returns **zero**. Against the `0.30.2` **tag** the same command returns **six**, every one of them
-that bump's own bookkeeping — six files carrying `This tree: 0.30.2 → 0.30.3` and `Last reconciled
-repository release: 0.30.1 → 0.30.2`, plus one release-history row for the release that had just
-shipped: 13 insertions, 12 deletions, no prose and no API. **`crates/` is zero against either
-base**: not one line of any published crate has moved.
+**This entry now reaches a user, and the measurement that said otherwise is superseded.** Until
+2026-12-15 the entry opened with a **zero**: `git diff --name-only ab85e6d..HEAD -- crates/ docs/
+README.md` returned nothing, so there was no release to cut. **RFC 071 S1 and S2 ended that.**
+Measured 2026-12-15 against the `0.30.2` tag: `crates/` carries the door's two new precondition
+checks, two new refusal detail strings and one corrected API-documentation figure, and `docs/` and
+the root `README.md` carry the statements that describe them. The earlier paragraph is kept out of
+this entry rather than struck through, because what it measured — a cycle whose every line was
+`rfcs/`, `xtask/`, one workflow and this changelog — stopped being this cycle's shape the moment
+S1 landed.
 
-Everything else this cycle touched is under `rfcs/`, `xtask/`, `.github/workflows/` or this
-changelog, and **none of those paths ship** — `xtask` is `publish = false`, and a published package
-carries only `Cargo.lock`, `Cargo.toml`, `Cargo.toml.orig`, `.cargo_vcs_info.json`, `LICENSE`,
-`README.md` and `src`. A tag here would publish a page describing documents its readers cannot
-receive.
+**This is a minor, and the reason is a break rather than a size.** `docs/src/development.md` makes
+the test narrow: a slice that **adds functionality a caller can call** or **breaks a caller** bumps
+the minor. A script that reads exit `0` from a file whose `quadratic` is outside the class now
+reads exit **`3`**. That is a break, so the first slice carrying it took `0.31.0`, and the bump
+rode in its own commit — four gated places, eight lockfiles, seven apex `This tree` fields.
 
-**This placeholder is retired, and this entry will be published as `0.31.0`.** Authorized
-2026-12-14 at `rfcs/handoffs/release-0.31.0/scope-and-decision-points.md` §8 decision 3. The
-heading above is renamed by the version slice that rides with RFC 071's implementation, because the
-convention bumps at the *first slice that breaks a caller* and until that slice exists the bump
-would be a prediction rather than a record. **The cut condition stated here until 2026-12-14 — the
-first commit after `ab85e6d` touching `crates/`, `docs/` or the root `README.md` — is superseded by
-that decision and no longer gates anything**, which is said here rather than left for a reader to
-infer from a condition that now fires on a commit the same decision authorizes.
-
-**Why `0.30.3` is not cut, measured rather than preferred.** `crates/` is **zero** against the
-`0.30.2` tag, so a publication would place six crate versions in the registry whose `src/` is
-byte-identical to `0.30.2`'s apart from version strings: a user who upgraded would receive nothing,
-six versions would be carried that no caller has a reason to want, and publication is
-irreversible — a version can be yanked, never replaced. Against the same tag this cycle is **36
-files and 2 791 insertions**, which is large, and every line of it is RFCs, `xtask`, one workflow,
-this changelog and the bump's own bookkeeping. Size is not what the version measures.
-
-**What makes the next release a minor is a defect this cycle found in the door, not its size.**
-`docs/src/development.md` makes the test narrow: a slice that **adds functionality a caller can
-call** or **breaks a caller** bumps the minor. Refusing a file the door accepted yesterday breaks a
-caller, so the first slice carrying that refusal takes `0.31.0`.
+**The `0.30.3` placeholder is retired, and this entry is published as `0.31.0`.** Authorized
+2026-12-14 at `rfcs/handoffs/release-0.31.0/scope-and-decision-points.md` §8 decision 3. **The cut
+condition this entry carried until 2026-12-14 — the first commit after `ab85e6d` touching
+`crates/`, `docs/` or the root `README.md` — is superseded by that decision and gates nothing**,
+which is said here rather than left for a reader to infer from a condition the same decision
+authorized a commit to fire.
 
 What the tree has gained, for the record:
+
+- **The door refuses a problem whose `quadratic` it cannot solve (RFC 071 S1).** Between the
+  dimension check and the step-scale choice it now calls `require_symmetric` and
+  `require_positive_semidefinite` — in that order, which `require_positive_semidefinite`'s own
+  contract forces, since `LDLᵗ` over an asymmetric matrix is meaningless. A file outside the class
+  is refused with **exit `3`** and a detail naming what is wrong; the symmetry refusal also names
+  the first `(row, col)` whose entries disagree, because a flat row-major array is not something a
+  person can eyeball. **No new error variant, no new exit status, no new public type, and no new
+  row in the chapter's exit-status table** — `UnsupportedProblemStructure` and status `3` already
+  existed and were already documented. **If you read exit `0` from such a file in a script, you now
+  read `3`**: that break is why this release is a minor. A singular but positive semidefinite
+  `quadratic` is still accepted and solved — the class RFC 061 exists to admit, and the half of the
+  proof that matters, verified through the compiled binary rather than the corpus.
+- **The step the door picks now rests on a precondition it established rather than assumed.**
+  `suggested_step_scale`'s bound `1/U ∈ (0, 2/λ_max)` is proved for symmetric positive semidefinite
+  `Q` (RFC 064 §3.2), and the new checks run before it.
+- **RFC 047 §2.2 states the obligation for every front door, not only this one (Amendment 3).** The
+  library's default is unchanged — *"neither checked by default"* stays exactly as Amendment 2 left
+  it — because a door is not a default: its audience has no place to make the request §2.2 offers.
+  The amendment landed in S1's own commit, so no window opened in either direction.
 
 - **The door does not check the preconditions the library owns, and nothing had measured it.**
   RFC 047 §2.2 is normative for every front door and requires `Q` symmetric and positive
@@ -66,10 +71,11 @@ What the tree has gained, for the record:
   `require_symmetric` and `require_positive_semidefinite` have **zero** production callers anywhere
   in the tree — their only non-test caller is this project's own conformance gate — so the checks
   run when *we* examine the corpus and never when a user runs the binary. Measured at the `0.28.0`,
-  `0.29.1` and `0.30.2` tags: the gap is as old as the door. **Disclosed now in
-  `docs/src/cli.md` §6 and `crates/loeres-cli/README.md`, and refused by RFC 071 in the next
-  release.** The interim disclosure states what the door itself can and cannot tell a reader, and
-  deliberately does not claim that a stable answer proves anything.
+  `0.29.1` and `0.30.2` tags: the gap is as old as the door. **Closed in this release, not
+  disclosed.** An interim disclosure was added to `docs/src/cli.md` §6 and
+  `crates/loeres-cli/README.md` on 2026-12-14, for the days between measuring the defect and
+  refusing it; RFC 071 S1 removed both, because prose saying the door does not check, left beside a
+  door that does, is a false claim in the one chapter a stranger reads.
 - **RFC 071 was written this cycle, and writing it found a false claim in a published crate's API
   documentation.** `crates/loeres/src/access/matrix.rs:159` describes
   `require_positive_semidefinite` as *"`O(n²)` `LDLᵗ`"*; its body is `for k` containing `for i`

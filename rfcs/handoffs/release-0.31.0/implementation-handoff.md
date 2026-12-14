@@ -51,7 +51,7 @@ start from facts, not so you skip verification.
 | the gate-assertion precedent to copy | `check_identity_reader_commands_documented` / `check_fenced_block_claim`, `:992-1018` |
 | a corpus fixture is not a door file | `crates/loeres-cli/src/read.rs:153-157` refuses `[expected]`, `fixture_id`, `fixture_contract`, `conformance_groups` |
 | the accept-side matrix, with its rationale | `Q = [[1,1],[1,1]]`, eigenvalues `2` and `0`, exact second pivot `0` — `conformance/smoke/qp-linear-2d-psd-singular-discriminator-001.toml` |
-| the version placeholder now on `main` | `0.30.3` (`Cargo.toml:36`, `CHANGELOG.md:14`, three apex fields) |
+| the version placeholder now on `main` | `0.30.3` (`Cargo.toml:36`, `CHANGELOG.md:14`, **seven** apex fields — see the correction below) |
 
 ## 2. S2 first — one word, independent of everything else
 
@@ -176,7 +176,7 @@ bumps it. **`0.30.3` is a placeholder and was retired by the `0.31.0` scope** �
 
 Follow `docs/src/development.md:408-448` rather than this document for the mechanics: the four
 gated places, the eight `cargo update --workspace --offline` commands exactly as written there, and
-the three apex `This tree` fields. `Last reconciled repository release` **stays** where it is.
+the **seven** apex `This tree` fields. `Last reconciled repository release` **stays** where it is.
 Two values this cycle: the version is `0.31.0`, and `CHANGELOG.md:14`'s heading becomes
 `## [0.31.0] — unreleased`.
 
@@ -233,7 +233,7 @@ proved to fire.
 9. **Property F**: the count of changed files under `crates/loeres-backend-static/`,
    `crates/loeres-backend-std/` and `crates/loeres-device/` must be `0`.
 10. **The version bump landed whole**: `0.30.3` must not appear as this tree's version anywhere —
-    report the count of remaining occurrences in `Cargo.toml`, the eight lockfiles, the three apex
+    report the count of remaining occurrences in `Cargo.toml`, the eight lockfiles, the seven apex
     fields and `CHANGELOG.md`'s unreleased heading.
 
 ## 10. What is not in this slice
@@ -251,3 +251,18 @@ review, not yours.
 **No tag, and no publication.** Creating a tag is the architect's and the owner's, never the
 implementer's (`docs/src/development.md:574`); publishing to crates.io is authorized separately and
 is not run by the development team (`:238-242`).
+
+## 11. Correction — 2026-12-15, architect review 180
+
+**This document said "three apex fields" in §1, §7 and §9 proof 10. The number is seven.**
+`APEX_DOCS` (`xtask/src/checks/doc_currency.rs:31-39`) holds seven paths and
+`check_ordinary_apex_currency` loops over all of them, one finding each, so a missed bump reports
+seven `APEX RELEASE` findings. The figure was copied from `docs/src/development.md:413`, which was
+correct when written on 2026-10-07 — `APEX_DOCS` then held exactly the three `docs/specs/` files —
+and went stale on 2026-10-29 when RFC 048 added the four current-facing documents. Both texts are
+corrected; `docs/src/development.md` now carries the measurement and its date.
+
+**The implementer measured rather than transcribed, bumped all seven, and flagged the discrepancy
+instead of correcting a document that was not theirs.** That is the right handling of a handoff
+whose prose disagrees with the tree, and it is recorded here because the handoff is where the wrong
+figure reached them.
