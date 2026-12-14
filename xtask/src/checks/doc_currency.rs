@@ -13,7 +13,7 @@ use loeres_cli::contract::{
     ASYMMETRIC_QUADRATIC_DETAIL, DEFAULT_MAX_ITERATIONS, DEFAULT_PROJECTION_MAX_SWEEPS,
     DEFAULT_PROJECTION_TOLERANCE, DEFAULT_TOLERANCE, DOOR_EXIT_TRAITS, EXIT_FILE_NOT_FOUND,
     EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION, EXIT_SCOPE, EXIT_SOLVED,
-    INDEFINITE_QUADRATIC_DETAIL,
+    NOT_POSITIVE_SEMIDEFINITE_DETAIL,
 };
 
 use super::check_rfcs::{RFC_DIRS, mask_code_spans};
@@ -1555,7 +1555,10 @@ fn door_precondition_refusal_findings(chapter: &str) -> Vec<String> {
     let mut findings = Vec::new();
     for (name, detail) in [
         ("ASYMMETRIC_QUADRATIC_DETAIL", ASYMMETRIC_QUADRATIC_DETAIL),
-        ("INDEFINITE_QUADRATIC_DETAIL", INDEFINITE_QUADRATIC_DETAIL),
+        (
+            "NOT_POSITIVE_SEMIDEFINITE_DETAIL",
+            NOT_POSITIVE_SEMIDEFINITE_DETAIL,
+        ),
     ] {
         if !normalized_chapter.contains(&normalize_whitespace(detail)) {
             findings.push(format!(
@@ -4000,7 +4003,7 @@ mod tests {
     use super::published_identity;
     use super::{
         ASYMMETRIC_QUADRATIC_DETAIL, BTreeSet, DOCUMENTATION_CONVENTION_CITATIONS,
-        DOOR_CHAPTER_PATH, DeferralRow, DestinationPhase, INDEFINITE_QUADRATIC_DETAIL,
+        DOOR_CHAPTER_PATH, DeferralRow, DestinationPhase, NOT_POSITIVE_SEMIDEFINITE_DETAIL,
         REPRODUCIBILITY_WORKFLOW_IMAGE, REPRODUCIBILITY_WORKFLOW_PATH,
         REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION, changelog_marks_released, check_fenced_block_claim,
         citation_findings, current_before_historical, deferral_register_rows,
@@ -6552,7 +6555,7 @@ mod tests {
         );
         assert_eq!(
             normalized
-                .matches(&normalize_whitespace(INDEFINITE_QUADRATIC_DETAIL))
+                .matches(&normalize_whitespace(NOT_POSITIVE_SEMIDEFINITE_DETAIL))
                 .count(),
             1
         );
@@ -6564,19 +6567,28 @@ mod tests {
     /// refusal's detail differs by one character; assert the mutation
     /// applied (the verbatim phrase disappears, the mutated one appears
     /// exactly once) before asserting exactly one finding naming it.
+    ///
+    /// Re-anchored at architect review 180 §4: the phrase this test mutated
+    /// before that review (`"symmetric (a transposition typo"`) no longer
+    /// exists in either string. The replacement anchor,
+    /// `"a transposition typo, or a row and a column swapped"`, sits inside
+    /// one physical line of `docs/src/cli.md` (confirmed below and by
+    /// direct inspection) — the same constraint `door_precondition_refusal_
+    /// findings`'s own doc comment states for why it compares whitespace-
+    /// normalized text rather than raw `contains`.
     #[test]
     fn door_precondition_refusal_findings_fires_on_the_asymmetric_detail_mutated_by_one_character()
     {
         let chapter = real_door_chapter_source();
         assert_eq!(
             normalize_whitespace(&chapter)
-                .matches("symmetric (a transposition typo")
+                .matches("a transposition typo, or a row and a column swapped")
                 .count(),
             1
         );
         let mutated = chapter.replacen(
-            "symmetric (a transposition typo",
-            "symmetric (A transposition typo",
+            "a transposition typo, or a row and a column swapped",
+            "a transposition typo, or A row and a column swapped",
             1,
         );
         let normalized_mutated = normalize_whitespace(&mutated);
@@ -6588,7 +6600,7 @@ mod tests {
         );
         assert_eq!(
             normalized_mutated
-                .matches("symmetric (A transposition typo")
+                .matches("a transposition typo, or A row and a column swapped")
                 .count(),
             1
         );
@@ -6603,31 +6615,37 @@ mod tests {
 
     /// RFC 071 §9 proof 4, the semidefiniteness refusal's half: same shape,
     /// one character changed in the other constant only.
+    ///
+    /// Re-anchored at architect review 180 §4, same reason as the sibling
+    /// test above: the old anchor and the old constant name
+    /// (`INDEFINITE_QUADRATIC_DETAIL`) are both gone. The replacement
+    /// anchor, `"a single sign error is the commonest cause"`, sits inside
+    /// one physical line of `docs/src/cli.md`.
     #[test]
-    fn door_precondition_refusal_findings_fires_on_the_indefinite_detail_mutated_by_one_character()
-    {
+    fn door_precondition_refusal_findings_fires_on_the_not_positive_semidefinite_detail_mutated_by_one_character()
+     {
         let chapter = real_door_chapter_source();
         assert_eq!(
             normalize_whitespace(&chapter)
-                .matches("a minimum, and an indefinite")
+                .matches("a single sign error is the commonest cause")
                 .count(),
             1
         );
         let mutated = chapter.replacen(
-            "a minimum, and an indefinite",
-            "a minimum, And an indefinite",
+            "a single sign error is the commonest cause",
+            "a Single sign error is the commonest cause",
             1,
         );
         let normalized_mutated = normalize_whitespace(&mutated);
         assert_eq!(
             normalized_mutated
-                .matches(&normalize_whitespace(INDEFINITE_QUADRATIC_DETAIL))
+                .matches(&normalize_whitespace(NOT_POSITIVE_SEMIDEFINITE_DETAIL))
                 .count(),
             0
         );
         assert_eq!(
             normalized_mutated
-                .matches("a minimum, And an indefinite")
+                .matches("a Single sign error is the commonest cause")
                 .count(),
             1
         );
@@ -6635,7 +6653,7 @@ mod tests {
         let findings = door_precondition_refusal_findings(&mutated);
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert!(
-            findings[0].contains("INDEFINITE_QUADRATIC_DETAIL"),
+            findings[0].contains("NOT_POSITIVE_SEMIDEFINITE_DETAIL"),
             "{findings:?}"
         );
     }

@@ -30,17 +30,26 @@ pub const ALL_ZERO_OBJECTIVE_DETAIL: &str = "this objective has no curvature (`q
 /// `ALL_ZERO_OBJECTIVE_DETAIL`'s shape. The offending `(row, col)` is not
 /// part of this constant -- a `&'static str` cannot hold a runtime value --
 /// and is appended separately by this crate's `solve` function via a
-/// `Refusal` field, found on the refusal path only.
-pub const ASYMMETRIC_QUADRATIC_DETAIL: &str = "`quadratic` is not symmetric: this project only \
-    solves a quadratic program whose Hessian is symmetric (a transposition typo or a swapped \
-    row/column is the commonest cause)";
+/// `Refusal` field, found on the refusal path only. Text fixed verbatim at
+/// architect review 180 §4 (the predicate it names did not change; the
+/// original wording is unaffected by that review).
+pub const ASYMMETRIC_QUADRATIC_DETAIL: &str = "`quadratic` is not symmetric, and this project \
+    solves only problems where it is — a transposition typo, or a row and a column swapped, is \
+    the commonest cause";
 
 /// RFC 071 §2.1: `require_positive_semidefinite`'s refusal detail. Names no
 /// index, deliberately -- the check returns a verdict, not a factor (RFC 061
-/// Amendment 2 A2.4), so there is no offending entry to report.
-pub const INDEFINITE_QUADRATIC_DETAIL: &str = "`quadratic` (or `quadratic_diag`) is indefinite: \
-    this project only finds a minimum, and an indefinite Hessian has none; check for a sign \
-    error (the commonest cause) before assuming the file itself is out of scope";
+/// Amendment 2 A2.4), so there is no offending entry to report. Text fixed
+/// verbatim at architect review 180 §4, which also renamed this constant
+/// from `INDEFINITE_QUADRATIC_DETAIL`: the check refuses everything outside
+/// positive semidefinite, not only the indefinite case, and the old name and
+/// wording both misdescribed the predicate actually tested (review 180 N1(a)
+/// -- a negative definite `Q` is refused by this same check but is not
+/// indefinite).
+pub const NOT_POSITIVE_SEMIDEFINITE_DETAIL: &str = "`quadratic` (or `quadratic_diag`) is not \
+    positive semidefinite, and this project solves only problems where it is — outside that \
+    class a solve can stop at a point that is not a minimum and report it as solved; a single \
+    sign error is the commonest cause";
 
 /// RFC 064 §3.3: the process exit numbers a door-side, exhaustive match
 /// assigns to each [`RefusalClass`] -- not a kernel concept, so they live
@@ -187,17 +196,32 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
     // `require_positive_semidefinite`'s own doc comment forbids the other
     // order -- `LDLᵗ` over an asymmetric matrix is meaningless.
     if let Err(error) = require_symmetric(program.hessian()) {
-        return Outcome::Refused(Refusal {
-            error,
-            detail: Some(ASYMMETRIC_QUADRATIC_DETAIL),
-            index: first_asymmetric_pair(program.hessian()),
+        // Architect review 180 §5 (N3): `require_symmetric` returns
+        // `InvalidDimension` for a non-square `m` and
+        // `UnsupportedProblemStructure` for asymmetry (both documented at
+        // its own `# Errors`), and only the latter is this constant's claim.
+        // `shape()`, above, has already required a square Hessian, so the
+        // `InvalidDimension` arm cannot be reached today -- but matching on
+        // the error, rather than asserting a reason in prose, means that
+        // stays true even if that guarantee ever moved.
+        return Outcome::Refused(match error {
+            SolverError::UnsupportedProblemStructure => Refusal {
+                error,
+                detail: Some(ASYMMETRIC_QUADRATIC_DETAIL),
+                index: first_asymmetric_pair(program.hessian()),
+            },
+            _ => Refusal {
+                error,
+                detail: None,
+                index: None,
+            },
         });
     }
     let mut psd_workspace = vec![0.0_f64; shape.variables * shape.variables];
     if let Err(error) = require_positive_semidefinite(program.hessian(), &mut psd_workspace) {
         return Outcome::Refused(Refusal {
             error,
-            detail: Some(INDEFINITE_QUADRATIC_DETAIL),
+            detail: Some(NOT_POSITIVE_SEMIDEFINITE_DETAIL),
             index: None,
         });
     }
@@ -268,15 +292,17 @@ fn refused(error: SolverError) -> Outcome {
     })
 }
 
-/// RFC 071 §2.1: on the refusal path only, where `require_symmetric` has
-/// already decided the verdict, the first `(i, j)` with `i < j` and
-/// `quadratic[i][j] != quadratic[j][i]` -- the same order `require_symmetric`
-/// itself scans in (`crates/loeres/src/access/matrix.rs:118-124`), so
-/// "first" names the same pair here as there. An access error (which cannot
-/// happen for a square matrix already proven square by `require_symmetric`
-/// returning `Ok` on its own dimension check) is treated as "not this pair"
-/// rather than propagated -- this function only ever adds detail to a
-/// refusal that is already decided, and never changes the verdict.
+/// RFC 071 §2.1: on the refusal path only, called after `require_symmetric`
+/// has returned `Err(UnsupportedProblemStructure)` -- which it only reaches
+/// once its own dimension check has passed (it returns `InvalidDimension`
+/// first otherwise, `crates/loeres/src/access/matrix.rs:115-117`), so the
+/// matrix is square here. The scan below uses the same order
+/// `require_symmetric` itself scans in
+/// (`crates/loeres/src/access/matrix.rs:118-124`), so "first" names the same
+/// pair here as there. An access error (which cannot happen for a matrix
+/// already known square) is treated as "not this pair" rather than
+/// propagated -- this function only ever adds detail to a refusal that is
+/// already decided, and never changes the verdict.
 fn first_asymmetric_pair(hessian: &MatrixView<'_, f64>) -> Option<(usize, usize)> {
     let dims = hessian.dims();
     for i in 0..dims.rows {

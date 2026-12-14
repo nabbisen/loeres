@@ -185,7 +185,7 @@ fn an_indefinite_quadratic_is_refused_naming_no_index() {
             let detail = refusal
                 .detail
                 .expect("the semidefiniteness refusal must name a detail");
-            assert_eq!(detail, INDEFINITE_QUADRATIC_DETAIL);
+            assert_eq!(detail, NOT_POSITIVE_SEMIDEFINITE_DETAIL);
             assert_eq!(refusal.index, None);
         }
         Outcome::Solved(_) => panic!("an indefinite quadratic must be refused, not solved"),
@@ -216,9 +216,44 @@ fn a_negative_quadratic_diag_entry_is_refused() {
         Outcome::Refused(refusal) => {
             assert_eq!(refusal.error, SolverError::UnsupportedProblemStructure);
             assert_eq!(exit_status_for_error(refusal.error), EXIT_SCOPE);
-            assert_eq!(refusal.detail, Some(INDEFINITE_QUADRATIC_DETAIL));
+            assert_eq!(refusal.detail, Some(NOT_POSITIVE_SEMIDEFINITE_DETAIL));
         }
         Outcome::Solved(_) => panic!("a negative quadratic_diag entry must be refused"),
+    }
+}
+
+/// Architect review 180 §6 (N4): the new seam runs before the kernel's own
+/// finiteness check, so a problem that is both indefinite and carries a
+/// non-finite bound now exits `3` (scope), where before this slice it exited
+/// `4` (`NonFiniteInput`, RFC 058's own finiteness refusal) -- the box
+/// bounds are never read on this path. Nothing in RFC 071, the handoff or
+/// any other test states this ordering; pinned here so it is a decision
+/// someone can find rather than an accident of which check happens to run
+/// first.
+#[test]
+fn an_indefinite_quadratic_with_a_non_finite_bound_is_refused_as_out_of_scope_not_non_finite() {
+    let problem = Problem {
+        n: 2,
+        m: 0,
+        quadratic: vec![1.0, 2.0, 2.0, 1.0],
+        linear: vec![0.0, 0.0],
+        lower: vec![f64::NEG_INFINITY, f64::NEG_INFINITY],
+        upper: vec![f64::INFINITY, f64::INFINITY],
+        constraint_matrix: Vec::new(),
+        constraint_rhs: Vec::new(),
+        initial: vec![0.0, 0.0],
+        initial_is_default: true,
+    };
+    let config = default_config();
+    match solve(&problem, &config) {
+        Outcome::Refused(refusal) => {
+            assert_eq!(refusal.error, SolverError::UnsupportedProblemStructure);
+            assert_eq!(exit_status_for_error(refusal.error), EXIT_SCOPE);
+            assert_eq!(refusal.detail, Some(NOT_POSITIVE_SEMIDEFINITE_DETAIL));
+        }
+        Outcome::Solved(_) => panic!(
+            "an indefinite quadratic with a non-finite bound must still be refused, not solved"
+        ),
     }
 }
 

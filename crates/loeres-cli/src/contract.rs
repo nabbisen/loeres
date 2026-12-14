@@ -11,7 +11,7 @@ pub use crate::read::{
 };
 pub use crate::solve::{
     ASYMMETRIC_QUADRATIC_DETAIL, EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL,
-    EXIT_PRECISION, EXIT_SCOPE, EXIT_SOLVED, INDEFINITE_QUADRATIC_DETAIL,
+    EXIT_PRECISION, EXIT_SCOPE, EXIT_SOLVED, NOT_POSITIVE_SEMIDEFINITE_DETAIL,
 };
 
 /// The traits the door chapter's §7, *"If you outgrow this door,"* names as

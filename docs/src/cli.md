@@ -45,12 +45,12 @@ constraint_rhs = [10.0]
   must describe a symmetric, positive semidefinite `Q` — the class this
   project solves. A file outside that class is refused rather than answered
   (status `3`; see §5), with a detail naming what is wrong:
-  `quadratic` is not symmetric: this project only solves a quadratic program
-  whose Hessian is symmetric (a transposition typo or a swapped row/column
-  is the commonest cause), or `quadratic` (or `quadratic_diag`) is
-  indefinite: this project only finds a minimum, and an indefinite Hessian
-  has none; check for a sign error (the commonest cause) before assuming
-  the file itself is out of scope.
+  `quadratic` is not symmetric, and this project solves only problems where
+  it is — a transposition typo, or a row and a column swapped, is the
+  commonest cause, or `quadratic` (or `quadratic_diag`) is not positive
+  semidefinite, and this project solves only problems where it is — outside
+  that class a solve can stop at a point that is not a minimum and report
+  it as solved; a single sign error is the commonest cause.
 - `initial` — optional. Its default is the componentwise clamp of the zero
   vector into `[lower, upper]`. The default need not satisfy
   `constraint_matrix · x ≤ constraint_rhs`; the solve's projection is what

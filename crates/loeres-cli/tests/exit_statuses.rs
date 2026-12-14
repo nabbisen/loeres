@@ -202,7 +202,7 @@ fn rfc_071_symmetric_indefinite_q_is_refused() {
     std::fs::remove_file(&path).ok();
     assert_eq!(out.status.code(), Some(3));
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("is indefinite"), "{stderr}");
+    assert!(stderr.contains("is not positive semidefinite"), "{stderr}");
 }
 
 #[test]
@@ -226,7 +226,7 @@ fn rfc_071_the_same_symmetric_indefinite_q_with_a_different_initial_is_also_refu
     std::fs::remove_file(&path).ok();
     assert_eq!(out.status.code(), Some(3));
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("is indefinite"), "{stderr}");
+    assert!(stderr.contains("is not positive semidefinite"), "{stderr}");
 }
 
 #[test]
@@ -248,7 +248,7 @@ fn rfc_071_a_negative_quadratic_diag_entry_is_refused() {
     std::fs::remove_file(&path).ok();
     assert_eq!(out.status.code(), Some(3));
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("is indefinite"), "{stderr}");
+    assert!(stderr.contains("is not positive semidefinite"), "{stderr}");
 }
 
 #[test]
