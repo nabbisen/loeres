@@ -36,7 +36,9 @@ What the tree has gained, for the record:
   whose every input is named — the triple of source anchor, exact `rustc` version and target
   triple, bound to a recorded digest, falsifiable by a stranger who rebuilds and compares.
   Measured before it was written: byte-identical across build paths, **not** identical across one
-  `rustc` patch release, and unmeasured across machines — which is why Phase V stays deferred.
+  `rustc` patch release, and at that point unmeasured across machines — which was the reason Phase V
+  stayed deferred **as this bullet was written**. Three bullets below supersede it in order, and the
+  last of them is the current state.
 - **The deferral register's D1 and D2 were rewritten when their triggers fired.** A discharged
   trigger leaves a row controlled by nothing, so each was replaced rather than removed, and D1's
   closure check was replaced too: the old one read RFC 047 for a sentence that will always be there
@@ -93,6 +95,18 @@ What the tree has gained, for the record:
   hold, so RFC 069 could not be amended at all. The status line now admits a trailing clause.
   Reviewed at architect review 175, where the fix was proved on the real document rather than on a
   probe.
+- **Three documents still asserted a superseded state, and the cause is appending over replacing.**
+  A correction appended below a claim leaves the claim standing. In a *record* that is history and
+  the later entry supersedes it; in an *index* or a *control* the cell is read as current state, so
+  the stale half is simply false. Measured 2026-12-14: `rfcs/README.md`'s RFC 069 row said
+  *"cross-machine unmeasured"* in the same cell that then summarized the amendment which measured
+  it; the register's **D1** said *"item 2 is unmeasured"* four sentences before saying the blocker
+  was removed; and this entry's first bullet gave a reason for Phase V's deferral that its own later
+  bullets replace. Each is corrected in the form its document calls for — rewritten in the index and
+  the register, marked as the then-state here. **No project-wide rule is claimed about the index
+  naming amendments.** Measured: **18** of the **35** amended RFCs have an index cell that does not
+  name every amendment, counting ranges and lists, and `rfcs/README.md` defines no Notes column — so
+  RFC 069's cell is made internally consistent, not compliant with a convention that does not exist.
 
 ## [0.30.2] — 2026-12-12 — What you can verify with nothing but a download
 
