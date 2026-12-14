@@ -1,7 +1,7 @@
 # RFC 070 - Where A Binary Digest Lives, And What Asserts It
 
-**Status.** Accepted (design frozen 2026-12-14). Amendment 1 was made while Accepted, under
-RFC 000's in-place-amendment rule.
+**Status.** Accepted (design frozen 2026-12-14). Amendments 1 and 2 were made while Accepted,
+under RFC 000's in-place-amendment rule.
 
 **Design approval.** Project owner authorized this scope on 2026-12-14 ("Yes. Authorized."), on
 §7's two questions: **§1's decision on item 4** — the released `CHANGELOG.md` entry, on the anchor
@@ -52,6 +52,45 @@ is the property actually wanted and the one §7.1's wording should be read again
 under a different one is a recorded error class of this project's, and the figure reached an
 Accepted RFC before it was re-measured. Correcting it silently would leave the next reader with no
 reason to re-measure the next such figure.
+
+## 0.2 Amendment 2 — the register row §6 promised is not owed (2026-12-14)
+
+**Made while Accepted, under RFC 000's in-place-amendment rule, at architect review 178, when S1
+landed and the row §6 says is owed came due.**
+
+**§6 says the pinned image digest is *"a maintenance obligation"* carrying **`event:`** *"the
+recorded `rustc` version stops being the one this project builds releases with"*, and that a row is
+owed to `rfcs/deferral-register.md` *"if and when S1 lands"*.** S1 has landed. Tested against the
+register's own rules before filing, the row fails two of them and is not filed.
+
+**The trigger is a clock in disguise.** Releases are built with floating `stable` —
+`rust-toolchain.toml`'s `channel = "stable"` is deliberately unpinned, which is *how* RFC 069 §4
+item 1 is answered. So the recorded `1.100.1` stops being the version releases are built with at the
+next stable release, roughly every six weeks. RFC 068 §0.1 records that a time-based watch asserts
+exactly what RFC 066 §2.6 declines to assert, and D14's cell cites it. A trigger that fires on a
+schedule is the shape the register exists to refuse.
+
+**Nothing is deferred.** The constant is current and correct, and after S1 no edit can leave
+`.github/workflows/reproducibility.yml` internally inconsistent. The pin is a **dated measurement at
+a fixed toolchain**, which does not go stale when `stable` moves; Amendment 3 of RFC 069 records it
+with its date, its commit and its run id, which is what a dated measurement needs. A register row
+controls deferred work, and there is none here.
+
+**§6's premise had already been removed by this RFC's own §1.** RFC 069 §6's maintenance concern is
+that *"a pinned compiler stops receiving fixes until someone moves it, and the project has one
+owner"* — a concern about pinning **`rust-toolchain.toml`**. Item 1 is answered by *not* pinning it,
+so no contributor's build is affected and no fix is withheld. The obligation was carried into §6
+after the decision in §1 had dissolved its premise.
+
+**So §6's third risk paragraph is superseded by this amendment**, and the sentence promising a
+row is void rather than outstanding. P3 is satisfied by the mechanism S1 builds, not by
+bookkeeping: the pin holds without a person remembering, because the gate will not let one
+site move alone.
+
+**Why this is recorded rather than simply not done.** An obligation left standing in an Accepted RFC
+reads as outstanding to every later reader, and the register's rule 1 would then be engaged by
+prose. Recording the reason costs one section; leaving §6 asking would cost a row whose condition
+nobody could evaluate — which this project has twice recommended and twice been wrong about.
 
 ## 0. What this RFC decides, and what it deliberately does not
 

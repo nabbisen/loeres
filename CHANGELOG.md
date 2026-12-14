@@ -138,6 +138,29 @@ What the tree has gained, for the record:
   would have left ten sites unasserted, and the gnu and musl blocks' recorded *failures* are claims
   about a particular `rustc`. S1 now covers every version literal and every image reference in that
   file. **S2 and S3 stay unauthorized**, gated on the channel decision.
+- **RFC 070 S1 is implemented: the reproducibility workflow's pins now agree by assertion.**
+  `doc-currency` reads `.github/workflows/reproducibility.yml` and requires every `rustc`-version
+  literal at a named site to equal one recorded constant, every `rust@sha256:` reference to equal
+  one recorded image, and any tag-form reference to be a finding on sight. No container is run and
+  no image is pulled, so the guarantee is exactly that no edit leaving the file internally
+  inconsistent can pass. The gate count stays **21** — this is an assertion inside `doc-currency`,
+  not a twenty-second name — and the real run prints `11 rustc-version site(s) and 3
+  image-reference site(s) agree with the recorded pins`, which is also what proves the check is
+  called rather than merely written. Suite **942** passed, up from 935 by exactly seven, one per
+  new test. Reviewed at architect review 178, **Go with one finding**: the five-anchor list is an
+  absence claim — *no version literal appears outside these sites* — and nothing searches for a
+  violation. The file holds 11 occurrences of the literal and the scan examines 11 sites, so the
+  claim holds today; the tag-form test's own mutated input holds **12** while asserting 11, which
+  is the drift made visible. One assertion in the existing real-file test closes it.
+- **RFC 070 Amendment 2 voids the register row its own §6 promised.** The trigger §6 named — the
+  recorded `rustc` version ceasing to be the one releases are built with — is a clock in disguise,
+  because `rust-toolchain.toml` is deliberately unpinned and so the recorded version is superseded
+  at every stable release, which is the shape RFC 068 §0.1 refuses. And nothing is deferred: the
+  pin is a dated measurement, and after S1 the gate will not let one site move alone. **§6's
+  premise had already been removed by this RFC's own §1** — RFC 069 §6's concern was that a pinned
+  compiler withholds fixes, which is about `rust-toolchain.toml`, and item 1 is answered by *not*
+  pinning it. The obligation outlived its premise, which is the near relative of the three stale
+  claims corrected earlier this cycle.
 
 ## [0.30.2] — 2026-12-12 — What you can verify with nothing but a download
 
