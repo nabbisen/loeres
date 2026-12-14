@@ -44,13 +44,17 @@ constraint_rhs = [10.0]
 - `quadratic` (and, by construction, the sugar form's `Q = diag(quadratic_diag)`)
   must describe a symmetric, positive semidefinite `Q` — the class this
   project solves. A file outside that class is refused rather than answered
-  (status `3`; see §5), with a detail naming what is wrong:
-  `quadratic` is not symmetric, and this project solves only problems where
-  it is — a transposition typo, or a row and a column swapped, is the
-  commonest cause, or `quadratic` (or `quadratic_diag`) is not positive
-  semidefinite, and this project solves only problems where it is — outside
-  that class a solve can stop at a point that is not a minimum and report
-  it as solved; a single sign error is the commonest cause.
+  (status `3`; see §5), with whichever of these two details applies:
+  - `quadratic` is not symmetric, and this project solves only problems where
+    it is — a transposition typo, or a row and a column swapped, is the
+    commonest cause
+  - `quadratic` (or `quadratic_diag`) is not positive semidefinite, and this
+    project solves only problems where it is — outside that class a solve can
+    stop at a point that is not a minimum and report it as solved;
+    a single sign error is the commonest cause
+
+  The first of the two also names the first `(row, col)` whose two entries
+  disagree, because a flat row-major array is not something you can eyeball.
 - `initial` — optional. Its default is the componentwise clamp of the zero
   vector into `[lower, upper]`. The default need not satisfy
   `constraint_matrix · x ≤ constraint_rhs`; the solve's projection is what

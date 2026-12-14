@@ -52,6 +52,16 @@ What the tree has gained, for the record:
   read `3`**: that break is why this release is a minor. A singular but positive semidefinite
   `quadratic` is still accepted and solved — the class RFC 061 exists to admit, and the half of the
   proof that matters, verified through the compiled binary rather than the corpus.
+- **Both refusal sentences were wrong when first written, and were corrected before anything
+  shipped (architect reviews 180 and 181).** The first draft told a reader their `quadratic` was
+  *indefinite* — false for a negative definite one, which this same check also refuses and which is
+  what flipping every diagonal sign produces — and that an indefinite problem *has no minimum*,
+  which is false for every file that can reach the refusal: the door rejects non-finite bounds, so
+  the feasible set is always compact and the minimum is always attained. What this solver cannot do
+  is find it. Both sentences now name the predicate actually tested and say what goes wrong: a
+  solve outside the class can stop at a point that is not a minimum **and report it as solved**.
+  Neither uses a word the chapter does not define. Recorded because a refusal is the product here,
+  not a side effect of it — the sentence is what a stranger gets instead of an answer.
 - **The step the door picks now rests on a precondition it established rather than assumed.**
   `suggested_step_scale`'s bound `1/U ∈ (0, 2/λ_max)` is proved for symmetric positive semidefinite
   `Q` (RFC 064 §3.2), and the new checks run before it.

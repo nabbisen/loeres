@@ -31,8 +31,10 @@ pub const ALL_ZERO_OBJECTIVE_DETAIL: &str = "this objective has no curvature (`q
 /// part of this constant -- a `&'static str` cannot hold a runtime value --
 /// and is appended separately by this crate's `solve` function via a
 /// `Refusal` field, found on the refusal path only. Text fixed verbatim at
-/// architect review 180 §4 (the predicate it names did not change; the
-/// original wording is unaffected by that review).
+/// architect review 180 §4, which rewrote the wording (it had said
+/// `Hessian`, a word the door chapter never defines) and left the constant's
+/// name alone -- unlike its sibling, the predicate this one names was
+/// already the predicate tested.
 pub const ASYMMETRIC_QUADRATIC_DETAIL: &str = "`quadratic` is not symmetric, and this project \
     solves only problems where it is — a transposition typo, or a row and a column swapped, is \
     the commonest cause";
