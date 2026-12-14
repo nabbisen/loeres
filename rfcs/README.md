@@ -19,7 +19,9 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-None currently.
+| RFC | Title | Status | Notes |
+|---:|---|---|---|
+| [070](proposed/070-where-a-binary-digest-lives-and-what-asserts-it.md) | Where A Binary Digest Lives, And What Asserts It | Proposed (drafted 2026-12-14) | RFC 069 **§4 items 3 and 4**, the two obligations that RFC assigns to an implementation RFC; carried by deferral **D1**. **Item 4 is not an open implementation question**: RFC 069 §1.1 rejects a digest a reader can compare only against a number we publish, and a digest served by the channel that serves the binary has exactly that defect, so the record goes in the released `CHANGELOG.md` entry, inside the artifact RFC 028's anchor covers. Measured 2026-12-14, because this project has two artifacts whose digests are routinely confused: the anchored `git archive` tarball **does** carry `CHANGELOG.md` and the published `.crate` does **not**. Item 3 is split by what each assertion can read — three tracked-bytes checks that can run in `check`, and the rebuild comparison, which needs a container and belongs in the dispatch-only workflow. §2.2 states the limit plainly rather than papering it over: no gate can assert *this binary is what that source becomes* from tracked bytes, which is weaker than RFC 066's position on source digests and is the debt RFC 069 §6 said this RFC inherits. **S2 and S3 may not land before the first release that distributes a binary**, because a shape check for a block no release carries examines nothing — the defect `0.27.0` shipped twice. **S1, the twice-named-toolchain assertion, is the only part that asserts something today** and §4 states its cost against Consequence 1 rather than assuming it is worth paying. §5.1 records why the `Governing scoping` field names no phase numeral. **Not authorized**: §7 is what the owner is asked to decide. |
 
 ## Accepted RFCs
 

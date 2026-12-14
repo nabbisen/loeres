@@ -107,6 +107,22 @@ What the tree has gained, for the record:
   naming amendments.** Measured: **18** of the **35** amended RFCs have an index cell that does not
   name every amendment, counting ranges and lists, and `rfcs/README.md` defines no Notes column — so
   RFC 069's cell is made internally consistent, not compliant with a convention that does not exist.
+- **RFC 070 is drafted and proposed, and it finds that item 4 was never an open question.**
+  RFC 069 §4 calls the place for a recorded binary digest *"an implementation question"*, but §1.1
+  of the same RFC rejects a digest a reader *"could compare only against a number we publish"* — and
+  a digest served by the channel that serves the binary has exactly that defect, since a channel
+  able to substitute the artifact can substitute the number beside it. So the record goes in the
+  released `CHANGELOG.md` entry, inside the artifact RFC 028's anchor covers. **The argument was
+  measured, not assumed**, because this project has two artifacts whose digests are routinely
+  confused: the anchored `git archive` tarball carries `CHANGELOG.md` and the published `.crate`
+  does not. Item 3 is split by what each assertion can read — three tracked-bytes checks that can
+  run in `check`, and the rebuild comparison, which needs a container and stays in the dispatch-only
+  workflow. §2.2 states the limit rather than papering over it: no gate asserts *this binary is what
+  that source becomes* from tracked bytes, which is weaker than RFC 066's position on source digests
+  and is the debt RFC 069 §6 said this RFC inherits. **S2 and S3 may not land before the first
+  release that distributes a binary**, because a shape check for a block no release carries examines
+  nothing. **Not authorized**: §7 states what the owner is asked to decide, and §4 argues the only
+  buildable-today slice against its own cost rather than assuming it is worth paying.
 
 ## [0.30.2] — 2026-12-12 — What you can verify with nothing but a download
 
