@@ -161,6 +161,20 @@ What the tree has gained, for the record:
   compiler withholds fixes, which is about `rust-toolchain.toml`, and item 1 is answered by *not*
   pinning it. The obligation outlived its premise, which is the near relative of the three stale
   claims corrected earlier this cycle.
+- **Review 178's finding is closed: the anchor list's absence claim is now a measurement.** The
+  real-file test asserts that the raw count of the recorded `rustc` version in
+  `.github/workflows/reproducibility.yml` equals the number of anchored sites the scan examined, so
+  a version literal sitting outside every anchor can no longer pass unseen. The two assertions are
+  sound only together and that is deliberate: an unanchored occurrence raises the raw count alone,
+  a disagreeing anchored site lowers it by one, and a file carrying both at once keeps the counts
+  equal — which `findings.is_empty()`, directly above, catches. **The detector was proved to fire on
+  the real gate rather than from the report**, because the implementer's own proof was a scratch
+  test they then removed and a removed test cannot be verified: appending
+  `# this recipe is pinned to 1.100.1` took the file from 11 occurrences to 12 and the test failed
+  at real exit `101` with its own message, after which the file's SHA-256 was checked back against
+  `git show HEAD:`'s. One limit is stated rather than filed — the assertion lives in the suite, not
+  in `check`, which is inherent to the closure review 178 asked for, and `.github/workflows/ci.yml`
+  runs both on every push. Reviewed at architect review 179, **Go**, no new finding.
 
 ## [0.30.2] — 2026-12-12 — What you can verify with nothing but a download
 
