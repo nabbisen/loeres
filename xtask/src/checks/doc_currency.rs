@@ -3963,19 +3963,20 @@ mod tests {
     use super::published_identity;
     use super::{
         BTreeSet, DOCUMENTATION_CONVENTION_CITATIONS, DeferralRow, DestinationPhase,
-        REPRODUCIBILITY_WORKFLOW_IMAGE, REPRODUCIBILITY_WORKFLOW_PATH, changelog_marks_released,
-        check_fenced_block_claim, citation_findings, current_before_historical,
-        deferral_register_rows, deferral_rows_confirmed_for_cycle, governing_scoping_field,
-        governing_scoping_findings, governing_scoping_phase_numerals, implemented_scope_at,
-        import_model_findings, index_status_matches, is_under_rfcs_done, major_minor,
-        newest_published_version, numbered_rfc_file, paragraph_states_newest_published,
-        parse_changelog_release_status, parse_d_id, parse_design_freeze, parse_destination_phases,
-        parse_ordinary_apex_currency, phase_numeral_sequence_findings, phase_reference_findings,
-        phase_rfc_findings, phase_state_findings, read_required, readme_requirement_findings,
-        release_table_findings, render_scope, reproducibility_workflow_pin_findings,
-        retired_conditional_prose_in, roadmap_points_forward_findings,
-        scope_document_named_row_ids, stale_phrases_in, suitability_claim_docs,
-        suitability_claim_findings_in, table_cell_findings_under, table_findings_in,
+        REPRODUCIBILITY_WORKFLOW_IMAGE, REPRODUCIBILITY_WORKFLOW_PATH,
+        REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION, changelog_marks_released, check_fenced_block_claim,
+        citation_findings, current_before_historical, deferral_register_rows,
+        deferral_rows_confirmed_for_cycle, governing_scoping_field, governing_scoping_findings,
+        governing_scoping_phase_numerals, implemented_scope_at, import_model_findings,
+        index_status_matches, is_under_rfcs_done, major_minor, newest_published_version,
+        numbered_rfc_file, paragraph_states_newest_published, parse_changelog_release_status,
+        parse_d_id, parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
+        phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
+        phase_state_findings, read_required, readme_requirement_findings, release_table_findings,
+        render_scope, reproducibility_workflow_pin_findings, retired_conditional_prose_in,
+        roadmap_points_forward_findings, scope_document_named_row_ids, stale_phrases_in,
+        suitability_claim_docs, suitability_claim_findings_in, table_cell_findings_under,
+        table_findings_in,
     };
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -6349,6 +6350,15 @@ mod tests {
 
     /// RFC 070 §4 / S1 proof 2: the real file examines exactly 11 rustc-version
     /// sites and 3 image sites (handoff-5 §1's pre-measured facts) and is clean.
+    ///
+    /// Architect review 178 §2: the anchor list is an absence claim ("no
+    /// rustc-version literal appears outside an anchored site") that nothing
+    /// searched for. The closing assertion below turns that claim into a
+    /// measurement: the raw count of the recorded literal in the file text
+    /// must equal the anchored count. An unanchored occurrence (e.g. a
+    /// `# ... 1.100.1 ...` comment with no anchor phrase before it) would
+    /// raise the raw count without raising `version_sites`, and this
+    /// assertion would fail where the anchored scan alone stays silent.
     #[test]
     fn reproducibility_workflow_pin_findings_examines_eleven_and_three_on_the_real_file_and_is_clean()
      {
@@ -6360,6 +6370,14 @@ mod tests {
         );
         assert_eq!(image_sites, 3, "expected handoff-5 §1's pre-measured count");
         assert!(findings.is_empty(), "{findings:?}");
+        assert_eq!(
+            source
+                .matches(REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION)
+                .count(),
+            version_sites,
+            "a literal occurrence of {REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION:?} exists outside \
+             every anchored site the scan examined"
+        );
     }
 
     /// RFC 070 §4 / S1 proof 1(a): one version literal changed, on a copy of
