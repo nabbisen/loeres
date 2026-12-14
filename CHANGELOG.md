@@ -79,6 +79,14 @@ What the tree has gained, for the record:
   document after RFC 068 item A shipped, which fired and was discharged at that document's §4 — and
   now names D2's live `event:`. This is the defect class the deferral register's own preamble was
   written against: a note outliving the item it describes.
+- **RFC 069 §4 item 1 is answered, and its stated trade-off is dissolved rather than decided.** The
+  item asks whose toolchain is pinned and warns that pinning the repository's *"would change every
+  contributor's build"*. The container pins only the release build's, by image digest, so
+  `rust-toolchain.toml` keeps floating and no contributor is affected. Measured rather than assumed:
+  the image resolves `1.100.1` with **no network at all**, and every toolchain download in the CI
+  run belongs to a host step, not the container. The mechanism introduces one checkable hazard —
+  the toolchain is named twice, by digest and by `RUSTUP_TOOLCHAIN`, and a bump to one without the
+  other would look pinned and not be — which is recorded for item 3's gate to assert.
 - **A gate could not express an amended Accepted RFC, and now can.** `parse_design_freeze` required
   an `accepted/` RFC's status to be exactly `Accepted (design frozen YYYY-MM-DD)`, while
   `unaccounted_amendments` required that same line to name every amendment ordinal; both could not

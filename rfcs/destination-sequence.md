@@ -136,10 +136,13 @@ does reproduce — byte-identical from a CI runner under `docker` and a developm
 into the build. RFC 069's Amendments 1, 2 and 3 carry those three results in order.
 
 **`deferred` is the accurate state, and for a different reason than before.** The phase is no longer
-waiting on evidence; it is waiting on work and on a decision. RFC 069 §4 item 3 — a gate asserting
-that the identity binds to the recorded digest — and item 4 — a reader-findable place for that
-digest — are both unbuilt, and whether this project distributes binaries at all is a scope question
-the owner authorizes. A channel does not exist because a recipe reproduces. Controlled as **D1** in
+waiting on evidence; it is waiting on work and on a decision. **§4 item 1 is answered**: the
+toolchain pinned is *only the release build's*, by the image digest rather than by
+`rust-toolchain.toml`, so the repository's `channel = "stable"` keeps floating and no contributor's
+build changes — the trade-off item 1 states is dissolved rather than decided, and the toolchain was
+measured to come from the image, resolving with no network at all. **Items 3 and 4 are unbuilt**: a
+gate asserting that the identity binds to the recorded digest, and a reader-findable place for that
+digest. Whether this project distributes binaries at all is a scope question the owner authorizes. A channel does not exist because a recipe reproduces. Controlled as **D1** in
 `rfcs/deferral-register.md`, whose `condition:` trigger fired on the third measurement and whose
 replacement trigger is the next scope document.
 

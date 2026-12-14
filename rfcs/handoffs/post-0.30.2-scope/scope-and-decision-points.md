@@ -577,3 +577,47 @@ designed for; it is why the two runtimes agree.
 cost statement was wrong, and the amendment that carries the result is where that correction
 belongs. D1's `condition:` trigger has fired and the row is rewritten, not retired — the condition
 was about a recipe and the item is a channel.
+
+### 13.6 RFC 069 §4 item 1 is answerable now, and the trade-off it states is gone
+
+**§4 item 1 reads**, verbatim: *"the implementation RFC must decide **whose** toolchain is pinned:
+the repository's, or only the release build's. **Pinning the repository's would change every
+contributor's build**, which is a P5 question about a different audience than this RFC's."*
+
+**That trade-off was real when written and the container dissolves it.** The release build's
+toolchain is pinned by the **image digest**, not by a version string in `rust-toolchain.toml`, so
+the repository's `channel = "stable"` can keep floating and **no contributor's build changes**. The
+two audiences are separated by the mechanism rather than balanced against each other, which is what
+P4 asks for — the right mechanism, not the one that happens to pass.
+
+**Measured, not assumed, because the claim depends on where the toolchain comes from.** If rustup
+fetched it at build time, the pin would be a network fetch wearing an image's clothes:
+
+- Locally, `podman run --network=none -e RUSTUP_TOOLCHAIN=1.100.1 <image> rustc --version` prints
+  `rustc 1.100.1 (20ddd0171 2026-11-25)`. **With no network at all**, so the toolchain is in the
+  image.
+- In run `49180534586`, every `info: syncing channel` and `info: downloading` line belongs to a
+  **host** step — `dtolnay/rust-toolchain` and `rustup target add` — and **none to the container
+  step.** Checked by reading the step prefix rather than the message: the first grep stripped it
+  and reported three downloads, which would have been a false alarm against the container.
+
+### 13.6.1 The hazard the mechanism introduces, which is checkable
+
+**The recipe names the toolchain twice**: implicitly by the image digest, and explicitly by
+`RUSTUP_TOOLCHAIN=1.100.1`, which is required because `rust-toolchain.toml` is still read inside
+the container. **If a future bump changes the digest and not the override**, rustup would sync from
+the network inside the container, and the recipe would look pinned, pass, and not be pinned — the
+same shape as handoff 4's first trap, one level up.
+
+**This belongs to §4 item 3's gate rather than to prose.** A gate that asserts the identity against
+the recorded digest can assert, in the same pass, that the `RUSTUP_TOOLCHAIN` named in the workflow
+equals the version the pinned image actually reports. Recording it here so the implementation RFC
+inherits a named hazard instead of rediscovering it.
+
+### 13.6.2 A correction to my own Phase V paragraph, one commit old
+
+`rfcs/destination-sequence.md`'s new Phase V text names *"§4 item 3 … and item 4 … are both
+unbuilt"* and **silently omits item 1**. At the time I wrote it, item 1 was neither built nor
+addressed, so the omission understated the obligations by one. It is corrected in the same commit
+as this section: item 1 is now named, with its decision recorded as *only the release build's* and
+the evidence above cited, rather than dropped.
