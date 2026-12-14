@@ -1,10 +1,13 @@
 # RFC 070 - Where A Binary Digest Lives, And What Asserts It
 
-**Status.** Proposed (drafted 2026-12-14).
+**Status.** Accepted (design frozen 2026-12-14). Amendment 1 was made while Accepted, under
+RFC 000's in-place-amendment rule.
 
-**Design approval.** **Not yet given.** The project owner authorized *drafting* this RFC on
-2026-12-14 ("Yes."), in answer to the architect's question whether to draft the implementation RFC
-for RFC 069 §4 items 4 and 3. Scope approval is pending and nothing here is authorized to be built.
+**Design approval.** Project owner authorized this scope on 2026-12-14 ("Yes. Authorized."), on
+§7's two questions: **§1's decision on item 4** — the released `CHANGELOG.md` entry, on the anchor
+argument — and **S1**, the twice-named-toolchain assertion, authorized on its own with the cost §4
+states on the record. §7 records what was decided. **S2 and S3 remain unauthorized** and stay gated
+on the channel decision, which is D1's and the owner's.
 
 **Author tier.** `architect`.
 
@@ -13,6 +16,42 @@ for RFC 069 §4 items 4 and 3. Scope approval is pending and nothing here is aut
 *"**A place for the recorded digest that a reader finds without being told.**"* Both are carried by
 deferral **D1** of `rfcs/deferral-register.md`, whose remaining item after 2026-12-14 is exactly
 these two plus the channel decision. This field deliberately names no phase numeral; §5.1 says why.
+
+## 0.1 Amendment 1 — the hazard is eleven sites, not two (2026-12-14)
+
+**Made while Accepted, under RFC 000's in-place-amendment rule, before any implementation handoff,
+on a measurement of the file S1 reads.**
+
+**§2.1 and §4 describe the hazard as the toolchain being "named twice".** That figure came from
+`rfcs/handoffs/post-0.30.2-scope/scope-and-decision-points.md` §13.6.1 and was carried forward
+without re-measuring the file. Measured 2026-12-14 on `.github/workflows/reproducibility.yml`:
+
+| site class | occurrences |
+| --- | --- |
+| the literal `1.100.1`, whole file | **11** |
+| of those, inside the container block | 3 |
+| of those, host-side — the `dtolnay/rust-toolchain` pin at `:26` and the `+1.100.1` invocations the gnu and musl blocks run under | 8 |
+| the image digest `rust@sha256:6a8589f7…`, as exactly one distinct value | 3 |
+| tag-form image references such as `rust:1.100.1-slim` | **0** |
+
+**So asserting `RUSTUP_TOOLCHAIN` alone would leave ten sites unasserted**, including the host pin
+that the gnu and musl recipes run under. Those two recipes' recorded *failures* are claims about a
+particular `rustc`; a drift there changes what the file records while every assertion still passes.
+
+**S1's specification is widened accordingly.** One recorded-version constant, and **every**
+`rustc`-version literal in that file equals it. One image-digest constant, and every image reference
+equals it **and is a digest, never a tag** — the zero above is the current state and is worth
+holding, because a tag is the one form that looks pinned and silently is not.
+
+**What this does not change.** §7.1 stands unaltered: no container is run, and the guarantee remains
+agreement between tracked sites. Widening the site set strengthens that guarantee from *no
+single-site edit can pass* to *no edit that leaves the file internally inconsistent can pass*, which
+is the property actually wanted and the one §7.1's wording should be read against.
+
+**Why this is recorded rather than quietly corrected.** Reusing a count measured for one predicate
+under a different one is a recorded error class of this project's, and the figure reached an
+Accepted RFC before it was re-measured. Correcting it silently would leave the next reader with no
+reason to re-measure the next such figure.
 
 ## 0. What this RFC decides, and what it deliberately does not
 
@@ -209,13 +248,25 @@ lands**, and not before, because until then there is no constant for it to contr
 binaries, S1 guards a workflow nobody dispatches. That is the strongest argument against it and it
 is not answered here, because answering it requires the channel decision.
 
-## 7. What the owner is asked to decide
+## 7. The owner's decisions — 2026-12-14
 
-1. **Authorize §1's decision on item 4** — the released `CHANGELOG.md` entry, on the anchor
-   argument. *Cost of yes:* the format is fixed and any future channel inherits it.
-   *Cost of no:* item 4 reopens at every scope document, as it has at this one.
-2. **Authorize or decline S1 on its own** — the twice-named-toolchain assertion. *Cost of yes:*
-   about ten lines of `xtask`, one constant and one register row, for a maintainer-only hazard.
-   *Cost of no:* §13.6.1 stays prose, and the pin holds only while someone remembers it.
-3. **S2 and S3 are not requested.** They stay gated on the channel decision, which remains D1's and
-   the owner's.
+1. **§1's decision on item 4 is authorized.** The recorded binary digest lives in the released
+   `CHANGELOG.md` entry, on §1's anchor argument. The format is fixed and any future channel
+   inherits it; the cost accepted is §1.2's — a reader holding only the binary must fetch the
+   source tarball to find the digest, and §5 mitigates that with a pointer rather than a copy.
+2. **S1 is authorized on its own**, with §4's cost on the record rather than hidden: its only reader
+   is whoever edits a dispatch-only workflow, which Consequence 1 ranks below anything a user can
+   meet by typing a command. It is authorized because it is the only part of item 3 that asserts
+   something real before a channel exists, and because the alternative leaves §13.6.1 as prose.
+3. **S2 and S3 are not authorized.** They stay gated on the channel decision, which remains D1's and
+   the owner's. §3 states why they may not land before the release that would need them.
+
+### 7.1 What S1's authorization does not settle
+
+**S1 does not verify the image's contents, and must not be described as though it does.** No step in
+`cargo xtask check` runs a container. What the constant buys is that the toolchain is named in
+**three** tracked places where it was named in two — the image digest, `RUSTUP_TOOLCHAIN`, and the
+constant — and nothing relates the first to a version until the constant exists. The assertion is
+therefore *agreement between tracked sites*, and its guarantee is exact: **no single-site edit can
+pass.** An editor who changes all three to a consistent wrong set defeats it, which is the residue
+RFC 000 condition (4) places in the architect's recorded review rather than in a mechanism.

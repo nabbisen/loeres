@@ -123,6 +123,21 @@ What the tree has gained, for the record:
   release that distributes a binary**, because a shape check for a block no release carries examines
   nothing. **Not authorized**: §7 states what the owner is asked to decide, and §4 argues the only
   buildable-today slice against its own cost rather than assuming it is worth paying.
+- **RFC 070 is authorized, and amended before any implementation on a measurement of its own
+  target.** The owner authorized §1's decision on item 4 — the recorded binary digest lives in the
+  released `CHANGELOG.md` entry, inside the artifact RFC 028's anchor covers — and **S1** on its
+  own, with §4's cost on the record. §7.1 states exactly what S1 buys: the toolchain becomes named
+  in **three** tracked places where it was named in two, so **no single-site edit can pass**; and
+  what it does not buy, since no step in `check` runs a container and the image's contents are
+  therefore not verified. **Amendment 1 widens S1 before the handoff**: §4 described the hazard as
+  the toolchain being named *twice*, a figure carried forward from scope §13.6.1 without
+  re-measuring the file. Measured — the literal `1.100.1` occurs **11** times in
+  `.github/workflows/reproducibility.yml`, 3 in the container block and 8 host-side including the
+  `dtolnay/rust-toolchain` pin the gnu and musl recipes run under, and the image digest occurs 3
+  times as one distinct value with **0** tag-form references. Asserting `RUSTUP_TOOLCHAIN` alone
+  would have left ten sites unasserted, and the gnu and musl blocks' recorded *failures* are claims
+  about a particular `rustc`. S1 now covers every version literal and every image reference in that
+  file. **S2 and S3 stay unauthorized**, gated on the channel decision.
 
 ## [0.30.2] — 2026-12-12 — What you can verify with nothing but a download
 
