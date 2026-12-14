@@ -1,13 +1,15 @@
 # RFC 071 - A Door That Refuses What It Cannot Solve
 
-**Status.** Proposed (2026-12-14).
+**Status.** Accepted (design frozen 2026-12-14).
 
 **Design approval.** The **scope** was authorized on 2026-12-14 ("Yes. Proceed.") at
 `rfcs/handoffs/release-0.31.0/scope-and-decision-points.md` §8 decision 1, together with the shape
 — option 1 of that document's §3.1: both checks, refusal as exit `3`, the chapter stating it, and a
-gate asserting the chapter against the door's own strings. **This RFC is not yet frozen.** §7.1 and
-§7.2 decide the two design questions that are the architect's; §7.3 carries the one that is the
-owner's — whether RFC 047 §2.2 gains a sentence binding every future front door.
+gate asserting the chapter against the door's own strings. The **design** was frozen on 2026-12-14
+("Yes."), answering the one question this RFC forwarded: §7.3's, which the owner decided in favour
+of the amendment. RFC 047 §2.2 therefore gains **Amendment 3**, binding every front door to check
+both preconditions, and it lands in the **same commit as S1** — not before, not after (§7.3).
+§7.1 and §7.2 record the two design questions that were the architect's and were decided here.
 
 **Author tier.** `architect`.
 
@@ -28,7 +30,9 @@ what would change if the owner prefers the phase cited instead.
 
 **Decides.** That the command-line door refuses a problem whose `Q` it cannot solve, using the two
 checks `loeres` already exports, with the refusal named in the chapter and asserted by a gate. And
-one correction to a published crate's API documentation, found while writing this RFC.
+one correction to a published crate's API documentation, found while writing this RFC. And — the
+owner's decision of 2026-12-14, §7.3 — that RFC 047 §2.2 states the obligation for **every** front
+door and not only this one.
 
 **Does not decide.** Anything about the library callers of `loeres`, `loeres-cluster` or
 `loeres-device`. Their preconditions stay opt-in exactly as RFC 047 §2.2 says: a caller who does
@@ -37,6 +41,38 @@ distinction for `suggested_step_scale` — so this RFC changes what the door ask
 about what anyone else gets.
 
 **Does not decide a `[config]` key or a flag to skip the checks.** §3.1 rejects it.
+
+## 0.1 Amendment 1 (2026-12-14)
+
+**Defect.** §3's fourth assertion row reads *"the three `psd-singular` fixtures still pass end to
+end | the real binary | the regression §2.3 names"*. **The binary cannot read those files.** They
+are corpus fixtures, and `crates/loeres-cli/src/read.rs:153-157` refuses an unknown top-level key
+with *"remove `[expected]`, `fixture_id`, `fixture_contract` and `conformance_groups`"* — a refusal
+`docs/src/cli.md` §6 states as deliberate. So the row names evidence that cannot be produced, and
+the reading that would make it producible — the `conformance` gate — cannot regress from an
+`loeres-cli`-only slice, which makes it vacuous in a table whose third column exists to say why
+each row is not. **Change.** §3's fourth row is struck and restated in place. **Reason.** Found
+while writing the implementation handoff, hours after the freeze. A handoff that transcribed the
+row would have bought a proof that passes without testing the door, which is the defect class
+`a-detector-proved-to-fire-can-have-the-wrong-scope` names: evidence whose scope does not reach the
+thing it is evidence about.
+
+### A1.1 What replaces it, and the matrix to use
+
+The accept-side proof is a **door file**, hand-written, carrying a `Q` that is singular and
+positive semidefinite. The corpus already fixes the matrix worth using and states why:
+`conformance/smoke/qp-linear-2d-psd-singular-discriminator-001.toml` carries
+`Q = [[1,1],[1,1]]`, eigenvalues `2` and `0`, whose exact second `LDLᵗ` pivot is `0` in binary —
+*"the discriminator between definiteness and semidefiniteness: a strict `> 0` pivot test rejects
+this matrix, `require_positive_semidefinite`'s `d >= -tolerance` predicate accepts it."* A door
+file with that `Q` in `quadratic` is the narrowest accept-side case there is, and it is the one a
+wrong tolerance breaks first.
+
+### A1.2 Scope of this amendment
+
+§3's fourth row only. No assertion is added or removed, the slices are unchanged, and §2.3's
+statement of the regression — which named the fixtures as *the class*, correctly — is untouched.
+This RFC remains **Accepted (design frozen 2026-12-14)**.
 
 ## 1. The defect, measured
 
@@ -163,7 +199,7 @@ reads.
 | `docs/src/cli.md` contains both refusal detail strings verbatim | tracked bytes | the chapter cannot describe a refusal the binary does not emit, nor omit one it does |
 | the chapter's status-`3` row still names the two refusals' class | tracked bytes | a reader who meets exit `3` must find it in the table |
 | each precondition has a door-level test that refuses, and one that accepts | the real binary | a check proved to fire; §2.3's accept-side is half the proof |
-| the three `psd-singular` fixtures still pass end to end | the real binary | the regression §2.3 names |
+| ~~the three `psd-singular` fixtures still pass end to end~~ **restated, see `## 0.1 Amendment 1`:** a door file carrying `Q = [[1,1],[1,1]]` is **accepted** and solved | the real binary | a corpus fixture is not a door file, so only a door file tests the door's tolerance |
 
 **The first two follow `check_identity_reader_commands_documented`'s precedent** (RFC 068 S1): the
 strings live as `pub const` in `loeres-cli`, and `doc_currency` compares the chapter against the
@@ -191,6 +227,10 @@ RFC 047 §2.2 puts the opt-in.
 chapter and the `doc_currency` assertions. **Property F is satisfied by construction**: nothing
 reaches `loeres`, `loeres-backend-static` or `loeres-device`.
 
+**S1's commit also carries RFC 047 Amendment 3**, whose text §7.3.1 fixes verbatim. It is not a
+separate slice because it must not be separately committable: §7.3.1 states why either order of two
+commits leaves one document false for the length of the gap.
+
 **S2 — one published API-documentation claim is false and is corrected.** Found while writing §2.
 `crates/loeres/src/access/matrix.rs:159` describes `require_positive_semidefinite` as *"`O(n²)`
 `LDLᵗ` with symmetric diagonal pivoting"*. The body at `:266-324` is `for k in 0..n` containing
@@ -217,7 +257,8 @@ there. It is the reason the release is a minor rather than a patch.
 
 **`O(n³)` on a path that had none.** The solve itself is `O(n²)` per iteration with a default cap of
 5 000 iterations, so for any `n` a person writes by hand in TOML the check is not the cost. Stated
-rather than measured, and §7 question 3 asks whether the owner wants it measured before the freeze.
+rather than measured, and §7.2 decides — against measuring it before the freeze, with the reasoning
+and the admission that it is reasoning stated there.
 
 **The checks could refuse something they should accept.** §2.3. The mitigation is the accept-side
 proof, not the refuse-side one.
@@ -230,11 +271,13 @@ proof, not the refuse-side one.
 - `crates/loeres-cli/README.md` — the same paragraph, same reason.
 - `CHANGELOG.md` — the entry this cycle becomes, with the exit-status change stated where a reader
   upgrading will meet it.
-- `rfcs/README.md` — the index row, and the `## Proposed RFCs` table while this RFC sits there.
-- **Not** `rfcs/accepted/047-the-state-worth-aiming-at.md`. Its §2.2 says the checks are *"checkable
-  on request… and neither checked by default"*, which stays true of the library. After S1 the
-  sentence is still true and the door is no longer relying on the reader to make a request it never
-  offered. Whether §2.2 should additionally say what the **door** does is §7 question 2.
+- `rfcs/README.md` — the index row, moved from `## Proposed RFCs` to the Accepted table at the
+  freeze, 2026-12-14.
+- `rfcs/accepted/047-the-state-worth-aiming-at.md` — **Amendment 3**, authorized 2026-12-14 and
+  specified by §7.3. Its §2.2's existing clause is **not** struck: *"checkable on request… and
+  neither checked by default"* stays true of the library, and that is what Amendments 1 and 2 were
+  for. Amendment 3 **adds** a sentence, binding a front door rather than a library caller. It lands
+  in the same commit as S1.
 
 ### 6.1 The six-RFC pin, and what the header's citation costs
 
@@ -243,14 +286,15 @@ the cut — when this RFC moves to `rfcs/done/` — `governing_scoping_findings`
 RFCs and the real-tree test's `assert_eq!(examined, 6)` would fail, in the test suite rather than in
 `cargo xtask check`. That is by design: the test's own comment says *"the pin moving with the tree
 is the point."* The field as written moves nothing. **This is a decision and not an omission**, and
-§7 question 1 puts it to the owner, because the alternative — cite Phase III and update the pin to
-seven at the cut — is defensible and costs one assertion.
+§7.1 records the decision and the alternative it rejected — cite Phase III and update the pin to
+seven at the cut, which is defensible and costs one assertion.
 
-## 7. What this RFC decides itself, and the one question that is the owner's
+## 7. The three design questions, all three now answered
 
 **Two of the three questions this section first carried were mine to answer, not to forward.** They
 are a citation convention and a measurement judgement, both with precedent in the tree. Forwarding
-them would have repeated, one level down, the error the `0.31.0` scope's §0 records.
+them would have repeated, one level down, the error the `0.31.0` scope's §0 records. The third was
+the owner's and was answered on 2026-12-14, which is what froze this RFC.
 
 ### 7.1 Decided — the governing citation stays as the header writes it
 
@@ -284,7 +328,7 @@ check is affordable at their `n` — so the cost is disclosed where the decision
 asserted to be small here. If a user ever reports the check dominating, that is an `event:` worth a
 row, and it would arrive with a real `n` attached rather than a guess.
 
-### 7.3 The owner's question — whether RFC 047 §2.2 gains a sentence about the door
+### 7.3 Decided by the owner — RFC 047 §2.2 gains a sentence about the door
 
 §2.2 currently describes the two checks from the library's side only: *"each checkable on request…
 and neither checked by default."* After S1 that stays true of the library and the door no longer
@@ -309,3 +353,40 @@ that this RFC exists in `rfcs/done/` for someone to find.
 discipline `rfcs/handoffs/psd-precondition/scope-and-decision-points.md` §4 item 3 established,
 where amending early would have described a check that did not exist and amending late would have
 left a true sentence reading as false.
+
+#### 7.3.1 Authorized, 2026-12-14 — and the sentence, verbatim
+
+The owner answered **"Yes."** RFC 047 therefore gains **Amendment 3**, and the sentence below is
+**normative text and therefore design**, which is why it is written here rather than described. An
+implementer transcribes it; nobody paraphrases it. This project has already paid once for a handoff
+whose prose was transcribed into a fixture header and became false there.
+
+**What `## 2.2` gains**, as a new paragraph immediately after the block quote and before the
+`Q` is a general `n × n` matrix paragraph:
+
+> **A front door checks both.** The clause above scopes the library, whose caller can make the
+> request. A front door's audience cannot: a user who writes a problem file has no place to ask.
+> So every front door — the command-line door, and any later one — establishes symmetry and
+> positive semidefiniteness before it solves, and refuses a problem that fails either rather than
+> answering it. The library's default is unchanged by this; a door is not a default.
+
+**What Amendment 3 does not do.** It strikes nothing. Amendments 1 and 2 were repairs, and each
+struck a sentence that had gone false; this one adds an obligation that was never stated. The
+problem class does not change, no property is restated, no anti-goal is touched, and no other
+RFC 047 section is edited. §2.2's existing *"neither checked by default"* stays exactly as
+Amendment 2 left it, and the new paragraph says so in its own last clause so that the two cannot be
+read as contradicting each other.
+
+**Why it is in S1's commit and not this one.** Until the door checks, the sentence describes a door
+that does not exist, and RFC 047 is `rfcs/accepted/` and current-facing: property **G** turns
+property **B** on this project's own documents, which is exactly what Amendments 1 and 2 were for.
+Landing it early would put a false present-tense claim in the document whose own rule forbids them.
+Landing it late would leave §2.2 silent about a door that had already started refusing. The
+discipline is `rfcs/handoffs/psd-precondition/scope-and-decision-points.md` §4 item 3, applied to
+this project before, in RFC 061 S4.
+
+**What this costs, restated now that it is owed rather than proposed.** Every future door inherits
+the obligation, and property **G** subjects the claim to a gate — so a second door is now a door
+plus two checks plus the assertions of §3, and the cost is paid at design time rather than
+discovered. That is the trade the owner authorized, and §3.1's rejected flag is its other half:
+there is no door-shaped way to opt out, by design.

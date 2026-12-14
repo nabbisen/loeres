@@ -514,6 +514,14 @@ is withdrawn in days may mislead more than it informs; I weigh it lower, not at 
 6. **Interim disclosure.** `docs/src/cli.md` §6 and `crates/loeres-cli/README.md` now state that
    the door checks neither precondition.
 
+**A seventh decision, later the same day.** RFC 071's §7.3 — the one design question that was the
+owner's rather than the architect's — was authorized ("Yes."): RFC 047 §2.2 gains **Amendment 3**,
+binding every front door to establish both preconditions before it solves. That answer froze
+RFC 071, which moved to `rfcs/accepted/` with its row moved in `rfcs/README.md`, and the
+implementation handoff is at `rfcs/handoffs/release-0.31.0/implementation-handoff.md`. The
+amendment's text is fixed verbatim at RFC 071 §7.3.1 and lands in S1's own commit; the version
+slice rides with the same commit, because S1 is the slice that breaks a caller.
+
 ### 9.1 What the disclosure says, after a claim of mine was falsified before it shipped
 
 The first draft of the `docs/src/cli.md` paragraph offered the reader a test: *"solve the same file

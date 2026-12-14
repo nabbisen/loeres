@@ -70,16 +70,38 @@ What the tree has gained, for the record:
   `docs/src/cli.md` §6 and `crates/loeres-cli/README.md`, and refused by RFC 071 in the next
   release.** The interim disclosure states what the door itself can and cannot tell a reader, and
   deliberately does not claim that a stable answer proves anything.
-- **RFC 071 is proposed, and writing it found a false claim in a published crate's API
+- **RFC 071 was written this cycle, and writing it found a false claim in a published crate's API
   documentation.** `crates/loeres/src/access/matrix.rs:159` describes
   `require_positive_semidefinite` as *"`O(n²)` `LDLᵗ`"*; its body is `for k` containing `for i`
   containing `for j`, which is **`O(n³)`** time — `n*n` is its *space*. The figure was carried from
   the sibling line `:100`, where `O(n²)` is correct because `require_symmetric`'s body is a double
   loop. It renders into the API reference a library caller reads when deciding whether the check is
   affordable, and it understates the cost by a factor of `n`. Scheduled as that RFC's **S2**, not
-  fixed in passing: the RFC is `Proposed` and its slices are not authorized until the design is
-  frozen. The complexity is also why §7.2 declines to add a benchmark pin — a caller who reads the
+  fixed in passing: a false claim in a published crate's documentation is what property **B**
+  exists for, and it earns a line of its own rather than a sentence inside someone else's slice.
+  The complexity is also why §7.2 declines to add a benchmark pin — a caller who reads the
   corrected figure can decide at their own `n`, which is where the decision belongs.
+- **RFC 071's design is frozen (2026-12-14), and RFC 047 §2.2 gains an obligation it never
+  stated.** The owner authorized **Amendment 3**: every front door establishes symmetry and
+  positive semidefiniteness before it solves, and refuses a problem that fails either. The
+  library's default is untouched — *"neither checked by default"* stays exactly as Amendment 2
+  left it — because the amendment binds a **door**, whose audience has no place to make the
+  request §2.2 offers. It is not a repair, which is why it was the owner's to authorize and not
+  the architect's to make: Amendments 1 and 2 each struck a sentence that had gone false, while
+  this one adds a constraint binding every door this project has not built yet. Its text is
+  fixed verbatim at RFC 071 §7.3.1 and lands in **S1's own commit** — amending earlier would
+  describe a door that does not check, and RFC 047 is the document whose own property **G**
+  forbids a false present-tense claim; amending later would leave §2.2 silent about a door
+  already refusing.
+- **RFC 071 carries an amendment of its own, written hours after it froze.** §3's fourth
+  assertion row required *"the three `psd-singular` fixtures still pass end to end"* against
+  *"the real binary"* — and the binary cannot read those files: they are corpus fixtures, and
+  the door refuses an unknown top-level key by design. The row named evidence that cannot be
+  produced, and the only reading that could produce it — the conformance gate — cannot regress
+  from a `loeres-cli`-only slice, so it was vacuous in a table whose third column exists to say
+  why each row is not. Found while writing the implementation handoff, which is the step that
+  would have transcribed it. Restated as a **door file** carrying `Q = [[1,1],[1,1]]`, the
+  singular-but-PSD matrix the corpus already fixes and explains.
 - **The scoping that found it also records why four previous cycles did not.** All four enumeration
   sources the previous scope ran read this project's governance about itself; none ran the product.
   A fifth source is now permanent: *run the product as a stranger would*. The previous page's
