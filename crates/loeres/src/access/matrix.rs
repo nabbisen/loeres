@@ -156,8 +156,9 @@ fn flat_set<S: BaseScalar>(
 
 /// Refuse an indefinite `Q` and accept a positive semidefinite one, possibly
 /// **singular** (RFC 061 S1) — the other half of §2.2's precondition
-/// [`require_symmetric`] does not check. `O(n²)` `LDLᵗ` with symmetric
-/// diagonal pivoting over a caller-provided `n*n` scratch workspace.
+/// [`require_symmetric`] does not check. `O(n³)` time, `LDLᵗ` with symmetric
+/// diagonal pivoting, over a caller-provided `n*n` scratch workspace —
+/// `O(n²)` space.
 ///
 /// **Pivoting is required, not an optimization**: RFC 061 Amendment 2 A2.3
 /// measured unpivoted `LDLᵗ` leaving pivots 5× to 107× further negative than
