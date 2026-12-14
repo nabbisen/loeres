@@ -16,18 +16,35 @@ from `0.20.2` onward say which of the two hold.
 **Release status:** unreleased
 
 **Nothing in this entry reaches a user, and it is not a release candidate.** The load-bearing
-measurement is a **zero**, not a total, and it is stated that way deliberately: a count of changed
-files goes stale on the next commit, and this entry's earlier count did exactly that twice. Measured
-2026-12-14: **zero** changed files under `crates/`, **zero** under `docs/`, **zero** at the root
-`README.md`. Everything this cycle touched is under `rfcs/`, `xtask/`, `.github/workflows/` or this
+measurement is a **zero**, and a zero needs its base named — which the earlier wording did not do,
+and which is why it was wrong. Measured 2026-12-14 against the post-release bump **`ab85e6d`**, the
+commit that opened this placeholder: `git diff --name-only ab85e6d..HEAD -- crates/ docs/ README.md`
+returns **zero**. Against the `0.30.2` **tag** the same command returns **six**, every one of them
+that bump's own bookkeeping — six files carrying `This tree: 0.30.2 → 0.30.3` and `Last reconciled
+repository release: 0.30.1 → 0.30.2`, plus one release-history row for the release that had just
+shipped: 13 insertions, 12 deletions, no prose and no API. **`crates/` is zero against either
+base**: not one line of any published crate has moved.
+
+Everything else this cycle touched is under `rfcs/`, `xtask/`, `.github/workflows/` or this
 changelog, and **none of those paths ship** — `xtask` is `publish = false`, and a published package
 carries only `Cargo.lock`, `Cargo.toml`, `Cargo.toml.orig`, `.cargo_vcs_info.json`, `LICENSE`,
 `README.md` and `src`. A tag here would publish a page describing documents its readers cannot
 receive.
 
-**The condition for cutting this version** is the first change that reaches a user: a commit
-touching `crates/`, `docs/` or the root `README.md`. Until then the placeholder stays unreleased,
-which is what the post-release bump convention intends it for.
+**The condition for cutting this version** is the first commit **after `ab85e6d`** touching
+`crates/`, `docs/` or the root `README.md`. **Naming that base is load-bearing, and the earlier
+wording omitted it** — which made the condition read as already satisfied from the moment it was
+written, since the bump itself touches six files under `docs/`. A condition met before the cycle's
+first slice gates nothing. Until a commit *after the bump* touches one of those paths, the
+placeholder stays unreleased, which is what the post-release bump convention intends it for.
+
+**And the version is right, which is a separate question from the size of the cycle.**
+`docs/src/development.md` makes the test narrow: a slice that **adds functionality a caller can
+call** or **breaks a caller** bumps the minor, and the *first such slice* does it; a slice that
+"fixes a defect, or only measures or documents" leaves the placeholder standing. Against the
+`0.30.2` tag this cycle is **36 files and 2 791 insertions**, which is large — and every line of it
+is RFCs, `xtask`, one workflow, this changelog, and the bump's own bookkeeping. No caller can
+observe any of it, so `0.31.0` would assert an addition that does not exist.
 
 What the tree has gained, for the record:
 
@@ -175,6 +192,18 @@ What the tree has gained, for the record:
   `git show HEAD:`'s. One limit is stated rather than filed — the assertion lives in the suite, not
   in `check`, which is inherent to the closure review 178 asked for, and `.github/workflows/ci.yml`
   runs both on every push. Reviewed at architect review 179, **Go**, no new finding.
+- **A zero was measured from a base nobody stated, and the owner found it by instinct rather than by
+  reading it.** The owner asked whether this cycle is really a patch. It is, and the version test is
+  narrow and mechanical — but checking the question exposed that this entry's own *"zero changed
+  files under `docs/`"* was false against the `0.30.2` tag, where the figure is **six**. All six are
+  the post-release bump's currency fields and one release-history row, so the conclusion held while
+  the measurement did not. Worse, the cut condition was stated as *"a commit touching `crates/`,
+  `docs/` or the root `README.md`"* with no base, and the bump itself touches six files under
+  `docs/` — so the condition had **already fired before the cycle's first slice** and gated nothing.
+  Both are corrected in the preamble above, with `ab85e6d` named as the base and the command written
+  beside the claim. The pattern is this cycle's fourth: a count restated as an invariant is still
+  wrong if its base is left implicit, and a figure that needs intuition to catch was not doing its
+  job.
 
 ## [0.30.2] — 2026-12-12 — What you can verify with nothing but a download
 
