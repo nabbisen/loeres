@@ -11,7 +11,7 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.31.0] — unreleased
+## [0.31.0] — 2026-12-15 — A door that refuses what it cannot solve
 
 **Release status:** unreleased
 
@@ -62,6 +62,17 @@ What the tree has gained, for the record:
   solve outside the class can stop at a point that is not a minimum **and report it as solved**.
   Neither uses a word the chapter does not define. Recorded because a refusal is the product here,
   not a side effect of it — the sentence is what a stranger gets instead of an answer.
+- **A claim RFC 071 made about this project's own gate was false, and the cut is where it was
+  caught.** Its §6.1 said the `Governing scoping` field *"as written moves nothing"* — meaning the
+  six-RFC coverage pin. It moved it: the first action of the cut, the `git mv` into `rfcs/done/`,
+  took `examined` from `6` to `7` and failed the pin's test. The cause is that the field **did**
+  contain both of the tokens the detector looks for — inside the sentence explaining that it
+  deliberately contained neither, since the extractor reads every line up to the first blank one
+  and a citation field is no place for a paragraph of rationale. The decision itself never
+  changed; what was wrong was a statement about a detector's behaviour, asserted over this
+  project's own text without running the detector that was sitting right there. The field now
+  carries the citation alone, §6.1 carries the explanation and the measurement, and the cut plan's
+  §7.1 is why the test ran before `cargo xtask check` rather than after.
 - **The step the door picks now rests on a precondition it established rather than assumed.**
   `suggested_step_scale`'s bound `1/U ∈ (0, 2/λ_max)` is proved for symmetric positive semidefinite
   `Q` (RFC 064 §3.2), and the new checks run before it.

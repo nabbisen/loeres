@@ -19,14 +19,21 @@ named here rather than discovered during execution.
    `tests/exit_statuses.rs`, and `loeres`'s `access/matrix.rs`. `0.30.2`'s plan declined
    publication because that list was **empty**; it is not empty now, and §5 is therefore a live
    request rather than a paragraph explaining its absence.
-2. **The coverage pin does not move, and that is designed rather than lucky.** RFC 071's
-   `Governing scoping` field deliberately cites **no** phase numeral and **no** path into
-   `rfcs/destination-sequence.md` (RFC 071 §7.1, with the cost accepted at §6.1), so
-   `governing_scoping_phase_numerals` yields nothing for it and
+2. **The coverage pin does not move.** RFC 071's `Governing scoping` field cites **no** phase
+   numeral (RFC 071 §7.1), so `governing_scoping_phase_numerals` yields nothing for it and
    `governing_scoping_findings_examines_exactly_six_rfcs_on_the_real_tree_and_is_clean`
    (`xtask/src/checks/doc_currency.rs:5857`) keeps asserting `examined == 6` after the move. Every
    cut since `0.30.0` has had to rename and re-measure that pin. **This one must not touch it** —
    and step 1 proves that by running the test, not by citing this paragraph.
+
+   **Corrected during execution, 2026-12-15.** This item said the pin not moving was *"designed
+   rather than lucky."* As written it was neither: the field's own explanatory sentence contained
+   both `rfcs/destination-sequence.md` and `Phase III`, `governing_scoping_field` reads every line
+   up to the first blank one, and the pin's test **failed at `examined: 7`** immediately after the
+   `git mv`. The field was shortened to the citation alone and the explanation moved into RFC 071
+   §6.1, which now carries the measurement; the test then passed at six. **The sentence that saved
+   the cut is the last one of this item** — the plan required the test to be run rather than cited,
+   because §7.1 had named exactly this as the first thing that would fire. It fired.
 3. **No version string moves in the cut commit.** The bump to `0.31.0` already rode with RFC 071 S1,
    which is what `docs/src/development.md:400-407` requires of the first slice that breaks a caller.
    `0.30.2`'s plan said the same thing for the opposite reason — there, nothing needed bumping.

@@ -1,6 +1,6 @@
 # RFC 071 - A Door That Refuses What It Cannot Solve
 
-**Status.** Accepted (design frozen 2026-12-14).
+**Status.** Implemented (v0.31.0). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule.
 
 **Design approval.** The **scope** was authorized on 2026-12-14 ("Yes. Proceed.") at
 `rfcs/handoffs/release-0.31.0/scope-and-decision-points.md` §8 decision 1, together with the shape
@@ -17,14 +17,7 @@ both preconditions, and it lands in the **same commit as S1** — not before, no
 door"* — and RFC 047 property **A**, *"a stranger solves **their own** problem without writing Rust
 and without cloning the repository."* The defect is that the door answers problems §2.2 excludes, so
 property A holds only for a stranger whose problem is already inside a class the door never checks.
-**This field deliberately cites no phase and no path into
-`rfcs/destination-sequence.md`**: `governing_scoping_phase_numerals` fires on the conjunction of a
-sequence-file path and a numeral, and the real-tree test
-`governing_scoping_findings_examines_exactly_six_rfcs_on_the_real_tree_and_is_clean` pins the
-examined set at six. Phase III is `shipped` and this RFC repairs the door's contract rather than
-advancing a phase, so RFC 070 §5.1's precedent applies: the governing claim is RFC 047's own
-normative sentence, which is both the stronger citation and the one that moves no pin. §6.1 states
-what would change if the owner prefers the phase cited instead.
+No phase is cited; §6.1 records why, and why the explanation of it cannot live in this field.
 
 ## 0. What this RFC decides, and what it deliberately does not
 
@@ -285,9 +278,28 @@ If the `Governing scoping` field named `rfcs/destination-sequence.md` and a phas
 the cut — when this RFC moves to `rfcs/done/` — `governing_scoping_findings` would examine **seven**
 RFCs and the real-tree test's `assert_eq!(examined, 6)` would fail, in the test suite rather than in
 `cargo xtask check`. That is by design: the test's own comment says *"the pin moving with the tree
-is the point."* The field as written moves nothing. **This is a decision and not an omission**, and
-§7.1 records the decision and the alternative it rejected — cite Phase III and update the pin to
-seven at the cut, which is defensible and costs one assertion.
+is the point."* **This is a decision and not an omission**, and §7.1 records the decision and the
+alternative it rejected — cite Phase III and update the pin to seven at the cut, which is defensible
+and costs one assertion.
+
+**Corrected at the cut, 2026-12-15.** This section said *"the field as written moves nothing."*
+**It moved the pin.** Measured at the cut commit, immediately after the `git mv` into `rfcs/done/`:
+`cargo test -p xtask --bin xtask governing_scoping` → `examined: 7, expected 6`, FAILED.
+
+The cause is that the field as written **did** contain both tokens — in the sentence explaining that
+it deliberately contained neither. `governing_scoping_field` takes every line up to the first blank
+line and joins them, so a paragraph of rationale inside a citation field is read as citation;
+`governing_scoping_phase_numerals` then saw `rfcs/destination-sequence.md` and `Phase III` in the
+same field and did exactly what it is written to do.
+
+**The decision §7.1 recorded is unchanged and was never in doubt** — no phase is cited, and the
+governing claim is RFC 047's own normative sentence. What was wrong is this section's claim about
+the *mechanism*, asserted about the detector's behaviour over this RFC's own text without running
+the detector over it, which took eight seconds at the cut and would have taken eight seconds when
+this was written. The field now carries the citation and nothing else, and this paragraph carries
+the explanation, which is where prose inside a scanned field belongs. `apply-the-new-check-to-the-
+document-that-introduces-it` is the standing lesson; this is its sibling — apply the *existing*
+check to the document that reasons about it.
 
 ## 7. The three design questions, all three now answered
 
