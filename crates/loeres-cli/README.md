@@ -33,6 +33,14 @@ and the six exit statuses are documented in the book's
 [Command-Line Door](https://github.com/nabbisen/loeres/blob/main/docs/src/cli.md)
 chapter.
 
+**One precondition this door does not check.** The problem class requires
+`Q` symmetric and positive semidefinite, and the door verifies neither. A
+`Q` outside that class is solved as written and can be reported as status
+`0` at a point that is not a minimum — a single sign error in
+`quadratic_diag` is enough. Checking `Q` is the caller's until the door
+refuses it; the chapter's *What this door does not do* says what the door
+itself can and cannot tell you.
+
 ## Features
 
 This crate declares no optional features.

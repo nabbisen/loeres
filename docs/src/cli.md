@@ -122,6 +122,19 @@ you want to tell non-convergence apart from a refusal.
 
 ## 6. What this door does not do
 
+- **It does not check that `Q` is symmetric, or that it is positive
+  semidefinite.** The problem class this project solves requires both. The
+  door reads your `Q` as written, and if it is outside that class the solve
+  can stop at a point that satisfies the first-order condition without being
+  a minimum — reported as status `0`, which qualifies what the status `0`
+  row above means. A single sign error in `quadratic_diag`, or a transposed
+  entry in `quadratic`, is enough.
+- **Until it does, verifying `Q` is yours.** Symmetric, and every eigenvalue
+  `≥ 0`. The door itself can give you one hint and no more: solve the same
+  file from two different `initial` vectors. If `x` moves, either your `Q`
+  is outside the class or your problem has more than one minimum, and the
+  door cannot tell those two apart. If `x` does not move, you have learned
+  nothing — an out-of-class `Q` can be stable from every start you try.
 - It does not detect infeasibility as a status. An infeasible polyhedron is
   reported as status `1`, with a `max_constraint_violation` that does not
   shrink as `projection_max_sweeps` is raised.

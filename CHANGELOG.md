@@ -31,23 +31,84 @@ carries only `Cargo.lock`, `Cargo.toml`, `Cargo.toml.orig`, `.cargo_vcs_info.jso
 `README.md` and `src`. A tag here would publish a page describing documents its readers cannot
 receive.
 
-**The condition for cutting this version** is the first commit **after `ab85e6d`** touching
-`crates/`, `docs/` or the root `README.md`. **Naming that base is load-bearing, and the earlier
-wording omitted it** — which made the condition read as already satisfied from the moment it was
-written, since the bump itself touches six files under `docs/`. A condition met before the cycle's
-first slice gates nothing. Until a commit *after the bump* touches one of those paths, the
-placeholder stays unreleased, which is what the post-release bump convention intends it for.
+**This placeholder is retired, and this entry will be published as `0.31.0`.** Authorized
+2026-12-14 at `rfcs/handoffs/release-0.31.0/scope-and-decision-points.md` §8 decision 3. The
+heading above is renamed by the version slice that rides with RFC 071's implementation, because the
+convention bumps at the *first slice that breaks a caller* and until that slice exists the bump
+would be a prediction rather than a record. **The cut condition stated here until 2026-12-14 — the
+first commit after `ab85e6d` touching `crates/`, `docs/` or the root `README.md` — is superseded by
+that decision and no longer gates anything**, which is said here rather than left for a reader to
+infer from a condition that now fires on a commit the same decision authorizes.
 
-**And the version is right, which is a separate question from the size of the cycle.**
+**Why `0.30.3` is not cut, measured rather than preferred.** `crates/` is **zero** against the
+`0.30.2` tag, so a publication would place six crate versions in the registry whose `src/` is
+byte-identical to `0.30.2`'s apart from version strings: a user who upgraded would receive nothing,
+six versions would be carried that no caller has a reason to want, and publication is
+irreversible — a version can be yanked, never replaced. Against the same tag this cycle is **36
+files and 2 791 insertions**, which is large, and every line of it is RFCs, `xtask`, one workflow,
+this changelog and the bump's own bookkeeping. Size is not what the version measures.
+
+**What makes the next release a minor is a defect this cycle found in the door, not its size.**
 `docs/src/development.md` makes the test narrow: a slice that **adds functionality a caller can
-call** or **breaks a caller** bumps the minor, and the *first such slice* does it; a slice that
-"fixes a defect, or only measures or documents" leaves the placeholder standing. Against the
-`0.30.2` tag this cycle is **36 files and 2 791 insertions**, which is large — and every line of it
-is RFCs, `xtask`, one workflow, this changelog, and the bump's own bookkeeping. No caller can
-observe any of it, so `0.31.0` would assert an addition that does not exist.
+call** or **breaks a caller** bumps the minor. Refusing a file the door accepted yesterday breaks a
+caller, so the first slice carrying that refusal takes `0.31.0`.
 
 What the tree has gained, for the record:
 
+- **The door does not check the preconditions the library owns, and nothing had measured it.**
+  RFC 047 §2.2 is normative for every front door and requires `Q` symmetric and positive
+  semidefinite, *"each checkable on request"*; the door offers no request — nine problem keys, five
+  config keys, two flags, none of them validation. Measured with the release binary built from
+  `2613723`: a symmetric indefinite `Q` returns `status = 0 (solved)` at a saddle; the same file
+  with a different `initial` returns a point one unit lower, also *solved*; one minus sign in
+  `quadratic_diag` makes the objective unbounded below in that coordinate and the door reports that
+  coordinate's **maximum** as solved; an asymmetric `Q` is answered rather than refused.
+  `require_symmetric` and `require_positive_semidefinite` have **zero** production callers anywhere
+  in the tree — their only non-test caller is this project's own conformance gate — so the checks
+  run when *we* examine the corpus and never when a user runs the binary. Measured at the `0.28.0`,
+  `0.29.1` and `0.30.2` tags: the gap is as old as the door. **Disclosed now in
+  `docs/src/cli.md` §6 and `crates/loeres-cli/README.md`, and refused by RFC 071 in the next
+  release.** The interim disclosure states what the door itself can and cannot tell a reader, and
+  deliberately does not claim that a stable answer proves anything.
+- **RFC 071 is proposed, and writing it found a false claim in a published crate's API
+  documentation.** `crates/loeres/src/access/matrix.rs:159` describes
+  `require_positive_semidefinite` as *"`O(n²)` `LDLᵗ`"*; its body is `for k` containing `for i`
+  containing `for j`, which is **`O(n³)`** time — `n*n` is its *space*. The figure was carried from
+  the sibling line `:100`, where `O(n²)` is correct because `require_symmetric`'s body is a double
+  loop. It renders into the API reference a library caller reads when deciding whether the check is
+  affordable, and it understates the cost by a factor of `n`. Scheduled as that RFC's **S2**, not
+  fixed in passing: the RFC is `Proposed` and its slices are not authorized until the design is
+  frozen. The complexity is also why §7.2 declines to add a benchmark pin — a caller who reads the
+  corrected figure can decide at their own `n`, which is where the decision belongs.
+- **The scoping that found it also records why four previous cycles did not.** All four enumeration
+  sources the previous scope ran read this project's governance about itself; none ran the product.
+  A fifth source is now permanent: *run the product as a stranger would*. The previous page's
+  claim that no additive work was queued is the architect's error, named as such.
+- **The channel question is answered: no prebuilt binaries until someone asks.** Phase V is the only
+  phase in `rfcs/destination-sequence.md` whose `Properties.` field names no property of RFC 047 §3;
+  one ecosystem is already done well; the phase's own words name the *user's* trust root, which our
+  own binaries would invert; and demand is zero. **D1's trigger becomes an `event:`** — a packager
+  or a consumer asking — and RFC 070's S2 and S3 stay unauthorized.
+- **`D4` is retired in `0.31.0` rather than carried a third time**, under register rule 6, which
+  deletes a retired row instead of striking it through. Its item is recorded as a known weakness in
+  `rfcs/destination-sequence.md`'s Phase IV paragraph. Two reasons, both measured: its trigger — *a
+  third instance of a phase claim a gate cannot check* — can be met by nobody but a person noticing,
+  and **the escalation rule meant to force the question does not fire**, because it derives the
+  cycle from the newest `rfcs/handoffs/post-*-scope/` directory and so advances only when a release
+  ships. A cycle that does not cut carries every row a third time with rule 5 silent.
+- **`D16` is created**: no gate records which symbols a published crate exposes, forwarded as prose
+  since `0.26.0` by RFC 058's A5.4 and now controlled with a `release:` trigger. Cited by a dated
+  in-place amendment to the newest scope document, as rule 7 requires.
+- **Three closure checks could not be decided by running them, and two of my replacements were wrong
+  before they were measured.** `D9`'s check stated no value to compare against, so it could not
+  fail; `D10`'s was written with `<sha>` and `<version>` placeholders and was **not runnable**;
+  `D14`'s expectation was prose. The first replacements asserted `141` suffixed directories against
+  a true `135`, and `36` published-version directories against a glob that returns `41` — the glob
+  also catching four directories for `0.29.2`, a version never released. Both figures were written
+  into a control document before the command was run, which is the error the `0.30.3` preamble was
+  rewritten for two commits earlier. All three now read the **generator** rather than its output
+  (`xtask/src/checks/release_gate/package.rs:260` and `:720`, and the phrase a yank entry would have
+  to carry), because a figure counted over releases goes stale at the next one.
 - **RFC 069 answers the binary-identity question** that RFC 047 §5 item 2 left undecided. A binary
   artifact has no release identity of its own: it inherits RFC 028's source anchor through a build
   whose every input is named — the triple of source anchor, exact `rustc` version and target

@@ -1259,9 +1259,12 @@ const DEFERRAL_REGISTER_PATH: &str = "rfcs/deferral-register.md";
 /// One row of `rfcs/deferral-register.md`: its `#` cell (e.g. `D4`) and its
 /// `Confirmed` cell (e.g. `` post-`0.30.1` ``), read generically from the
 /// first and last `|`-delimited cells of any table row whose first cell
-/// matches `D<digits>` -- the register's five tables (§2-§5.1) share that
-/// shape even though the middle column count differs between them (the
-/// residuals table in §5 has no `why deferred` column).
+/// matches `D<digits>` -- the register's six tables (§2, §3, §5, §5.1, §5.2
+/// and §5.3) share that shape even though the middle column count differs
+/// between them (the residuals table in §5 has no `why deferred` column).
+/// The count was `five (§2-§5.1)` until 2026-12-14 and was already stale
+/// then: §5.2 was added by architect review 173. A range is what made it
+/// stale silently, so the sections are named individually.
 #[derive(Debug)]
 struct DeferralRow {
     id: String,

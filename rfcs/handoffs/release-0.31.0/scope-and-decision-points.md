@@ -32,8 +32,11 @@ easy to enumerate rather than by reach.
 on"*. It was not: scheduling and the management of release cycles are the architect's, and
 authorization is the owner's. A finding that the destination is nearly reached is a scoping result,
 and the obligation it creates is to look somewhere the enumeration had not looked — which is what
-this document does. This is the fifth instance of one error class of mine and the second in two
-days: a figure or a conclusion derived from a frame that was never itself tested.
+this document does. It is the same class of error as the one the `0.30.3` entry was rewritten for
+two commits earlier, one level up: there a **figure** was measured from a base left implicit; here
+a **conclusion** was drawn from a frame that was never itself tested. No ordinal is given because
+no tracked document carries the running count, and a tally cited from memory is the thing this
+paragraph is about.
 
 **Source 5 is added permanently by this page: run the product as a stranger would.**
 
@@ -491,3 +494,48 @@ reads the chapter this week learns what the tool does not check, and Consequence
 to prose that *substitutes* for a mechanism, not to prose that precedes one by a known slice. If
 you prefer silence until the fix, the argument for it is that a warning nobody can act on and that
 is withdrawn in days may mislead more than it informs; I weigh it lower, not at zero.
+
+## 9. The owner's decisions — 2026-12-14
+
+**All six §8 decisions authorized as recommended** ("Yes. Proceed.").
+
+1. **Scope.** §6 items 1-3: RFC 071, the version slice riding with its implementation, and the
+   register slice.
+2. **The channel.** No prebuilt binaries until someone asks. D1's trigger becomes an **`event:`**;
+   RFC 070 S2 and S3 stay unauthorized; `rfcs/destination-sequence.md`'s Phase V paragraph records
+   the four grounds and names this decision.
+3. **The version.** `0.30.3` is retired as a placeholder; the next release is **`0.31.0`**. The
+   `CHANGELOG.md` entry says so and records that the cut condition it carried is superseded; the
+   heading is renamed by the version slice, not before.
+4. **C4.** Scoped next cycle and given a register row now — **D16**, with a `release:` trigger and
+   a dated rule-7 amendment at `rfcs/handoffs/post-0.30.2-scope/scope-and-decision-points.md` §14.
+5. **D4.** Retired, with its item recorded as a known weakness in `rfcs/destination-sequence.md`'s
+   Phase IV paragraph and the retirement named in the changelog entry, per rule 6.
+6. **Interim disclosure.** `docs/src/cli.md` §6 and `crates/loeres-cli/README.md` now state that
+   the door checks neither precondition.
+
+### 9.1 What the disclosure says, after a claim of mine was falsified before it shipped
+
+The first draft of the `docs/src/cli.md` paragraph offered the reader a test: *"solve the same file
+from two different `initial` vectors; if the answer moves, the problem is not convex and neither
+answer is a minimum. A problem in the class gives the same answer from any start."*
+
+**The last sentence is false, and the class this project admits is what falsifies it.** RFC 061
+accepts singular-but-PSD `Q` deliberately — `require_positive_semidefinite` has a fixture for it —
+and a singular `Q` has a flat direction, so a problem squarely inside the class can have infinitely
+many minimizers and return a different one from each start. The test as drafted would have told a
+reader with a legitimate problem that their answer was worthless.
+
+**It is also weaker in the other direction**, which the draft did not say: an out-of-class `Q` can
+be stable from every start a reader tries, so a file that passes the test has not been shown to be
+in the class. And the door prints no objective value, so a reader cannot even compare the two
+answers' quality with the door alone.
+
+The paragraph now states exactly what a moving answer proves — *either* out of class *or* more than
+one minimum, with the door unable to tell them apart — and that a stable answer proves nothing.
+**Recorded here rather than silently corrected** because it is one class of mine recurring: a true
+statement about the general case asserted over a specific case the project's own design admits.
+The nearest precedent is RFC 058's Amendment 6 — *"would produce a fixture that does not
+converge"*, too strong for a `Q` whose numbers made the copied rule safe — and it reached a tracked
+corpus file because an implementer transcribed it faithfully. This one was caught before the
+paragraph was committed, which is the only difference that matters.

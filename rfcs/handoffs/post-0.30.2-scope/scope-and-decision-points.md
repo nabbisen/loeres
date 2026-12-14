@@ -621,3 +621,30 @@ unbuilt"* and **silently omits item 1**. At the time I wrote it, item 1 was neit
 addressed, so the omission understated the obligations by one. It is corrected in the same commit
 as this section: item 1 is now named, with its decision recorded as *only the release build's* and
 the evidence above cited, rather than dropped.
+
+## 14. Rows born after this document froze, and one retired — 2026-12-14
+
+**Register rule 7 requires this section rather than permitting it.** A row created after the newest
+scope document froze is cited by a dated in-place amendment to that document, naming the authority
+that created it; it is never exempted. This document is still the newest `post-*-scope` one,
+because nothing has been released since `0.30.2`.
+
+**`D16` is created by `rfcs/handoffs/release-0.31.0/scope-and-decision-points.md` §8 decision 4.**
+No gate records which symbols a published crate exposes: `xtask/src/checks/public_api.rs` is a
+token scan with no symbol inventory, so a published crate can gain or lose a public item with all
+21 gates green. RFC 058's A5.4 forwarded it as *"a candidate for a later slice"* in `0.26.0` and
+six releases carried it as prose, which is the state rule 1 forbids. Its trigger is a **`release:`**
+— the scope document for the release after `0.31.0` — deliberately not an `event:`, because the
+event that would otherwise trigger it is precisely what nothing observes. Its `Confirmed` cell
+reads ``post-`0.30.2` `` because that is the cycle still in force.
+
+**`D4` is retired by §8 decision 5 of the same document.** Its item — a phase claim no gate can
+check, in two instances — is recorded as a known weakness in `rfcs/destination-sequence.md`'s Phase
+IV paragraph, under rule 6, which deletes a retired row rather than striking it through. **§3.4 and
+§7 of this document still name D4, and that is left standing as the record of what was true in this
+cycle**, not corrected: the retirement is dated here and in the changelog entry, which is where rule
+6 puts it.
+
+**Nothing else in this document is amended.** Its §9 decisions are discharged, and §5's claim that
+no additive work was queued is falsified by the `0.31.0` scope's §3.1 — recorded there as the
+architect's error, with the enumeration that caused it, rather than patched here.

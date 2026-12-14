@@ -107,9 +107,20 @@ and that is no longer how the state is determined: RFC 053's **Amendment 2** (`0
 sat `scheduled` with RFC 064 already in `rfcs/done/` on 2026-12-08 on a green tree, because the
 clause did not exist yet. **The word therefore records that the design landed, not that the current
 release's artifacts are identified** — a narrower claim than this file made before those amendments,
-and one worth a mechanism rather than this paragraph. Controlled as **D4** in
-`rfcs/deferral-register.md`, which carries its trigger and records that it is on its second
-deferral; `0.30.0`'s cut plan §7.2 is the disclosure.
+and one worth a mechanism rather than this paragraph. `0.30.0`'s cut plan §7.2 is the disclosure.
+
+**This was controlled as D4 until 2026-12-14, and that row is now retired rather than carried a
+third time.** The item is real and is recorded here as a **known weakness** instead: a phase claim
+lives in a sentence, so no gate can check it, in two instances — `governing_scoping_findings` reads
+*any* phase numeral in a `Governing scoping` field citing this file as a governing claim, so RFC
+067's *"Phase V is not entered"* failed the gate; and a phase's `**State.**` word is checked only
+for folder consistency, never against the paragraph beneath it. The retirement is not a judgement
+that the item is small. It is that the row's trigger — *a third instance, in any form* — can be met
+by nobody but a person noticing, which is the disposition
+`rfcs/handoffs/post-0.30.2-scope/philosophy-test.md` reached for a trigger of the same shape, and
+that the escalation rule meant to force the question does not fire: it derives the cycle from the
+newest `rfcs/handoffs/post-*-scope/` directory, so it advances only when a release ships.
+Authorized at `rfcs/handoffs/release-0.31.0/scope-and-decision-points.md` §8 decision 5.
 
 ## Phase V — the channel
 
@@ -142,9 +153,33 @@ toolchain pinned is *only the release build's*, by the image digest rather than 
 build changes — the trade-off item 1 states is dissolved rather than decided, and the toolchain was
 measured to come from the image, resolving with no network at all. **Items 3 and 4 are unbuilt**: a
 gate asserting that the identity binds to the recorded digest, and a reader-findable place for that
-digest. Whether this project distributes binaries at all is a scope question the owner authorizes. A channel does not exist because a recipe reproduces. Controlled as **D1** in
-`rfcs/deferral-register.md`, whose `condition:` trigger fired on the third measurement and whose
-replacement trigger is the next scope document.
+digest. A channel does not exist because a recipe reproduces.
+
+**The channel question was answered on 2026-12-14: this project distributes no prebuilt binaries
+until someone asks for one.** Authorized at
+`rfcs/handoffs/release-0.31.0/scope-and-decision-points.md` §8 decision 2, on four measured
+grounds. **First, this phase serves no property of RFC 047 §3** — the `Properties.` field above is
+the only one in this file that names none, and the destination's properties are what arriving
+consists of. Property **A** does not require it, read literally: *"without writing Rust"* is not
+*"without installing Rust"*, and `cargo install loeres-cli` requires no clone. **Second, one
+ecosystem is already done well** — six crates on crates.io with two recorded SHA-256 digests each,
+all twelve recomputable offline — which is what RFC 047 §6 says to keep if breadth of distribution
+must be cut. **Third, this phase's own sentence points away from us shipping binaries**: *"their
+own trust root"* is the distributor's, and a packager building from source needs a stable source
+tarball with a stated digest, which RFC 028 and RFC 056's release page already provide; our own
+prebuilt binaries would make this project the trust root instead. **Fourth, demand is zero**,
+measured the only way it can be — nobody has asked.
+
+So **RFC 070 S2 and S3 stay unauthorized**, as that RFC's §3 already requires: a shape check for a
+block no release carries examines nothing. **S1 stays** regardless of the channel, because the
+workflow it guards is dispatched to re-measure reproducibility whenever the image or the toolchain
+moves, which is a purpose independent of any channel.
+
+Controlled as **D1** in `rfcs/deferral-register.md`. Its `condition:` trigger fired on the third
+measurement; its `release:` replacement fired at the `0.31.0` scope; and its trigger is now an
+**`event:`** — a packager or a consumer asking for a prebuilt artifact, or this project choosing to
+package for a named ecosystem. A `release:` trigger would re-ask a question whose answer is now on
+the record, which is the re-ranking-to-no-effect rule 5 exists to stop.
 
 **This paragraph's `State.` line is load-bearing outside this file.** D1's closure check greps this
 phase's heading and the two lines under it for the word `deferred`; removing or rewording it would
@@ -198,8 +233,8 @@ still means cloning — and that half is the larger one, controlled as **D2** in
 discharged there; §4 of it ranked the gates half third of four against the owner's philosophy, and
 D2's live trigger is now an **`event:`** — an auditor or consumer actually asking to run *this
 project's* gates against a published artifact, rather than verifying its identity and running their
-own tests. Until that request arrives the gap is one this project asserts on their behalf. The state word is again chosen rather than derived, for the reason the paragraph above
-records.
+own tests. Until that request arrives the gap is one this project asserts on their behalf. The
+state word is again chosen rather than derived, for the reason the paragraph above records.
 
 Phases I and II are not prerequisites for each other and Phase I needs nothing. **Phase V** is the
 half with standing obligations. Phase IV was called expensive here until 2026-12-10, when it was
