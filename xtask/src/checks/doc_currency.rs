@@ -57,6 +57,48 @@ const RETIRED_CONDITIONAL_APEX_MARKER: &str =
 /// separation the ordinary, permanent form.
 const ORDINARY_APEX_MARKER: &str = "**Release currency metadata.**";
 
+/// RFC 069 §4 item 2 handoffs: the dispatch-only cross-machine measurement
+/// workflow, read here only for internal consistency (RFC 070 §4 / S1) --
+/// this gate never dispatches it and never runs a container (RFC 070 §7.1).
+const REPRODUCIBILITY_WORKFLOW_PATH: &str = ".github/workflows/reproducibility.yml";
+
+/// RFC 070 §4 / S1: the exact `rustc` version the pinned reproducibility
+/// container reports, re-derived by dispatching `reproducibility.yml` and
+/// reading its `ctr-rustc` line (confirmed at commit `540b473`'s run
+/// `49180534586`: `rustc 1.100.1 (20ddd0171 2026-11-25)`). Every
+/// `rustc`-version literal the workflow names -- host-side or inside the
+/// container, code or comment -- must equal this exactly; RFC 069 §4 item 1
+/// is answered by *not* pinning `rust-toolchain.toml`, so this constant lives
+/// here, not there.
+const REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION: &str = "1.100.1";
+
+/// RFC 070 §4 / S1: the pinned build-container image the workflow's `docker
+/// run` steps build inside, named by digest -- re-derived by dispatching the
+/// workflow and reading its `ctr-image` line, which reads the digest back
+/// from the pulled image rather than from the literal used to invoke it
+/// (confirmed identical at the same run). Any reference to the `rust` image
+/// in the workflow must equal this exactly, and must be a digest, never a
+/// tag -- a tag is the form that looks pinned and silently is not
+/// (RFC 070 §0.1 Amendment 1).
+const REPRODUCIBILITY_WORKFLOW_IMAGE: &str =
+    "rust@sha256:6a8589f7477584a6dc4e8a573a3469fd8ce973e6c8124089da5bf37820d1c780";
+
+/// The structural sites RFC 070 §0.1 Amendment 1 measured: each anchor
+/// precedes a `rustc`-version literal in `reproducibility.yml`, host-side or
+/// inside the container block, code or comment. Scanning by these anchors
+/// rather than by a bare version-shaped pattern is deliberate -- the file
+/// also carries `v7.0.1` in a pinned-action comment, a version-shaped literal
+/// that names an unrelated action's release, not this project's toolchain,
+/// and a blind scan would wrongly compare it against the recorded `rustc`
+/// version.
+const REPRODUCIBILITY_WORKFLOW_VERSION_ANCHORS: &[&str] = &[
+    "rustc +",
+    "cargo +",
+    "toolchain: ",
+    "--toolchain ",
+    "RUSTUP_TOOLCHAIN=",
+];
+
 const STALE_PHRASES: &[&str] = &[
     "current as of v0.13.1",
     "current as of repository release v0.13.1",
@@ -716,6 +758,7 @@ fn validate_repository() -> Vec<String> {
     check_conformance_fixture_counts_documented(&mut errors);
     check_conformance_commands_documented(&mut errors);
     check_identity_reader_commands_documented(&mut errors);
+    check_reproducibility_workflow_pins(&mut errors);
     check_roadmap_points_forward(&mut errors);
     check_deferral_register_confirmed_this_cycle(&mut errors);
     errors
@@ -1011,6 +1054,166 @@ fn check_fenced_block_claim(
         "DOC: {VERIFICATION_CHAPTER_PATH} names no fenced block starting with `{anchor}` \
          ({context})"
     ));
+}
+
+/// RFC 070 §4 / S1, implementation handoff 5: `.github/workflows/
+/// reproducibility.yml` names the pinned toolchain at eleven sites and the
+/// pinned build image at three, and nothing before this related the image
+/// digest to a version -- a bump to one site without the others leaves a
+/// recipe that looks pinned, passes, and is not (RFC 070 §4's hazard). This
+/// asserts agreement between tracked sites only: no container is run and no
+/// image is pulled (RFC 070 §7.1), so the guarantee is exactly that no edit
+/// leaving the file internally inconsistent can pass, and nothing more.
+fn check_reproducibility_workflow_pins(errors: &mut Vec<String>) {
+    let Some(source) = read_required(REPRODUCIBILITY_WORKFLOW_PATH, errors) else {
+        return;
+    };
+    let (findings, version_sites, image_sites) = reproducibility_workflow_pin_findings(&source);
+    if findings.is_empty() {
+        eprintln!(
+            "  {REPRODUCIBILITY_WORKFLOW_PATH}: {version_sites} rustc-version site(s) and \
+             {image_sites} image-reference site(s) agree with the recorded pins"
+        );
+    }
+    errors.extend(findings);
+}
+
+/// `source`-parameterized half of `check_reproducibility_workflow_pins`, so a
+/// test can feed it a mutated copy of the real file without touching the
+/// tracked one. Returns the findings plus the count of sites each category
+/// examined, so a clean result is distinguishable from a scan that examined
+/// nothing (handoff-5 §5 proof 2).
+fn reproducibility_workflow_pin_findings(source: &str) -> (Vec<String>, usize, usize) {
+    let mut errors = Vec::new();
+    let mut version_sites = 0usize;
+    let mut image_sites = 0usize;
+    for (number, line) in source.lines().enumerate() {
+        version_sites += check_version_literals_on_line(number, line, &mut errors);
+        image_sites += check_image_references_on_line(number, line, &mut errors);
+    }
+    (errors, version_sites, image_sites)
+}
+
+/// One line's share of `reproducibility_workflow_pin_findings`: every
+/// occurrence of one of `REPRODUCIBILITY_WORKFLOW_VERSION_ANCHORS` on `line`,
+/// each followed by the maximal run of ASCII digits and `.` that is the
+/// version literal itself -- extracted whole and compared for exact string
+/// equality, never `contains` or a line-count (`grep -c`), so a line naming
+/// two sites is counted twice and `1.100.10` (which *contains* `1.100.1`) is
+/// correctly reported as a different version rather than silently accepted
+/// -- this project has already paid for both of those exact mistakes once.
+/// Returns the number of sites examined on this line.
+fn check_version_literals_on_line(number: usize, line: &str, errors: &mut Vec<String>) -> usize {
+    let mut sites = 0usize;
+    for anchor in REPRODUCIBILITY_WORKFLOW_VERSION_ANCHORS {
+        let mut start = 0usize;
+        while let Some(found) = line[start..].find(anchor) {
+            let anchor_start = start + found;
+            let value_start = anchor_start + anchor.len();
+            let value_end = line[value_start..]
+                .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+                .map(|offset| value_start + offset)
+                .unwrap_or(line.len());
+            let literal = &line[value_start..value_end];
+            sites += 1;
+            if literal != REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION {
+                errors.push(format!(
+                    "REPRODUCIBILITY WORKFLOW: {REPRODUCIBILITY_WORKFLOW_PATH}:{} names rustc \
+                     version `{literal}` after `{anchor}`, not the recorded \
+                     `{REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION}`: {}",
+                    number + 1,
+                    line.trim()
+                ));
+            }
+            start = value_end;
+        }
+    }
+    sites
+}
+
+/// Whether the byte at `start` in `line` begins a whole word -- the
+/// character immediately before it, if any, is not ASCII alphanumeric. Used
+/// by both image-reference scans below so neither ever matches inside an
+/// unrelated word such as `trust`.
+fn starts_a_word(line: &str, start: usize) -> bool {
+    start == 0 || !line.as_bytes()[start - 1].is_ascii_alphanumeric()
+}
+
+/// One line's share of `reproducibility_workflow_pin_findings`: both image-
+/// reference scans, combined so the caller gets one site count covering
+/// each form the file could name the `rust` image by.
+fn check_image_references_on_line(number: usize, line: &str, errors: &mut Vec<String>) -> usize {
+    check_image_digest_occurrences(number, line, errors)
+        + check_image_tag_occurrences(number, line, errors)
+}
+
+/// Every digest-pinned reference to the `rust` image (`rust@sha256:<hex>`,
+/// whatever registry prefix precedes it) is extracted whole -- the anchor
+/// plus the maximal run of lowercase hex that follows -- and compared for
+/// exact equality against `REPRODUCIBILITY_WORKFLOW_IMAGE`, never a prefix
+/// or substring match.
+fn check_image_digest_occurrences(number: usize, line: &str, errors: &mut Vec<String>) -> usize {
+    const ANCHOR: &str = "rust@sha256:";
+    let mut sites = 0usize;
+    let mut start = 0usize;
+    while let Some(found) = line[start..].find(ANCHOR) {
+        let anchor_start = start + found;
+        if !starts_a_word(line, anchor_start) {
+            start = anchor_start + ANCHOR.len();
+            continue;
+        }
+        let digest_start = anchor_start + ANCHOR.len();
+        let digest_end = line[digest_start..]
+            .find(|c: char| !matches!(c, '0'..='9' | 'a'..='f'))
+            .map(|offset| digest_start + offset)
+            .unwrap_or(line.len());
+        let reference = &line[anchor_start..digest_end];
+        sites += 1;
+        if reference != REPRODUCIBILITY_WORKFLOW_IMAGE {
+            errors.push(format!(
+                "REPRODUCIBILITY WORKFLOW: {REPRODUCIBILITY_WORKFLOW_PATH}:{} names image \
+                 `{reference}`, not the recorded `{REPRODUCIBILITY_WORKFLOW_IMAGE}`: {}",
+                number + 1,
+                line.trim()
+            ));
+        }
+        start = digest_end;
+    }
+    sites
+}
+
+/// Every tag-form reference to the `rust` image (`rust:<tag>`) is its own
+/// finding, regardless of whether a correct digest-form reference also
+/// exists elsewhere on the file -- a tag is the form that looks pinned and
+/// silently is not (RFC 070 §0.1 Amendment 1), so its mere presence is the
+/// defect, not a value to compare.
+fn check_image_tag_occurrences(number: usize, line: &str, errors: &mut Vec<String>) -> usize {
+    const ANCHOR: &str = "rust:";
+    let mut sites = 0usize;
+    let mut start = 0usize;
+    while let Some(found) = line[start..].find(ANCHOR) {
+        let anchor_start = start + found;
+        if !starts_a_word(line, anchor_start) {
+            start = anchor_start + ANCHOR.len();
+            continue;
+        }
+        let tag_start = anchor_start + ANCHOR.len();
+        let tag_end = line[tag_start..]
+            .find(char::is_whitespace)
+            .map(|offset| tag_start + offset)
+            .unwrap_or(line.len());
+        let reference = &line[anchor_start..tag_end];
+        sites += 1;
+        errors.push(format!(
+            "REPRODUCIBILITY WORKFLOW: {REPRODUCIBILITY_WORKFLOW_PATH}:{} names the tag-form \
+             image reference `{reference}`, which looks pinned and is not -- use a digest \
+             (`{REPRODUCIBILITY_WORKFLOW_IMAGE}`): {}",
+            number + 1,
+            line.trim()
+        ));
+        start = tag_end;
+    }
+    sites
 }
 
 /// `ROADMAP.md`'s own path, the file `README.md` sends every reader to as
@@ -3760,15 +3963,16 @@ mod tests {
     use super::published_identity;
     use super::{
         BTreeSet, DOCUMENTATION_CONVENTION_CITATIONS, DeferralRow, DestinationPhase,
-        changelog_marks_released, check_fenced_block_claim, citation_findings,
-        current_before_historical, deferral_register_rows, deferral_rows_confirmed_for_cycle,
-        governing_scoping_field, governing_scoping_findings, governing_scoping_phase_numerals,
-        implemented_scope_at, import_model_findings, index_status_matches, is_under_rfcs_done,
-        major_minor, newest_published_version, numbered_rfc_file,
-        paragraph_states_newest_published, parse_changelog_release_status, parse_d_id,
-        parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
-        phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
-        phase_state_findings, readme_requirement_findings, release_table_findings, render_scope,
+        REPRODUCIBILITY_WORKFLOW_IMAGE, REPRODUCIBILITY_WORKFLOW_PATH, changelog_marks_released,
+        check_fenced_block_claim, citation_findings, current_before_historical,
+        deferral_register_rows, deferral_rows_confirmed_for_cycle, governing_scoping_field,
+        governing_scoping_findings, governing_scoping_phase_numerals, implemented_scope_at,
+        import_model_findings, index_status_matches, is_under_rfcs_done, major_minor,
+        newest_published_version, numbered_rfc_file, paragraph_states_newest_published,
+        parse_changelog_release_status, parse_d_id, parse_design_freeze, parse_destination_phases,
+        parse_ordinary_apex_currency, phase_numeral_sequence_findings, phase_reference_findings,
+        phase_rfc_findings, phase_state_findings, read_required, readme_requirement_findings,
+        release_table_findings, render_scope, reproducibility_workflow_pin_findings,
         retired_conditional_prose_in, roadmap_points_forward_findings,
         scope_document_named_row_ids, stale_phrases_in, suitability_claim_docs,
         suitability_claim_findings_in, table_cell_findings_under, table_findings_in,
@@ -6130,5 +6334,138 @@ mod tests {
         );
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert!(errors[0].contains("names no fenced block"), "{errors:?}");
+    }
+
+    /// Reads the real tracked workflow, the way `check_reproducibility_workflow_pins`
+    /// does, so a mutation test can start from a copy of it rather than the
+    /// tracked file itself (handoff-5 §5 proof 1's own wording).
+    fn real_reproducibility_workflow_source() -> String {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("xtask's manifest dir has a parent")
+            .to_path_buf();
+        fs::read_to_string(root.join(REPRODUCIBILITY_WORKFLOW_PATH)).expect("reproducibility.yml")
+    }
+
+    /// RFC 070 §4 / S1 proof 2: the real file examines exactly 11 rustc-version
+    /// sites and 3 image sites (handoff-5 §1's pre-measured facts) and is clean.
+    #[test]
+    fn reproducibility_workflow_pin_findings_examines_eleven_and_three_on_the_real_file_and_is_clean()
+     {
+        let source = real_reproducibility_workflow_source();
+        let (findings, version_sites, image_sites) = reproducibility_workflow_pin_findings(&source);
+        assert_eq!(
+            version_sites, 11,
+            "expected handoff-5 §1's pre-measured count"
+        );
+        assert_eq!(image_sites, 3, "expected handoff-5 §1's pre-measured count");
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    /// RFC 070 §4 / S1 proof 1(a): one version literal changed, on a copy of
+    /// the real file. The mutation's own application is asserted first (the
+    /// phrase disappears from the copy and its replacement appears exactly
+    /// once) before the finding is asserted, per this project's own rule that
+    /// a mutation proof must assert the mutation applied.
+    #[test]
+    fn reproducibility_workflow_pin_findings_fires_on_one_version_literal_changed() {
+        let source = real_reproducibility_workflow_source();
+        assert_eq!(source.matches("toolchain: 1.100.1").count(), 1);
+        let mutated = source.replacen("toolchain: 1.100.1", "toolchain: 1.100.2", 1);
+        assert_eq!(mutated.matches("toolchain: 1.100.1").count(), 0);
+        assert_eq!(mutated.matches("toolchain: 1.100.2").count(), 1);
+
+        let (findings, version_sites, _) = reproducibility_workflow_pin_findings(&mutated);
+        assert_eq!(version_sites, 11, "{findings:?}");
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("1.100.2"), "{findings:?}");
+        assert!(findings[0].contains("toolchain: "), "{findings:?}");
+    }
+
+    /// RFC 070 §4 / S1 trap 4: `1.100.10` *contains* `1.100.1`, so a naive
+    /// `contains`-based check would accept this real drift silently. The
+    /// extracted literal must be compared whole.
+    #[test]
+    fn reproducibility_workflow_pin_findings_rejects_a_version_shaped_substring() {
+        let source = real_reproducibility_workflow_source();
+        let mutated = source.replacen("toolchain: 1.100.1", "toolchain: 1.100.10", 1);
+        assert_eq!(mutated.matches("toolchain: 1.100.10").count(), 1);
+
+        let (findings, _, _) = reproducibility_workflow_pin_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("1.100.10"), "{findings:?}");
+    }
+
+    /// RFC 070 §4 / S1 trap 1: the version literal in the `RUSTUP_TOOLCHAIN`
+    /// comment must agree like any other site, not be skipped as prose.
+    #[test]
+    fn reproducibility_workflow_pin_findings_fires_on_the_commented_site() {
+        let source = real_reproducibility_workflow_source();
+        assert_eq!(source.matches("# RUSTUP_TOOLCHAIN=1.100.1").count(), 1);
+        let mutated = source.replacen(
+            "# RUSTUP_TOOLCHAIN=1.100.1",
+            "# RUSTUP_TOOLCHAIN=1.100.2",
+            1,
+        );
+        assert_eq!(mutated.matches("# RUSTUP_TOOLCHAIN=1.100.2").count(), 1);
+
+        let (findings, version_sites, _) = reproducibility_workflow_pin_findings(&mutated);
+        assert_eq!(version_sites, 11, "{findings:?}");
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("1.100.2"), "{findings:?}");
+    }
+
+    /// RFC 070 §4 / S1 proof 1(b): one image reference changed, on a copy of
+    /// the real file. Three sites carry the same digest; exactly one is
+    /// mutated, so the finding must name that one site while the other two
+    /// still agree.
+    #[test]
+    fn reproducibility_workflow_pin_findings_fires_on_one_image_reference_changed() {
+        let source = real_reproducibility_workflow_source();
+        assert_eq!(source.matches(REPRODUCIBILITY_WORKFLOW_IMAGE).count(), 3);
+        let wrong_digest =
+            "rust@sha256:6a8589f7477584a6dc4e8a573a3469fd8ce973e6c8124089da5bf37820d1c781";
+        let mutated = source.replacen(REPRODUCIBILITY_WORKFLOW_IMAGE, wrong_digest, 1);
+        assert_eq!(mutated.matches(REPRODUCIBILITY_WORKFLOW_IMAGE).count(), 2);
+        assert_eq!(mutated.matches(wrong_digest).count(), 1);
+
+        let (findings, _, image_sites) = reproducibility_workflow_pin_findings(&mutated);
+        assert_eq!(image_sites, 3, "{findings:?}");
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("d1c781"), "{findings:?}");
+    }
+
+    /// RFC 070 §4 / S1 proof 1(c): the digest replaced by the tag
+    /// `rust:1.100.1-slim`, on a copy of the real file -- the form that looks
+    /// pinned and silently is not (RFC 070 §0.1 Amendment 1).
+    #[test]
+    fn reproducibility_workflow_pin_findings_fires_on_a_tag_form_reference() {
+        let source = real_reproducibility_workflow_source();
+        assert_eq!(source.matches(REPRODUCIBILITY_WORKFLOW_IMAGE).count(), 3);
+        assert_eq!(source.matches("rust:1.100.1-slim").count(), 0);
+        let mutated = source.replacen(REPRODUCIBILITY_WORKFLOW_IMAGE, "rust:1.100.1-slim", 1);
+        assert_eq!(mutated.matches(REPRODUCIBILITY_WORKFLOW_IMAGE).count(), 2);
+        assert_eq!(mutated.matches("rust:1.100.1-slim").count(), 1);
+
+        let (findings, _, image_sites) = reproducibility_workflow_pin_findings(&mutated);
+        assert_eq!(image_sites, 3, "{findings:?}");
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("tag-form"), "{findings:?}");
+        assert!(findings[0].contains("rust:1.100.1-slim"), "{findings:?}");
+    }
+
+    /// `check_reproducibility_workflow_pins` must fail closed like every
+    /// other `read_required` caller -- a missing dispatch-only file must be a
+    /// finding, not a silent pass (handoff-5 §3 item 4). Calling
+    /// `read_required` directly with a path guaranteed not to exist, rather
+    /// than changing the process's current directory, which `cargo test`
+    /// runs in parallel threads that share one.
+    #[test]
+    fn read_required_fails_closed_when_the_reproducibility_workflow_path_is_wrong() {
+        let mut errors = Vec::new();
+        let found = read_required("xtask/does/not/exist/reproducibility.yml", &mut errors);
+        assert!(found.is_none());
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].contains("MISSING/UNREADABLE"), "{errors:?}");
     }
 }
