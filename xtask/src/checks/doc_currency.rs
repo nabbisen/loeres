@@ -1532,7 +1532,14 @@ fn check_door_contract(errors: &mut Vec<String>) {
     errors.extend(door_exit_status_findings(&chapter));
     errors.extend(door_fixture_findings(&chapter));
     errors.extend(door_section_7_trait_findings(&chapter));
-    errors.extend(door_precondition_refusal_findings(&chapter));
+    let precondition_refusal_findings = door_precondition_refusal_findings(&chapter);
+    if precondition_refusal_findings.is_empty() {
+        eprintln!(
+            "  {DOOR_CHAPTER_PATH}: 2 precondition-refusal detail string(s) agree with \
+             loeres_cli::contract verbatim"
+        );
+    }
+    errors.extend(precondition_refusal_findings);
 }
 
 /// RFC 071 §3: the chapter must contain both precondition-refusal detail
