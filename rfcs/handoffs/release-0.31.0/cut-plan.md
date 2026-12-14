@@ -335,3 +335,88 @@ answered in the `0.31.0` scope: no prebuilt binaries until someone asks.
    repository. **Recommended: yes**, and §5 is written on the assumption that the answer may be no.
 
 **Neither is assumed. Nothing in §4 or §5 runs before the answer.**
+
+## 9. Executed — cut, tagged, distributed and published — 2026-12-15
+
+**Authorized by the owner on 2026-12-15** ("Yes. Authorized." to §8 item 1, and "Yes. Proceed." to
+§8 item 2, asked again at the publication boundary rather than inferred from the first answer).
+
+### 9.1 What step 1 caught, which is the reason it is step 1
+
+RFC 071 §6.1 claimed its `Governing scoping` field *"as written moves nothing"* — meaning this
+plan's §0 item 2. **The `git mv` into `rfcs/done/` moved the pin from 6 to 7 and the test failed.**
+The field contained both `rfcs/destination-sequence.md` and `Phase III`, inside the sentence
+asserting it contained neither; `governing_scoping_field` joins every line up to the first blank
+one, so rationale written inside a citation field is read as citation. The field was shortened to
+the citation alone, the explanation moved to RFC 071 §6.1 with the measurement beside it, and the
+test then passed at six. §0 item 2 carries the correction.
+
+**`cargo xtask check` would not have caught this** — it does not run the suite. The next thing to
+see it would have been `release-gate` at step 2, mid-cut, which is where `0.30.0` met the same
+class of failure. The plan's own sentence *"step 1 proves that by running the test, not by citing
+this paragraph"* is the whole reason it surfaced before anything was tagged.
+
+### 9.2 The steps, with the numbers each produced
+
+| step | result |
+| --- | --- |
+| 1, cut commit | **`c9cb630`**. `governing_scoping` 3 passed / 0 failed after the repair; `check` real exit **0**, 21 summary lines, 21 pass, 0 fail, exactly the two baseline near-misses |
+| 2, release gate | `release-gate --intended-tag 0.31.0` real exit **0**, `PASS`. Evidence: `.git-exclude/release-evidence/c9cb630e7c72823a9e4e92252838a1c719efee60-v0.31.0` |
+| 3, push and CI | **4** runs at `c9cb630`: `ci`, `msrv`, `no-std`, `published-identity` — all success |
+| 4, tag | `0.31.0`, annotated, PGP-signed with key `25757DA6…9A34`. `git verify-tag` real exit **0**, *Good signature*. Peels to `c9cb630` |
+| 5, anchor | `882e271c804b9bd9c4fd7cfa7f38508f4ddd96349e30bb7ac7565d1c68bcdaf9`, **three** ways agreeing: file-then-hash, piped archive, and `release-gate`'s own `EVIDENCE.md`. **556** non-directory entries (`TRACKED_CONTENT_MANIFEST.tsv` has 557 lines — its header is the difference, as `0.30.2` recorded) |
+| 6, push tag | **6** runs total at `c9cb630`, resolved by `headSha`: step 3's four plus `release` and `release page`, all success |
+| 7, release page | live, non-draft, non-prerelease, title exactly `0.31.0`, `assets: []`. Notes carry the entry heading **1** time and the anchor **1** time |
+
+### 9.3 Publication — performed
+
+Six crates in `PUBLISHED_CRATES` order, `loeres-cli` last, each from a **detached worktree at the
+tag** and each preceded by its own dry run: **six dry runs real exit 0, six publishes real exit 0.**
+
+Verified against `index.crates.io` rather than against cargo's output: all six versions present,
+every registry `cksum` equal to the local `.crate`'s own SHA-256, `yanked=false` on all six.
+`published-identity --against-registry` real exit **0**, six lines, run with the identity block in
+the working tree and before the version bump.
+
+**What was published, tested rather than assumed** (RFC 067 §7 proof 7, counts stated because an
+exit status alone is not the proof):
+
+- `cargo test -p loeres-cluster --test conformance_smoke` inside the extracted `.crate`:
+  **5 passed, 0 failed**.
+- `cargo test -p loeres-device --features owned-arrays --test conformance_smoke`:
+  **3 passed, 0 failed**.
+- the same without the feature: real exit **101**, message naming `owned-arrays`.
+- **The stranger path:** `cargo install loeres-cli --version 0.31.0` into an isolated root outside
+  the workspace, real exit **0**; `loeres --version` → `loeres 0.31.0`; the door chapter's problem
+  file solved and `diff`ed against its documented output — **10 lines, `diff` real exit 0**.
+- **The release's own point, through the installed binary:** RFC 071 §1's four files return
+  **3, 3, 3, 3**, where `0.30.1` returned **0, 0, 0, 0**. The singular-but-PSD file still
+  returns **0**.
+
+### 9.4 The post-release commit — rows 1 through 7
+
+**`d4997a7`**, the full branch, because this is the first published release since `0.30.1`. Row 2
+was alive after two cycles dead (`README.md`'s four dependency minors `0.30` → `0.31`); rows 4 and
+7 were written for the first time since `0.30.1`. `Carries RFCs` re-derived from `rfcs/done/` at
+**69** files: `001-046, 048-068, 071`.
+
+The eight `cargo update` commands were run **literally, one per line** — eight real exit 0. The
+lockfile diff filtered for any changed line that is not one of our own version strings returns
+**0**; **28** lines carry `version = "0.31.1"`.
+
+`cargo xtask check` real exit **0**, 21 summary lines, no third near-miss. **4** CI runs at
+`d4997a7`, all success — and that `published-identity` run is the first to compare **this**
+release's own recorded digests against the registry rather than `0.30.1`'s.
+
+### 9.5 Forwarded to the next cut plan
+
+1. **The pin claim is a standing trap, not a one-off.** Any RFC whose `Governing scoping` field
+   *explains* why it cites no phase will contain the tokens that make it cite one. Keep the field
+   to the citation; put the reasoning in a numbered section. Step 1's "run the test, do not cite
+   the paragraph" sentence stays.
+2. **`docs/src/development.md`'s apex count was stale for seven weeks** and nobody met it, because
+   the gate fails closed and every bump simply did seven. A procedure whose errors are absorbed by
+   a gate is a procedure nobody reads — worth asking, next cycle, what else in that document is
+   true only because something downstream is strict.
+3. **Row 2 is alive whenever the minor moves.** Two consecutive plans recorded it dead and the
+   third had to revive it. Derive it from `major_minor`, never from the previous plan.
