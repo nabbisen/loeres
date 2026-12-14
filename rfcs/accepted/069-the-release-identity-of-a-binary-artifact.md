@@ -1,6 +1,6 @@
 # RFC 069 - The Release Identity Of A Binary Artifact
 
-**Status.** Accepted (design frozen 2026-12-13). Amendments 1 and 2 were made while Accepted, under RFC 000's in-place-amendment rule.
+**Status.** Accepted (design frozen 2026-12-13). Amendments 1, 2 and 3 were made while Accepted, under RFC 000's in-place-amendment rule.
 
 **Design approval.** Project owner authorized this scope on 2026-12-13 ("Understood. Accepted.
 Proceed."), on `rfcs/handoffs/post-0.30.2-scope/scope-and-decision-points.md` §8 decisions 1 and 3.
@@ -102,6 +102,57 @@ owner, and a trust question moved from *which compiler* to *which image* rather 
 **§6's named risk is still not reached.** Two recipes have failed with their causes identified. The
 claim that no nameable recipe reproduces across machines remains untested, and a container is an
 untested nameable recipe.
+
+## 0.3 Amendment 3 — a nameable recipe reproduces, and Amendment 2 overstated its cost (2026-12-14)
+
+**Made while Accepted, under RFC 000's in-place-amendment rule, on a positive cross-machine
+measurement.** Recorded at architect review 177.
+
+**The measurement.** `loeres-cli` built inside the official Rust image pinned **by digest**,
+`rust@sha256:6a8589f7477584a6dc4e8a573a3469fd8ce973e6c8124089da5bf37820d1c780`
+(`rust:1.100.1-slim`, amd64 linux), source mounted read-only, `CARGO_TARGET_DIR` outside the
+workspace, `RUSTUP_TOOLCHAIN=1.100.1`:
+
+| where | runtime | digest | size |
+| --- | --- | --- | --- |
+| CI runner, `540b473` | `docker` | `689da626…` | 1 476 320 |
+| development host, `540b473` | `podman` | `689da626…` | 1 476 320 |
+
+**Identical, across two machines and two container runtimes**, with an identical `.comment`:
+`GCC: (Debian 14.2.0-19) 14.2.0`, `rustc version 1.100.1 (20ddd0171 2026-11-25)`,
+`Linker: LLD 23.1.5`.
+
+**Why it works, against Amendments 1 and 2.** The image pins the **linker**, which Amendment 2
+identified as the residual input after musl removed the C runtime from host control. It also
+insulates the build from the runner's environment: `docker run` passes only the two named
+variables, so the job's `CARGO_INCREMENTAL` and `CARGO_TERM_COLOR` never enter. **Every input that
+reaches the bytes is now named by the image digest or by the source.** The runtime difference was
+deliberate and did not reach the bytes, so the recipe names its inputs without naming the runtime.
+
+**The identity this RFC defines therefore holds, with a fourth element.** The triple of §1 —
+source anchor, exact `rustc` version, target triple — is sufficient **when the recipe also names
+the build image by digest**. The `rustc` version is then implied by the image, and is printed
+rather than assumed.
+
+### What this amendment corrects in Amendment 2
+
+**Amendment 2's cost statement is wrong.** It says a pinned container means *"an image to build,
+host, pin and maintain by one owner."* Measured: an **existing official image pinned by digest**
+means nobody builds and nobody hosts. The real costs are narrower and are stated here in their
+place — trusting the official image, updating one digest when the toolchain moves, and the pull in
+CI. **Amendment 2's reasoning from that cost was sound; its premise was not**, and the error was the
+architect's, stated in `rfcs/handoffs/post-0.30.2-scope/scope-and-decision-points.md` §13.2 before
+it was repeated here.
+
+### What is still not decided
+
+**This does not mean the project ships binaries.** §4's remaining obligations stand: item 3, a gate
+asserting that the identity binds to the recorded digest, and item 4, a reader-findable place for
+that digest. Beyond them lies the channel decision itself — whether this project distributes
+binaries at all — which is a scope question the owner authorizes and no measurement answers.
+
+**§6's named risk is closed.** The risk was that no nameable recipe reproduces across machines. One
+does.
 
 ## 0. What this RFC decides, and what it deliberately does not
 

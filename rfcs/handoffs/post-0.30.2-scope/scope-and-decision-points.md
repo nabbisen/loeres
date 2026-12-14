@@ -554,3 +554,26 @@ from both earlier gnu builds, which is expected and is not the question; the que
 without an override rustup would fetch **whatever stable is on the day** and silently defeat the
 image pin — a recipe that looks pinned and is not. `RUSTUP_TOOLCHAIN=1.100.1` overrides it, and the
 local measurement set it. This is in handoff 4 as its first trap.
+
+### 13.5 The cross-machine result — 2026-12-14
+
+**It reproduces.** Run `49180534586` at `540b473` built inside the pinned image under `docker` and
+produced `689da62602024a34d2ba1218ccdd36748632007462248a26306dcc98afa43023`, 1 476 320 bytes. I
+rebuilt at the same commit under `podman` and got the same digest and the same `.comment`.
+
+**So the third recipe is the one that holds**, and the progression is worth stating as a whole:
+
+| recipe | across machines | why |
+| --- | --- | --- |
+| gnu, host toolchain | **no** | the host's C toolchain version is written into the binary |
+| musl, static | **no** | `.comment` is identical; the **host linker's** layout differs |
+| gnu, inside `rust@sha256:6a85…` | **yes** | the image names the compiler *and* the linker |
+
+**The container also insulates the build from the runner's environment** — `docker run` passes only
+the two named variables, so `CARGO_INCREMENTAL` and `CARGO_TERM_COLOR` never enter. That was not
+designed for; it is why the two runtimes agree.
+
+**Recorded as RFC 069 Amendment 3**, together with the correction §13.2 measured: Amendment 2's
+cost statement was wrong, and the amendment that carries the result is where that correction
+belongs. D1's `condition:` trigger has fired and the row is rewritten, not retired — the condition
+was about a recipe and the item is a channel.

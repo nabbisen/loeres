@@ -15,15 +15,15 @@ from `0.20.2` onward say which of the two hold.
 
 **Release status:** unreleased
 
-**Nothing in this entry reaches a user, and it is not a release candidate.** Measured again
-2026-12-14, because the earlier count went stale: the tree holds **16** changed files since the
-`0.30.2` post-release commit — **11** under `rfcs/`, **3** under `xtask/`, one
-`.github/workflows/` file, and `CHANGELOG.md` itself — and **zero** in `crates/`, **zero** in
-`docs/`, **zero** in `README.md`. **None of those paths ship.** `xtask` is `publish = false`, and a
-published package carries only `Cargo.lock`, `Cargo.toml`, `Cargo.toml.orig`,
-`.cargo_vcs_info.json`, `LICENSE`, `README.md` and `src` — so no `rfcs/` file, no `.github/` file
-and not this changelog reaches a reader. A tag here would publish a page describing documents its
-readers cannot receive.
+**Nothing in this entry reaches a user, and it is not a release candidate.** The load-bearing
+measurement is a **zero**, not a total, and it is stated that way deliberately: a count of changed
+files goes stale on the next commit, and this entry's earlier count did exactly that twice. Measured
+2026-12-14: **zero** changed files under `crates/`, **zero** under `docs/`, **zero** at the root
+`README.md`. Everything this cycle touched is under `rfcs/`, `xtask/`, `.github/workflows/` or this
+changelog, and **none of those paths ship** — `xtask` is `publish = false`, and a published package
+carries only `Cargo.lock`, `Cargo.toml`, `Cargo.toml.orig`, `.cargo_vcs_info.json`, `LICENSE`,
+`README.md` and `src`. A tag here would publish a page describing documents its readers cannot
+receive.
 
 **The condition for cutting this version** is the first change that reaches a user: a commit
 touching `crates/`, `docs/` or the root `README.md`. Until then the placeholder stays unreleased,
@@ -62,6 +62,16 @@ What the tree has gained, for the record:
   linker pinned, which on this channel only a pinned build container can do. Reviewed at architect
   review 176, which also records that the architect measured one component of that input and
   generalized to all of it.
+- **A pinned-container build reproduces across machines, and that closes RFC 069 §6's named risk.**
+  Built inside the official Rust image pinned by digest, the binary is byte-identical from a CI
+  runner under `docker` and a development host under `podman` — `689da626…`, 1 476 320 bytes, with
+  an identical `.comment`. The image names the compiler **and** the linker, which is the input the
+  gnu and musl recipes each left host-supplied, and it also insulates the build from the runner's
+  environment. **RFC 069's Amendment 3** records the result and corrects Amendment 2's cost
+  statement: an existing official image pinned by digest means nobody builds and nobody hosts an
+  image. Deferral register **D1's condition has fired** — Phase V is **unblocked, not done**: a gate
+  binding identity to digest, a reader-findable place for the digest, and the decision to distribute
+  at all all remain. Reviewed at architect review 177.
 - **A gate could not express an amended Accepted RFC, and now can.** `parse_design_freeze` required
   an `accepted/` RFC's status to be exactly `Accepted (design frozen YYYY-MM-DD)`, while
   `unaccounted_amendments` required that same line to name every amendment ordinal; both could not
