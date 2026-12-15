@@ -155,7 +155,10 @@ fn an_asymmetric_quadratic_is_refused_naming_the_offending_pair() {
                 .detail
                 .expect("the symmetry refusal must name a detail");
             assert_eq!(detail, ASYMMETRIC_QUADRATIC_DETAIL);
-            assert_eq!(refusal.index, Some((0, 1)));
+            assert_eq!(
+                refusal.second_clause,
+                Some(SecondClause::MismatchedPair(0, 1))
+            );
         }
         Outcome::Solved(_) => panic!("an asymmetric quadratic must be refused, not solved"),
     }
@@ -186,7 +189,7 @@ fn an_indefinite_quadratic_is_refused_naming_no_index() {
                 .detail
                 .expect("the semidefiniteness refusal must name a detail");
             assert_eq!(detail, NOT_POSITIVE_SEMIDEFINITE_DETAIL);
-            assert_eq!(refusal.index, None);
+            assert_eq!(refusal.second_clause, None);
         }
         Outcome::Solved(_) => panic!("an indefinite quadratic must be refused, not solved"),
     }
@@ -302,6 +305,158 @@ fn an_all_zero_objective_with_step_scale_still_solves() {
             "an all-zero objective with an explicit step_scale must still solve, got: {:?}",
             refusal.error
         ),
+    }
+}
+
+/// RFC 072 §2.1 row 1: crossed bounds, diagnosed from `problem.lower`/
+/// `problem.upper` after the kernel's own refusal, naming the first
+/// offending pair.
+#[test]
+fn crossed_bounds_is_refused_naming_the_first_offending_pair() {
+    let mut problem = unconstrained_problem();
+    problem.lower = vec![1.0];
+    problem.upper = vec![0.0];
+    let config = default_config();
+    match solve(&problem, &config) {
+        Outcome::Refused(refusal) => {
+            assert_eq!(refusal.error, SolverError::InvalidInput);
+            assert_eq!(exit_status_for_error(refusal.error), EXIT_SCOPE);
+            assert_eq!(refusal.detail, Some(CROSSED_BOUNDS_DETAIL));
+            assert_eq!(
+                refusal.second_clause,
+                Some(SecondClause::BoundViolation {
+                    index: 0,
+                    lower: 1.0,
+                    upper: 0.0,
+                })
+            );
+        }
+        Outcome::Solved(_) => panic!("crossed bounds must be refused, not solved"),
+    }
+}
+
+/// RFC 072 §2.1 row 2: `[config].max_iterations = 0`.
+#[test]
+fn zero_max_iterations_is_refused() {
+    let problem = unconstrained_problem();
+    let mut config = default_config();
+    config.max_iterations = 0;
+    match solve(&problem, &config) {
+        Outcome::Refused(refusal) => {
+            assert_eq!(refusal.error, SolverError::InvalidInput);
+            assert_eq!(refusal.detail, Some(ZERO_MAX_ITERATIONS_DETAIL));
+            assert_eq!(refusal.second_clause, None);
+        }
+        Outcome::Solved(_) => panic!("max_iterations = 0 must be refused, not solved"),
+    }
+}
+
+/// RFC 072 §2.1 row 3: `[config].tolerance <= 0`, both the zero and the
+/// negative case (RFC 072 §1.1's own two files, one condition).
+#[test]
+fn non_positive_tolerance_is_refused() {
+    for tolerance in [0.0, -1.0] {
+        let problem = unconstrained_problem();
+        let mut config = default_config();
+        config.tolerance = tolerance;
+        match solve(&problem, &config) {
+            Outcome::Refused(refusal) => {
+                assert_eq!(refusal.error, SolverError::InvalidInput);
+                assert_eq!(refusal.detail, Some(NON_POSITIVE_TOLERANCE_DETAIL));
+                assert_eq!(refusal.second_clause, None);
+            }
+            Outcome::Solved(_) => panic!("tolerance = {tolerance} must be refused, not solved"),
+        }
+    }
+}
+
+/// RFC 072 §2.1 row 4 / §2.2: `[config].step_scale <= 0`, from the file --
+/// both the zero and the negative case.
+#[test]
+fn non_positive_file_step_scale_is_refused() {
+    for step_scale in [0.0, -0.5] {
+        let problem = unconstrained_problem();
+        let mut config = default_config();
+        config.step_scale = Some(step_scale);
+        match solve(&problem, &config) {
+            Outcome::Refused(refusal) => {
+                assert_eq!(refusal.error, SolverError::InvalidInput);
+                assert_eq!(refusal.detail, Some(NON_POSITIVE_STEP_SCALE_DETAIL));
+                assert_eq!(refusal.second_clause, None);
+            }
+            Outcome::Solved(_) => panic!("step_scale = {step_scale} must be refused, not solved"),
+        }
+    }
+}
+
+/// RFC 072 §2.2, obligation 2: `suggested_step_scale()` cannot return a
+/// non-positive finite value once a `Q` has passed both `require_symmetric`
+/// and `require_positive_semidefinite`. `curvature_bounds`'s `lambda_max_
+/// upper` is a sum of absolute values (never negative), and the all-zero
+/// case (`lambda_max_upper == 0`) is caught separately by `NumericalDomain`
+/// before `suggested_step_scale` ever divides by it (RFC 064 D-c) -- so
+/// every `Ok` value is `1 / U` for a finite `U > 0`: finite and strictly
+/// positive. Pinned across several representative PSD matrices, not only
+/// argued in prose, so `diagnose`'s `NON_POSITIVE_STEP_SCALE_DETAIL` arm is
+/// reachable only when `step_scale_origin == STEP_SCALE_FROM_FILE`.
+#[test]
+fn suggested_step_scale_is_always_positive_when_not_all_zero() {
+    for quadratic in [
+        vec![1.0, 0.0, 0.0, 1.0],     // identity
+        vec![1.0, 1.0, 1.0, 1.0],     // singular PSD, eigenvalues 2 and 0
+        vec![1e10, 0.0, 0.0, 1e10],   // large entries
+        vec![1e-10, 0.0, 0.0, 1e-10], // tiny entries
+    ] {
+        let problem = Problem {
+            n: 2,
+            m: 0,
+            quadratic,
+            linear: vec![0.0, 0.0],
+            lower: vec![-1.0, -1.0],
+            upper: vec![1.0, 1.0],
+            constraint_matrix: Vec::new(),
+            constraint_rhs: Vec::new(),
+            initial: vec![0.0, 0.0],
+            initial_is_default: true,
+        };
+        let config = default_config();
+        match solve(&problem, &config) {
+            Outcome::Solved(solved) => {
+                assert_eq!(solved.step_scale_origin, STEP_SCALE_SUGGESTED);
+                assert!(solved.step_scale > 0.0 && solved.step_scale.is_finite());
+            }
+            Outcome::Refused(refusal) => panic!(
+                "expected a suggested step_scale to be computed, got a refusal: {:?}",
+                refusal.error
+            ),
+        }
+    }
+}
+
+/// RFC 072 §2.3 third bullet / handoff trap 4: `diagnose` must return the
+/// fallback for any error it does not recognise, so the door keeps
+/// printing today's undifferentiated line rather than silently dropping
+/// one. Forced directly, at the unit level, with every `SolverError`
+/// variant `diagnose` does not special-case -- not reasoned about.
+#[test]
+fn diagnose_falls_back_to_none_for_every_error_this_slice_does_not_recognise() {
+    let problem = unconstrained_problem();
+    let config = default_config();
+    for error in [
+        SolverError::DimensionMismatch { lhs: 1, rhs: 2 },
+        SolverError::InvalidDimension,
+        SolverError::NonFiniteInput,
+        SolverError::UnsupportedProblemStructure,
+        SolverError::SingularMatrix,
+        SolverError::IllConditioned,
+        SolverError::NumericalDomain,
+        SolverError::Overflow,
+        SolverError::WorkspaceTooSmall,
+        SolverError::Cancelled,
+        SolverError::BackendUnavailable,
+        SolverError::InternalInvariantViolation,
+    ] {
+        assert_eq!(diagnose(error, &problem, &config, None), (None, None));
     }
 }
 

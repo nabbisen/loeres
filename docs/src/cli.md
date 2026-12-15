@@ -31,7 +31,16 @@ constraint_rhs = [10.0]
 ```
 
 - `lower`, `upper` — required, equal length. That length is `n`, the number
-  of variables: there is no separate `dimension` key.
+  of variables: there is no separate `dimension` key. Every `lower[i]` must
+  be no greater than the matching `upper[i]`; a file that violates this is
+  refused rather than answered (status `3`; see §5):
+  - `lower` is greater than `upper` for at least one variable, so the box
+    this file describes contains no point at all — a transposed pair of
+    bound arrays is the commonest cause
+
+  This also names the first `i` whose `lower[i]` and `upper[i]` disagree,
+  with both values, because an array is not something you can eyeball for
+  the one entry that is wrong.
 - The objective is written one of two ways, never both:
   - the general form, `quadratic` (`Q`, flat row-major, `n²` entries) with
     `linear` (`c`, `n` entries); or
@@ -105,12 +114,28 @@ has no `Default` impl):
 | `projection_tolerance` | `1e-10` |
 | `step_scale` | not a number: `suggested_step_scale`, computed from the problem |
 
+Three of these keys also carry an admissible range this door enforces,
+refusing a file that violates it (status `3`; see §5) rather than running a
+solve that cannot converge: `max_iterations` must be at least `1`;
+`tolerance` must be greater than `0`; `step_scale`, when given in
+`[config]`, must be greater than `0`. Each refusal names what is wrong:
+
+- `` `[config].max_iterations` is `0`, so the solve is asked to stop before
+  it takes a step; omit the key for this door's default of `5000` ``
+- `` `[config].tolerance` is not positive, and a convergence test against a
+  non-positive tolerance can never be met; omit the key for this door's
+  default of `1e-10` ``
+- `` `[config].step_scale` is not positive, and a step of zero or less
+  cannot make progress; omit the key to let this door compute one from the
+  problem ``
+
 `step_scale` is a convergence knob a newcomer has no basis to choose. When
 it is absent, the door calls `suggested_step_scale` and prints the number
 together with the fact that it was computed, not supplied. If your
-objective has no curvature (a purely linear `quadratic`/`quadratic_diag` of
-all zeros), there is no safe step to suggest, and the door refuses, naming
-`step_scale` as the key to supply.
+objective has no curvature, the door refuses rather than guess a step,
+naming what is wrong: this objective has no curvature (`quadratic` or
+`quadratic_diag` is all zero), so there is no safe step to suggest; supply
+`step_scale` in `[config]`.
 
 **A default is legitimate only because of this rule:** status `0` requires
 `projection_cap_hits == 0` and `max_constraint_violation <=

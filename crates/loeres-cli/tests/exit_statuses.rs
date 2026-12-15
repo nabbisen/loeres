@@ -304,6 +304,176 @@ fn rfc_071_a_singular_but_psd_q_is_accepted_and_solved() {
 }
 
 #[test]
+fn rfc_072_crossed_bounds_is_refused_naming_the_pair() {
+    // RFC 072 §1.1 row 1: `lower = [1,1]`, `upper = [-1,-1]` -- the file the
+    // defect measurement built from, which the `0.31.0` binary refused as
+    // the byte-identical undifferentiated line.
+    let path = write_problem(
+        "rfc072-row1",
+        r#"
+        [problem]
+        lower = [1.0, 1.0]
+        upper = [-1.0, -1.0]
+        quadratic = [1.0, 0.0, 0.0, 1.0]
+        linear = [0.0, 0.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("is greater than"), "{stderr}");
+    assert!(stderr.contains("`lower[0]` = 1"), "{stderr}");
+    assert!(stderr.contains("`upper[0]` = -1"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_zero_max_iterations_is_refused() {
+    // RFC 072 §1.1 row 2.
+    let path = write_problem(
+        "rfc072-row2",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic = [1.0]
+        linear = [0.0]
+
+        [config]
+        max_iterations = 0
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("max_iterations"), "{stderr}");
+    assert!(stderr.contains("`0`"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_zero_tolerance_is_refused() {
+    // RFC 072 §1.1 row 3.
+    let path = write_problem(
+        "rfc072-row3",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic = [1.0]
+        linear = [0.0]
+
+        [config]
+        tolerance = 0.0
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("tolerance"), "{stderr}");
+    assert!(stderr.contains("not positive"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_negative_tolerance_is_refused() {
+    // RFC 072 §1.1 row 4 -- the same condition as row 3, same line.
+    let path = write_problem(
+        "rfc072-row4",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic = [1.0]
+        linear = [0.0]
+
+        [config]
+        tolerance = -1.0
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("tolerance"), "{stderr}");
+    assert!(stderr.contains("not positive"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_zero_step_scale_is_refused() {
+    // RFC 072 §1.1 row 5.
+    let path = write_problem(
+        "rfc072-row5",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic = [1.0]
+        linear = [0.0]
+
+        [config]
+        step_scale = 0.0
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("step_scale"), "{stderr}");
+    assert!(stderr.contains("not positive"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_negative_step_scale_is_refused() {
+    // RFC 072 §1.1 row 6 -- the same condition as row 5, same line.
+    let path = write_problem(
+        "rfc072-row6",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic = [1.0]
+        linear = [0.0]
+
+        [config]
+        step_scale = -0.5
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("step_scale"), "{stderr}");
+    assert!(stderr.contains("not positive"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_all_zero_objective_string_is_still_the_all_zero_string() {
+    // RFC 072 §2.3 second bullet: the all-zero objective's own message
+    // (pre-existing, RFC 064 D-c) must not lose or change its text now
+    // that it is asserted by the same gate as the new strings (§0.2
+    // defect 2 / handoff §4).
+    let path = write_problem(
+        "rfc072-all-zero",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic = [0.0]
+        linear = [-1.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("this objective has no curvature"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn a_door_detail_refusal_prints_the_detail_alone() {
     // Architect review 153 §5 (M1): `refusal_vocabulary_case`'s class
     // phrase for `UnsupportedProblemStructure` is a three-way catch-all,
@@ -335,22 +505,25 @@ fn a_door_detail_refusal_prints_the_detail_alone() {
 fn a_no_detail_refusal_still_names_the_class_and_error_code() {
     // Architect review 153 §5 (M1)'s acceptance: the no-detail fallback
     // (review 152 N2) is untouched -- it still carries both the class
-    // parenthetical and the error code.
+    // parenthetical and the error code. RFC 072 S1 diagnoses crossed
+    // bounds (`lower = [1.0]`, `upper = [0.0]`, this test's original file),
+    // so this test moved to a condition S1 does not recognise --
+    // `non_finite_input`, which is RFC 072 §1.3's and S2's, not S1's.
     let path = write_problem(
         "m1-no-detail",
         r#"
         [problem]
-        lower = [1.0]
-        upper = [0.0]
+        lower = [0.0]
+        upper = [1.0]
         quadratic = [1.0]
-        linear = [0.0]
+        linear = [inf]
     "#,
     );
     let out = output(&[path.to_str().unwrap()]);
     std::fs::remove_file(&path).ok();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.starts_with("loeres: refused ("), "{stderr}");
-    assert!(stderr.contains("invalid_input"), "{stderr}");
+    assert!(stderr.contains("non_finite_input"), "{stderr}");
 }
 
 #[test]

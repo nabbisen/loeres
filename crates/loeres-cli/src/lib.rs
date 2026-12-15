@@ -30,7 +30,7 @@ use std::process::ExitCode;
 
 use loeres::{VectorAccess, error_code_to_str, refusal_vocabulary_case};
 
-use solve::Outcome;
+use solve::{Outcome, SecondClause};
 
 /// Run the door: parse `argv` via `cli::command`, read and solve the named
 /// file, print the answer and every setting used, and return the exit code
@@ -83,14 +83,22 @@ fn solve_file(path: &Path) -> i32 {
                 // under `UnsupportedProblemStructure` (architect review 153
                 // §5, M1).
                 //
-                // RFC 071 §2.1: the symmetry refusal's offending `(row,
-                // col)` is not part of `detail` -- a `&'static str` cannot
-                // hold a runtime value -- so it is appended here, as a
-                // second clause, only when `refusal.index` is `Some`.
-                Some(detail) => match refusal.index {
-                    Some((row, col)) => eprintln!(
+                // RFC 071 §2.1 / RFC 072 §2.1: a runtime value is not part
+                // of `detail` -- a `&'static str` cannot hold one -- so it
+                // is appended here, as a second clause, only when
+                // `refusal.second_clause` is `Some`.
+                Some(detail) => match refusal.second_clause {
+                    Some(SecondClause::MismatchedPair(row, col)) => eprintln!(
                         "loeres: refused: {detail}: `quadratic[{row}][{col}]` != \
                          `quadratic[{col}][{row}]`"
+                    ),
+                    Some(SecondClause::BoundViolation {
+                        index,
+                        lower,
+                        upper,
+                    }) => eprintln!(
+                        "loeres: refused: {detail}: `lower[{index}]` = {lower} > \
+                         `upper[{index}]` = {upper}"
                     ),
                     None => eprintln!("loeres: refused: {detail}"),
                 },

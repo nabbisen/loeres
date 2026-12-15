@@ -3,15 +3,17 @@
 //! `xtask`'s `doc-currency` gate asserts the book against these, rather than
 //! against a resemblance of them -- the reason this module is public while
 //! `cli`, `read` and `solve` are not (0.29.0 item A). Exactly these
-//! fourteen; nothing is re-exported here for convenience.
+//! nineteen; nothing is re-exported here for convenience.
 
 pub use crate::read::{
     DEFAULT_MAX_ITERATIONS, DEFAULT_PROJECTION_MAX_SWEEPS, DEFAULT_PROJECTION_TOLERANCE,
     DEFAULT_TOLERANCE, PROBLEM_KEYS,
 };
 pub use crate::solve::{
-    ASYMMETRIC_QUADRATIC_DETAIL, EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL,
-    EXIT_PRECISION, EXIT_SCOPE, EXIT_SOLVED, NOT_POSITIVE_SEMIDEFINITE_DETAIL,
+    ALL_ZERO_OBJECTIVE_DETAIL, ASYMMETRIC_QUADRATIC_DETAIL, CROSSED_BOUNDS_DETAIL,
+    EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION, EXIT_SCOPE,
+    EXIT_SOLVED, NON_POSITIVE_STEP_SCALE_DETAIL, NON_POSITIVE_TOLERANCE_DETAIL,
+    NOT_POSITIVE_SEMIDEFINITE_DETAIL, ZERO_MAX_ITERATIONS_DETAIL,
 };
 
 /// The traits the door chapter's §7, *"If you outgrow this door,"* names as

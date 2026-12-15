@@ -23,6 +23,16 @@ of the three edge crates, two forbidden `SolverError` taxonomy tokens in `crates
 error.rs`, seven runtime-leak tokens in `loeres-cluster`, and no empty public module in any
 published crate. A public item added or removed without one of those tokens passes all 21 gates.
 
+- **A refusal now names which of four conditions caused it, and naming one cannot change what the
+  kernel already refused (RFC 072 S1).** `loeres: refused: invalid_input` was one byte-identical
+  line for six files and four different reasons: crossed bounds, `max_iterations == 0`, a
+  non-positive `tolerance`, and a non-positive `step_scale` read from `[config]`. The diagnosis
+  runs strictly after the refusal is decided and returns only text, never a different error, so
+  every file RFC 071 §1 and the singular-but-PSD accept case already covered keeps its `0.31.0`
+  status, and all six of these still exit `3`. The all-zero-objective detail string, which shipped
+  before this slice but was never checked against the chapter, is now checked the same way as the
+  three new ones, and the chapter also states each of the three admissible `[config]` ranges this
+  door already enforced without saying so in words.
 - **The row now states what the gate asserts, and the chapter states the non-claim beside it.** No
   gate records which symbols a published crate exposes; catching such a change is architecture
   review's work, and this project does not claim otherwise. The mechanism that would hold the
