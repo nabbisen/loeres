@@ -1,12 +1,17 @@
 # RFC 072 - A Refusal That Names What Is Wrong
 
-**Status.** Proposed.
+**Status.** Accepted (design frozen 2026-12-15). Amendment 1 (§0.2, 2026-12-15) was made while
+Accepted, under RFC 000's in-place-amendment rule; implementation of the amended provisions is
+authorized.
 
 **Design approval.** The **scope** was authorized on 2026-12-15 ("Yes.") at
 `rfcs/handoffs/post-0.31.0-scope/scope-and-decision-points.md` §8 decision 1, which authorized §6 of
 that document: C1 as an RFC, with mechanism **(c)** — diagnose on the refusal path only — named in
-§6 item 1 and argued in §3.1. The **design is not frozen**: §7.1 carries one question that is the
-owner's, because answering it widens the slice beyond what the authorized scope named.
+§6 item 1 and argued in §3.1. The **design was frozen on 2026-12-15** ("Yes."), answering the one
+question this RFC forwarded — §7.1's — in favour of the recommendation: **S1 and S2 are both
+authorized**, so the authorized surface is §2.1's **seven** rows rather than its first four, and
+§1.2's false message is repaired in this cycle rather than disclosed. §7.1 keeps the question and
+both of its costs as they stood when it was put.
 
 **Author tier.** `architect`.
 
@@ -40,6 +45,63 @@ conditions** — zero and negative `tolerance` are one condition, and so are zer
 types; §6's restatement turned a count of mistakes into a count of conditions. The scope is
 unchanged and no decision rests on the difference. It is recorded because a figure restated in a
 summary is a claim, not a recap.
+
+## 0.2 Amendment 1 — 2026-12-15
+
+**Defect 1.** §2's opening paragraph said the helper is *"called from six sites, of which the kernel
+solve at `:286` is where every condition in §1 arrives."* Measured at `43b4192`: the six sites are
+`:187`, `:191`, `:247`, `:253`, `:257` and `:285`, so the kernel solve's arm is **`:285`**, and the
+second half of the sentence is not measured. `BorrowedProgram::new` (`:105-120`) performs only
+`MatrixView::from_row_major`'s dimension checks, and `DenseVector::from_vec(problem.initial)`
+(`:251-253`) is a refusal site of its own — so §1.3's `non_finite_input` and `invalid_dimension`
+classes cannot all arrive where the sentence said they do.
+
+**Change 1.** §2's sentence is corrected in place: the six sites are enumerated, `:285` replaces
+`:286`, the claim is narrowed to §1.1's four conditions — which is all it was ever measured for —
+and the remainder becomes §6's new obligation 5, which requires the sites to be measured against an
+instrumented build before S2 is written. Nothing else in §2 changes; the seam, its signature and the
+structural argument that no exit status can move are untouched.
+
+**Reason 1.** When §2 was written S2 was conditional, so the sentence was true of the only
+conditions then in scope. Freezing both slices (§7.1) turns it into a claim an implementer will
+act on, and the site matters to the design rather than to the prose: a diagnosis can name only the
+data available where the error arrives, so a string attached to the wrong site would be §1.2's
+defect — a message that is false about the user's file — committed a second time by the RFC that
+exists to remove it. The `:286` itself was transcribed rather than measured, which is the failure
+§0.1 records one paragraph earlier about a different figure.
+
+**Defect 2.** §2.3's second bullet said *"RFC 071's two strings and the all-zero objective's are
+untouched, and `door_precondition_refusal_findings` already holds them."* It holds **two**, not
+three. Measured at `43b4192`: `ALL_ZERO_OBJECTIVE_DETAIL` occurs in exactly one file — its
+definition at `crates/loeres-cli/src/solve.rs:25`, a doc-comment mention at `:30` and its use at
+`:243` — and **nowhere** in `xtask/src/` or in any test. It is not re-exported through
+`loeres_cli::contract` (`:8-14` lists thirteen items, none of them this one), and the chapter does
+not carry it: `docs/src/cli.md:110-113` paraphrases it in the second person while the constant reads
+*"this objective has no curvature (`quadratic` or `quadratic_diag` is all zero), so there is no safe
+step to suggest; supply `step_scale` in `[config]`"*. So one of the three detail strings a user can
+be shown today is asserted by nothing, which is exactly what RFC 047 property **B** forbids and what
+this RFC's own §3 assertion 1 exists to prevent for the new ones.
+
+**Change 2.** §2.3's bullet is corrected in place and S1 gains the repair:
+`ALL_ZERO_OBJECTIVE_DETAIL` is re-exported through `loeres_cli::contract` and the chapter's
+paraphrase is replaced by the string itself, so assertion 1 covers every door detail string rather
+than all but one. §6 gains obligation 6, because that module's own comment states a count.
+
+**Reason 2.** The claim was written from §2.3's purpose rather than from the gate: the bullet
+exists to forbid a regression, and the gate that would catch one was assumed to cover all three
+strings because it covers the two the previous cycle added. That is architect review 180's N3
+again — a gate claim measured by reading the RFC that introduced the gate rather than by reading
+the gate. The repair is one `pub use` entry, one chapter sentence and one tuple in a loop that
+already exists; it is recorded here rather than absorbed into S1 silently, because it is wider
+than the authorization named and the owner is entitled to see what grew and why.
+
+**Scope.** §2's first paragraph, §2.3's second bullet, §4's S1 entry and §6's obligation
+list. No slice boundary moves, no string in
+§2.1 changes, and §3's assertion texts are untouched — assertion 1's **subject** widens by one
+string, because that is what re-exporting it through `contract` does. **Monotonicity (roadmap §1.5)
+does not arise**:
+RFC 072 has shipped nothing, no constraint of it is in `rfcs/done/`, and no released behaviour
+depends on either the old sentence or the new one.
 
 ## 1. The defect, measured through the installed binary
 
@@ -119,8 +181,12 @@ and now it is eloquent about two conditions and mute about ten.
 ## 2. The seam
 
 **Mechanism (c), authorized.** `crates/loeres-cli/src/solve.rs` refuses through one helper,
-`refused(error)` (`:289`), called from six sites, of which the kernel solve at `:286` is where every
-condition in §1 arrives. The diagnosis happens there and nowhere else:
+`refused(error)` (`:289`), called from six sites — `:187`, `:191`, `:247`, `:253`, `:257`
+and `:285`.
+The diagnosis happens in that helper and nowhere else, which is what lets one seam serve every site.
+§1.1's four conditions arrive at the kernel solve's arm (`:285`); **which site each of §1.3's two
+classes reaches is not measured here** and is §6 obligation 5's, because a diagnosis can name only
+what the data at its own site shows (amended — §0.2):
 
 ```
 fn refused(error, problem, config, step_scale: Option<(f64, &'static str)>) -> Outcome
@@ -180,8 +246,10 @@ RFC repairs.** S1 must therefore:
 - **No exit status moves.** Every file in RFC 071 §1, the `psd-singular` accept case, §1.1's six and
   §1.3's seven keep the status they have at `0.31.0`. A test asserts the status for each, so the
   suite can tell a repair from a reordering.
-- **No message that today carries a detail loses or changes it.** RFC 071's two strings and the
-  all-zero objective's are untouched, and `door_precondition_refusal_findings` already holds them.
+- **No message that today carries a detail loses or changes it.** RFC 071's two strings are
+  untouched and `door_precondition_refusal_findings` holds both. The all-zero objective's string is
+  untouched in the code and is **not** held by that gate (§0.2 defect 2); S1 brings it under
+  assertion 1 rather than leaving the one pre-existing door string unasserted.
 - **The fallback survives.** If `diagnose` recognises nothing, the door prints exactly today's line.
   An unreachable-in-practice kernel error must not become an unhandled case.
 
@@ -201,13 +269,20 @@ counting what was examined before reporting clean is what this project substitut
 ## 4. The slices
 
 **S1 — the four `invalid_input` conditions.** §2.1's first four rows, the `diagnose` seam, §2.2's
-trap settled, the chapter's ranges, gate assertions 1, 2, 4 and 5. This is exactly the scope the
-owner authorized.
+trap settled, the chapter's ranges, gate assertions 1, 2, 4 and 5. That much is exactly the scope
+the owner authorized. It also re-exports `ALL_ZERO_OBJECTIVE_DETAIL` through `loeres_cli::contract`
+and replaces the chapter's paraphrase with the string itself, so assertion 1 covers every door
+detail string rather than all but one — one `pub use` entry, one chapter sentence and one tuple in
+an existing loop (§0.2 defect 2).
 
 **S2 — the `non_finite_input` and `invalid_dimension` classes.** §2.1's last three rows, including
-§1.2's false message. **Conditional on §7.1**, which is the owner's.
+§1.2's false message; gate assertions 1, 4 and 5 extended to them; and the chapter's §6 re-read
+against what remains. **Authorized 2026-12-15** with S1, on §7.1.
 
-S1 does not depend on S2. S2 depends on S1's seam and on nothing else.
+S1 does not depend on S2. S2 depends on S1's seam and on nothing else. They are nonetheless **two
+review rounds, in that order** — §7.1 priced the pair as *"one more review round"*, and §5 risk 2 is
+the reason: seven strings offered for review at once is the condition under which review 180 found
+both of RFC 071's two wrong. S1 is reviewed and accepted before S2 is written.
 
 ## 5. Risks
 
@@ -230,9 +305,20 @@ S1 does not depend on S2. S2 depends on S1's seam and on nothing else.
 2. §2.2's `suggested_step_scale` question is answered by measurement before S1 is reviewed.
 3. `CHANGELOG.md`'s entry states what a script reading stderr will see change, and that no status
    moves.
-4. The chapter's own §6 ("What this door does not do") is re-read at S1: if S2 is declined, that
-   section must say which refusals still print a code, because a silent remainder is the disclaimer
-   problem one level down.
+4. The chapter's own §6 ("What this door does not do") is re-read at **S2**, where the remainder is
+   finally known. With both slices authorized, every refusal §1 measured carries a detail, so that
+   section must either name a refusal that still prints a code or state that none does — measured,
+   not assumed. Any remainder left silent is the disclaimer problem one level down.
+5. **Which `refused` site each of §1.3's classes arrives at is measured before S2 is written**, by
+   running §1.2's and §1.3's files against an instrumented build rather than by reading the call
+   graph. `BorrowedProgram::new` (`:105-120`) performs only `MatrixView::from_row_major`'s dimension
+   checks and `DenseVector::from_vec(problem.initial)` (`:251-253`) is a site of its own, so more
+   than one site is in play and they do not see the same data. A detail string that names a key its
+   site cannot see would be §1.2's defect committed a second time.
+6. **`crates/loeres-cli/src/contract.rs`'s module comment states a count** — *"Exactly these
+   fourteen"* (`:5-6`) — and every re-export changes it. A stale count in the module whose whole
+   purpose is that the gate reads constants *"rather than against a resemblance of them"* (`:3-4`)
+   would be this RFC's own subject one layer in.
 
 ### 6.1 Why this RFC's header cites no phase
 
@@ -249,9 +335,14 @@ first blank one, so a rationale paragraph written inside the field becomes part 
 which is how RFC 071's §6.1 came to be false about its own RFC. The field above contains neither
 the sequence's path nor a phase numeral, and S1's handoff carries the one-line proof.
 
-## 7. The design question that is the owner's
+## 7. The design question that was the owner's, and how it was answered
 
 ### 7.1 S1 only, or S1 and S2?
+
+**Answered 2026-12-15 ("Yes."): both.** S2 is authorized with S1 and is no longer conditional. §4
+records the order and why the pair is still two review rounds; obligation 4 moves to S2 with the
+remainder it was written to catch. The question and both costs stay below exactly as they were put,
+because a decision is auditable only beside the alternative it declined.
 
 The authorized scope named §1.1's six files. §1.2 and §1.3 were measured **after** that
 authorization, while designing this RFC, and they are the same defect class in the same printer.

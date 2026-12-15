@@ -400,3 +400,16 @@ own callers still get one undifferentiated error. *The cost of (a) or (b) / `0.3
 move, or `loeres` gains public surface property **F** guards — in exchange for the library's callers
 getting what the door's users get. *Why it is yours:* it is a scope decision about who the repair
 serves, and the version is its consequence rather than its cause.
+
+### 8.1 What has been decided, and when
+
+Recorded as each answer arrived, so a later reader does not have to reconstruct the chain from a
+transcript. The authorization record is this section plus the RFC's own `Design approval` field;
+anything not recorded here is still open.
+
+| # | state | record |
+|---|---|---|
+| 1. The scope | **Authorized 2026-12-15** ("Yes.") | §6 as written: C1 as an RFC — opened as `rfcs/accepted/072-a-refusal-that-names-what-is-wrong.md` — with C3 and C4's first half as small slices, neither yet designed. |
+| C1's size, beyond what decision 1 named | **Authorized 2026-12-15** ("Yes.") | RFC 072 §7.1. Designing C1 measured two things this document had not: `non_finite_input` covers six more files and `invalid_dimension` one, and one of those messages is **false about the file it refuses** (RFC 072 §1.2). The authorized surface is therefore seven conditions, not four. Recorded here because it widens decision 1 rather than executing it. |
+| 3. The version | **Settled by decision 1** | §6 names mechanism **(c)**, so authorizing §6 chose it; `0.31.1` follows and is already on `main`. No status moves and no public API is added, which is what made the choice a patch rather than a minor. Stated as a consequence, not as a separate answer — say so if that reading is wrong. |
+| 2. C2 — D16 | **Open** | D16's `release:` trigger fires on this document, so this cycle answers it or the row is carried without a reason. The recommendation and the measurement behind it are above and unchanged. |
