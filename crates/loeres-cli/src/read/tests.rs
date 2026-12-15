@@ -68,6 +68,61 @@ fn the_sugar_form_translates_per_rfc_058_s1() {
     let (problem, _) = read(source).expect("the sugar form must read");
     assert_eq!(problem.quadratic, vec![2.0, 0.0, 0.0, 4.0]);
     assert_eq!(problem.linear, vec![-2.0, 12.0]);
+    // RFC 072 S2: a clean sugar-form file carries a trace, but both of its
+    // findings are empty -- `diagnose` only ever reads this for a refusal,
+    // and this file has none.
+    let trace = problem.sugar_objective.expect("sugar form sets a trace");
+    assert_eq!(trace.center_first_non_finite, None);
+    assert!(!trace.derivation_overflowed);
+}
+
+#[test]
+fn a_general_form_problem_carries_no_sugar_objective_trace() {
+    let source = r#"
+        [problem]
+        lower = [0.0]
+        upper = [1.0]
+        quadratic = [1.0]
+        linear = [0.0]
+    "#;
+    let (problem, _) = read(source).expect("the general form must read");
+    assert!(problem.sugar_objective.is_none());
+}
+
+#[test]
+fn sugar_form_center_non_finite_is_traced_by_index() {
+    // RFC 072 S2 / §3: `center`'s own values are not otherwise kept once
+    // `linear` is derived from them -- this is the only record of which
+    // index was non-finite in the file as written.
+    let source = r#"
+        [problem]
+        lower = [-1.0, -1.0]
+        upper = [1.0, 1.0]
+        quadratic_diag = [1.0, 1.0]
+        center = [1.0, nan]
+    "#;
+    let (problem, _) = read(source).expect("a non-finite center still reads");
+    let trace = problem.sugar_objective.expect("sugar form sets a trace");
+    assert_eq!(trace.center_first_non_finite, Some(1));
+    assert!(!trace.derivation_overflowed);
+}
+
+#[test]
+fn sugar_form_derivation_overflow_is_traced_when_both_factors_are_finite() {
+    // RFC 072 §1.2 / §0.4 Amendment 3: the defect this slice exists for --
+    // `quadratic_diag` and `center` both finite, their product not.
+    let source = r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic_diag = [1e200]
+        center = [1e200]
+    "#;
+    let (problem, _) = read(source).expect("a derivation overflow still reads");
+    assert!(problem.linear[0].is_infinite());
+    let trace = problem.sugar_objective.expect("sugar form sets a trace");
+    assert_eq!(trace.center_first_non_finite, None);
+    assert!(trace.derivation_overflowed);
 }
 
 #[test]

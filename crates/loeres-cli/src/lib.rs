@@ -110,6 +110,26 @@ fn solve_file(path: &Path) -> i32 {
                     Some(SecondClause::ZeroConstraintRow(index)) => eprintln!(
                         "loeres: refused: {detail}: `constraint_matrix` row {index} is all zero"
                     ),
+                    Some(SecondClause::NonFiniteEntry {
+                        key,
+                        index: Some(i),
+                    }) => {
+                        eprintln!("loeres: refused: {detail}: `{key}[{i}]` is not a finite number")
+                    }
+                    Some(SecondClause::NonFiniteEntry { key, index: None }) => {
+                        eprintln!("loeres: refused: {detail}: `{key}` is not a finite number")
+                    }
+                    Some(SecondClause::CurvatureRowOverflow(index)) => eprintln!(
+                        "loeres: refused: {detail}: `quadratic` row {index}'s sum of absolute \
+                         values overflows"
+                    ),
+                    Some(SecondClause::SuggestedStepOverflow(curvature_bound)) => eprintln!(
+                        "loeres: refused: {detail}: the curvature bound is {curvature_bound}"
+                    ),
+                    Some(SecondClause::ConstraintRowOverflow(index)) => eprintln!(
+                        "loeres: refused: {detail}: `constraint_matrix` row {index}'s squared \
+                         norm overflows"
+                    ),
                     None => eprintln!("loeres: refused: {detail}"),
                 },
                 // No door-side detail: name the error code rather than

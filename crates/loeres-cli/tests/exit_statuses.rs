@@ -626,30 +626,25 @@ fn a_door_detail_refusal_prints_the_detail_alone() {
     assert!(!stderr.contains("refused ("), "{stderr}");
 }
 
-#[test]
-fn a_no_detail_refusal_still_names_the_class_and_error_code() {
-    // Architect review 153 §5 (M1)'s acceptance: the no-detail fallback
-    // (review 152 N2) is untouched -- it still carries both the class
-    // parenthetical and the error code. RFC 072 S1 diagnoses crossed
-    // bounds (`lower = [1.0]`, `upper = [0.0]`, this test's original file),
-    // so this test moved to a condition S1 does not recognise --
-    // `non_finite_input`, which is RFC 072 §1.3's and S2's, not S1's.
-    let path = write_problem(
-        "m1-no-detail",
-        r#"
-        [problem]
-        lower = [0.0]
-        upper = [1.0]
-        quadratic = [1.0]
-        linear = [inf]
-    "#,
-    );
-    let out = output(&[path.to_str().unwrap()]);
-    std::fs::remove_file(&path).ok();
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.starts_with("loeres: refused ("), "{stderr}");
-    assert!(stderr.contains("non_finite_input"), "{stderr}");
-}
+// Architect review 153 §5 (M1)'s no-detail fallback (review 152 N2) moved
+// here twice already: first from crossed bounds (RFC 072 S1 diagnosed that),
+// then to `non_finite_input` via `linear = [inf]` (RFC 072 S2 diagnoses that
+// too, now). RFC 072 `## 0.4 Amendment 3`'s S2 handoff trap 3 asks the same
+// question a third time, and this project's own measurement (every
+// `constrained.rs` and `solve.rs` call site, enumerated for obligation 5)
+// answers it: no file reaches the fallback any more. `InvalidInput`,
+// `InvalidDimension`, `NonFiniteInput` and `Overflow` are the only codes a
+// file can ever drive this door's kernel to, and S1/S2 diagnose all four;
+// `DimensionMismatch`, `UnsupportedProblemStructure`, `SingularMatrix`,
+// `IllConditioned`, `NumericalDomain`, `WorkspaceTooSmall`, `Cancelled`,
+// `BackendUnavailable` and `InternalInvariantViolation` are each either
+// handled before `diagnose` is ever reached (`UnsupportedProblemStructure`)
+// or never raised by this door's own call path at all (the other eight --
+// `grep`, not reasoning: no site in `constrained.rs` or `solve.rs` returns
+// any of them). The fallback itself still exists and is still tested --
+// `diagnose_falls_back_to_none_for_every_error_this_slice_does_not_recognise`,
+// in `solve/tests.rs` -- just no longer from a file, which is RFC 072 §6
+// obligation 4's own claim restated one level down.
 
 #[test]
 fn status_4_unrepresentable_precision() {
@@ -701,5 +696,283 @@ fn version_prints_the_installed_version_and_exits_0() {
     assert_eq!(
         stdout.as_ref(),
         format!("loeres {}\n", env!("CARGO_PKG_VERSION"))
+    );
+}
+
+#[test]
+fn rfc_072_s2_non_finite_linear_is_refused_naming_it() {
+    // RFC 072 `## 0.4 Amendment 3` §2.1 row *a non-finite value in the
+    // file*, general form: `linear` is the file's own key here, not
+    // derived, so the kernel's own vocabulary is also the file's.
+    let path = write_problem(
+        "rfc072-s2-non-finite-linear",
+        r#"
+        [problem]
+        lower = [0.0]
+        upper = [1.0]
+        quadratic = [1.0]
+        linear = [inf]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(4));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("solves only problems whose data is finite"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("`linear[0]` is not a finite number"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn rfc_072_s2_non_finite_config_step_scale_is_refused_naming_it() {
+    // RFC 072 `## 0.4 Amendment 3`: the kernel's own `step_scale`
+    // finiteness check (obligation 5's measurement), reachable only when
+    // the file supplies `step_scale` itself -- `suggested_step_scale` is
+    // pinned always-finite by `suggested_step_scale_is_always_positive_
+    // when_not_all_zero`.
+    let path = write_problem(
+        "rfc072-s2-non-finite-step-scale",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic = [1.0]
+        linear = [0.0]
+
+        [config]
+        step_scale = nan
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(4));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("`[config].step_scale` is not a finite number"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn rfc_072_s2_sugar_form_center_non_finite_is_named_center_not_linear() {
+    // RFC 072 §3: "a reader who wrote `quadratic_diag` must not be told
+    // about `linear`." `center[0] = nan` makes `linear[0]` non-finite too
+    // (`-(diag * nan) = nan`), so this proves `diagnose` names the key the
+    // file actually has, not the one the kernel reads.
+    let path = write_problem(
+        "rfc072-s2-sugar-center-non-finite",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic_diag = [1.0]
+        center = [nan]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(4));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("`center[0]` is not a finite number"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("linear"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_s2_sugar_form_quadratic_diag_non_finite_is_named_quadratic_diag() {
+    // Same rule, the other factor: `quadratic_diag[0] = nan` also makes
+    // `linear[0]` non-finite, and must still be named `quadratic_diag`, not
+    // `quadratic` or `linear`. No `step_scale` in `[config]`, so this
+    // reaches `suggested_step_scale`'s own `curvature_bounds` call first.
+    let path = write_problem(
+        "rfc072-s2-sugar-quadratic-diag-non-finite",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic_diag = [nan]
+        center = [1.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(4));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("`quadratic_diag[0]` is not a finite number"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("`linear"), "{stderr}");
+    assert!(!stderr.contains("`quadratic["), "{stderr}");
+}
+
+#[test]
+fn rfc_072_s2_sugar_derivation_overflow_names_the_derivation_not_an_array() {
+    // RFC 072 §1.2 / `## 0.4 Amendment 3`: the strongest single item in
+    // this RFC, and the reason S2 was authorized -- every value in this
+    // file is finite (`1e200` is finite), but `c = -(quadratic_diag ⊙
+    // center)` overflows. The `0.31.0` baseline for this exact file is
+    // `non_finite_input` with no detail at all (RFC 072 §1.2); this proves
+    // the replacement names the derivation instead.
+    let path = write_problem(
+        "rfc072-s2-sugar-derivation-overflow",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic_diag = [1e200]
+        center = [1e200]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(4));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("every value in this file is finite"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("c = -(quadratic_diag \u{2299} center)"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("overflowed"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_s2_zero_variables_is_refused() {
+    // RFC 072 §2.1 row *zero variables*: `n == 0`, the only
+    // `InvalidDimension` this door's own reader can produce.
+    let path = write_problem(
+        "rfc072-s2-zero-variables",
+        r#"
+        [problem]
+        lower = []
+        upper = []
+        quadratic = []
+        linear = []
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("describes zero variables, so there is nothing to solve"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn rfc_072_s2_curvature_row_overflow_names_the_row() {
+    // RFC 072 `## 0.4 Amendment 3` origin (i): `quadratic`'s own row-sum
+    // overflow, reached only when `step_scale` is absent -- the file RFC
+    // 072 §1.3 measured for this origin at architect review 183.
+    let path = write_problem(
+        "rfc072-s2-curvature-row-overflow",
+        r#"
+        [problem]
+        lower = [-1.0, -1.0]
+        upper = [1.0, 1.0]
+        quadratic = [1e308, 1e308, 1e308, 1e308]
+        linear = [0.0, 0.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(4));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("curvature bound this door derives from `quadratic` is not"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("`quadratic` row 0's sum"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_s2_suggested_step_overflow_names_the_curvature_bound() {
+    // RFC 072 `## 0.4 Amendment 3` origin (ii): the suggested step's
+    // reciprocal overflows -- `quadratic = [1e-310]` with no `step_scale`
+    // in `[config]`. The control case right below proves this is the
+    // *suggested* path and not the curvature itself: the same file, with
+    // `step_scale` supplied, solves.
+    let path = write_problem(
+        "rfc072-s2-suggested-step-overflow",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic = [1e-310]
+        linear = [0.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(4));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("step this door would suggest"), "{stderr}");
+    assert!(stderr.contains("curvature bound is"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_s2_suggested_step_overflow_control_with_step_scale_solves() {
+    // The same `quadratic = [1e-310]` file as the test above, with
+    // `step_scale` supplied: `suggested_step_scale` never runs, so this
+    // origin cannot be reached, and the file solves -- proving the
+    // refusal above is about the *suggestion*, not the curvature.
+    let path = write_problem(
+        "rfc072-s2-suggested-step-overflow-control",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic = [1e-310]
+        linear = [0.0]
+
+        [config]
+        step_scale = 0.5
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(0));
+}
+
+#[test]
+fn rfc_072_s2_constraint_row_overflow_names_the_row() {
+    // RFC 072 `## 0.4 Amendment 3` origin (iii): a `constraint_matrix`
+    // row's squared norm overflows, reached at the final kernel call
+    // regardless of `step_scale`'s origin (no `[config]` here either).
+    // Row 0 is `[1e308, 1e308]` (overflows); row 1, `[1.0, 0.0]`, does not.
+    let path = write_problem(
+        "rfc072-s2-constraint-row-overflow",
+        r#"
+        [problem]
+        lower = [-1.0, -1.0]
+        upper = [1.0, 1.0]
+        quadratic = [1.0, 0.0, 0.0, 1.0]
+        linear = [0.0, 0.0]
+        constraint_matrix = [1e308, 1e308, 1.0, 0.0]
+        constraint_rhs = [1.0, 1.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(4));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("squared norm of one `constraint_matrix` row is not"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("`constraint_matrix` row 0's squared norm"),
+        "{stderr}"
     );
 }

@@ -40,6 +40,22 @@ published crate. A public item added or removed without one of those tokens pass
   actually enforces rather than a necessary condition presented as if it were sufficient (an
   earlier draft of this paragraph said three keys and that positivity was `step_scale`'s whole
   range; architect review 182 measured both false before anything shipped).
+- **Three more codes a file can drive this door's kernel to are now diagnosed too (RFC 072 S2).**
+  `non_finite_input`, `invalid_dimension` and `overflow` were, like `invalid_input` before S1, one
+  byte-identical line regardless of which kernel check produced them. Six more sentences cover all
+  of it: a non-finite value, named by the key the file actually wrote and its index — never
+  `linear` for a reader who wrote `quadratic_diag`, and never `quadratic` for one who wrote
+  `quadratic_diag` either; zero variables; and, measured at architect review 183 and restated by
+  `## 0.4 Amendment 3`, three distinct overflow origins (`quadratic`'s own curvature bound, the
+  step this door would suggest from it, and a `constraint_matrix` row's squared norm), each a file
+  whose every value is finite, refused as though it were not. The strongest instance —
+  `quadratic_diag = [1e200]`, `center = [1e200]` — printed `non_finite_input` with no detail at all
+  on `0.31.0`, even though nothing in that file is non-finite; it now names the derived term that
+  overflowed instead. No status moves: the eleven RFC 071/S1 files and eight regression files keep
+  their `0.31.0` statuses, measured through the rebuilt binary. `invalid_input`, `non_finite_input`,
+  `invalid_dimension` and `overflow` are now the only four codes any file can drive this door's
+  kernel to, and all four are diagnosed; the chapter's §6 states that now, measured by enumerating
+  every site the kernel can return an error to, not assumed.
 - **The row now states what the gate asserts, and the chapter states the non-claim beside it.** No
   gate records which symbols a published crate exposes; catching such a change is architecture
   review's work, and this project does not claim otherwise. The mechanism that would hold the

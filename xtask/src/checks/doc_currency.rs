@@ -12,11 +12,13 @@ use loeres::{RefusalClass, SolverError, refusal_class};
 use loeres_cli::contract::{
     ALL_ZERO_OBJECTIVE_DETAIL, ASYMMETRIC_QUADRATIC_DETAIL, CROSSED_BOUNDS_DETAIL,
     DEFAULT_MAX_ITERATIONS, DEFAULT_PROJECTION_MAX_SWEEPS, DEFAULT_PROJECTION_TOLERANCE,
-    DEFAULT_TOLERANCE, DIVERGENT_STEP_SCALE_DETAIL, DOOR_EXIT_TRAITS, EXIT_FILE_NOT_FOUND,
-    EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION, EXIT_SCOPE, EXIT_SOLVED,
-    NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL, NON_POSITIVE_STEP_SCALE_DETAIL,
-    NON_POSITIVE_TOLERANCE_DETAIL, NOT_POSITIVE_SEMIDEFINITE_DETAIL, ZERO_CONSTRAINT_ROW_DETAIL,
-    ZERO_MAX_ITERATIONS_DETAIL, ZERO_PROJECTION_MAX_SWEEPS_DETAIL,
+    DEFAULT_TOLERANCE, DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL, DERIVED_CURVATURE_OVERFLOW_DETAIL,
+    DERIVED_STEP_OVERFLOW_DETAIL, DIVERGENT_STEP_SCALE_DETAIL, DOOR_EXIT_TRAITS,
+    EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION, EXIT_SCOPE,
+    EXIT_SOLVED, NON_FINITE_ENTRY_DETAIL, NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL,
+    NON_POSITIVE_STEP_SCALE_DETAIL, NON_POSITIVE_TOLERANCE_DETAIL,
+    NOT_POSITIVE_SEMIDEFINITE_DETAIL, SUGAR_DERIVATION_OVERFLOW_DETAIL, ZERO_CONSTRAINT_ROW_DETAIL,
+    ZERO_MAX_ITERATIONS_DETAIL, ZERO_PROJECTION_MAX_SWEEPS_DETAIL, ZERO_VARIABLES_DETAIL,
 };
 
 use super::check_rfcs::{RFC_DIRS, mask_code_spans};
@@ -1589,6 +1591,21 @@ const PRECONDITION_REFUSAL_DETAILS: &[(&str, &str)] = &[
     ),
     ("DIVERGENT_STEP_SCALE_DETAIL", DIVERGENT_STEP_SCALE_DETAIL),
     ("ZERO_CONSTRAINT_ROW_DETAIL", ZERO_CONSTRAINT_ROW_DETAIL),
+    ("NON_FINITE_ENTRY_DETAIL", NON_FINITE_ENTRY_DETAIL),
+    (
+        "SUGAR_DERIVATION_OVERFLOW_DETAIL",
+        SUGAR_DERIVATION_OVERFLOW_DETAIL,
+    ),
+    ("ZERO_VARIABLES_DETAIL", ZERO_VARIABLES_DETAIL),
+    (
+        "DERIVED_CURVATURE_OVERFLOW_DETAIL",
+        DERIVED_CURVATURE_OVERFLOW_DETAIL,
+    ),
+    ("DERIVED_STEP_OVERFLOW_DETAIL", DERIVED_STEP_OVERFLOW_DETAIL),
+    (
+        "DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL",
+        DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL,
+    ),
 ];
 
 /// Whitespace-normalized (`normalize_whitespace`), not a per-line
@@ -4097,14 +4114,17 @@ mod tests {
     use super::published_identity;
     use super::{
         ALL_ZERO_OBJECTIVE_DETAIL, ASYMMETRIC_QUADRATIC_DETAIL, BTreeSet, CONFIG_RANGE_FRAGMENTS,
-        CROSSED_BOUNDS_DETAIL, DIVERGENT_STEP_SCALE_DETAIL, DOCUMENTATION_CONVENTION_CITATIONS,
-        DOOR_CHAPTER_PATH, DeferralRow, DestinationPhase, NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL,
-        NOT_POSITIVE_SEMIDEFINITE_DETAIL, PRECONDITION_REFUSAL_DETAILS,
-        REPRODUCIBILITY_WORKFLOW_IMAGE, REPRODUCIBILITY_WORKFLOW_PATH,
-        REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION, ZERO_CONSTRAINT_ROW_DETAIL,
-        ZERO_PROJECTION_MAX_SWEEPS_DETAIL, changelog_marks_released, check_fenced_block_claim,
-        citation_findings, current_before_historical, deferral_register_rows,
-        deferral_rows_confirmed_for_cycle, door_config_ranges_findings,
+        CROSSED_BOUNDS_DETAIL, DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL,
+        DERIVED_CURVATURE_OVERFLOW_DETAIL, DERIVED_STEP_OVERFLOW_DETAIL,
+        DIVERGENT_STEP_SCALE_DETAIL, DOCUMENTATION_CONVENTION_CITATIONS, DOOR_CHAPTER_PATH,
+        DeferralRow, DestinationPhase, NON_FINITE_ENTRY_DETAIL,
+        NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL, NOT_POSITIVE_SEMIDEFINITE_DETAIL,
+        PRECONDITION_REFUSAL_DETAILS, REPRODUCIBILITY_WORKFLOW_IMAGE,
+        REPRODUCIBILITY_WORKFLOW_PATH, REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION,
+        SUGAR_DERIVATION_OVERFLOW_DETAIL, ZERO_CONSTRAINT_ROW_DETAIL,
+        ZERO_PROJECTION_MAX_SWEEPS_DETAIL, ZERO_VARIABLES_DETAIL, changelog_marks_released,
+        check_fenced_block_claim, citation_findings, current_before_historical,
+        deferral_register_rows, deferral_rows_confirmed_for_cycle, door_config_ranges_findings,
         door_precondition_refusal_findings, governing_scoping_field, governing_scoping_findings,
         governing_scoping_phase_numerals, implemented_scope_at, import_model_findings,
         index_status_matches, is_under_rfcs_done, major_minor, newest_published_version,
@@ -6638,12 +6658,13 @@ mod tests {
     }
 
     /// RFC 071 §9 proof 5 / RFC 072 §9 proof 7 / corrections handoff §6
-    /// proof 6: the real chapter is clean, and the number of strings
-    /// compared is reported alongside, so a clean result is distinguishable
-    /// from a scan that compared nothing. All eleven detail strings now
-    /// re-exported through `loeres_cli::contract` -- the three that existed
-    /// before RFC 072 S1, S1's original four, and the four `## 0.3
-    /// Amendment 2` added.
+    /// proof 6 / `## 0.4 Amendment 3` S2 handoff §8 proof 6: the real
+    /// chapter is clean, and the number of strings compared is reported
+    /// alongside, so a clean result is distinguishable from a scan that
+    /// compared nothing. All seventeen detail strings now re-exported
+    /// through `loeres_cli::contract` -- the three that existed before RFC
+    /// 072 S1, S1's eight (its original four and `## 0.3 Amendment 2`'s
+    /// four more), and S2's six (`## 0.4 Amendment 3`).
     #[test]
     fn door_precondition_refusal_findings_is_clean_on_the_real_chapter() {
         let chapter = real_door_chapter_source();
@@ -6950,6 +6971,164 @@ mod tests {
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert!(
             findings[0].contains("ZERO_CONSTRAINT_ROW_DETAIL"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn door_precondition_refusal_findings_fires_on_the_zero_variables_detail_mutated_by_one_character()
+     {
+        let chapter = real_door_chapter_source();
+        let anchor = "describes zero variables, so there is nothing to solve";
+        assert_eq!(normalize_whitespace(&chapter).matches(anchor).count(), 1);
+        let mutated = chapter.replacen(
+            anchor,
+            "describes zero Variables, so there is nothing to solve",
+            1,
+        );
+        let normalized_mutated = normalize_whitespace(&mutated);
+        assert_eq!(
+            normalized_mutated
+                .matches(&normalize_whitespace(ZERO_VARIABLES_DETAIL))
+                .count(),
+            0
+        );
+        let findings = door_precondition_refusal_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("ZERO_VARIABLES_DETAIL"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn door_precondition_refusal_findings_fires_on_the_sugar_derivation_overflow_detail_mutated_by_one_character()
+     {
+        let chapter = real_door_chapter_source();
+        let anchor = "derives from them is not: `c = -(quadratic_diag \u{2299} center)` overflowed";
+        assert_eq!(normalize_whitespace(&chapter).matches(anchor).count(), 1);
+        let mutated = chapter.replacen(
+            anchor,
+            "derives from them is not: `c = -(quadratic_diag \u{2299} center)` Overflowed",
+            1,
+        );
+        let normalized_mutated = normalize_whitespace(&mutated);
+        assert_eq!(
+            normalized_mutated
+                .matches(&normalize_whitespace(SUGAR_DERIVATION_OVERFLOW_DETAIL))
+                .count(),
+            0
+        );
+        let findings = door_precondition_refusal_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("SUGAR_DERIVATION_OVERFLOW_DETAIL"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn door_precondition_refusal_findings_fires_on_the_derived_curvature_overflow_detail_mutated_by_one_character()
+     {
+        let chapter = real_door_chapter_source();
+        let anchor = "derives from `quadratic` is not: one row's sum of absolute values";
+        assert_eq!(normalize_whitespace(&chapter).matches(anchor).count(), 1);
+        let mutated = chapter.replacen(
+            anchor,
+            "derives from `quadratic` is not: one row's Sum of absolute values",
+            1,
+        );
+        let normalized_mutated = normalize_whitespace(&mutated);
+        assert_eq!(
+            normalized_mutated
+                .matches(&normalize_whitespace(DERIVED_CURVATURE_OVERFLOW_DETAIL))
+                .count(),
+            0
+        );
+        let findings = door_precondition_refusal_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("DERIVED_CURVATURE_OVERFLOW_DETAIL"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn door_precondition_refusal_findings_fires_on_the_derived_step_overflow_detail_mutated_by_one_character()
+     {
+        let chapter = real_door_chapter_source();
+        let anchor = "small that the step this door would suggest \u{2014} `1` divided by that";
+        assert_eq!(normalize_whitespace(&chapter).matches(anchor).count(), 1);
+        let mutated = chapter.replacen(
+            anchor,
+            "small that the step this door would Suggest \u{2014} `1` divided by that",
+            1,
+        );
+        let normalized_mutated = normalize_whitespace(&mutated);
+        assert_eq!(
+            normalized_mutated
+                .matches(&normalize_whitespace(DERIVED_STEP_OVERFLOW_DETAIL))
+                .count(),
+            0
+        );
+        let findings = door_precondition_refusal_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("DERIVED_STEP_OVERFLOW_DETAIL"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn door_precondition_refusal_findings_fires_on_the_derived_constraint_row_overflow_detail_mutated_by_one_character()
+     {
+        let chapter = real_door_chapter_source();
+        let anchor = "`constraint_matrix` row is not: its entries' squares sum past what a";
+        assert_eq!(normalize_whitespace(&chapter).matches(anchor).count(), 1);
+        let mutated = chapter.replacen(
+            anchor,
+            "`constraint_matrix` row is not: its entries' Squares sum past what a",
+            1,
+        );
+        let normalized_mutated = normalize_whitespace(&mutated);
+        assert_eq!(
+            normalized_mutated
+                .matches(&normalize_whitespace(
+                    DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL
+                ))
+                .count(),
+            0
+        );
+        let findings = door_precondition_refusal_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn door_precondition_refusal_findings_fires_on_the_non_finite_entry_detail_mutated_by_one_character()
+     {
+        let chapter = real_door_chapter_source();
+        let anchor = "this project solves only problems whose data is finite, and a value in";
+        assert_eq!(normalize_whitespace(&chapter).matches(anchor).count(), 1);
+        let mutated = chapter.replacen(
+            anchor,
+            "this project solves only problems whose data is finite, and a Value in",
+            1,
+        );
+        let normalized_mutated = normalize_whitespace(&mutated);
+        assert_eq!(
+            normalized_mutated
+                .matches(&normalize_whitespace(NON_FINITE_ENTRY_DETAIL))
+                .count(),
+            0
+        );
+        let findings = door_precondition_refusal_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("NON_FINITE_ENTRY_DETAIL"),
             "{findings:?}"
         );
     }

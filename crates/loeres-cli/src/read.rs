@@ -70,6 +70,30 @@ pub struct Problem {
     /// Whether `initial` is the door's own clamp-of-zero default rather than
     /// a value the file wrote (RFC 064 §3.1 item 3).
     pub initial_is_default: bool,
+    /// RFC 072 S2: `Some` only when the file used the sugar objective form
+    /// (`quadratic_diag`/`center`) rather than the general one
+    /// (`quadratic`/`linear`). `center`'s own values are not otherwise kept
+    /// anywhere once `linear` is derived from them, so a refusal that must
+    /// name `center` rather than `linear` -- the file's own vocabulary, not
+    /// the kernel's (RFC 072 §0.4, §3) -- needs this kept alongside the
+    /// derivation.
+    pub sugar_objective: Option<SugarObjectiveTrace>,
+}
+
+/// RFC 072 S2: what `build_problem` learned about `center` and
+/// `quadratic_diag` while deriving `quadratic`/`linear` from them, kept only
+/// for diagnosis -- nothing here is read by the solve itself.
+#[derive(Clone, Copy, Debug)]
+pub struct SugarObjectiveTrace {
+    /// The first `i` with `center[i]` not finite, as the file wrote it.
+    /// `quadratic_diag[i]` not finite needs no twin field: it lands in
+    /// `quadratic[i * n + i]` unchanged, so the generic scan over
+    /// `quadratic` already finds it.
+    pub center_first_non_finite: Option<usize>,
+    /// Whether some `i` had `quadratic_diag[i]` and `center[i]` both finite
+    /// yet `-(quadratic_diag[i] * center[i])` overflow -- RFC 072 §1.2's
+    /// defect, the reason this project exists.
+    pub derivation_overflowed: bool,
 }
 
 /// A door-format `[config]`, every key defaulted per RFC 064 A1.3 except
@@ -311,7 +335,7 @@ fn build_problem(table: &Map<String, Value>) -> Result<Problem, ReadError> {
     if general_present && sugar_present {
         return Err(ReadError::BothObjectiveForms);
     }
-    let (quadratic, linear) = if general_present {
+    let (quadratic, linear, sugar_objective) = if general_present {
         let quadratic = quadratic_general.ok_or(ReadError::IncompleteObjectiveForm(
             "the general objective form needs both `quadratic` and `linear`; `linear` is \
              present but `quadratic` is not",
@@ -322,7 +346,7 @@ fn build_problem(table: &Map<String, Value>) -> Result<Problem, ReadError> {
         ))?;
         require_len("quadratic", quadratic.len(), n * n)?;
         require_len("linear", linear.len(), n)?;
-        (quadratic, linear)
+        (quadratic, linear, None)
     } else if sugar_present {
         let diag = quadratic_diag.ok_or(ReadError::IncompleteObjectiveForm(
             "the sugar objective form needs both `quadratic_diag` and `center`; `center` is \
@@ -337,11 +361,26 @@ fn build_problem(table: &Map<String, Value>) -> Result<Problem, ReadError> {
         // RFC 058 S1: Q = diag(quadratic_diag), c = -(quadratic_diag ⊙ center).
         let mut quadratic = vec![0.0_f64; n * n];
         let mut linear = vec![0.0_f64; n];
+        let mut center_first_non_finite = None;
+        let mut derivation_overflowed = false;
         for i in 0..n {
             quadratic[i * n + i] = diag[i];
             linear[i] = -(diag[i] * center[i]);
+            if !center[i].is_finite() && center_first_non_finite.is_none() {
+                center_first_non_finite = Some(i);
+            }
+            if diag[i].is_finite() && center[i].is_finite() && !linear[i].is_finite() {
+                derivation_overflowed = true;
+            }
         }
-        (quadratic, linear)
+        (
+            quadratic,
+            linear,
+            Some(SugarObjectiveTrace {
+                center_first_non_finite,
+                derivation_overflowed,
+            }),
+        )
     } else {
         return Err(ReadError::NeitherObjectiveForm);
     };
@@ -394,6 +433,7 @@ fn build_problem(table: &Map<String, Value>) -> Result<Problem, ReadError> {
         constraint_rhs,
         initial,
         initial_is_default,
+        sugar_objective,
     })
 }
 

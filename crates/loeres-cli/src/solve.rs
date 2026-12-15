@@ -140,6 +140,62 @@ pub const ZERO_CONSTRAINT_ROW_DETAIL: &str = "a row of `constraint_matrix` is al
     this door's projection needs every row to have a direction; a row that constrains nothing \
     is removed rather than written as zeros";
 
+/// RFC 072 S2, §2.1 row *a non-finite value in the file*: a value `diagnose`
+/// itself found not finite, in the file's own vocabulary
+/// (`SecondClause::NonFiniteEntry`) rather than the kernel's -- the general
+/// half of the sentence; the key and index are the specific half, appended
+/// separately because a `&'static str` cannot hold either (same shape as
+/// `CROSSED_BOUNDS_DETAIL`/`BoundViolation`).
+pub const NON_FINITE_ENTRY_DETAIL: &str = "this project solves only problems whose data is \
+    finite, and a value in this file is not";
+
+/// RFC 072 §1.2 / `## 0.4 Amendment 3`: the strongest single item in this
+/// RFC, and the reason S2 was authorized at all -- a file whose every value
+/// is finite, refused as though it were not, because the file's own
+/// `quadratic_diag` and `center` are not what overflowed; the *derived*
+/// linear term `c = -(quadratic_diag ⊙ center)` is (`docs/src/cli.md`
+/// states the same derivation). No second clause: this string only fires
+/// once both factors are already confirmed finite
+/// (`SugarObjectiveTrace::derivation_overflowed`), so there is no index left
+/// to name.
+pub const SUGAR_DERIVATION_OVERFLOW_DETAIL: &str = "every value in this file is finite, but the \
+    linear term this door derives from them is not: `c = -(quadratic_diag ⊙ center)` overflowed, \
+    so the problem cannot be represented even though the file can";
+
+/// RFC 072 §2.1 row *zero variables*: `n == 0`, the only `InvalidDimension`
+/// this door's own reader can produce once a file parses -- `read.rs`'s own
+/// `require_len` calls already keep every other array's length consistent
+/// with `n` and `m` before a `Problem` exists at all, so no other
+/// `InvalidDimension` is reachable through this door.
+pub const ZERO_VARIABLES_DETAIL: &str =
+    "`[problem]` describes zero variables, so there is nothing to solve";
+
+/// RFC 072 `## 0.4 Amendment 3` origin (i): `curvature_bounds`'s own
+/// row-sum overflow (`crates/loeres/src/problem.rs:273-275`), recomputed
+/// here since `diagnose` cannot call that function and learn which row
+/// failed it -- only that one did. Reached only when `step_scale` is absent
+/// from the file, the one condition under which `suggested_step_scale`
+/// calls `curvature_bounds` at all.
+pub const DERIVED_CURVATURE_OVERFLOW_DETAIL: &str = "every value in this file is finite, but the \
+    curvature bound this door derives from `quadratic` is not: one row's sum of absolute values \
+    overflows, so no step size can be derived from it";
+
+/// RFC 072 `## 0.4 Amendment 3` origin (ii): the same function's reciprocal
+/// overflow (`:310-315`) -- every row sum finite, but `1` divided by the
+/// largest one is not representable.
+pub const DERIVED_STEP_OVERFLOW_DETAIL: &str = "every value in this file is finite, but \
+    `quadratic`'s curvature is so small that the step this door would suggest — `1` divided by \
+    that curvature bound — is not representable; supply `step_scale` in `[config]`";
+
+/// RFC 072 `## 0.4 Amendment 3` origin (iii): the kernel's own
+/// row-squared-norm computation over `constraint_matrix`
+/// (`constrained.rs:728`'s `Infinite` arm, immediately above the `sum_sq <=
+/// 0` arm `ZERO_CONSTRAINT_ROW_DETAIL` names), reached at the final kernel
+/// call regardless of `step_scale`'s origin.
+pub const DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL: &str = "every value in this file is finite, \
+    but the squared norm of one `constraint_matrix` row is not: its entries' squares sum past \
+    what a number can hold, so the projection cannot use that row";
+
 /// RFC 064 §3.3: the process exit numbers a door-side, exhaustive match
 /// assigns to each [`RefusalClass`] -- not a kernel concept, so they live
 /// here rather than in `loeres`.
@@ -265,6 +321,29 @@ pub enum SecondClause {
     /// The first row of `constraint_matrix` whose every entry is zero (RFC
     /// 072 `## 0.3 Amendment 2`).
     ZeroConstraintRow(usize),
+    /// A non-finite value, found at `key` -- the file's own vocabulary
+    /// (`lower`, `upper`, `quadratic`, `quadratic_diag`, `center`,
+    /// `linear`, `initial`, `constraint_matrix`, `constraint_rhs`, or a
+    /// `[config]` float key), never the kernel's (RFC 072 `## 0.4 Amendment
+    /// 3`, §3). `index` is `None` for a `[config]` scalar, which has none.
+    NonFiniteEntry {
+        key: &'static str,
+        index: Option<usize>,
+    },
+    /// RFC 072 `## 0.4 Amendment 3` origin (i): the first row of `quadratic`
+    /// whose sum of absolute values overflows, found only when `step_scale`
+    /// is absent from the file -- the one condition under which
+    /// `suggested_step_scale` calls `curvature_bounds` at all.
+    CurvatureRowOverflow(usize),
+    /// RFC 072 `## 0.4 Amendment 3` origin (ii): the curvature bound itself
+    /// (finite, and small enough that `1` divided by it is not) -- raw, so
+    /// a reader can see why the reciprocal is what overflowed rather than
+    /// the curvature.
+    SuggestedStepOverflow(f64),
+    /// RFC 072 `## 0.4 Amendment 3` origin (iii): the first row of
+    /// `constraint_matrix` whose squared norm overflows, found at the final
+    /// kernel call regardless of `step_scale`'s origin.
+    ConstraintRowOverflow(usize),
 }
 
 /// A refusal: the [`SolverError`] that decides the exit status, and the
@@ -442,15 +521,31 @@ fn refused(
     })
 }
 
-/// RFC 072 §1.1 / §2: `error` is the only input that decides *whether* to
-/// refuse; `problem`, `config` and `step_scale` are read here only to say
-/// *why*, and only for the one error code (`InvalidInput`) this slice
-/// diagnoses. Every other code returns `(None, None)` -- the fallback that
-/// keeps today's line (RFC 072 §2.3 third bullet / handoff trap 4) -- which
-/// is also what keeps this seam safe to call from every refusal site, not
-/// only the ones this slice's conditions can reach.
-///
-/// The eight checks below run in the order
+/// RFC 072 §1.1 / §2 / `## 0.4 Amendment 3`: `error` is the only input that
+/// decides *whether* to refuse; `problem`, `config` and `step_scale` are
+/// read here only to say *why*. Every code besides the four this RFC
+/// diagnoses returns `(None, None)` -- the fallback that keeps today's line
+/// (RFC 072 §2.3 third bullet / handoff trap 4) -- which is also what keeps
+/// this seam safe to call from every refusal site, not only the ones this
+/// RFC's conditions can reach. `SolverError` is `#[non_exhaustive]`
+/// (architect review 182's nit 1, declined for the same reason in `tests`),
+/// so the wildcard arm is required, not a shortcut taken here.
+fn diagnose(
+    error: SolverError,
+    problem: &Problem,
+    config: &Config,
+    step_scale: Option<(f64, &'static str)>,
+) -> (Option<&'static str>, Option<SecondClause>) {
+    match error {
+        SolverError::InvalidInput => diagnose_invalid_input(problem, config, step_scale),
+        SolverError::InvalidDimension => diagnose_invalid_dimension(problem),
+        SolverError::NonFiniteInput => diagnose_non_finite_input(problem, config, step_scale),
+        SolverError::Overflow => diagnose_overflow(problem, step_scale),
+        _ => (None, None),
+    }
+}
+
+/// RFC 072 §1.1 / §2: the eight checks below run in the order
 /// `crates/loeres-cluster/src/solve/constrained.rs`'s own `InvalidInput`
 /// sites do -- **not** `projected_first_order.rs`'s, the unconstrained
 /// kernel's own sites, which the first version of this function and of RFC
@@ -462,15 +557,11 @@ fn refused(
 /// constraint row. So when more than one condition holds at once, "first"
 /// names the one the kernel itself stopped on rather than an arbitrary
 /// other truth.
-fn diagnose(
-    error: SolverError,
+fn diagnose_invalid_input(
     problem: &Problem,
     config: &Config,
     step_scale: Option<(f64, &'static str)>,
 ) -> (Option<&'static str>, Option<SecondClause>) {
-    if error != SolverError::InvalidInput {
-        return (None, None);
-    }
     if config.max_iterations == 0 {
         return (Some(ZERO_MAX_ITERATIONS_DETAIL), None);
     }
@@ -537,6 +628,210 @@ fn diagnose(
                 Some(SecondClause::ZeroConstraintRow(i)),
             );
         }
+    }
+    (None, None)
+}
+
+/// RFC 072 §2.1 row *zero variables*: the only `InvalidDimension`
+/// `read.rs`'s own `Problem` can produce (§3's proof, restated in
+/// `ZERO_VARIABLES_DETAIL`'s own doc comment).
+fn diagnose_invalid_dimension(problem: &Problem) -> (Option<&'static str>, Option<SecondClause>) {
+    if problem.n == 0 {
+        return (Some(ZERO_VARIABLES_DETAIL), None);
+    }
+    (None, None)
+}
+
+/// `(Some(NON_FINITE_ENTRY_DETAIL), Some(SecondClause::NonFiniteEntry { .. }))`,
+/// spelled once so every call site below reads as the key and index it
+/// names rather than repeating the two constructors.
+fn non_finite_entry(
+    key: &'static str,
+    index: Option<usize>,
+) -> (Option<&'static str>, Option<SecondClause>) {
+    (
+        Some(NON_FINITE_ENTRY_DETAIL),
+        Some(SecondClause::NonFiniteEntry { key, index }),
+    )
+}
+
+/// The first non-finite entry in `quadratic`, named in the file's own
+/// vocabulary: `quadratic_diag[row]` when the file used the sugar form and
+/// the entry sits on the diagonal (the only place a sugar-form `quadratic`
+/// can be non-finite -- every off-diagonal entry is `read.rs`'s own
+/// `0.0`), `quadratic[flat index]` otherwise.
+fn quadratic_non_finite_entry(problem: &Problem) -> Option<SecondClause> {
+    let flat = problem
+        .quadratic
+        .iter()
+        .position(|entry| !entry.is_finite())?;
+    if problem.sugar_objective.is_some() {
+        let row = flat / problem.n;
+        if row == flat % problem.n {
+            return Some(SecondClause::NonFiniteEntry {
+                key: "quadratic_diag",
+                index: Some(row),
+            });
+        }
+    }
+    Some(SecondClause::NonFiniteEntry {
+        key: "quadratic",
+        index: Some(flat),
+    })
+}
+
+/// RFC 072 `## 0.4 Amendment 3` / handoff §2: `non_finite_input`'s surface,
+/// measured through an instrumented build (obligation 5) rather than read
+/// off the call graph. Two paths, because the sites differ:
+///
+/// - `step_scale` absent (`step_scale: None`): `suggested_step_scale`'s own
+///   `curvature_bounds` call is the *only* site that can produce this error
+///   before the kernel's own scans ever run, and it reads `quadratic` alone
+///   -- `InvalidDimension`/`Overflow` are its only other errors, and
+///   `diagnose`'s dispatcher already routed those elsewhere.
+/// - `step_scale` present (`step_scale: Some`): the final kernel call,
+///   whose own finite checks run `step_scale` (file-supplied only; the
+///   suggested branch is pinned finite by
+///   `suggested_step_scale_is_always_positive_when_not_all_zero`), then
+///   `tolerance`, then `projection_tolerance`, then `linear_term`, then
+///   `hessian`, then `lower_bounds`, `upper_bounds`, `constraint_matrix`,
+///   `constraint_rhs`, `x` -- measured by instrumenting every `refused`
+///   call site in this file and reading which fired, not by reading
+///   `constrained.rs` and trusting the order its lines suggest.
+///
+/// Sugar-form files are checked ahead of the generic `linear` scan: `linear`
+/// is derived, not written, so a non-finite entry there is renamed to
+/// `quadratic_diag` or `center` -- whichever the file actually has a key
+/// for -- before it is ever reported as `linear` (RFC 072 §3: "a reader who
+/// wrote `quadratic_diag` must not be told about `linear`"). The one
+/// exception, `## 0.4 Amendment 3`'s own row, is §1.2's defect exactly:
+/// both factors finite, the product not.
+fn diagnose_non_finite_input(
+    problem: &Problem,
+    config: &Config,
+    step_scale: Option<(f64, &'static str)>,
+) -> (Option<&'static str>, Option<SecondClause>) {
+    let Some((value, origin)) = step_scale else {
+        return match quadratic_non_finite_entry(problem) {
+            Some(clause) => (Some(NON_FINITE_ENTRY_DETAIL), Some(clause)),
+            None => (None, None),
+        };
+    };
+    if origin == STEP_SCALE_FROM_FILE && !value.is_finite() {
+        return non_finite_entry("[config].step_scale", None);
+    }
+    if !config.tolerance.is_finite() {
+        return non_finite_entry("[config].tolerance", None);
+    }
+    if !config.projection_tolerance.is_finite() {
+        return non_finite_entry("[config].projection_tolerance", None);
+    }
+    if let Some(trace) = problem.sugar_objective {
+        if let Some(clause) = quadratic_non_finite_entry(problem) {
+            return (Some(NON_FINITE_ENTRY_DETAIL), Some(clause));
+        }
+        if let Some(i) = trace.center_first_non_finite {
+            return non_finite_entry("center", Some(i));
+        }
+        if trace.derivation_overflowed {
+            return (Some(SUGAR_DERIVATION_OVERFLOW_DETAIL), None);
+        }
+    } else if let Some(i) = problem.linear.iter().position(|entry| !entry.is_finite()) {
+        return non_finite_entry("linear", Some(i));
+    } else if let Some(clause) = quadratic_non_finite_entry(problem) {
+        return (Some(NON_FINITE_ENTRY_DETAIL), Some(clause));
+    }
+    if let Some(i) = problem.lower.iter().position(|entry| !entry.is_finite()) {
+        return non_finite_entry("lower", Some(i));
+    }
+    if let Some(i) = problem.upper.iter().position(|entry| !entry.is_finite()) {
+        return non_finite_entry("upper", Some(i));
+    }
+    if let Some(i) = problem
+        .constraint_matrix
+        .iter()
+        .position(|entry| !entry.is_finite())
+    {
+        return non_finite_entry("constraint_matrix", Some(i));
+    }
+    if let Some(i) = problem
+        .constraint_rhs
+        .iter()
+        .position(|entry| !entry.is_finite())
+    {
+        return non_finite_entry("constraint_rhs", Some(i));
+    }
+    if let Some(i) = problem.initial.iter().position(|entry| !entry.is_finite()) {
+        return non_finite_entry("initial", Some(i));
+    }
+    (None, None)
+}
+
+/// RFC 072 `## 0.4 Amendment 3`'s three `overflow` origins, measured the
+/// same way (obligation 5): origins (i) and (ii) are reached only through
+/// `suggested_step_scale`'s `curvature_bounds` call (`step_scale: None`),
+/// which `diagnose_curvature_overflow` recomputes since `diagnose` cannot
+/// call that function and learn which row failed it, only that one did.
+/// Origin (iii) is the kernel's own row-squared-norm scan over
+/// `constraint_matrix`, reached at the final kernel call (`step_scale:
+/// Some`) regardless of `step_scale`'s origin -- unlike (i)/(ii), nothing
+/// about it depends on `suggested_step_scale` ever running.
+fn diagnose_overflow(
+    problem: &Problem,
+    step_scale: Option<(f64, &'static str)>,
+) -> (Option<&'static str>, Option<SecondClause>) {
+    if step_scale.is_none() {
+        return diagnose_curvature_overflow(problem);
+    }
+    for (i, row) in problem
+        .constraint_matrix
+        .chunks_exact(problem.n)
+        .enumerate()
+        .take(problem.m)
+    {
+        let squared_norm: f64 = row.iter().map(|entry| entry * entry).sum();
+        if !squared_norm.is_finite() {
+            return (
+                Some(DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL),
+                Some(SecondClause::ConstraintRowOverflow(i)),
+            );
+        }
+    }
+    (None, None)
+}
+
+/// `curvature_bounds`'s own two overflow sites
+/// (`crates/loeres/src/problem.rs:263-280`), recomputed rather than called:
+/// `upper`, the max row sum of absolute values (origin (i) if that sum
+/// itself overflows), and its reciprocal (origin (ii) if `upper` is finite
+/// but small enough that `1.0 / upper` is not). `problem.n` is never `0`
+/// here -- `n == 0` is `InvalidDimension`, caught at `program.shape()`
+/// before any site this function is reached from can run (the same
+/// invariant `largest_diagonal`'s own doc comment proves).
+fn diagnose_curvature_overflow(problem: &Problem) -> (Option<&'static str>, Option<SecondClause>) {
+    let mut upper = 0.0_f64;
+    for (i, row) in problem
+        .quadratic
+        .chunks_exact(problem.n)
+        .enumerate()
+        .take(problem.n)
+    {
+        let row_sum: f64 = row.iter().map(|entry| entry.abs()).sum();
+        if !row_sum.is_finite() {
+            return (
+                Some(DERIVED_CURVATURE_OVERFLOW_DETAIL),
+                Some(SecondClause::CurvatureRowOverflow(i)),
+            );
+        }
+        if row_sum > upper {
+            upper = row_sum;
+        }
+    }
+    if !(1.0_f64 / upper).is_finite() {
+        return (
+            Some(DERIVED_STEP_OVERFLOW_DETAIL),
+            Some(SecondClause::SuggestedStepOverflow(upper)),
+        );
     }
     (None, None)
 }

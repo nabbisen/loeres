@@ -27,6 +27,7 @@ fn unconstrained_problem() -> Problem {
         constraint_rhs: Vec::new(),
         initial: vec![0.0],
         initial_is_default: true,
+        sugar_objective: None,
     }
 }
 
@@ -105,6 +106,7 @@ fn a_tight_projection_cap_reports_status_1_even_though_the_report_converged() {
         constraint_rhs: vec![0.0, -0.001],
         initial: vec![0.0, 0.0],
         initial_is_default: true,
+        sugar_objective: None,
     };
     let config = Config {
         max_iterations: 5_000,
@@ -145,6 +147,7 @@ fn an_asymmetric_quadratic_is_refused_naming_the_offending_pair() {
         constraint_rhs: Vec::new(),
         initial: vec![0.0, 0.0],
         initial_is_default: true,
+        sugar_objective: None,
     };
     let config = default_config();
     match solve(&problem, &config) {
@@ -179,6 +182,7 @@ fn an_indefinite_quadratic_is_refused_naming_no_index() {
         constraint_rhs: Vec::new(),
         initial: vec![0.0, 0.0],
         initial_is_default: true,
+        sugar_objective: None,
     };
     let config = default_config();
     match solve(&problem, &config) {
@@ -213,6 +217,7 @@ fn a_negative_quadratic_diag_entry_is_refused() {
         constraint_rhs: Vec::new(),
         initial: vec![0.0, 0.0],
         initial_is_default: true,
+        sugar_objective: None,
     };
     let config = default_config();
     match solve(&problem, &config) {
@@ -246,6 +251,7 @@ fn an_indefinite_quadratic_with_a_non_finite_bound_is_refused_as_out_of_scope_no
         constraint_rhs: Vec::new(),
         initial: vec![0.0, 0.0],
         initial_is_default: true,
+        sugar_objective: None,
     };
     let config = default_config();
     match solve(&problem, &config) {
@@ -278,6 +284,7 @@ fn a_singular_but_psd_quadratic_is_accepted_and_solved() {
         constraint_rhs: Vec::new(),
         initial: vec![0.0, 0.0],
         initial_is_default: true,
+        sugar_objective: None,
     };
     let config = default_config();
     match solve(&problem, &config) {
@@ -538,6 +545,7 @@ fn suggested_step_scale_is_always_positive_when_not_all_zero() {
             constraint_rhs: Vec::new(),
             initial: vec![0.0, 0.0],
             initial_is_default: true,
+            sugar_objective: None,
         };
         let config = default_config();
         match solve(&problem, &config) {
@@ -565,7 +573,7 @@ fn suggested_step_scale_is_always_positive_when_not_all_zero() {
 /// one. Forced directly, at the unit level, with every `SolverError`
 /// variant `diagnose` does not special-case -- not reasoned about.
 #[test]
-fn diagnose_falls_back_to_none_for_every_error_this_slice_does_not_recognise() {
+fn diagnose_falls_back_to_none_for_every_error_this_project_does_not_recognise() {
     let problem = unconstrained_problem();
     let config = default_config();
     // Review 182 nit 1 tried and declined: `SolverError` is `#[non_exhaustive]`
@@ -575,15 +583,21 @@ fn diagnose_falls_back_to_none_for_every_error_this_slice_does_not_recognise() {
     // giving back exactly the hand-kept list this was meant to replace. The
     // nit's "take it if it stays cheap" condition is not met; kept as the
     // hand-written list, unchanged.
+    //
+    // RFC 072 S2 / `## 0.4 Amendment 3`: `InvalidDimension`, `NonFiniteInput`
+    // and `Overflow` moved out of this list -- S2 diagnoses all three now,
+    // so asserting `(None, None)` for them here would only be testing that
+    // `unconstrained_problem()`'s fixture happens not to trigger any of the
+    // three, not that this project fails to recognise the code. The
+    // remaining nine are never raised by this door's own call path at all
+    // (`exit_statuses.rs`'s comment on the retired fallback test enumerates
+    // why, one by one), so `(None, None)` for them is not fixture-dependent.
     for error in [
         SolverError::DimensionMismatch { lhs: 1, rhs: 2 },
-        SolverError::InvalidDimension,
-        SolverError::NonFiniteInput,
         SolverError::UnsupportedProblemStructure,
         SolverError::SingularMatrix,
         SolverError::IllConditioned,
         SolverError::NumericalDomain,
-        SolverError::Overflow,
         SolverError::WorkspaceTooSmall,
         SolverError::Cancelled,
         SolverError::BackendUnavailable,

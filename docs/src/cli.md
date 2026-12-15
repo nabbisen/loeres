@@ -31,9 +31,14 @@ constraint_rhs = [10.0]
 ```
 
 - `lower`, `upper` — required, equal length. That length is `n`, the number
-  of variables: there is no separate `dimension` key. Every `lower[i]` must
-  be no greater than the matching `upper[i]`; a file that violates this is
-  refused rather than answered (status `3`; see §5):
+  of variables: there is no separate `dimension` key. Both empty is a file
+  describing no variables at all, refused rather than answered (status
+  `3`; see §5):
+  - `[problem]` describes zero variables, so there is nothing to solve
+
+  Every `lower[i]` must be no greater than the matching `upper[i]`; a file
+  that violates this is refused rather than answered too (status `3`; see
+  §5):
   - `lower` is greater than `upper` for at least one variable, so the box
     this file describes contains no point at all — a transposed pair of
     bound arrays is the commonest cause
@@ -47,6 +52,15 @@ constraint_rhs = [10.0]
   - the sugar form, `quadratic_diag` (`n` entries) with `center` (`n`
     entries), under the translation `Q = diag(quadratic_diag)`,
     `c = -(quadratic_diag ⊙ center)`.
+
+  The sugar form's derived linear term can be unrepresentable even when
+  `quadratic_diag` and `center` are themselves both finite — their product
+  can overflow. This is refused differently from a plain non-finite value
+  (below), because nothing in the file itself is non-finite (status `4`;
+  see §5):
+  - every value in this file is finite, but the linear term this door
+    derives from them is not: `c = -(quadratic_diag ⊙ center)` overflowed,
+    so the problem cannot be represented even though the file can
 - `constraint_matrix` with `constraint_rhs` — both or neither. `m`, the
   number of linear inequalities, is `constraint_rhs`'s length; there is no
   separate `constraints` key. Every row must constrain something: a row
@@ -54,6 +68,13 @@ constraint_rhs = [10.0]
   - a row of `constraint_matrix` is all zeros, and this door's projection
     needs every row to have a direction; a row that constrains nothing is
     removed rather than written as zeros
+
+  This also names the row's index. A row can also be unrepresentable
+  without being all zero, if its entries' squares sum past what a number
+  can hold (status `4`; see §5):
+  - every value in this file is finite, but the squared norm of one
+    `constraint_matrix` row is not: its entries' squares sum past what a
+    number can hold, so the projection cannot use that row
 
   This also names the row's index.
 - `quadratic` (and, by construction, the sugar form's `Q = diag(quadratic_diag)`)
@@ -70,10 +91,39 @@ constraint_rhs = [10.0]
 
   The first of the two also names the first `(row, col)` whose two entries
   disagree, because a flat row-major array is not something you can eyeball.
+
+  Even a symmetric, positive semidefinite `quadratic` can be unrepresentable
+  in two further ways, both involving the step size this door suggests when
+  `[config].step_scale` is absent (status `4`; see §5):
+  - every value in this file is finite, but the curvature bound this door
+    derives from `quadratic` is not: one row's sum of absolute values
+    overflows, so no step size can be derived from it
+  - every value in this file is finite, but `quadratic`'s curvature is so
+    small that the step this door would suggest — `1` divided by that
+    curvature bound — is not representable; supply `step_scale` in
+    `[config]`
+
+  Supplying `step_scale` yourself avoids both: this door never derives
+  `quadratic`'s curvature bound when the file already states a step.
 - `initial` — optional. Its default is the componentwise clamp of the zero
   vector into `[lower, upper]`. The default need not satisfy
   `constraint_matrix · x ≤ constraint_rhs`; the solve's projection is what
   makes an infeasible start feasible.
+
+Every number in `[problem]`, and in `[config]`'s three floating-point keys
+(`tolerance`, `projection_tolerance`, `step_scale`), must be finite. A file
+with a non-finite value anywhere is refused rather than answered (status
+`4`; see §5):
+
+- this project solves only problems whose data is finite, and a value in
+  this file is not
+
+This also names the offending key, in the file's own vocabulary (`lower`,
+`upper`, `quadratic`, `quadratic_diag`, `center`, `linear`, `initial`,
+`constraint_matrix`, `constraint_rhs`, or a `[config]` key) — never the
+kernel's, so a file written with `quadratic_diag` and `center` is never
+told about `quadratic` or `linear` — and, for an array, the first
+offending index.
 
 An unknown key is refused, by name, rather than silently ignored. A file
 that looks like a conformance fixture (carrying `[expected]`, `fixture_id`,
@@ -199,6 +249,14 @@ you want to tell non-convergence apart from a refusal.
   conformance corpus's own file shape: a corpus fixture is not a valid door
   file, by design (its `[expected]` table is the thing you came to find
   out).
+- Every refusal this door's kernel path can reach from a file now carries a
+  detail naming what is wrong — `invalid_input`, `non_finite_input`,
+  `invalid_dimension` and `overflow` are the only four codes a file can
+  drive this door's kernel to, measured by enumerating every call site the
+  kernel can return an error to, and all four are diagnosed above (§2,
+  §4). If you ever see one of those four printed bare, with nothing after
+  it, that is this project's own bug — file it, with the problem file that
+  produced it.
 
 ## 7. If you outgrow this door
 
