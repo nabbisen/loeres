@@ -120,9 +120,15 @@ pub const NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL: &str = "`[config].projection
 /// change -- `step_scale` itself and the largest diagonal entry, not their
 /// product, which cannot be disentangled back into either -- are the second
 /// clause, `SecondClause::DivergentStepScale`.
+///
+/// Review 183 N2: names `` `quadratic` (or `quadratic_diag`) `` rather than
+/// `quadratic` alone -- `NOT_POSITIVE_SEMIDEFINITE_DETAIL`'s own precedent,
+/// for the same reason: a file written in the sugar form has no `quadratic`
+/// key at all, even though the number reported is that form's derived `Q`'s.
 pub const DIVERGENT_STEP_SCALE_DETAIL: &str = "`[config].step_scale` is at or above `2` divided \
-    by the largest diagonal entry of `quadratic`, where a projected gradient step is provably \
-    divergent (RFC 032); omit the key to let this door compute one from the problem";
+    by the largest diagonal entry of `quadratic` (or `quadratic_diag`), where a projected \
+    gradient step is provably divergent (RFC 032); omit the key to let this door compute one \
+    from the problem";
 
 /// RFC 072 `## 0.3 Amendment 2` row: `constrained.rs:728`'s row-norm check,
 /// the `sum_sq <= 0` arm -- a constraint row that is all zero (the `NaN` and
@@ -515,8 +521,16 @@ fn diagnose(
             );
         }
     }
-    for i in 0..problem.m {
-        let row = &problem.constraint_matrix[i * problem.n..(i + 1) * problem.n];
+    // Review 183 N4: `chunks_exact(problem.n)` cannot index out of range,
+    // unlike the `i * n..(i + 1) * n` slicing this replaced -- the same
+    // argument `largest_diagonal`'s doc comment makes in prose, made
+    // structural here instead of argued a second time.
+    for (i, row) in problem
+        .constraint_matrix
+        .chunks_exact(problem.n)
+        .enumerate()
+        .take(problem.m)
+    {
         if row.iter().all(|entry| *entry == 0.0) {
             return (
                 Some(ZERO_CONSTRAINT_ROW_DETAIL),

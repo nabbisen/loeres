@@ -129,8 +129,11 @@ be greater than `0`; `projection_tolerance` must be greater than `0`;
 small enough that `step_scale` times `quadratic`'s largest diagonal entry
 stays under `2` (RFC 032) — a `step_scale` that is positive but too large
 for the problem's own curvature is refused, the same as one that is zero
-or negative. (A non-finite value in any of these five keys is refused
-differently; see §5.) Each refusal names what is wrong:
+or negative. (A non-finite `tolerance`, `projection_tolerance` or
+`step_scale` is refused differently; see §5. `max_iterations` and
+`projection_max_sweeps` are integers, so a non-finite value in either is
+refused as a type error instead, by this door's own reader.) Each refusal
+names what is wrong:
 
 - `` `[config].max_iterations` is `0`, so the solve is asked to stop before
   it takes a step; omit the key for this door's default of `5000` ``
@@ -148,9 +151,9 @@ differently; see §5.) Each refusal names what is wrong:
   cannot make progress; omit the key to let this door compute one from the
   problem ``
 - `` `[config].step_scale` is at or above `2` divided by the largest
-  diagonal entry of `quadratic`, where a projected gradient step is
-  provably divergent (RFC 032); omit the key to let this door compute one
-  from the problem ``
+  diagonal entry of `quadratic` (or `quadratic_diag`), where a projected
+  gradient step is provably divergent (RFC 032); omit the key to let this
+  door compute one from the problem ``
 
   This last one also names `step_scale` and `quadratic`'s largest diagonal
   entry, raw — the two numbers a reader needs to decide which one to

@@ -6906,11 +6906,11 @@ mod tests {
     fn door_precondition_refusal_findings_fires_on_the_divergent_step_scale_detail_mutated_by_one_character()
      {
         let chapter = real_door_chapter_source();
-        let anchor = "diagonal entry of `quadratic`, where a projected gradient step is";
+        let anchor = "diagonal entry of `quadratic` (or `quadratic_diag`), where a projected";
         assert_eq!(normalize_whitespace(&chapter).matches(anchor).count(), 1);
         let mutated = chapter.replacen(
             anchor,
-            "diagonal entry of `quadratic`, where a Projected gradient step is",
+            "diagonal entry of `quadratic` (or `quadratic_diag`), where a Projected",
             1,
         );
         let normalized_mutated = normalize_whitespace(&mutated);
