@@ -199,7 +199,12 @@ Report these as asserted numbers, not prose. A clean result is not earned until 
 proved to fire.
 
 1. **Each of RFC 072 §1.1's six files through the compiled door**, with its real exit status and the
-   line printed. Expect exit `3` on all six and six **different** sentences.
+   line printed. Expect exit `3` on all six and **four distinct sentences** — the two `tolerance`
+   files share one and the two `step_scale` files share one, which is what RFC 072 §0.1's *"six
+   files, four conditions"* and §1.1's own table both say. **Corrected 2026-12-15 at architect
+   review 182**: this item read *"six different sentences"*, which contradicted the RFC it was
+   handing over, and the implementer measured four and refused to reconcile the two silently. The
+   RFC was right.
 2. **The status of every file in RFC 072 §2.3's list is unchanged**: RFC 071 §1's four, the
    singular-but-PSD accept case (exit `0`), §1.1's six, §1.3's seven. Report the statuses as a
    table, not as "unchanged".

@@ -263,6 +263,7 @@ separate, reviewed pass.
 | `179` | 2026-12-14 | release 0.30.3 review 178 followup architect review | `b903b36ad5a8dc29ce65215bf737268802c6f7226b0e39e8833b757fe96f4fad` | `architect` | ✓ |
 | `180` | 2026-12-15 | release 0.31.0 rfc071 s1 s2 door preconditions architect review | `ec3e038899faf98d392e57d9b081a9b19d8e0e9f8d27f57a4379dd96dbdd1c35` | `architect` | ✓ |
 | `181` | 2026-12-15 | release 0.31.0 review 180 followup architect review | `633d2ff54948cb89660550e5ea86342b4168bc84ba17ccd0b7fa595595d8da9c` | `architect` | ✓ |
+| `182` | 2026-12-15 | release 0.31.1 rfc072 s1 door diagnosis architect review | `f13ab95f5322b935f952ab3a9096a75a539ce1f5a893b740a3c6fc2d2663fdae` | `architect` | ✓ |
 | `—` | — | loeres rfc009 architect design review v1 | `d80d14533252eae46b7198abcaeceeb1e9dec1389cb0becc61118b03f027bedc` | `unrecorded` |  |
 | `—` | — | loeres rfc009 impl decision and patch review v1 | `80908d7680c8d5ce14be6553b7c25e0e7ab51f96c5817a54591ef908073f16ca` | `unrecorded` |  |
 | `—` | — | loeres rfc010 xtask verification governance review v0.1 | `d017955a2f268118a1d2457c89178d1400f6061ba15d06f52c95f2ac081cdc20` | `unrecorded` |  |
