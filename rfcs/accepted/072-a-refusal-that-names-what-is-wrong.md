@@ -1,8 +1,9 @@
 # RFC 072 - A Refusal That Names What Is Wrong
 
-**Status.** Accepted (design frozen 2026-12-15). Amendment 1 (§0.2, 2026-12-15) was made while
-Accepted, under RFC 000's in-place-amendment rule; implementation of the amended provisions is
-authorized.
+**Status.** Accepted (design frozen 2026-12-15). Amendments 1 (§0.2) and 2 (§0.3), both
+2026-12-15, were made while Accepted under RFC 000's in-place-amendment rule; implementation of the
+amended provisions is authorized, Amendment 2's widening of S1 on the owner's word of 2026-12-15
+("Yes. Authorized.").
 
 **Design approval.** The **scope** was authorized on 2026-12-15 ("Yes.") at
 `rfcs/handoffs/post-0.31.0-scope/scope-and-decision-points.md` §8 decision 1, which authorized §6 of
@@ -103,26 +104,84 @@ does not arise**:
 RFC 072 has shipped nothing, no constraint of it is in `rfcs/done/`, and no released behaviour
 depends on either the old sentence or the new one.
 
+## 0.3 Amendment 2 — 2026-12-15
+
+**Defect.** §1.1 said *"four conditions, six files"* and placed the conditions at
+`crates/loeres-cluster/src/model.rs:120` and `:126` and
+`crates/loeres-cluster/src/solve/projected_first_order.rs:165` and `:195`. **Those are the
+unconstrained kernel's sites. The door builds a `ConstrainedProjectedConfig` and calls
+`solve_constrained_projected_first_order_dyn`**, whose `InvalidInput` sites are the eight in
+`crates/loeres-cluster/src/solve/constrained.rs` that §1.1 now lists. Measured at architect review
+182 through a release binary built from S1's own commit, four conditions S1 did not diagnose print
+the same byte-identical line: `projection_max_sweeps == 0`, a non-positive `projection_tolerance`,
+a `step_scale` that is positive but at or above `2 / max diag(Q)` (RFC 032), and a constraint row
+of all zeros. §1.3 likewise listed two tokens beside `invalid_input`; `overflow` is a third, and a
+file with a tiny positive curvature reaches it while containing nothing that overflows — §1.2's
+shape exactly.
+
+**How the defect reached a reader.** S1 implemented §2.1 and obligation 1 as written and therefore
+told the door chapter's §4 that **three** `[config]` keys carry an enforced range and that
+`step_scale`'s is *greater than `0`*. Measured: five keys carry one, and `step_scale = 2.0` on a
+`quadratic` of `[2,0,0,2]` is positive and refused. `door_config_ranges_findings` pinned both
+sentences, so a green gate was holding a false claim about the user's own file — this RFC's subject,
+produced by this RFC's repair. Review 182 is **No-Go** on that ground.
+
+**Change.** §1.1 is restated from the kernel's own sites, with a file measured for each and the
+unreachable sites named and explained rather than listed. §1.3 gains `overflow`. §2.1 gains four
+rows, one of which needs a second clause carrying two numbers and another an index. §4's **S1
+widens to all eight `invalid_input` conditions**, authorized 2026-12-15 ("Yes. Authorized."), on
+the ground that the four new ones are the same error code through the same seam while S2's classes
+are different codes needing their own measurement. §6 obligation 1 now names five keys, gives
+`step_scale`'s true bound, and forbids both of the sentence shapes review 182 found.
+
+**Reason.** An enumeration taken from the files its author happened to write is an absence claim
+with no search behind it, and this project has a standing rule about those. The six files were
+real and the measurement of each was sound; what was never done was to ask the kernel which
+conditions exist. The cost of not asking was not a wrong count in a design document — it was two
+false sentences in the book, written by an implementer who had no reason to doubt the table and
+asserted by a gate that cannot tell presence from truth.
+
+**Scope.** §1.1, §1.3, §2.1, §4's S1 entry and §6 obligation 1. **The mechanism is untouched**:
+(c) still diagnoses after the refusal is decided, `diagnose` still cannot produce an error, no exit
+status moves, no public API or `[config]` key is added, and the version is still the `0.31.1`
+already on `main`. S2's boundary is unchanged — `non_finite_input`, `invalid_dimension` and now
+`overflow`. **Monotonicity (roadmap §1.5) does not arise**: nothing of this RFC has shipped, and
+the behaviour S1 landed in `102a1fc` is a strict subset of what the amended §4 requires.
+
 ## 1. The defect, measured through the installed binary
 
 Every line below was produced by `0.31.0` installed from crates.io into an isolated root, run
 without a pipe, on 2026-12-15.
 
-### 1.1 Four conditions, six files, one line
+### 1.1 Eight conditions, eleven files, one line
 
-| file | the condition | printed |
+**Restated by §0.3 from the kernel's own `InvalidInput` sites.** The first draft of this table
+enumerated six files someone had written; this one enumerates the sites of the kernel the door
+actually calls, `solve_constrained_projected_first_order_dyn`, and gives a file for each. Every row
+was measured 2026-12-15 through a release binary, without a pipe.
+
+| the condition | site | a file that reaches it |
 |---|---|---|
-| `lower = [1,1]`, `upper = [-1,-1]` | `lower[i] > upper[i]`, both finite | `loeres: refused (an out-of-scope file): invalid_input` |
-| `[config] max_iterations = 0` | `max_iterations == 0` | the same line, byte for byte |
-| `[config] tolerance = 0.0` | `tolerance <= 0` | the same line |
-| `[config] tolerance = -1.0` | `tolerance <= 0` | the same line |
-| `[config] step_scale = 0.0` | `step_scale <= 0` | the same line |
-| `[config] step_scale = -0.5` | `step_scale <= 0` | the same line |
+| `max_iterations == 0` | `crates/loeres-cluster/src/solve/constrained.rs:109` | `[config] max_iterations = 0` |
+| `projection_max_sweeps == 0` | the same line, the second half of its `\|\|` | `[config] projection_max_sweeps = 0` |
+| `tolerance <= 0`, finite | `:116`, first element of its loop | `[config] tolerance = 0.0`; `[config] tolerance = -1.0` |
+| `projection_tolerance <= 0`, finite | `:116`, second element | `[config] projection_tolerance = 0.0`; `= -1.0` |
+| `step_scale <= 0`, finite, from the file | `:655` | `[config] step_scale = 0.0`; `= -0.5` |
+| `step_scale * max diag(Q) >= 2` | `:695` — **RFC 032**: a step at or above `2/L` is provably divergent | `[config] step_scale = 2.0` with `quadratic = [2,0,0,2]` |
+| `lower[i] > upper[i]`, both finite | `:706` | `lower = [1,1]`, `upper = [-1,-1]` |
+| a constraint row whose squared norm is `0` | `:728` | `constraint_matrix = [0,0]` with `constraint_rhs = [1]` |
 
-The conditions are at `crates/loeres-cluster/src/model.rs:120` and `:126`, and
-`crates/loeres-cluster/src/solve/projected_first_order.rs:165` and `:195`. Two further
-`InvalidInput` sites exist — `:103` and `:296`, both about `provided_evidence` — and the door never
-provides evidence, so they are not reachable from a file.
+**Every one of those eleven files printed `loeres: refused (an out-of-scope file): invalid_input`,
+byte for byte, at exit `3`.** Those eight are the whole of `constrained.rs`'s `InvalidInput`
+surface. The other `InvalidInput` sites in the workspace are not reachable through this door:
+`projected_first_order.rs:103` and `:296` are about `provided_evidence`, which the door never
+supplies; `model.rs:120` and `:126` belong to `ProjectedFirstOrderConfig::validate`, the
+**unconstrained** kernel's own config — the door builds a `ConstrainedProjectedConfig`, so those
+two were never its sites, which is the first draft of this table's plainest error; and
+`validation_cache.rs:150`, `:157` and `:158` concern trusted finite evidence, which the door
+forgoes by passing `ClusterValidationPolicy::ValidateAllInputs`
+(`crates/loeres-cli/src/solve.rs:327`). The `0.31.0` baseline for all eleven files is the same
+line; none of this is a regression, and S1 closes all eight (§0.3, authorized 2026-12-15).
 
 ### 1.2 One line that is false about the file it refuses
 
@@ -152,6 +211,7 @@ in this RFC.
 |---|---|---|
 | `non_finite_input` | `4` | a non-finite `lower`, `upper`, `center`, `initial`, or `[config].tolerance`; and §1.2's wholly finite file — **six** files, one line |
 | `invalid_dimension` | `3` | empty arrays (`lower = []`, …): zero variables |
+| `overflow` | `4` | a positive but tiny curvature — `quadratic_diag = [5e-324]` or `quadratic = [1e-310]` — where `suggested_step_scale`'s reciprocal is what overflows. **Added by §0.3.** Nothing in either file overflows, so this token is false about the file in §1.2's way |
 
 ### 1.4 What the user has to go on
 
@@ -220,6 +280,10 @@ RFC's.
 | a non-finite value in the file | `` `<key>[<i>]` is not a finite number, and this project solves only problems whose data is finite `` |
 | §1.2's finite file | `` every value in this file is finite, but the linear term this door derives from them is not: `c = -(quadratic_diag ⊙ center)` overflowed, so the problem cannot be represented even though the file can `` |
 | zero variables | `` `[problem]` describes zero variables, so there is nothing to solve `` |
+| `projection_max_sweeps == 0` (§0.3) | `` `[config].projection_max_sweeps` is `0`, so each projection is asked to stop before it takes a sweep; omit the key for this door's default of `100000` `` |
+| `projection_tolerance <= 0` (§0.3) | `` `[config].projection_tolerance` is not positive, and a projection is converged only when three quantities are *within* it, which a non-positive value makes impossible; omit the key for this door's default of `1e-10` `` |
+| `step_scale` too large (§0.3) | `` `[config].step_scale` is at or above `2` divided by the largest diagonal entry of `quadratic`, where a projected gradient step is provably divergent (RFC 032); omit the key to let this door compute one from the problem `` — with the product and the largest diagonal as the second clause |
+| an all-zero constraint row (§0.3) | `` row `i` of `constraint_matrix` is all zeros, and this door's projection needs every row to have a direction; a row that constrains nothing is removed rather than written as zeros `` — with `i` as the second clause |
 
 **The index is appended as a second clause, never embedded**, following RFC 071 §2.1: a
 `&'static str` cannot hold a runtime value, and review 180's N8 asked that the actionable clause
@@ -268,9 +332,13 @@ counting what was examined before reporting clean is what this project substitut
 
 ## 4. The slices
 
-**S1 — the four `invalid_input` conditions.** §2.1's first four rows, the `diagnose` seam, §2.2's
-trap settled, the chapter's ranges, gate assertions 1, 2, 4 and 5. That much is exactly the scope
-the owner authorized. It also re-exports `ALL_ZERO_OBJECTIVE_DETAIL` through `loeres_cli::contract`
+**S1 — the `invalid_input` conditions, all eight of them (§0.3).** §2.1's first four rows and its
+last four, the `diagnose` seam, §2.2's trap settled, the chapter's ranges for **five** keys, gate
+assertions 1, 2, 4 and 5. Four of the eight were authorized with the original scope; the other four
+were authorized on 2026-12-15 ("Yes. Authorized.") after architect review 182 measured them, on the
+ground that they are the same error code through the same seam while S2's are different codes
+needing their own measurement. It also re-exports `ALL_ZERO_OBJECTIVE_DETAIL` through
+`loeres_cli::contract`
 and replaces the chapter's paraphrase with the string itself, so assertion 1 covers every door
 detail string rather than all but one — one `pub use` entry, one chapter sentence and one tuple in
 an existing loop (§0.2 defect 2).
@@ -301,7 +369,12 @@ both of RFC 071's two wrong. S1 is reviewed and accepted before S2 is written.
 
 ## 6. Obligations
 
-1. `docs/src/cli.md` §4 gains admissible ranges; §5 is unchanged.
+1. `docs/src/cli.md` §4 gains admissible ranges for **five** keys — `max_iterations`,
+   `tolerance`, `projection_max_sweeps`, `projection_tolerance` and `step_scale` — and
+   `step_scale`'s is `0 < step_scale < 2 / max diag(quadratic)`, not merely *positive*
+   (§0.3). **No sentence there may claim a set is complete unless it is**, and a necessary
+   condition may not be presented as the admissible range: review 182 found both in the first
+   attempt, and a gate was pinning them. §5 is unchanged.
 2. §2.2's `suggested_step_scale` question is answered by measurement before S1 is reviewed.
 3. `CHANGELOG.md`'s entry states what a script reading stderr will see change, and that no status
    moves.
