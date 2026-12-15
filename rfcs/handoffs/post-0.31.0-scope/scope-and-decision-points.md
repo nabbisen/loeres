@@ -294,7 +294,11 @@ moves. Under (c) it does not; under (a) it does.
 **Recommended scope, in order:**
 
 1. **C1, mechanism (c)** — the door names which of the six conditions refused the file, diagnosed on
-   the refusal path only; the chapter gains the four `[config]` keys' admissible ranges; each new
+   the refusal path only. **Corrected 2026-12-15, RFC 072 §0.1:** six *files*, **four**
+   conditions — zero and negative `tolerance` are one condition, and so are zero and negative
+   `step_scale`. §3.1's "six distinct mistakes" is right about what a user types; this line
+   turned a count of mistakes into a count of conditions. The scope is unchanged. The chapter
+   gains the four `[config]` keys' admissible ranges; each new
    detail string gated byte-for-byte as RFC 071's two are; the `step_scale` origin trap settled;
    N8 folded in. **This is the cycle's substance.** An RFC, because it is a user-facing contract
    question with three candidate mechanisms and a status-ordering trap.

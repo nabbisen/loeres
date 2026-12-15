@@ -19,7 +19,11 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-None currently.
+Under design review. Nothing here authorizes implementation.
+
+| RFC | Title | Status | Notes |
+|---:|---|---|---|
+| [072](proposed/072-a-refusal-that-names-what-is-wrong.md) | A Refusal That Names What Is Wrong | Proposed | The door refuses correctly and then says `invalid_input`. Measured through the installed `0.31.0` binary: **four conditions and six files** — transposed bounds, `max_iterations = 0`, a non-positive `tolerance`, a non-positive `step_scale` — print one byte-identical line, and the token appears in **no** user-facing document. Two further tokens are reachable the same way, and one of them is **false about the file it refuses**: a file whose every value is finite (`quadratic_diag = [1e200]`, `center = [1e200]`) is refused as `non_finite_input`, because the overflow is in the derived `c = -(quadratic_diag ⊙ center)`, while a larger number without the sugar form solves. Mechanism **(c)**, authorized with the scope: diagnose on the refusal path only, so the kernel keeps the authority over *whether* to refuse and the door gains the authority over *how a person is told* — no exit status can move, no public API is added, and the version stays the patch already on `main`. §7.1 forwards the one question that is the owner's: whether S2 widens the authorized slice to the two remaining token classes, including the false message. |
 
 ## Accepted RFCs
 
