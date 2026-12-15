@@ -15,6 +15,32 @@ from `0.20.2` onward say which of the two hold.
 
 **Release status:** unreleased
 
+**A claim this book made about one of its own gates was false, and the deferral that carried the
+question is retired rather than renewed.** `docs/src/verification.md` said `check-public-api`
+asserts *"the public surface matches its recorded shape."* There is no recorded shape. The gate is
+a source-level token scan: eleven forbidden tokens and `dyn AsCoreReport` in the public signatures
+of the three edge crates, two forbidden `SolverError` taxonomy tokens in `crates/loeres/src/
+error.rs`, seven runtime-leak tokens in `loeres-cluster`, and no empty public module in any
+published crate. A public item added or removed without one of those tokens passes all 21 gates.
+
+- **The row now states what the gate asserts, and the chapter states the non-claim beside it.** No
+  gate records which symbols a published crate exposes; catching such a change is architecture
+  review's work, and this project does not claim otherwise. The mechanism that would hold the
+  stronger claim needs a nightly toolchain beside the pinned stable channel — measured 2026-12-15,
+  `cargo rustdoc -p loeres -- -Z unstable-options --output-format json` exits **101** on
+  `rustc 1.100.1`.
+- **The same table listed 19 of the 21 gates the aggregate runs.** `workflow-files-required` and
+  `bench-baseline` had no row, so a reader counting `cargo xtask check`'s summary lines against the
+  book found two it did not explain. Both now have rows, the table is in the runner's order, and
+  the preamble states the count. Measured after the edit: the table's gate names and
+  `release_gate.rs`'s list are equal as ordered sequences.
+- **Deferral `D16` is retired by this release**, under the register's rule 6, which deletes a
+  retired row rather than striking it through. Its question — whether a gate should record a
+  published crate's symbols — was answered on 2026-12-15 by deciding not to make the claim. The
+  register's §6 records the non-claim where the rows used to point.
+- **One stale count in the gate's own source**: `xtask/src/checks/public_api.rs:14` described
+  `PUBLISHED_SRC` as *"All five published crates"* while the list holds six.
+
 ## [0.31.0] — 2026-12-15 — A door that refuses what it cannot solve
 
 **Release status:** released (tagged 2026-12-15, distributed 2026-12-15); published to crates.io

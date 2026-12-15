@@ -11,7 +11,7 @@ const EDGE_SRC: &[&str] = &[
     "crates/loeres-device/src",
 ];
 
-/// All five published crates' `src` trees (RFC 055 §3.1) — wider than `EDGE_SRC`,
+/// All six published crates' `src` trees (RFC 055 §3.1) — wider than `EDGE_SRC`,
 /// which stays the zero-bleed token sweep's edge-three set and must not be widened.
 const PUBLISHED_SRC: &[&str] = &[
     "crates/loeres/src",

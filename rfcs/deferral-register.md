@@ -85,17 +85,22 @@ None is a correctness defect and all are disclosed where a reader could meet the
 |---|---|---|---|---|---|
 | D15 | **`doc-build`'s failure diagnostics are colour-fragile, though its verdict is not.** `xtask/src/checks/doc_build.rs:27` filters `stderr.lines()` on `starts_with("error")`, and `failing_crates` looks for `` could not document ` ``. Measured at architect review 173: `CARGO_TERM_COLOR=always cargo doc --workspace --all-features --no-deps` emits escapes on **13** lines, so in coloured CI a failing doc build reports *"cargo doc failed; no crate name was reported"* instead of naming the crate. **And CI is always coloured**: the pinned `dtolnay/rust-toolchain` action runs a step named *"enable colors in Cargo output"* that sets `CARGO_TERM_COLOR=always` when it is unset, observed in the `published-identity` run at the `0.30.2` post-release commit. So this is not a possibility but the standing condition — which is why the row exists rather than being dismissed. | The **verdict is `output.status.success()`**, so no gate result is wrong and nothing ships differently — only the message a developer reads in a failure that has not occurred. Fixing it now would be a second instance of N7's fix written for a path with no observed failure; N7 itself was worth fixing because it made a *correct* tree go red. Enumerated and measured rather than left unknown: `cargo tree` emits **0** escapes, so `supply-chain`'s parsing is safe, and `published-metadata` reads `cargo metadata`'s JSON. | **`condition:`** the first time `doc-build` actually fails, or the first slice that edits `xtask/src/checks/doc_build.rs`. Whichever comes first makes the diagnostic load-bearing. | `grep -c 'CARGO_TERM_COLOR' xtask/src/checks/doc_build.rs` is `0` ⇒ unpinned and the row stands; `1` ⇒ the row is retired. | post-`0.31.0` |
 
-## 5.3 Added by the `0.31.0` scope — 2026-12-14
-
-| # | item | why deferred | trigger | closure check | Confirmed |
-|---|---|---|---|---|---|
-| D16 | **No gate records which symbols a published crate exposes.** `xtask/src/checks/public_api.rs` is a token scan — eleven forbidden public tokens and two forbidden error names over three edge crates — and keeps no symbol inventory, so a published crate can gain or lose a public item with all 21 gates green. | Forwarded as *"a candidate for a later slice"* by RFC 058's A5.4 since `0.26.0` and never scoped, which is the state rule 1 forbids; this row ends the prose deferral. Not scoped now because `0.31.0`'s substance is a user-facing refusal and this is a maintainer-facing mechanism — Consequence 1 ranks it second — and because the mechanism that is **right** costs a pinned tool under RFC 046's installed-by-identity rule (`rustdoc` JSON or `cargo public-api`) with a `supply-chain` consequence, while the mechanism that is **cheap** is a hand-maintained inventory, which is what D6 already records this project's view of. The scope document ranked it second of seven and recommended scoping it next cycle, which is this trigger. | **`release:`** the scope document for the release after `0.31.0` brings it back, as a design question with the pinned-tool cost costed rather than as an implementation. Deliberately a `release:` and not an `event:`: the event that would otherwise trigger it — a public symbol silently added or removed — is the very thing nothing observes, so an `event:` here would be a trigger that cannot fire, which is the disposition the post-`0.30.2` philosophy test condemned. | `grep -c 'FORBIDDEN_PUBLIC_TOKENS' xtask/src/checks/public_api.rs` returns **`2`** and no symbol-inventory constant exists beside it ⇒ the scan is still token-only and the row stands. A constant naming the inventory, or the token list's removal, closes it. | post-`0.31.0` |
-
 ## 6. What is **not** in this register, and why
 
 - **Anything scheduled.** RFC 068's items A-E are authorized work, not deferrals: the identity
   instruction (A), the mechanism that fires it (B), R3's closure (C), `ROADMAP.md`'s `Next` section
   (D), and the deletion of F23's stale note (E).
 - **Anything closed.** F23 is closed and its note is item E precisely so that no row is needed.
+- **Anything this project does not claim.** `check-public-api` keeps no symbol inventory, and
+  **D16 was retired on 2026-12-15 rather than scheduled** (`rfcs/handoffs/post-0.31.0-scope/
+  scope-and-decision-points.md` §8 decision 2, Option C). The mechanism that would hold the claim —
+  `rustdoc`'s JSON output or `cargo public-api` — needs a nightly channel beside the stable one this
+  project pins: measured 2026-12-15, `cargo rustdoc -p loeres -- -Z unstable-options
+  --output-format json` is real exit **101** on `rustc 1.100.1`. The cheap alternative is a
+  hand-maintained inventory, which is what D6 already records this project's view of. So the claim
+  is **not made**: `docs/src/verification.md` states what the gate asserts and that no gate records
+  which symbols a published crate exposes. That is the same disposition RFC 066 §2.6 took on yank
+  state, which D14 records working. A row whose item is a decision not to claim something is a dead
+  row, and rule 6 deletes it.
 - **Anything undiscovered.** This register controls deferrals, not unknowns. A defect nobody has
   measured is not deferred; it is undetected, and that is what the gates are for.

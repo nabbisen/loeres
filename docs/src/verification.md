@@ -31,12 +31,14 @@ on a file it was never meant to ship or passes with nothing checked.
 
 ## The gate set
 
-`cargo xtask check` is the developer aggregate. Each line names the gate and what
-it actually asserts.
+`cargo xtask check` is the developer aggregate. It runs **21** gates and
+prints one summary line each, in this order. Each line below names the gate
+and what it actually asserts.
 
 | Gate | Class | Asserts |
 |---|---|---|
 | `host-check` | Enforced | the workspace checks and tests on the host toolchain |
+| `workflow-files-required` | Enforced | every `.yml` under `.github/workflows` is one the release-evidence package already requires, so no workflow can exist outside the set a release records (7 today) |
 | `zero-bleed` | Enforced | no forbidden server↔edge dependency edge exists |
 | `no-std` | Enforced | the edge crates build for `thumbv7em-none-eabihf` with no `std` and no `alloc` |
 | `feature-matrix` | Enforced | the declared feature combinations build |
@@ -44,7 +46,7 @@ it actually asserts.
 | `check-rfcs` | Enforced | RFC folder/status agreement, index integrity, links, and no amendment inside a shipped RFC |
 | `doc-currency` | Enforced | apex metadata, implemented scope, navigation, and a stale-phrase ledger |
 | `review-evidence` | Enforced + corpus-dependent | every review citation resolves to a hash-pinned row; hash, coverage, and row-count checks when the corpus is present |
-| `check-public-api` | Enforced | the public surface matches its recorded shape |
+| `check-public-api` | Enforced | a source-level **token scan** (RFC 010): eleven forbidden tokens and `dyn AsCoreReport` in the public signatures of the three edge crates, two forbidden `SolverError` taxonomy tokens in `crates/loeres/src/error.rs`, seven runtime-leak tokens in `loeres-cluster`, and no empty public module in any published crate (RFC 055). **It keeps no symbol inventory** — see below |
 | `panic-audit` | Enforced | the `no_std` production crates carry no `unwrap`, `expect`, `panic!`, `todo!`, or `unimplemented!` |
 | `size-budget` | **Advisory** | records size measurements against a baseline; no threshold |
 | `unsafe-audit` | Enforced | the core forbids `unsafe` |
@@ -55,6 +57,19 @@ it actually asserts.
 | `link-audit` | Enforced | every relative Markdown link resolves |
 | `published-metadata` | Enforced | the artifact a crates.io user receives: internal dependency requirements equal the workspace version; each crate's `LICENSE` is byte-identical to the workspace one; keywords and categories are valid; no packaged README has a relative link; every feature label names a declared feature (RFC 036) |
 | `doc-build` | Enforced | the API reference builds under `-D warnings` (RFC 036). It omits `--cfg docsrs`, which needs nightly |
+| `bench-baseline` | Enforced | the RFC 037 counted-work baseline on the host target: every pinned point on both paths, the pinned set against the corpus, the device footprint against RFC 027, and the rows the counted-work example prints |
+
+**What `check-public-api` does not assert, stated rather than implied.** No
+gate records which symbols a published crate exposes. A public item added or
+removed without one of those tokens passes every gate, and catching it is
+architecture review's job, not a gate's. This project therefore makes **no
+claim** that its public surface cannot change silently — the claim it does
+make is the scan above. The mechanism that would hold the stronger claim is
+`rustdoc`'s JSON output or `cargo public-api`, and both need a nightly
+toolchain beside the stable channel this project pins: measured 2026-12-15,
+`cargo rustdoc -p loeres -- -Z unstable-options --output-format json` exits
+**101** on `rustc 1.100.1`. Decided 2026-12-15; the deferral that carried
+the question is retired rather than renewed.
 
 `target-profiles` is manifest-driven and its profiles carry their own classes:
 **mandatory** profiles fail the aggregate on a missing target or failed command,

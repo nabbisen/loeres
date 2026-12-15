@@ -61,6 +61,7 @@ defects, and the only enumeration source that produces defects at a user's reach
    C4 lands on **G**.
 2. **The phases.** §1. Nothing scheduled; both deferred phases event-gated and confirmed in §7.
 3. **The register.** 15 rows, every closure check run, §7. One row's trigger fires this cycle: D16.
+   **14 rows as of 2026-12-15**, when §8 decision 2 retired D16.
 4. **A search of tracked documents for items forwarded to a future scope.** `grep -rniE 'a (later|
    future) (scope|slice|cycle|release)|candidate for a later|recorded for a later'` over `rfcs/`,
    `docs/`, `README.md`, `ROADMAP.md` and `CHANGELOG.md` returns hits in 12 files. Three are the
@@ -336,7 +337,7 @@ order after it.
 | **D13** | `cargo xtask check` → exactly `2` near-misses | stands |
 | **D14** | `grep -c 'yanked in' CHANGELOG.md` → `0` | stands |
 | **D15** | `grep -c 'CARGO_TERM_COLOR' xtask/src/checks/doc_build.rs` → `0` | stands |
-| **D16** | `grep -c 'FORBIDDEN_PUBLIC_TOKENS'` → `2`, no inventory constant | stands, and **its trigger fires on this document** — §3.2, §8 item 2 |
+| **D16** | `grep -c 'FORBIDDEN_PUBLIC_TOKENS'` → `2`, no inventory constant | **retired 2026-12-15** by §8 decision 2, Option C. The closure check's value is unchanged and was never the question: the row closed because the claim is not made, not because the scan grew. Deleted under rule 6; the non-claim lives at `rfcs/deferral-register.md` §6 and `docs/src/verification.md`. **The register now holds 14 rows** |
 
 **All 15 rows are re-confirmed to ``post-`0.31.0` `` in `rfcs/deferral-register.md`.** None closed,
 none retired, and no new row is proposed: C1 and C3 are recommended for scoping, C2 is a decision,
@@ -349,6 +350,14 @@ the shell, not of the row, and the row's value is right; it is noted because thi
 already paid twice for a command whose failure looks like a result.
 
 ### 7.1 The confirmation gate was proved to fire, not just to pass
+
+**Re-proved at 14 rows, 2026-12-15, after D16 was retired.** A row count is structural, so the
+proof below was re-run rather than assumed to carry: one `Confirmed` cell set back to
+``post-`0.30.2` `` (asserted applied: 1 occurrence) made `cargo xtask doc-currency` real exit **1**
+with `` DEFERRAL: rfcs/deferral-register.md row `D1` is confirmed `post-`0.30.2``, not
+`post-`0.31.0`` ``. The file was restored from a backup and its SHA-256 re-verified identical
+(`e878982b…93899b`), after which `doc-currency` is real exit **0** with **0** DEFERRAL findings.
+
 
 `cargo xtask check` passing with this document in place is not evidence that the register's
 mechanism examined it. Both branches of `deferral_rows_confirmed_for_cycle` were made to fail and
@@ -412,4 +421,4 @@ anything not recorded here is still open.
 | 1. The scope | **Authorized 2026-12-15** ("Yes.") | §6 as written: C1 as an RFC — opened as `rfcs/accepted/072-a-refusal-that-names-what-is-wrong.md` — with C3 and C4's first half as small slices, neither yet designed. |
 | C1's size, beyond what decision 1 named | **Authorized 2026-12-15** ("Yes.") | RFC 072 §7.1. Designing C1 measured two things this document had not: `non_finite_input` covers six more files and `invalid_dimension` one, and one of those messages is **false about the file it refuses** (RFC 072 §1.2). The authorized surface is therefore seven conditions, not four. Recorded here because it widens decision 1 rather than executing it. |
 | 3. The version | **Settled by decision 1** | §6 names mechanism **(c)**, so authorizing §6 chose it; `0.31.1` follows and is already on `main`. No status moves and no public API is added, which is what made the choice a patch rather than a minor. Stated as a consequence, not as a separate answer — say so if that reading is wrong. |
-| 2. C2 — D16 | **Open** | D16's `release:` trigger fires on this document, so this cycle answers it or the row is carried without a reason. The recommendation and the measurement behind it are above and unchanged. |
+| 2. C2 — D16 | **Decided 2026-12-15** ("Yes. Authorized.") | **Option C**: the row is retired and the non-claim is stated. Executing it found that the claim was already being made — `docs/src/verification.md` said `check-public-api` asserts *"the public surface matches its recorded shape"*, and there is no recorded shape — so Option C was a correction to the book, not only a deletion from the register. The same table listed **19** of the **21** gates the aggregate runs. Both are repaired and recorded in `CHANGELOG.md`'s `0.31.1` entry. **The register holds 14 rows.** |
