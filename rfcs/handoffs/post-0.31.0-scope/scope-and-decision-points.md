@@ -195,11 +195,19 @@ about the code. §8 puts it as such.
 the gate reported it current.
 
 **What would hold it without a person remembering.** The newest `post-*-scope` version compared
-against the newest **released** version in `CHANGELOG.md`, which `doc_currency` already derives
-(`newest_published_version`, made `pub(crate)` by RFC 068 S2 for this kind of reuse --
-`CHANGELOG.md:349`, *"one source for 'published', not two"*). If a
-release is recorded as released and no scope directory names it or anything later, the register's
-confirmation claim is stale by construction and the gate can say so.
+against the newest **released** version in `CHANGELOG.md`. If a release is recorded as released and
+no scope directory names it or anything later, the register's confirmation claim is stale by
+construction and the gate can say so.
+
+**Corrected 2026-12-15, while designing the slice.** This paragraph named
+`newest_published_version` as the helper that *"already derives"* that value. It does not: it
+filters the released versions by `is_published` as well and returns the newest **published** one
+(`xtask/src/checks/doc_currency.rs:2949-2968`), and the two differ whenever a release is
+distributed but not published. Reusing it here would weaken the comparison to an older yardstick in
+exactly the case this item exists to catch. They agree today — `0.31.0` is released and published —
+which is why the citation read as true. The slice needs the released-only chain, which is
+`changelog_heading_versions` filtered by `parse_changelog_release_status == "released"`; the
+handoff carries the shape.
 
 **Cost and reach, stated plainly.** Its reader is the architect. Consequence 1 ranks it below C1.
 What argues for it anyway is that it is the control for every deferral in the project: when it
