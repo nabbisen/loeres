@@ -128,7 +128,12 @@ produced by this RFC's repair. Review 182 is **No-Go** on that ground.
 
 **Change.** §1.1 is restated from the kernel's own sites, with a file measured for each and the
 unreachable sites named and explained rather than listed. §1.3 gains `overflow`. §2.1 gains four
-rows, one of which needs a second clause carrying two numbers and another an index. §4's **S1
+rows, one of which needs a second clause carrying two numbers and another an index. **That row
+first said the second clause carries *the product* and the largest diagonal**; it is corrected here
+to the value and the largest diagonal, which is what
+`rfcs/handoffs/072-a-refusal-that-names-what-is-wrong/corrections-handoff.md` §2 asked for and what
+S1 built. The implementer found the divergence between this RFC and that handoff and said which
+they had followed rather than choosing silently (architect review 183 §3). §4's **S1
 widens to all eight `invalid_input` conditions**, authorized 2026-12-15 ("Yes. Authorized."), on
 the ground that the four new ones are the same error code through the same seam while S2's classes
 are different codes needing their own measurement. §6 obligation 1 now names five keys, gives
@@ -282,7 +287,7 @@ RFC's.
 | zero variables | `` `[problem]` describes zero variables, so there is nothing to solve `` |
 | `projection_max_sweeps == 0` (§0.3) | `` `[config].projection_max_sweeps` is `0`, so each projection is asked to stop before it takes a sweep; omit the key for this door's default of `100000` `` |
 | `projection_tolerance <= 0` (§0.3) | `` `[config].projection_tolerance` is not positive, and a projection is converged only when three quantities are *within* it, which a non-positive value makes impossible; omit the key for this door's default of `1e-10` `` |
-| `step_scale` too large (§0.3) | `` `[config].step_scale` is at or above `2` divided by the largest diagonal entry of `quadratic`, where a projected gradient step is provably divergent (RFC 032); omit the key to let this door compute one from the problem `` — with the product and the largest diagonal as the second clause |
+| `step_scale` too large (§0.3) | `` `[config].step_scale` is at or above `2` divided by the largest diagonal entry of `quadratic`, where a projected gradient step is provably divergent (RFC 032); omit the key to let this door compute one from the problem `` — with the value and the largest diagonal as the second clause, raw: a reader given the product and one of its factors has to divide to recover the other, and the clause exists so they can see which number to change |
 | an all-zero constraint row (§0.3) | `` row `i` of `constraint_matrix` is all zeros, and this door's projection needs every row to have a direction; a row that constrains nothing is removed rather than written as zeros `` — with `i` as the second clause |
 
 **The index is appended as a second clause, never embedded**, following RFC 071 §2.1: a
