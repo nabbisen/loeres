@@ -389,6 +389,115 @@ fn non_positive_file_step_scale_is_refused() {
     }
 }
 
+/// RFC 072 `## 0.3 Amendment 2`: `[config].projection_max_sweeps = 0`,
+/// `constrained.rs:109`'s second condition, checked immediately after
+/// `max_iterations == 0`.
+#[test]
+fn zero_projection_max_sweeps_is_refused() {
+    let problem = unconstrained_problem();
+    let mut config = default_config();
+    config.projection_max_sweeps = 0;
+    match solve(&problem, &config) {
+        Outcome::Refused(refusal) => {
+            assert_eq!(refusal.error, SolverError::InvalidInput);
+            assert_eq!(refusal.detail, Some(ZERO_PROJECTION_MAX_SWEEPS_DETAIL));
+            assert_eq!(refusal.second_clause, None);
+        }
+        Outcome::Solved(_) => panic!("projection_max_sweeps = 0 must be refused, not solved"),
+    }
+}
+
+/// RFC 072 `## 0.3 Amendment 2`: `[config].projection_tolerance <= 0`,
+/// `constrained.rs:116`'s second loop element -- both the zero and the
+/// negative case, same shape as `non_positive_tolerance_is_refused`.
+#[test]
+fn non_positive_projection_tolerance_is_refused() {
+    for projection_tolerance in [0.0, -1.0] {
+        let problem = unconstrained_problem();
+        let mut config = default_config();
+        config.projection_tolerance = projection_tolerance;
+        match solve(&problem, &config) {
+            Outcome::Refused(refusal) => {
+                assert_eq!(refusal.error, SolverError::InvalidInput);
+                assert_eq!(
+                    refusal.detail,
+                    Some(NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL)
+                );
+                assert_eq!(refusal.second_clause, None);
+            }
+            Outcome::Solved(_) => {
+                panic!("projection_tolerance = {projection_tolerance} must be refused, not solved")
+            }
+        }
+    }
+}
+
+/// RFC 072 `## 0.3 Amendment 2` / corrections handoff §1-2:
+/// `[config].step_scale * largest_diagonal(quadratic) >= 2` (RFC 032),
+/// from the file -- named with both raw numbers, not their product.
+#[test]
+fn divergent_file_step_scale_is_refused_naming_both_numbers() {
+    let mut problem = unconstrained_problem();
+    problem.quadratic = vec![2.0]; // largest (only) diagonal entry
+    let mut config = default_config();
+    config.step_scale = Some(2.0); // 2.0 * 2.0 = 4.0 >= 2
+    match solve(&problem, &config) {
+        Outcome::Refused(refusal) => {
+            assert_eq!(refusal.error, SolverError::InvalidInput);
+            assert_eq!(refusal.detail, Some(DIVERGENT_STEP_SCALE_DETAIL));
+            assert_eq!(
+                refusal.second_clause,
+                Some(SecondClause::DivergentStepScale {
+                    step_scale: 2.0,
+                    largest_diagonal: 2.0,
+                })
+            );
+        }
+        Outcome::Solved(_) => panic!("step_scale = 2.0 against diagonal 2.0 must be refused"),
+    }
+}
+
+/// The boundary just under RFC 032's bound is not refused by it -- the
+/// indeterminate band `2/U <= step < 2/L` is deliberately not rejected
+/// (`constrained.rs:690-695`'s own comment), so this is a control, not a
+/// claim that this `step_scale` converges well.
+#[test]
+fn a_file_step_scale_just_under_the_divergence_bound_is_not_refused_by_it() {
+    let mut problem = unconstrained_problem();
+    problem.quadratic = vec![2.0];
+    let mut config = default_config();
+    config.step_scale = Some(0.5); // 0.5 * 2.0 = 1.0 < 2
+    match solve(&problem, &config) {
+        Outcome::Solved(solved) => assert_eq!(solved.step_scale, 0.5),
+        Outcome::Refused(refusal) => panic!(
+            "step_scale = 0.5 against diagonal 2.0 must not be refused as divergent, got: {:?}",
+            refusal.error
+        ),
+    }
+}
+
+/// RFC 072 `## 0.3 Amendment 2`: a `constraint_matrix` row of all zeros,
+/// `constrained.rs:728`'s `sum_sq <= 0` arm -- named with the row's index.
+#[test]
+fn an_all_zero_constraint_row_is_refused_naming_its_index() {
+    let mut problem = unconstrained_problem();
+    problem.constraint_matrix = vec![0.0];
+    problem.constraint_rhs = vec![1.0];
+    problem.m = 1;
+    let config = default_config();
+    match solve(&problem, &config) {
+        Outcome::Refused(refusal) => {
+            assert_eq!(refusal.error, SolverError::InvalidInput);
+            assert_eq!(refusal.detail, Some(ZERO_CONSTRAINT_ROW_DETAIL));
+            assert_eq!(
+                refusal.second_clause,
+                Some(SecondClause::ZeroConstraintRow(0))
+            );
+        }
+        Outcome::Solved(_) => panic!("an all-zero constraint row must be refused, not solved"),
+    }
+}
+
 /// RFC 072 §2.2, obligation 2: `suggested_step_scale()` cannot return a
 /// non-positive finite value once a `Q` has passed both `require_symmetric`
 /// and `require_positive_semidefinite`. `curvature_bounds`'s `lambda_max_
@@ -399,13 +508,24 @@ fn non_positive_file_step_scale_is_refused() {
 /// positive. Pinned across several representative PSD matrices, not only
 /// argued in prose, so `diagnose`'s `NON_POSITIVE_STEP_SCALE_DETAIL` arm is
 /// reachable only when `step_scale_origin == STEP_SCALE_FROM_FILE`.
+///
+/// Corrections handoff §6 proof 3: the same loop also pins that
+/// `suggested_step_scale()` never trips RFC 032's divergence bound either
+/// (`:695`), which is why `DIVERGENT_STEP_SCALE_DETAIL` is reachable only
+/// from the same origin gate. The argument: `lambda_max_upper`'s row-sum-
+/// of-absolute-values `U` is, for every row `i`, at least `|Q[i][i]|`
+/// (one term of that row's own sum); `Q` positive semidefinite makes
+/// `Q[i][i] >= 0`, so `|Q[i][i]| == Q[i][i]`. Taking the max over `i`:
+/// `U >= L`, the largest diagonal entry. `suggested_step_scale() = 1 / U`,
+/// so `suggested_step_scale() * L = L / U <= 1 < 2` -- strictly under RFC
+/// 032's bound for every PSD `Q` this branch ever computes one for.
 #[test]
 fn suggested_step_scale_is_always_positive_when_not_all_zero() {
-    for quadratic in [
-        vec![1.0, 0.0, 0.0, 1.0],     // identity
-        vec![1.0, 1.0, 1.0, 1.0],     // singular PSD, eigenvalues 2 and 0
-        vec![1e10, 0.0, 0.0, 1e10],   // large entries
-        vec![1e-10, 0.0, 0.0, 1e-10], // tiny entries
+    for (quadratic, largest_diagonal) in [
+        (vec![1.0, 0.0, 0.0, 1.0], 1.0),       // identity
+        (vec![1.0, 1.0, 1.0, 1.0], 1.0),       // singular PSD, eigenvalues 2 and 0
+        (vec![1e10, 0.0, 0.0, 1e10], 1e10),    // large entries
+        (vec![1e-10, 0.0, 0.0, 1e-10], 1e-10), // tiny entries
     ] {
         let problem = Problem {
             n: 2,
@@ -424,6 +544,12 @@ fn suggested_step_scale_is_always_positive_when_not_all_zero() {
             Outcome::Solved(solved) => {
                 assert_eq!(solved.step_scale_origin, STEP_SCALE_SUGGESTED);
                 assert!(solved.step_scale > 0.0 && solved.step_scale.is_finite());
+                assert!(
+                    solved.step_scale * largest_diagonal < 2.0,
+                    "suggested step_scale {} against largest diagonal {largest_diagonal} \
+                     trips RFC 032's bound",
+                    solved.step_scale,
+                );
             }
             Outcome::Refused(refusal) => panic!(
                 "expected a suggested step_scale to be computed, got a refusal: {:?}",
@@ -442,6 +568,13 @@ fn suggested_step_scale_is_always_positive_when_not_all_zero() {
 fn diagnose_falls_back_to_none_for_every_error_this_slice_does_not_recognise() {
     let problem = unconstrained_problem();
     let config = default_config();
+    // Review 182 nit 1 tried and declined: `SolverError` is `#[non_exhaustive]`
+    // (`crates/loeres/src/error.rs:16`), so from this crate a `match` over it
+    // requires a wildcard arm regardless of how many variants are named --
+    // a fourteenth variant would fall into that wildcard and compile clean,
+    // giving back exactly the hand-kept list this was meant to replace. The
+    // nit's "take it if it stays cheap" condition is not met; kept as the
+    // hand-written list, unchanged.
     for error in [
         SolverError::DimensionMismatch { lhs: 1, rhs: 2 },
         SolverError::InvalidDimension,

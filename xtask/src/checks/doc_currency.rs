@@ -12,9 +12,11 @@ use loeres::{RefusalClass, SolverError, refusal_class};
 use loeres_cli::contract::{
     ALL_ZERO_OBJECTIVE_DETAIL, ASYMMETRIC_QUADRATIC_DETAIL, CROSSED_BOUNDS_DETAIL,
     DEFAULT_MAX_ITERATIONS, DEFAULT_PROJECTION_MAX_SWEEPS, DEFAULT_PROJECTION_TOLERANCE,
-    DEFAULT_TOLERANCE, DOOR_EXIT_TRAITS, EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL,
-    EXIT_PRECISION, EXIT_SCOPE, EXIT_SOLVED, NON_POSITIVE_STEP_SCALE_DETAIL,
-    NON_POSITIVE_TOLERANCE_DETAIL, NOT_POSITIVE_SEMIDEFINITE_DETAIL, ZERO_MAX_ITERATIONS_DETAIL,
+    DEFAULT_TOLERANCE, DIVERGENT_STEP_SCALE_DETAIL, DOOR_EXIT_TRAITS, EXIT_FILE_NOT_FOUND,
+    EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION, EXIT_SCOPE, EXIT_SOLVED,
+    NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL, NON_POSITIVE_STEP_SCALE_DETAIL,
+    NON_POSITIVE_TOLERANCE_DETAIL, NOT_POSITIVE_SEMIDEFINITE_DETAIL, ZERO_CONSTRAINT_ROW_DETAIL,
+    ZERO_MAX_ITERATIONS_DETAIL, ZERO_PROJECTION_MAX_SWEEPS_DETAIL,
 };
 
 use super::check_rfcs::{RFC_DIRS, mask_code_spans};
@@ -1545,7 +1547,8 @@ fn check_door_contract(errors: &mut Vec<String>) {
     let config_range_findings = door_config_ranges_findings(&chapter);
     if config_range_findings.is_empty() {
         eprintln!(
-            "  {DOOR_CHAPTER_PATH}: 3 [config] admissible range(s) stated, not only a default"
+            "  {DOOR_CHAPTER_PATH}: {} [config] admissible range(s) stated, not only a default",
+            CONFIG_RANGE_FRAGMENTS.len()
         );
     }
     errors.extend(config_range_findings);
@@ -1569,13 +1572,23 @@ const PRECONDITION_REFUSAL_DETAILS: &[(&str, &str)] = &[
     ("CROSSED_BOUNDS_DETAIL", CROSSED_BOUNDS_DETAIL),
     ("ZERO_MAX_ITERATIONS_DETAIL", ZERO_MAX_ITERATIONS_DETAIL),
     (
+        "ZERO_PROJECTION_MAX_SWEEPS_DETAIL",
+        ZERO_PROJECTION_MAX_SWEEPS_DETAIL,
+    ),
+    (
         "NON_POSITIVE_TOLERANCE_DETAIL",
         NON_POSITIVE_TOLERANCE_DETAIL,
+    ),
+    (
+        "NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL",
+        NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL,
     ),
     (
         "NON_POSITIVE_STEP_SCALE_DETAIL",
         NON_POSITIVE_STEP_SCALE_DETAIL,
     ),
+    ("DIVERGENT_STEP_SCALE_DETAIL", DIVERGENT_STEP_SCALE_DETAIL),
+    ("ZERO_CONSTRAINT_ROW_DETAIL", ZERO_CONSTRAINT_ROW_DETAIL),
 ];
 
 /// Whitespace-normalized (`normalize_whitespace`), not a per-line
@@ -1596,25 +1609,26 @@ fn door_precondition_refusal_findings(chapter: &str) -> Vec<String> {
     findings
 }
 
-/// RFC 072 §3 assertion 2: §4's `[config]` table states a default for
-/// `max_iterations`, `tolerance` and `step_scale`, but a default is not a
-/// range -- this asserts the chapter also states each key's admissible
-/// range, in the chapter's own words rather than a reconstruction of them
-/// (there is no `RANGE` constant to read; the range is a mathematical fact
-/// about the kernel, stated directly in both places, same as `door_exit_
-/// status_findings`'s meaning fragments). The **Class** column RFC 072 §3
-/// does not ask for is intentionally not asserted here either.
+/// RFC 072 §3 assertion 2 / corrections handoff §3-4: §4's `[config]` table
+/// states a default for all five keys, but a default is not a range --
+/// this asserts the chapter also states each key's admissible range, in
+/// the chapter's own words rather than a reconstruction of them (there is
+/// no `RANGE` constant to read; the range is a mathematical fact about the
+/// kernel, stated directly in both places, same as `door_exit_status_
+/// findings`'s meaning fragments). The **Class** column RFC 072 §3 does
+/// not ask for is intentionally not asserted here either.
+///
+/// Review 182 nit 2: this asserts **presence, not truth**. It compares the
+/// chapter against literals `xtask` itself defines, so it detects the
+/// chapter drifting from `xtask`'s five fragments and cannot detect either
+/// of them being wrong together -- which is exactly how review 182's N1
+/// passed a green gate: the paragraph and this function agreed with each
+/// other while both disagreed with the kernel. A clean result here is
+/// evidence the two texts match, not a verdict on the claim.
 fn door_config_ranges_findings(chapter: &str) -> Vec<String> {
     let normalized_chapter = normalize_whitespace(chapter);
     let mut findings = Vec::new();
-    for (key, range) in [
-        ("max_iterations", "`max_iterations` must be at least `1`"),
-        ("tolerance", "`tolerance` must be greater than `0`"),
-        (
-            "step_scale",
-            "`step_scale`, when given in `[config]`, must be greater than `0`",
-        ),
-    ] {
+    for (key, range) in CONFIG_RANGE_FRAGMENTS {
         if !normalized_chapter.contains(&normalize_whitespace(range)) {
             findings.push(format!(
                 "DOOR CONFIG RANGE: {DOOR_CHAPTER_PATH} does not state `{key}`'s admissible \
@@ -1624,6 +1638,31 @@ fn door_config_ranges_findings(chapter: &str) -> Vec<String> {
     }
     findings
 }
+
+/// RFC 072 `## 0.3 Amendment 2` / corrections handoff §3: all five
+/// `[config]` keys that carry an enforced range, restated from the kernel's
+/// own sites rather than from the original three-key paragraph review 182
+/// found false. `step_scale`'s fragment states both halves of its range --
+/// positive, and small enough for `quadratic`'s curvature -- because
+/// stating only the first is the necessary-condition-as-range defect
+/// review 182's N1 found.
+const CONFIG_RANGE_FRAGMENTS: &[(&str, &str)] = &[
+    ("max_iterations", "`max_iterations` must be at least `1`"),
+    (
+        "projection_max_sweeps",
+        "`projection_max_sweeps` must be at least `1`",
+    ),
+    ("tolerance", "`tolerance` must be greater than `0`"),
+    (
+        "projection_tolerance",
+        "`projection_tolerance` must be greater than `0`",
+    ),
+    (
+        "step_scale",
+        "`step_scale`, when given in `[config]`, must be greater than `0` and small enough \
+         that `step_scale` times `quadratic`'s largest diagonal entry stays under `2`",
+    ),
+];
 
 /// The lines strictly between the line matching `heading` exactly (ignoring
 /// trailing whitespace) and the chapter's next `## ` heading, or the
@@ -4057,11 +4096,13 @@ fn table_symmetry_findings(directories: &[String], label: &str, table: &str) -> 
 mod tests {
     use super::published_identity;
     use super::{
-        ALL_ZERO_OBJECTIVE_DETAIL, ASYMMETRIC_QUADRATIC_DETAIL, BTreeSet, CROSSED_BOUNDS_DETAIL,
-        DOCUMENTATION_CONVENTION_CITATIONS, DOOR_CHAPTER_PATH, DeferralRow, DestinationPhase,
+        ALL_ZERO_OBJECTIVE_DETAIL, ASYMMETRIC_QUADRATIC_DETAIL, BTreeSet, CONFIG_RANGE_FRAGMENTS,
+        CROSSED_BOUNDS_DETAIL, DIVERGENT_STEP_SCALE_DETAIL, DOCUMENTATION_CONVENTION_CITATIONS,
+        DOOR_CHAPTER_PATH, DeferralRow, DestinationPhase, NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL,
         NOT_POSITIVE_SEMIDEFINITE_DETAIL, PRECONDITION_REFUSAL_DETAILS,
         REPRODUCIBILITY_WORKFLOW_IMAGE, REPRODUCIBILITY_WORKFLOW_PATH,
-        REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION, changelog_marks_released, check_fenced_block_claim,
+        REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION, ZERO_CONSTRAINT_ROW_DETAIL,
+        ZERO_PROJECTION_MAX_SWEEPS_DETAIL, changelog_marks_released, check_fenced_block_claim,
         citation_findings, current_before_historical, deferral_register_rows,
         deferral_rows_confirmed_for_cycle, door_config_ranges_findings,
         door_precondition_refusal_findings, governing_scoping_field, governing_scoping_findings,
@@ -6596,11 +6637,13 @@ mod tests {
         fs::read_to_string(root.join(DOOR_CHAPTER_PATH)).expect("docs/src/cli.md")
     }
 
-    /// RFC 071 §9 proof 5 / RFC 072 §9 proof 7: the real chapter is clean,
-    /// and the number of strings compared is reported alongside, so a clean
-    /// result is distinguishable from a scan that compared nothing. All
-    /// seven detail strings now re-exported through `loeres_cli::contract`
-    /// -- the three that existed before RFC 072 S1 and the four it added.
+    /// RFC 071 §9 proof 5 / RFC 072 §9 proof 7 / corrections handoff §6
+    /// proof 6: the real chapter is clean, and the number of strings
+    /// compared is reported alongside, so a clean result is distinguishable
+    /// from a scan that compared nothing. All eleven detail strings now
+    /// re-exported through `loeres_cli::contract` -- the three that existed
+    /// before RFC 072 S1, S1's original four, and the four `## 0.3
+    /// Amendment 2` added.
     #[test]
     fn door_precondition_refusal_findings_is_clean_on_the_real_chapter() {
         let chapter = real_door_chapter_source();
@@ -6616,11 +6659,13 @@ mod tests {
         assert!(findings.is_empty(), "{findings:?}");
     }
 
-    /// RFC 072 §9 proof 8: the real chapter states all three admissible
-    /// ranges, and the finding that would catch a missing one is clean.
+    /// RFC 072 §9 proof 8 / corrections handoff §6 proof 6: the real
+    /// chapter states all five admissible ranges, and the finding that
+    /// would catch a missing one is clean.
     #[test]
     fn door_config_ranges_findings_is_clean_on_the_real_chapter() {
         let chapter = real_door_chapter_source();
+        assert_eq!(CONFIG_RANGE_FRAGMENTS.len(), 5);
         let findings = door_config_ranges_findings(&chapter);
         assert!(findings.is_empty(), "{findings:?}");
     }
@@ -6801,27 +6846,152 @@ mod tests {
         );
     }
 
-    /// RFC 072 §9 proof 6: the new `[config]`-range finding fires on a copy
-    /// with one range removed, by the same mutation-and-assert method.
+    /// Corrections handoff §6 proof 5: one mutation proof per new detail
+    /// string `## 0.3 Amendment 2` added, same shape as the four above.
     #[test]
-    fn door_config_ranges_findings_fires_when_one_range_is_removed() {
+    fn door_precondition_refusal_findings_fires_on_the_zero_projection_max_sweeps_detail_mutated_by_one_character()
+     {
         let chapter = real_door_chapter_source();
-        assert_eq!(
-            normalize_whitespace(&chapter)
-                .matches("`tolerance` must be greater than `0`")
-                .count(),
-            1
+        let anchor = "to stop before it takes a sweep; omit the key for this door's default of";
+        assert_eq!(normalize_whitespace(&chapter).matches(anchor).count(), 1);
+        let mutated = chapter.replacen(
+            anchor,
+            "to stop before it takes A sweep; omit the key for this door's default of",
+            1,
         );
-        let mutated = chapter.replacen("`tolerance` must be greater than `0`; ", "", 1);
+        let normalized_mutated = normalize_whitespace(&mutated);
         assert_eq!(
-            normalize_whitespace(&mutated)
-                .matches("`tolerance` must be greater than `0`")
+            normalized_mutated
+                .matches(&normalize_whitespace(ZERO_PROJECTION_MAX_SWEEPS_DETAIL))
                 .count(),
             0
         );
-
-        let findings = door_config_ranges_findings(&mutated);
+        let findings = door_precondition_refusal_findings(&mutated);
         assert_eq!(findings.len(), 1, "{findings:?}");
-        assert!(findings[0].contains("tolerance"), "{findings:?}");
+        assert!(
+            findings[0].contains("ZERO_PROJECTION_MAX_SWEEPS_DETAIL"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn door_precondition_refusal_findings_fires_on_the_non_positive_projection_tolerance_detail_mutated_by_one_character()
+     {
+        let chapter = real_door_chapter_source();
+        let anchor = "converged only when the iterate's change, the multipliers' change, and";
+        assert_eq!(normalize_whitespace(&chapter).matches(anchor).count(), 1);
+        let mutated = chapter.replacen(
+            anchor,
+            "converged only when the iterate's Change, the multipliers' change, and",
+            1,
+        );
+        let normalized_mutated = normalize_whitespace(&mutated);
+        assert_eq!(
+            normalized_mutated
+                .matches(&normalize_whitespace(
+                    NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL
+                ))
+                .count(),
+            0
+        );
+        let findings = door_precondition_refusal_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn door_precondition_refusal_findings_fires_on_the_divergent_step_scale_detail_mutated_by_one_character()
+     {
+        let chapter = real_door_chapter_source();
+        let anchor = "diagonal entry of `quadratic`, where a projected gradient step is";
+        assert_eq!(normalize_whitespace(&chapter).matches(anchor).count(), 1);
+        let mutated = chapter.replacen(
+            anchor,
+            "diagonal entry of `quadratic`, where a Projected gradient step is",
+            1,
+        );
+        let normalized_mutated = normalize_whitespace(&mutated);
+        assert_eq!(
+            normalized_mutated
+                .matches(&normalize_whitespace(DIVERGENT_STEP_SCALE_DETAIL))
+                .count(),
+            0
+        );
+        let findings = door_precondition_refusal_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("DIVERGENT_STEP_SCALE_DETAIL"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn door_precondition_refusal_findings_fires_on_the_zero_constraint_row_detail_mutated_by_one_character()
+     {
+        let chapter = real_door_chapter_source();
+        let anchor = "needs every row to have a direction; a row that constrains nothing is";
+        assert_eq!(normalize_whitespace(&chapter).matches(anchor).count(), 1);
+        let mutated = chapter.replacen(
+            anchor,
+            "needs every row to have A direction; a row that constrains nothing is",
+            1,
+        );
+        let normalized_mutated = normalize_whitespace(&mutated);
+        assert_eq!(
+            normalized_mutated
+                .matches(&normalize_whitespace(ZERO_CONSTRAINT_ROW_DETAIL))
+                .count(),
+            0
+        );
+        let findings = door_precondition_refusal_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("ZERO_CONSTRAINT_ROW_DETAIL"),
+            "{findings:?}"
+        );
+    }
+
+    /// RFC 072 §9 proof 6 / corrections handoff §6 proof 5 ("the range gate
+    /// fires for each of the five sentences"): one mutation proof per
+    /// `CONFIG_RANGE_FRAGMENTS` entry.
+    ///
+    /// Mutated on the **normalized** chapter, not the raw one: §4's
+    /// paragraph wraps `max_iterations`' and `tolerance`'s own range
+    /// sentences across a line break (`least `1`;` starts the line after
+    /// `must be at` ends it), so a raw `str::replacen` of the full fragment
+    /// finds nothing to replace and silently leaves the chapter unmutated --
+    /// exactly the false-clean result this project's mutation-proof
+    /// discipline exists to catch. `door_config_ranges_findings` itself
+    /// normalizes its input before comparing, so feeding it an
+    /// already-normalized, already-mutated string is equivalent.
+    fn assert_range_finding_fires_when_removed(key: &str, fragment: &str) {
+        let chapter = real_door_chapter_source();
+        let normalized = normalize_whitespace(&chapter);
+        let normalized_fragment = normalize_whitespace(fragment);
+        assert_eq!(
+            normalized.matches(&normalized_fragment).count(),
+            1,
+            "{key}: {fragment:?} should occur exactly once"
+        );
+        let mutated = normalized.replacen(&normalized_fragment, "", 1);
+        assert_eq!(
+            normalize_whitespace(&mutated)
+                .matches(&normalized_fragment)
+                .count(),
+            0
+        );
+        let findings = door_config_ranges_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{key}: {findings:?}");
+        assert!(findings[0].contains(key), "{key}: {findings:?}");
+    }
+
+    #[test]
+    fn door_config_ranges_findings_fires_when_each_range_is_removed() {
+        for (key, fragment) in CONFIG_RANGE_FRAGMENTS {
+            assert_range_finding_fires_when_removed(key, fragment);
+        }
     }
 }

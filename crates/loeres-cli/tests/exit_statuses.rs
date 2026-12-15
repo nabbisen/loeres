@@ -448,6 +448,131 @@ fn rfc_072_negative_step_scale_is_refused() {
 }
 
 #[test]
+fn rfc_072_zero_projection_max_sweeps_is_refused() {
+    // RFC 072 `## 0.3 Amendment 2`, `constrained.rs:109`'s second half.
+    let path = write_problem(
+        "rfc072-amendment2-projection-max-sweeps",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic = [1.0]
+        linear = [0.0]
+
+        [config]
+        projection_max_sweeps = 0
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("projection_max_sweeps"), "{stderr}");
+    assert!(stderr.contains("`0`"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_zero_projection_tolerance_is_refused() {
+    // RFC 072 `## 0.3 Amendment 2`, `constrained.rs:116`'s second element.
+    let path = write_problem(
+        "rfc072-amendment2-projection-tolerance-zero",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic = [1.0]
+        linear = [0.0]
+
+        [config]
+        projection_tolerance = 0.0
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("projection_tolerance"), "{stderr}");
+    assert!(stderr.contains("not positive"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_negative_projection_tolerance_is_refused() {
+    // The same condition as the zero case, same line.
+    let path = write_problem(
+        "rfc072-amendment2-projection-tolerance-negative",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic = [1.0]
+        linear = [0.0]
+
+        [config]
+        projection_tolerance = -1.0
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("projection_tolerance"), "{stderr}");
+    assert!(stderr.contains("not positive"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_divergent_step_scale_is_refused_naming_both_numbers() {
+    // RFC 072 `## 0.3 Amendment 2`, `constrained.rs:695`, RFC 032's bound:
+    // `step_scale * largest_diagonal >= 2`. `2.0 * 2.0 = 4.0 >= 2`.
+    let path = write_problem(
+        "rfc072-amendment2-divergent-step-scale",
+        r#"
+        [problem]
+        lower = [-1.0, -1.0]
+        upper = [1.0, 1.0]
+        quadratic = [2.0, 0.0, 0.0, 2.0]
+        linear = [0.0, 0.0]
+
+        [config]
+        step_scale = 2.0
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("divided by the largest diagonal"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("`step_scale` = 2"), "{stderr}");
+    assert!(stderr.contains("largest diagonal entry = 2"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_an_all_zero_constraint_row_is_refused_naming_its_index() {
+    // RFC 072 `## 0.3 Amendment 2`, `constrained.rs:728`'s `sum_sq <= 0` arm.
+    let path = write_problem(
+        "rfc072-amendment2-zero-constraint-row",
+        r#"
+        [problem]
+        lower = [-1.0, -1.0]
+        upper = [1.0, 1.0]
+        quadratic = [1.0, 0.0, 0.0, 1.0]
+        linear = [0.0, 0.0]
+        constraint_matrix = [0.0, 0.0]
+        constraint_rhs = [1.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("constraint_matrix"), "{stderr}");
+    assert!(stderr.contains("is all zeros"), "{stderr}");
+    assert!(stderr.contains("row 0 is all zero"), "{stderr}");
+}
+
+#[test]
 fn rfc_072_all_zero_objective_string_is_still_the_all_zero_string() {
     // RFC 072 §2.3 second bullet: the all-zero objective's own message
     // (pre-existing, RFC 064 D-c) must not lose or change its text now

@@ -100,6 +100,16 @@ fn solve_file(path: &Path) -> i32 {
                         "loeres: refused: {detail}: `lower[{index}]` = {lower} > \
                          `upper[{index}]` = {upper}"
                     ),
+                    Some(SecondClause::DivergentStepScale {
+                        step_scale,
+                        largest_diagonal,
+                    }) => eprintln!(
+                        "loeres: refused: {detail}: `step_scale` = {step_scale}, `quadratic`'s \
+                         largest diagonal entry = {largest_diagonal}"
+                    ),
+                    Some(SecondClause::ZeroConstraintRow(index)) => eprintln!(
+                        "loeres: refused: {detail}: `constraint_matrix` row {index} is all zero"
+                    ),
                     None => eprintln!("loeres: refused: {detail}"),
                 },
                 // No door-side detail: name the error code rather than

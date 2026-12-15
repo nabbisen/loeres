@@ -49,7 +49,13 @@ constraint_rhs = [10.0]
     `c = -(quadratic_diag ⊙ center)`.
 - `constraint_matrix` with `constraint_rhs` — both or neither. `m`, the
   number of linear inequalities, is `constraint_rhs`'s length; there is no
-  separate `constraints` key.
+  separate `constraints` key. Every row must constrain something: a row
+  that is all zero is refused rather than answered (status `3`; see §5):
+  - a row of `constraint_matrix` is all zeros, and this door's projection
+    needs every row to have a direction; a row that constrains nothing is
+    removed rather than written as zeros
+
+  This also names the row's index.
 - `quadratic` (and, by construction, the sugar form's `Q = diag(quadratic_diag)`)
   must describe a symmetric, positive semidefinite `Q` — the class this
   project solves. A file outside that class is refused rather than answered
@@ -114,20 +120,41 @@ has no `Default` impl):
 | `projection_tolerance` | `1e-10` |
 | `step_scale` | not a number: `suggested_step_scale`, computed from the problem |
 
-Three of these keys also carry an admissible range this door enforces,
-refusing a file that violates it (status `3`; see §5) rather than running a
-solve that cannot converge: `max_iterations` must be at least `1`;
-`tolerance` must be greater than `0`; `step_scale`, when given in
-`[config]`, must be greater than `0`. Each refusal names what is wrong:
+Each of these five keys also carries a range this door enforces, refusing a
+file outside it (status `3`; see §5) rather than running a solve that
+cannot converge or is provably divergent: `max_iterations` must be at
+least `1`; `projection_max_sweeps` must be at least `1`; `tolerance` must
+be greater than `0`; `projection_tolerance` must be greater than `0`;
+`step_scale`, when given in `[config]`, must be greater than `0` and
+small enough that `step_scale` times `quadratic`'s largest diagonal entry
+stays under `2` (RFC 032) — a `step_scale` that is positive but too large
+for the problem's own curvature is refused, the same as one that is zero
+or negative. (A non-finite value in any of these five keys is refused
+differently; see §5.) Each refusal names what is wrong:
 
 - `` `[config].max_iterations` is `0`, so the solve is asked to stop before
   it takes a step; omit the key for this door's default of `5000` ``
+- `` `[config].projection_max_sweeps` is `0`, so each projection is asked
+  to stop before it takes a sweep; omit the key for this door's default of
+  `100000` ``
 - `` `[config].tolerance` is not positive, and a convergence test against a
   non-positive tolerance can never be met; omit the key for this door's
   default of `1e-10` ``
+- `` `[config].projection_tolerance` is not positive, and a projection is
+  converged only when the iterate's change, the multipliers' change, and
+  the terminal constraint violation are all within it in the same sweep;
+  omit the key for this door's default of `1e-10` ``
 - `` `[config].step_scale` is not positive, and a step of zero or less
   cannot make progress; omit the key to let this door compute one from the
   problem ``
+- `` `[config].step_scale` is at or above `2` divided by the largest
+  diagonal entry of `quadratic`, where a projected gradient step is
+  provably divergent (RFC 032); omit the key to let this door compute one
+  from the problem ``
+
+  This last one also names `step_scale` and `quadratic`'s largest diagonal
+  entry, raw — the two numbers a reader needs to decide which one to
+  change, not their product.
 
 `step_scale` is a convergence knob a newcomer has no basis to choose. When
 it is absent, the door calls `suggested_step_scale` and prints the number

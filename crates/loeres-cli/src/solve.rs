@@ -76,15 +76,63 @@ pub const NON_POSITIVE_TOLERANCE_DETAIL: &str = "`[config].tolerance` is not pos
     convergence test against a non-positive tolerance can never be met; omit the key for this \
     door's default of `1e-10`";
 
-/// RFC 072 §2.1 row 4 / §2.2: the kernel's `alpha <= 0` check
-/// (`crates/loeres-cluster/src/solve/projected_first_order.rs:165`). Reached
-/// only when `step_scale_origin == STEP_SCALE_FROM_FILE` --
+/// RFC 072 §2.1 row 4 / §2.2: the kernel's own `step_scale <= 0` check
+/// (`crates/loeres-cluster/src/solve/constrained.rs:655` -- architect
+/// review 182 N2 / RFC 072 `## 0.3 Amendment 2` restated this from the
+/// unconstrained kernel's site this doc comment first, wrongly, cited).
+/// Reached only when `step_scale_origin == STEP_SCALE_FROM_FILE` --
 /// `suggested_step_scale_is_always_positive_when_not_all_zero` (below, in
 /// `tests`) pins that the suggested branch cannot produce a non-positive
 /// value, so this string never blames a number the user did not write.
 pub const NON_POSITIVE_STEP_SCALE_DETAIL: &str = "`[config].step_scale` is not positive, and a \
     step of zero or less cannot make progress; omit the key to let this door compute one from \
     the problem";
+
+/// RFC 072 `## 0.3 Amendment 2` row: `constrained.rs:109`'s `||`, second
+/// half -- `projection_max_sweeps == 0`, checked by the same `validate` call
+/// as `ZERO_MAX_ITERATIONS_DETAIL`, immediately after it.
+pub const ZERO_PROJECTION_MAX_SWEEPS_DETAIL: &str = "`[config].projection_max_sweeps` is `0`, \
+    so each projection is asked to stop before it takes a sweep; omit the key for this door's \
+    default of `100000`";
+
+/// RFC 072 `## 0.3 Amendment 2` row: `constrained.rs:116`'s loop, second
+/// element -- `projection_tolerance <= 0`, reached only once it is already
+/// known finite (non-finite is S2's). The convergence criterion named here
+/// is `ConstrainedProjectedConfig::projection_tolerance`'s own doc comment
+/// (`crates/loeres-cluster/src/solve/constrained.rs:90-98`): a projection is
+/// converged only when the iterate's change, the multipliers' change, and
+/// the terminal constraint violation are all within it in the same sweep.
+pub const NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL: &str = "`[config].projection_tolerance` is \
+    not positive, and a projection is converged only when the iterate's change, the \
+    multipliers' change, and the terminal constraint violation are all within it in the same \
+    sweep; omit the key for this door's default of `1e-10`";
+
+/// RFC 072 `## 0.3 Amendment 2` row: `constrained.rs:695`'s RFC 032 check,
+/// `step_scale * largest_diagonal >= 2`. Reached only when
+/// `step_scale_origin == STEP_SCALE_FROM_FILE` -- the same origin gate as
+/// `NON_POSITIVE_STEP_SCALE_DETAIL`, for the same reason: the corrections
+/// handoff's §6 proof 3 is this constant's sibling pin, proving the
+/// suggested branch can never trip this bound either. Deliberately does not
+/// print "too large" and stop: the bound is computable by the reader from
+/// their own file (`2` divided by `quadratic`'s largest diagonal entry), so
+/// naming it, rather than only the symptom, is the whole point (corrections
+/// handoff §1). The two raw numbers a reader needs to decide which one to
+/// change -- `step_scale` itself and the largest diagonal entry, not their
+/// product, which cannot be disentangled back into either -- are the second
+/// clause, `SecondClause::DivergentStepScale`.
+pub const DIVERGENT_STEP_SCALE_DETAIL: &str = "`[config].step_scale` is at or above `2` divided \
+    by the largest diagonal entry of `quadratic`, where a projected gradient step is provably \
+    divergent (RFC 032); omit the key to let this door compute one from the problem";
+
+/// RFC 072 `## 0.3 Amendment 2` row: `constrained.rs:728`'s row-norm check,
+/// the `sum_sq <= 0` arm -- a constraint row that is all zero (the `NaN` and
+/// `Infinite` arms immediately above it are `NumericalDomain` and
+/// `Overflow`, different codes `diagnose` never reaches this string from).
+/// `m == 0` (no constraint rows at all) never enters this check's loop, so a
+/// file with no `constraint_matrix` cannot reach this string either.
+pub const ZERO_CONSTRAINT_ROW_DETAIL: &str = "a row of `constraint_matrix` is all zeros, and \
+    this door's projection needs every row to have a direction; a row that constrains nothing \
+    is removed rather than written as zeros";
 
 /// RFC 064 §3.3: the process exit numbers a door-side, exhaustive match
 /// assigns to each [`RefusalClass`] -- not a kernel concept, so they live
@@ -201,6 +249,16 @@ pub enum SecondClause {
         lower: f64,
         upper: f64,
     },
+    /// `step_scale` and `quadratic`'s largest diagonal entry, raw -- not
+    /// their product, which a reader cannot decompose back into "change
+    /// which one" (RFC 072 `## 0.3 Amendment 2`, corrections handoff §2).
+    DivergentStepScale {
+        step_scale: f64,
+        largest_diagonal: f64,
+    },
+    /// The first row of `constraint_matrix` whose every entry is zero (RFC
+    /// 072 `## 0.3 Amendment 2`).
+    ZeroConstraintRow(usize),
 }
 
 /// A refusal: the [`SolverError`] that decides the exit status, and the
@@ -386,12 +444,18 @@ fn refused(
 /// is also what keeps this seam safe to call from every refusal site, not
 /// only the ones this slice's conditions can reach.
 ///
-/// The four checks below run in the kernel's own order
-/// (`crates/loeres-cluster/src/model.rs:118-127`'s `max_iterations` then
-/// `tolerance`, then `crates/loeres-cluster/src/solve/projected_first_
-/// order.rs:156-165`'s `step_scale`, then `:184-196`'s bounds), so when more
-/// than one condition holds at once, "first" names the one the kernel
-/// itself stopped on rather than an arbitrary other truth.
+/// The eight checks below run in the order
+/// `crates/loeres-cluster/src/solve/constrained.rs`'s own `InvalidInput`
+/// sites do -- **not** `projected_first_order.rs`'s, the unconstrained
+/// kernel's own sites, which the first version of this function and of RFC
+/// 072 §1.1 both wrongly read (architect review 182 N2 / RFC 072
+/// `## 0.3 Amendment 2`): `:109`'s pair (`max_iterations`, then
+/// `projection_max_sweeps`), `:116`'s loop (`tolerance`, then
+/// `projection_tolerance`), `:655`'s non-positive `step_scale`, `:695`'s
+/// divergent `step_scale`, `:706`'s crossed bounds, `:728`'s all-zero
+/// constraint row. So when more than one condition holds at once, "first"
+/// names the one the kernel itself stopped on rather than an arbitrary
+/// other truth.
 fn diagnose(
     error: SolverError,
     problem: &Problem,
@@ -404,18 +468,38 @@ fn diagnose(
     if config.max_iterations == 0 {
         return (Some(ZERO_MAX_ITERATIONS_DETAIL), None);
     }
+    if config.projection_max_sweeps == 0 {
+        return (Some(ZERO_PROJECTION_MAX_SWEEPS_DETAIL), None);
+    }
     if config.tolerance <= 0.0 {
         return (Some(NON_POSITIVE_TOLERANCE_DETAIL), None);
     }
-    // RFC 072 §2.2: only `[config].step_scale` can be non-positive here.
+    if config.projection_tolerance <= 0.0 {
+        return (Some(NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL), None);
+    }
+    // RFC 072 §2.2 / corrections handoff §1-2: only `[config].step_scale`
+    // can be non-positive or divergent here.
     // `suggested_step_scale_is_always_positive_when_not_all_zero` (in
-    // `tests`) pins that the suggested branch cannot be, so this arm is
-    // gated on the origin rather than on the value alone -- blaming
+    // `tests`) pins that the suggested branch can be neither, so both arms
+    // are gated on the origin rather than on the value alone -- blaming
     // `[config].step_scale` for a number the user never wrote would be a
     // fresh instance of the defect this RFC repairs.
     if let Some((value, origin)) = step_scale {
-        if origin == STEP_SCALE_FROM_FILE && value <= 0.0 {
-            return (Some(NON_POSITIVE_STEP_SCALE_DETAIL), None);
+        if origin == STEP_SCALE_FROM_FILE {
+            if value <= 0.0 {
+                return (Some(NON_POSITIVE_STEP_SCALE_DETAIL), None);
+            }
+            if let Some(largest_diagonal) = largest_diagonal(problem) {
+                if value * largest_diagonal >= 2.0 {
+                    return (
+                        Some(DIVERGENT_STEP_SCALE_DETAIL),
+                        Some(SecondClause::DivergentStepScale {
+                            step_scale: value,
+                            largest_diagonal,
+                        }),
+                    );
+                }
+            }
         }
     }
     for i in 0..problem.lower.len().min(problem.upper.len()) {
@@ -431,7 +515,30 @@ fn diagnose(
             );
         }
     }
+    for i in 0..problem.m {
+        let row = &problem.constraint_matrix[i * problem.n..(i + 1) * problem.n];
+        if row.iter().all(|entry| *entry == 0.0) {
+            return (
+                Some(ZERO_CONSTRAINT_ROW_DETAIL),
+                Some(SecondClause::ZeroConstraintRow(i)),
+            );
+        }
+    }
     (None, None)
+}
+
+/// `quadratic`'s largest diagonal entry, read as the flat row-major array
+/// it already is -- `None` for `n == 0`, which cannot reach the
+/// `InvalidInput` refusals `diagnose` reads this for (an empty `[problem]`
+/// is `InvalidDimension`). `quadratic` is already known square by the time
+/// any `InvalidInput` refusal is reached (`program.shape()` runs first), so
+/// `i * problem.n + i` is always in bounds.
+fn largest_diagonal(problem: &Problem) -> Option<f64> {
+    (0..problem.n)
+        .map(|i| problem.quadratic[i * problem.n + i])
+        .fold(None, |running_max: Option<f64>, entry| {
+            Some(running_max.map_or(entry, |m| m.max(entry)))
+        })
 }
 
 /// RFC 071 §2.1: on the refusal path only, called after `require_symmetric`
