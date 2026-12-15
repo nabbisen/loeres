@@ -1,9 +1,10 @@
 # RFC 072 - A Refusal That Names What Is Wrong
 
-**Status.** Accepted (design frozen 2026-12-15). Amendments 1 (§0.2) and 2 (§0.3), both
+**Status.** Accepted (design frozen 2026-12-15). Amendments 1 (§0.2), 2 (§0.3) and 3 (§0.4), all
 2026-12-15, were made while Accepted under RFC 000's in-place-amendment rule; implementation of the
 amended provisions is authorized, Amendment 2's widening of S1 on the owner's word of 2026-12-15
-("Yes. Authorized.").
+("Yes. Authorized."). **S1 is implemented and accepted at architect review 183**; S2 is authorized
+and not yet written.
 
 **Design approval.** The **scope** was authorized on 2026-12-15 ("Yes.") at
 `rfcs/handoffs/post-0.31.0-scope/scope-and-decision-points.md` §8 decision 1, which authorized §6 of
@@ -153,6 +154,41 @@ already on `main`. S2's boundary is unchanged — `non_finite_input`, `invalid_d
 `overflow`. **Monotonicity (roadmap §1.5) does not arise**: nothing of this RFC has shipped, and
 the behaviour S1 landed in `102a1fc` is a strict subset of what the amended §4 requires.
 
+## 0.4 Amendment 3 — 2026-12-15
+
+**Defect.** Two, both created by Amendment 2 and both found while preparing S2.
+
+1. §4's S2 entry named *"§2.1's last three rows."* Amendment 2 appended four rows to that very
+   table, so the last three became **S1's**. A positional reference into a table an amendment may
+   extend is a claim whose subject moves; `rfcs/deferral-register.md` D12 records the same lesson
+   about line numbers into a file that grows.
+2. Amendment 2 added `overflow` to §1.3 and said in its own scope paragraph that S2 covers it, but
+   gave it **no row in §2.1 and no mention in §4's S2 entry** — so one of the three classes S2 is
+   said to cover had no proposed text. Measured at architect review 183, the token also has
+   **three** origins rather than the one §1.3 named: `quadratic`'s row sum of absolute values
+   overflowing in `curvature_bounds`, the suggested step's reciprocal overflowing in `checked_div`,
+   and a `constraint_matrix` row's squared norm overflowing in the kernel's row-norm block. The
+   discriminating measurement is the second: `quadratic = [1e-310]` refuses, and the same file with
+   `[config].step_scale` supplied **solves**.
+
+**Change.** §4's S2 entry names its rows by condition instead of position and names all three
+classes; §1.3's `overflow` row is restated with the three origins and the file that isolates each;
+§2.1 gains three rows, one per origin, each opening with §1.2's own *"every value in this file is
+finite, but …"* because they are the same defect in the same family.
+
+**Reason.** Both defects are the same mistake in different clothes: a statement written once and
+not re-read when the thing it describes changed underneath it. Amendment 2 extended §2.1 and did
+not check what indexed §2.1; it added a token to §1.3 and did not check what §2.1 owed that token.
+This RFC exists because a door told a user something untrue about their own file, and a design
+document that says *"the last three rows"* when they are a different three is the same failure with
+a maintainer as its reader instead of a stranger — Consequence 1 ranks it lower, not acceptable.
+
+**Scope.** §1.3's `overflow` row, §2.1's row list, and §4's S2 entry. **S1 is untouched and is
+accepted at architect review 183.** No mechanism changes, no exit status moves, no public API or
+`[config]` key is added, and the version is still the `0.31.1` already on `main`. S2's three classes
+are unchanged in kind; what changes is that each now has text to review. **Monotonicity (roadmap
+§1.5) does not arise**: S2 has not been written and nothing of it has shipped.
+
 ## 1. The defect, measured through the installed binary
 
 Every line below was produced by `0.31.0` installed from crates.io into an isolated root, run
@@ -216,7 +252,7 @@ in this RFC.
 |---|---|---|
 | `non_finite_input` | `4` | a non-finite `lower`, `upper`, `center`, `initial`, or `[config].tolerance`; and §1.2's wholly finite file — **six** files, one line |
 | `invalid_dimension` | `3` | empty arrays (`lower = []`, …): zero variables |
-| `overflow` | `4` | a positive but tiny curvature — `quadratic_diag = [5e-324]` or `quadratic = [1e-310]` — where `suggested_step_scale`'s reciprocal is what overflows. **Added by §0.3.** Nothing in either file overflows, so this token is false about the file in §1.2's way |
+| `overflow` | `4` | **three** origins, measured at architect review 183, each from a file whose every value is finite. (i) `quadratic`'s own row sum of absolute values overflows — `quadratic = [1e308, 1e308, 1e308, 1e308]`, which is symmetric and positive semidefinite and so reaches `curvature_bounds`. (ii) the suggested step's reciprocal overflows — `quadratic = [1e-310]` with no `[config].step_scale`; supplying one **solves**, which is what isolates this origin. (iii) a `constraint_matrix` row's squared norm overflows — `constraint_matrix = [1e308, 1e308, 1.0, 0.0]`. **Added by §0.3 as one origin; corrected to three by §0.4.** Nothing in any of the three files overflows, so this token is false about the file in §1.2's way |
 
 ### 1.4 What the user has to go on
 
@@ -288,6 +324,9 @@ RFC's.
 | `projection_max_sweeps == 0` (§0.3) | `` `[config].projection_max_sweeps` is `0`, so each projection is asked to stop before it takes a sweep; omit the key for this door's default of `100000` `` |
 | `projection_tolerance <= 0` (§0.3) | `` `[config].projection_tolerance` is not positive, and a projection is converged only when three quantities are *within* it, which a non-positive value makes impossible; omit the key for this door's default of `1e-10` `` |
 | `step_scale` too large (§0.3) | `` `[config].step_scale` is at or above `2` divided by the largest diagonal entry of `quadratic`, where a projected gradient step is provably divergent (RFC 032); omit the key to let this door compute one from the problem `` — with the value and the largest diagonal as the second clause, raw: a reader given the product and one of its factors has to divide to recover the other, and the clause exists so they can see which number to change |
+| a derived curvature bound that overflows (§0.4) | `` every value in this file is finite, but the curvature bound this door derives from `quadratic` is not: one row's sum of absolute values overflows, so no step size can be derived from it `` — with the row's index as the second clause |
+| a derived step that overflows (§0.4) | `` every value in this file is finite, but `quadratic`'s curvature is so small that the step this door would suggest — `1` divided by that curvature bound — is not representable; supply `step_scale` in `[config]` `` — with the curvature bound as the second clause |
+| a derived constraint-row norm that overflows (§0.4) | `` every value in this file is finite, but the squared norm of one `constraint_matrix` row is not: its entries' squares sum past what a number can hold, so the projection cannot use that row `` — with the row's index as the second clause |
 | an all-zero constraint row (§0.3) | `` row `i` of `constraint_matrix` is all zeros, and this door's projection needs every row to have a direction; a row that constrains nothing is removed rather than written as zeros `` — with `i` as the second clause |
 
 **The index is appended as a second clause, never embedded**, following RFC 071 §2.1: a
@@ -348,9 +387,13 @@ and replaces the chapter's paraphrase with the string itself, so assertion 1 cov
 detail string rather than all but one — one `pub use` entry, one chapter sentence and one tuple in
 an existing loop (§0.2 defect 2).
 
-**S2 — the `non_finite_input` and `invalid_dimension` classes.** §2.1's last three rows, including
-§1.2's false message; gate assertions 1, 4 and 5 extended to them; and the chapter's §6 re-read
-against what remains. **Authorized 2026-12-15** with S1, on §7.1.
+**S2 — the `non_finite_input`, `invalid_dimension` and `overflow` classes.** Named by condition
+rather than by position (§0.4): §2.1's rows for *a non-finite value in the file*, *§1.2's finite
+file*, *zero variables*, and the three *derived … that overflows* rows — **six** rows, including
+§1.2's false message, which is the reason this slice was authorized at all. Gate assertions 1, 4 and
+5 extended to them, and the chapter's §6 re-read against what remains. **Authorized 2026-12-15**
+with S1, on §7.1; the `overflow` class is the same defect as §1.2's — a derived value's problem
+reported as the user's — and is carried here rather than deferred.
 
 S1 does not depend on S2. S2 depends on S1's seam and on nothing else. They are nonetheless **two
 review rounds, in that order** — §7.1 priced the pair as *"one more review round"*, and §5 risk 2 is
