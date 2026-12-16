@@ -430,3 +430,25 @@ anything not recorded here is still open.
 | C1's size, beyond what decision 1 named | **Authorized 2026-12-15** ("Yes.") | RFC 072 §7.1. Designing C1 measured two things this document had not: `non_finite_input` covers six more files and `invalid_dimension` one, and one of those messages is **false about the file it refuses** (RFC 072 §1.2). The authorized surface is therefore seven conditions, not four. Recorded here because it widens decision 1 rather than executing it. |
 | 3. The version | **Settled by decision 1** | §6 names mechanism **(c)**, so authorizing §6 chose it; `0.31.1` follows and is already on `main`. No status moves and no public API is added, which is what made the choice a patch rather than a minor. Stated as a consequence, not as a separate answer — say so if that reading is wrong. |
 | 2. C2 — D16 | **Decided 2026-12-15** ("Yes. Authorized.") | **Option C**: the row is retired and the non-claim is stated. Executing it found that the claim was already being made — `docs/src/verification.md` said `check-public-api` asserts *"the public surface matches its recorded shape"*, and there is no recorded shape — so Option C was a correction to the book, not only a deletion from the register. The same table listed **19** of the **21** gates the aggregate runs. Both are repaired and recorded in `CHANGELOG.md`'s `0.31.1` entry. **The register holds 14 rows.** |
+
+### 8.2 Raised by the owner 2026-12-16, scheduling not yet decided
+
+Three housekeeping programs, raised with *"at the next release cut, it may be a good idea to"*.
+Recorded here because a raised-and-unscheduled item is a carried item, and this project's rule is
+that a carried item names its trigger or its condition.
+
+| # | item | measured size, 2026-12-16 | who can do it |
+|---|---|---|---|
+| H1 | `ROADMAP.md` housekeeping — latest status and situation, plus the history to that point | **279 lines**: `History` (from `:42`), `Phases` (`:92`), `Current status` (`:107`) | **Architect.** The status narrative is a judgement about what is done and what is next; the dev team can reconcile the phase table against the tree, not write the narrative |
+| H2 | `CHANGELOG.md` housekeeping against keepachangelog 1.1.0 | **4638 lines, 62 release entries**, oldest `0.1.0` of 2026-06-21; **57** `### Added/Changed/…` headings across those 62, so the convention is present but not applied consistently | **Mostly the dev team**, under a slice with proofs. The file is read by `doc-currency`, `published-metadata` and D12's long-line count, so restructuring it must prove each gate still fires |
+| H3 | A documentation audit — modular, organized, current, no stale or wrong statements | **15 pages, 2964 lines**; largest `docs/src/development.md` at **691** | **Both.** Enumerating claims is measurable work the dev team can do; judging which are stale is the architect's |
+
+**The architect's reading of H3, for the owner to accept or reject.** A read-through audit is true
+on the day it finishes and decays from the next commit. RFC 047 property **G** already turns
+property **B** — *"every claim a user can read is asserted by a gate"* — on this project's
+current-facing documents, and the last four review rounds were all the same failure: a sentence in
+a document that no gate held to account. **So H3's real deliverable is a wider gate, not a sweep.**
+A sweep is the cheaper half and should not be mistaken for the whole.
+
+**Not scheduled here.** §8.1's table records decisions; this one records that the question is open,
+and the three options with their costs went to the owner on 2026-12-16.
