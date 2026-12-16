@@ -1,10 +1,11 @@
 # RFC 072 - A Refusal That Names What Is Wrong
 
-**Status.** Accepted (design frozen 2026-12-15). Amendments 1 (§0.2), 2 (§0.3) and 3 (§0.4), all
-2026-12-15, were made while Accepted under RFC 000's in-place-amendment rule; implementation of the
-amended provisions is authorized, Amendment 2's widening of S1 on the owner's word of 2026-12-15
-("Yes. Authorized."). **S1 is implemented and accepted at architect review 183**; S2 is authorized
-and not yet written.
+**Status.** Accepted (design frozen 2026-12-15). Amendments 1 (§0.2), 2 (§0.3) and 3 (§0.4) of
+2026-12-15 and 4 (§0.5) of 2026-12-16 were made while Accepted under RFC 000's in-place-amendment
+rule; implementation of the amended provisions is authorized, Amendment 2's widening of S1 on the
+owner's word of 2026-12-15 ("Yes. Authorized."). **S1 is implemented and accepted at architect
+review 183**; S2 was written and returned **No-Go at architect review 184**, and Amendment 4 records
+why.
 
 **Design approval.** The **scope** was authorized on 2026-12-15 ("Yes.") at
 `rfcs/handoffs/post-0.31.0-scope/scope-and-decision-points.md` §8 decision 1, which authorized §6 of
@@ -189,6 +190,46 @@ accepted at architect review 183.** No mechanism changes, no exit status moves, 
 are unchanged in kind; what changes is that each now has text to review. **Monotonicity (roadmap
 §1.5) does not arise**: S2 has not been written and nothing of it has shipped.
 
+## 0.5 Amendment 4 — 2026-12-16
+
+**Defect.** Two, both found by architect review 184 while reviewing S2 as submitted.
+
+1. **§1.3's enumeration of the classes was incomplete, and S2 was built on it.** It named
+   `non_finite_input`, `invalid_dimension` and `overflow`; the door also reaches
+   **`numerical_domain`**, from at least three file shapes whose every value is finite (§1.3's new
+   row). The cause is this RFC's own lesson applied one level too shallow: §0.3 learned to
+   enumerate `InvalidInput`'s conditions *from the kernel's sites rather than from files*, and then
+   §1.3 enumerated the remaining **classes** from files again. The nine sites were never hidden —
+   `constrained.rs`'s module comment states the mapping at `:29-30`, and the door's own
+   `solve.rs:429-434` names *"the kernel's own `NumericalDomain` (exit `4`)"* in a comment — so
+   this was a reading nobody did, not a fact nobody could get.
+   **What it cost:** S2 wrote the gap into `docs/src/cli.md` §6 as a positive claim that four codes
+   are the only ones a file can reach, *and* told the reader that seeing one bare is a bug to file;
+   it deleted a regression test on the strength of that claim; and it recorded the claim in two
+   test comments as *"`grep`, not reasoning."* A user with a badly scaled one-variable problem
+   meets the bare line and is told to report a correct refusal as a defect — Consequence 1's
+   highest rank, and the exact failure this RFC exists to remove.
+2. **§2.1 specified a second clause's content and never its rendering.** It said *"with the
+   curvature bound as the second clause"*; `1e-310` printed in decimal is a 400-character line.
+   The implementation is faithful to the row, so the row is the defect.
+
+**Change.** §1.3 gains a fourth class with its three measured shapes and its nine sites; §2.1 gains
+one row for it, deliberately with **no second clause**, because nothing honest can go in one; §2.1
+gains a rendering rule for extreme `f64` clauses; §4's S2 entry names four classes.
+
+**Reason.** A refusal class the door can reach and the chapter denies is worse than the silence
+this RFC started from: silence leaves a reader puzzled, while a false enumeration sends them to
+file a bug against correct behaviour. And the fifth class is cheap — one constant, one paragraph,
+one gate row, one proof — precisely because no honest second clause exists for it, so carrying it
+now rather than opening a deferral row costs less than the row would.
+
+**Scope.** §1.3, §2.1 (one row plus the rendering rule) and §4's S2 entry. **S1 is untouched and
+remains accepted at architect review 183.** No mechanism changes: the door still reads only what it
+already has, and §0's mechanism (b) stays unauthorized — which is exactly why the new row carries
+no second clause. No exit status moves (`numerical_domain` is already exit `4`), no public API or
+`[config]` key is added, and the version is still the `0.31.1` already on `main`. **Monotonicity
+(roadmap §1.5) does not arise**: nothing of S2 has shipped.
+
 ## 1. The defect, measured through the installed binary
 
 Every line below was produced by `0.31.0` installed from crates.io into an isolated root, run
@@ -252,6 +293,7 @@ in this RFC.
 |---|---|---|
 | `non_finite_input` | `4` | a non-finite `lower`, `upper`, `center`, `initial`, or `[config].tolerance`; and §1.2's wholly finite file — **six** files, one line |
 | `invalid_dimension` | `3` | empty arrays (`lower = []`, …): zero variables |
+| `numerical_domain` | `4` | **Added by §0.5**, measured at architect review 184 from three file shapes — `quadratic = [1e308]` with `initial = [5.0]` inside `±5`; `quadratic = [2,0,0,2]` with `lower`/`upper` at `±1e308`, `linear = [-1e308, -1e308]` and `initial = [1e308, 1e308]`; and the sugar form `quadratic_diag = [1e308]`, `center = [1.0]`, `initial = [1e200]`. Every value in all three is finite and so is everything the door derives from them; what is not finite is a value computed **during** an iteration. **Nine** sites, all in-loop finiteness guards: `crates/loeres-cluster/src/solve/constrained.rs:298 :361 :372 :391 :396 :722 :765 :769 :778`, which that file's own module comment states at `:29-30` (*"in-loop finiteness is never skippable and maps to [`SolverError::NumericalDomain`]"*) |
 | `overflow` | `4` | **three** origins, measured at architect review 183, each from a file whose every value is finite. (i) `quadratic`'s own row sum of absolute values overflows — `quadratic = [1e308, 1e308, 1e308, 1e308]`, which is symmetric and positive semidefinite and so reaches `curvature_bounds`. (ii) the suggested step's reciprocal overflows — `quadratic = [1e-310]` with no `[config].step_scale`; supplying one **solves**, which is what isolates this origin. (iii) a `constraint_matrix` row's squared norm overflows — `constraint_matrix = [1e308, 1e308, 1.0, 0.0]`. **Added by §0.3 as one origin; corrected to three by §0.4.** Nothing in any of the three files overflows, so this token is false about the file in §1.2's way |
 
 ### 1.4 What the user has to go on
@@ -324,6 +366,7 @@ RFC's.
 | `projection_max_sweeps == 0` (§0.3) | `` `[config].projection_max_sweeps` is `0`, so each projection is asked to stop before it takes a sweep; omit the key for this door's default of `100000` `` |
 | `projection_tolerance <= 0` (§0.3) | `` `[config].projection_tolerance` is not positive, and a projection is converged only when three quantities are *within* it, which a non-positive value makes impossible; omit the key for this door's default of `1e-10` `` |
 | `step_scale` too large (§0.3) | `` `[config].step_scale` is at or above `2` divided by the largest diagonal entry of `quadratic`, where a projected gradient step is provably divergent (RFC 032); omit the key to let this door compute one from the problem `` — with the value and the largest diagonal as the second clause, raw: a reader given the product and one of its factors has to divide to recover the other, and the clause exists so they can see which number to change |
+| a value computed during the solve (§0.5) | `` every value in this file is finite, and so is everything this door derives from it, but a value computed during the solve is not: this problem's numbers are too large for this door's arithmetic to carry through an iteration — scale the problem down, or narrow `lower` and `upper` `` — **no second clause**: the iteration state is gone by the time the refusal is printed, and reaching for it would be mechanism (b), which §0 does not authorize. One sentence covers all nine sites because all nine mean the same thing |
 | a derived curvature bound that overflows (§0.4) | `` every value in this file is finite, but the curvature bound this door derives from `quadratic` is not: one row's sum of absolute values overflows, so no step size can be derived from it `` — with the row's index as the second clause |
 | a derived step that overflows (§0.4) | `` every value in this file is finite, but `quadratic`'s curvature is so small that the step this door would suggest — `1` divided by that curvature bound — is not representable; supply `step_scale` in `[config]` `` — with the curvature bound as the second clause |
 | a derived constraint-row norm that overflows (§0.4) | `` every value in this file is finite, but the squared norm of one `constraint_matrix` row is not: its entries' squares sum past what a number can hold, so the projection cannot use that row `` — with the row's index as the second clause |
@@ -333,6 +376,13 @@ RFC's.
 `&'static str` cannot hold a runtime value, and review 180's N8 asked that the actionable clause
 not trail the general one where a reordering is natural. For crossed bounds the pair *is* the
 actionable part, so it leads the second clause.
+
+**A second clause that can carry an extreme magnitude is rendered in scientific notation (§0.5).**
+A `f64` second clause is printed for a person to read on one terminal line, and a subnormal printed
+in decimal is not one: `1e-310` rendered that way runs past 400 characters, every one of them a
+zero. Any clause carrying a curvature bound, a `step_scale` or any other value whose magnitude the
+file controls uses `{:e}`. An index does not, and neither does a bound the user typed and will
+recognise.
 
 ### 2.2 The `step_scale` origin trap
 
@@ -387,13 +437,16 @@ and replaces the chapter's paraphrase with the string itself, so assertion 1 cov
 detail string rather than all but one — one `pub use` entry, one chapter sentence and one tuple in
 an existing loop (§0.2 defect 2).
 
-**S2 — the `non_finite_input`, `invalid_dimension` and `overflow` classes.** Named by condition
+**S2 — the `non_finite_input`, `invalid_dimension`, `overflow` and `numerical_domain` classes
+(§0.5).** Named by condition
 rather than by position (§0.4): §2.1's rows for *a non-finite value in the file*, *§1.2's finite
 file*, *zero variables*, and the three *derived … that overflows* rows — **six** rows, including
 §1.2's false message, which is the reason this slice was authorized at all. Gate assertions 1, 4 and
 5 extended to them, and the chapter's §6 re-read against what remains. **Authorized 2026-12-15**
 with S1, on §7.1; the `overflow` class is the same defect as §1.2's — a derived value's problem
-reported as the user's — and is carried here rather than deferred.
+reported as the user's — and is carried here rather than deferred. `numerical_domain` joins them on
+the same ground (§0.5): it is one more row, one constant and no second clause, and leaving it out
+would mean the chapter could not say what §6 now tries to say.
 
 S1 does not depend on S2. S2 depends on S1's seam and on nothing else. They are nonetheless **two
 review rounds, in that order** — §7.1 priced the pair as *"one more review round"*, and §5 risk 2 is

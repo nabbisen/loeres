@@ -161,6 +161,38 @@ resemblance. Names and order only; say in the finding's doc comment that class i
 **Do not add a gate name to `release_gate.rs`'s list. The count stays 21** — this is a new finding
 inside `doc-currency`, not a new gate.
 
+## 4.1 Slice D — a gate line that blames the wrong thing (added 2026-12-16)
+
+**Measured 2026-12-16**, while adding architect review 184's row to
+`rfcs/review-evidence-index.md` before anything cited it. `cargo xtask check` printed, in order:
+
+```
+  NEAR-MISS (reported, not blocking): …/philosophy-test.md:134: …
+  NEAR-MISS (reported, not blocking): …/scope-and-decision-points.md:306: …
+  CITED COLUMN: row `184` is ticked as cited but no tracked document cites it
+  …
+[review-evidence] FAIL (2 near-miss)
+```
+
+**The summary line names the two findings it has just called "not blocking" and omits the one that
+failed.** Once the handoff cited review 184, the same two near-misses printed under
+`[review-evidence] PASS (2 near-miss)` — so the suffix is a count of something harmless and the
+verdict is decided elsewhere, which is exactly what makes the `FAIL` line misleading. A maintainer
+reads it and goes hunting a citation-grammar problem in two files that are fine.
+
+**The work:** the suffix should report what decided the verdict. On failure, name the blocking
+findings and their count; near-misses, if they are worth printing at all, belong where they already
+are — in the body, labelled as they already are. Keep the near-miss lines; change the summary.
+
+**Why it is here and not in a register row.** It is a maintainer-facing message, so Consequence 1
+ranks it below anything a user meets by typing a command — but it is one line in `xtask`, and these
+three slices are already in `xtask`'s check output. A deferral row for a one-line message that the
+next person to add a review row will trip over again costs more to carry than to fix.
+
+**The proof owed:** make the gate fail both ways — once with a blocking finding and no near-miss,
+once with both — and show the summary line each time. A fix that only changes the wording when a
+near-miss happens to be present has not been tested against the case that matters.
+
 ## 5. The version — there is no bump
 
 All three slices fix, measure or document. No public API, no key, no flag, no exit status moves, so
