@@ -125,6 +125,23 @@ kernel's, so a file written with `quadratic_diag` and `center` is never
 told about `quadratic` or `linear` — and, for an array, the first
 offending index.
 
+Even a file where every one of those numbers is finite, and so is
+everything this door derives from them, can still be refused: a badly
+scaled problem can make a value computed **during** the solve itself
+overflow, which this door refuses rather than let run to a meaningless
+answer (status `4`; see §5):
+
+- every value in this file is finite, and so is everything this door
+  derives from it, but a value computed during the solve is not: this
+  problem's numbers are too large for this door's arithmetic to carry
+  through an iteration — scale the problem down, or narrow `lower` and
+  `upper`
+
+This one names no key and no index: the solve's own iteration state is
+gone by the time it refuses, so there is nothing left to point at beyond
+the file as a whole. Scaling the problem — the variables, the bounds, or
+both — is the fix, not a different key.
+
 An unknown key is refused, by name, rather than silently ignored. A file
 that looks like a conformance fixture (carrying `[expected]`, `fixture_id`,
 `fixture_contract` or `conformance_groups`) is refused by name too, rather
@@ -249,14 +266,16 @@ you want to tell non-convergence apart from a refusal.
   conformance corpus's own file shape: a corpus fixture is not a valid door
   file, by design (its `[expected]` table is the thing you came to find
   out).
-- Every refusal this door's kernel path can reach from a file now carries a
-  detail naming what is wrong — `invalid_input`, `non_finite_input`,
-  `invalid_dimension` and `overflow` are the only four codes a file can
-  drive this door's kernel to, measured by enumerating every call site the
-  kernel can return an error to, and all four are diagnosed above (§2,
-  §4). If you ever see one of those four printed bare, with nothing after
-  it, that is this project's own bug — file it, with the problem file that
-  produced it.
+- This door's kernel path can drive a file to five codes, measured by
+  enumerating every call site the kernel can return an error to rather than
+  by reading the files on hand (the count was wrong once already, at five
+  codes instead of four, and "the only" and "every" were the words that
+  turned out false — check this number against §2, §4 and §5 rather than
+  trust either word again): `invalid_input`, `non_finite_input`,
+  `invalid_dimension`, `overflow`, and `numerical_domain`, all five now
+  diagnosed above. If a bare code — one of those five with nothing printed
+  after it — ever reaches you, that is a bug in this project; file it, with
+  the problem file that produced it.
 
 ## 7. If you outgrow this door
 

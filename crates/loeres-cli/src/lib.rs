@@ -104,8 +104,8 @@ fn solve_file(path: &Path) -> i32 {
                         step_scale,
                         largest_diagonal,
                     }) => eprintln!(
-                        "loeres: refused: {detail}: `step_scale` = {step_scale}, `quadratic`'s \
-                         largest diagonal entry = {largest_diagonal}"
+                        "loeres: refused: {detail}: `step_scale` = {step_scale:e}, `quadratic`'s \
+                         largest diagonal entry = {largest_diagonal:e}"
                     ),
                     Some(SecondClause::ZeroConstraintRow(index)) => eprintln!(
                         "loeres: refused: {detail}: `constraint_matrix` row {index} is all zero"
@@ -119,17 +119,15 @@ fn solve_file(path: &Path) -> i32 {
                     Some(SecondClause::NonFiniteEntry { key, index: None }) => {
                         eprintln!("loeres: refused: {detail}: `{key}` is not a finite number")
                     }
-                    Some(SecondClause::CurvatureRowOverflow(index)) => eprintln!(
-                        "loeres: refused: {detail}: `quadratic` row {index}'s sum of absolute \
-                         values overflows"
-                    ),
+                    Some(SecondClause::CurvatureRowOverflow(index)) => {
+                        eprintln!("loeres: refused: {detail}: `quadratic` row {index}")
+                    }
                     Some(SecondClause::SuggestedStepOverflow(curvature_bound)) => eprintln!(
-                        "loeres: refused: {detail}: the curvature bound is {curvature_bound}"
+                        "loeres: refused: {detail}: the curvature bound is {curvature_bound:e}"
                     ),
-                    Some(SecondClause::ConstraintRowOverflow(index)) => eprintln!(
-                        "loeres: refused: {detail}: `constraint_matrix` row {index}'s squared \
-                         norm overflows"
-                    ),
+                    Some(SecondClause::ConstraintRowOverflow(index)) => {
+                        eprintln!("loeres: refused: {detail}: `constraint_matrix` row {index}")
+                    }
                     None => eprintln!("loeres: refused: {detail}"),
                 },
                 // No door-side detail: name the error code rather than

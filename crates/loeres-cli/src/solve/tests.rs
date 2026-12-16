@@ -567,6 +567,21 @@ fn suggested_step_scale_is_always_positive_when_not_all_zero() {
     }
 }
 
+/// RFC 072 `## 0.5 Amendment 4`: `diagnose` must name `NumericalDomain`
+/// with no second clause, forced directly at the unit level rather than
+/// only through the three files in `exit_statuses.rs` -- the fixture's
+/// contents do not matter here, since `diagnose_numerical_domain` reads
+/// none of them.
+#[test]
+fn diagnose_names_numerical_domain_with_no_second_clause() {
+    let problem = unconstrained_problem();
+    let config = default_config();
+    assert_eq!(
+        diagnose(SolverError::NumericalDomain, &problem, &config, None),
+        (Some(NUMERICAL_DOMAIN_DETAIL), None)
+    );
+}
+
 /// RFC 072 §2.3 third bullet / handoff trap 4: `diagnose` must return the
 /// fallback for any error it does not recognise, so the door keeps
 /// printing today's undifferentiated line rather than silently dropping
@@ -588,16 +603,88 @@ fn diagnose_falls_back_to_none_for_every_error_this_project_does_not_recognise()
     // and `Overflow` moved out of this list -- S2 diagnoses all three now,
     // so asserting `(None, None)` for them here would only be testing that
     // `unconstrained_problem()`'s fixture happens not to trigger any of the
-    // three, not that this project fails to recognise the code. The
-    // remaining nine are never raised by this door's own call path at all
-    // (`exit_statuses.rs`'s comment on the retired fallback test enumerates
-    // why, one by one), so `(None, None)` for them is not fixture-dependent.
+    // three, not that this project fails to recognise the code.
+    //
+    // Architect review 184 §1-2 / `## 0.5 Amendment 4`: `NumericalDomain`
+    // moved out too, for the same reason -- a prior version of this list
+    // kept it on the strength of a claim that turned out false (three file
+    // shapes reach it; `docs/src/cli.md` and this list both denied it).
+    //
+    // The handback's own command, run first because it is what review 184
+    // quoted as the measurement that would have caught the missing class:
+    //
+    // ```
+    // grep -oE 'return Err\(SolverError::[A-Za-z]+\)' \
+    //   crates/loeres-cluster/src/solve/constrained.rs | sort | uniq -c | sort -rn
+    // #       9 NumericalDomain   (now diagnosed, above)
+    // #       6 InvalidInput      (diagnose_invalid_input)
+    // #       4 NonFiniteInput    (diagnose_non_finite_input)
+    // #       3 Cancelled         (see below -- a site, but not file-driven)
+    // #       1 Overflow         (diagnose_overflow)
+    // #       1 InvalidDimension (diagnose_invalid_dimension)
+    // ```
+    //
+    // That command is a literal `return Err(SolverError::X)` match, and it
+    // undercounts: `require_len` (`:48-57`) builds `DimensionMismatch` as a
+    // struct literal, not a bare `return Err(...)`, and `slot`/`set_slot`
+    // (`:59-74`) build `InternalInvariantViolation` through `.ok_or(...)`
+    // and a `None` arm, neither of which matches that pattern either. The
+    // broader command that does catch them:
+    //
+    // ```
+    // grep -noE 'SolverError::[A-Za-z]+' crates/loeres-cluster/src/solve/constrained.rs
+    // ```
+    //
+    // read by hand against the surrounding code (it also matches doc
+    // comments, which name no site) adds exactly two more constructions:
+    // `DimensionMismatch` at `:52` (`require_len`) and
+    // `InternalInvariantViolation` at `:63` and `:72` (`slot`, `set_slot`).
+    // Both are real sites in this door's call path, and neither is
+    // file-driven, for the same shape of reason as `Cancelled` below:
+    //
+    // - `require_len`'s only callers inside the function this door invokes
+    //   (`:648-650`) compare `x.len()`, `workspace.variables()` and
+    //   `workspace.constraints()` against `n`/`m` from the same `Problem`
+    //   -- `solve.rs` builds `x` from `problem.initial` and the workspace
+    //   from `shape.variables`/`shape.constraints`, so the two sides can
+    //   never disagree; no file content perturbs that construction.
+    // - `slot`/`set_slot` index workspace buffers sized to `n`/`m` with
+    //   loop variables bounded by the same `n`/`m` -- an internal-invariant
+    //   guard, not a check on anything a file states.
+    //
+    // `SingularMatrix`, `IllConditioned`, `WorkspaceTooSmall` and
+    // `BackendUnavailable` have zero occurrences in either command's
+    // output -- confirmed by `grep -rn` for each name, not inferred from
+    // their absence above.
+    //
+    // ```
+    // grep -oE 'SolverError::[A-Za-z]+' crates/loeres-cli/src/solve.rs \
+    //   | sort | uniq -c | sort -rn
+    // #       2 UnsupportedProblemStructure  (require_symmetric's asymmetry
+    // #                                        arm; the all-zero-objective
+    // #                                        intercept -- both handled
+    // #                                        before `diagnose` is reached)
+    // #       2 NumericalDomain / InvalidInput / Overflow / NonFiniteInput /
+    // #         InvalidDimension (each a dispatcher or match arm naming an
+    // #         error already returned by a called function -- not a fresh
+    // #         construction; `BorrowedProgram::new`/`program.shape()`'s own
+    // #         `InvalidInput`/`InvalidDimension` are provably unreachable
+    // #         from a file the same way -- `read.rs`'s own `require_len`
+    // #         already keeps every array's length consistent before a
+    // #         `Problem` exists)
+    // ```
+    //
+    // `Cancelled` has three sites in `constrained.rs` (`:346 :640 :744`)
+    // but no file can reach any of them: cancellation fires only through
+    // `ClusterCancellationToken::cancel`, a Rust-API call this door's own
+    // `solve.rs` never makes -- `grep -rn '\.cancel\(' crates/loeres-cli/`
+    // returns 0 hits, so unlike every variant above, its site is not
+    // file-driven at all.
     for error in [
         SolverError::DimensionMismatch { lhs: 1, rhs: 2 },
         SolverError::UnsupportedProblemStructure,
         SolverError::SingularMatrix,
         SolverError::IllConditioned,
-        SolverError::NumericalDomain,
         SolverError::WorkspaceTooSmall,
         SolverError::Cancelled,
         SolverError::BackendUnavailable,

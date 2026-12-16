@@ -196,6 +196,20 @@ pub const DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL: &str = "every value in this fi
     but the squared norm of one `constraint_matrix` row is not: its entries' squares sum past \
     what a number can hold, so the projection cannot use that row";
 
+/// RFC 072 `## 0.5 Amendment 4`, the fifth class: nine in-loop finiteness
+/// guards in `crates/loeres-cluster/src/solve/constrained.rs` (`:298 :361
+/// :372 :391 :396 :722 :765 :769 :778`), all reached only once every value
+/// in the file, and everything this door derives from it, is already known
+/// finite -- what overflows is a value computed *during* an iteration, never
+/// a key. Deliberately has no second clause: the iteration state is gone by
+/// the time `refused` runs, and recovering it would be mechanism (b), which
+/// RFC 072 §0 does not authorize. One sentence covers all nine sites because
+/// all nine mean the same thing (architect review 184 §2).
+pub const NUMERICAL_DOMAIN_DETAIL: &str = "every value in this file is finite, and so is \
+    everything this door derives from it, but a value computed during the solve is not: this \
+    problem's numbers are too large for this door's arithmetic to carry through an iteration — \
+    scale the problem down, or narrow `lower` and `upper`";
+
 /// RFC 064 §3.3: the process exit numbers a door-side, exhaustive match
 /// assigns to each [`RefusalClass`] -- not a kernel concept, so they live
 /// here rather than in `loeres`.
@@ -521,15 +535,23 @@ fn refused(
     })
 }
 
-/// RFC 072 §1.1 / §2 / `## 0.4 Amendment 3`: `error` is the only input that
+/// RFC 072 §1.1 / §2 / `## 0.5 Amendment 4`: `error` is the only input that
 /// decides *whether* to refuse; `problem`, `config` and `step_scale` are
-/// read here only to say *why*. Every code besides the four this RFC
+/// read here only to say *why*. Every code besides the five this RFC
 /// diagnoses returns `(None, None)` -- the fallback that keeps today's line
 /// (RFC 072 §2.3 third bullet / handoff trap 4) -- which is also what keeps
 /// this seam safe to call from every refusal site, not only the ones this
 /// RFC's conditions can reach. `SolverError` is `#[non_exhaustive]`
 /// (architect review 182's nit 1, declined for the same reason in `tests`),
 /// so the wildcard arm is required, not a shortcut taken here.
+///
+/// Architect review 184 §1-2: this dispatcher's own four-way version is
+/// exactly the defect `## 0.5 Amendment 4` records -- §1.3 was enumerated
+/// from files a second time after §0.3 had already learned not to.
+/// `NumericalDomain` has a fifth arm now, found the same way §0.3 insists
+/// on: `grep -oE 'return Err\(SolverError::[A-Za-z]+\)'` over
+/// `crates/loeres-cluster/src/solve/constrained.rs`, not a read of which
+/// files happened to be on hand.
 fn diagnose(
     error: SolverError,
     problem: &Problem,
@@ -541,8 +563,18 @@ fn diagnose(
         SolverError::InvalidDimension => diagnose_invalid_dimension(problem),
         SolverError::NonFiniteInput => diagnose_non_finite_input(problem, config, step_scale),
         SolverError::Overflow => diagnose_overflow(problem, step_scale),
+        SolverError::NumericalDomain => diagnose_numerical_domain(),
         _ => (None, None),
     }
+}
+
+/// RFC 072 `## 0.5 Amendment 4`: one constant, no second clause, for all
+/// nine of `constrained.rs`'s in-loop finiteness guards -- the arm review
+/// 184 found missing. Takes no arguments, unlike this file's other
+/// `diagnose_*` functions: nothing about *which* of the nine sites fired
+/// survives to be read here, and the one string is true regardless.
+fn diagnose_numerical_domain() -> (Option<&'static str>, Option<SecondClause>) {
+    (Some(NUMERICAL_DOMAIN_DETAIL), None)
 }
 
 /// RFC 072 §1.1 / §2: the eight checks below run in the order

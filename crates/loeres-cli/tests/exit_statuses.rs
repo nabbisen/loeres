@@ -544,8 +544,45 @@ fn rfc_072_divergent_step_scale_is_refused_naming_both_numbers() {
         stderr.contains("divided by the largest diagonal"),
         "{stderr}"
     );
-    assert!(stderr.contains("`step_scale` = 2"), "{stderr}");
-    assert!(stderr.contains("largest diagonal entry = 2"), "{stderr}");
+    // Architect review 184 §4: rendered with `{:e}` now, not `{}` -- `2e0`
+    // rather than `2`, proved against an ordinary magnitude here and against
+    // an extreme one below.
+    assert!(stderr.contains("`step_scale` = 2e0"), "{stderr}");
+    assert!(stderr.contains("largest diagonal entry = 2e0"), "{stderr}");
+}
+
+#[test]
+fn rfc_072_s2_divergent_step_scale_renders_extreme_values_in_scientific_notation() {
+    // Architect review 184 §4: the same check as the test above, but with
+    // both second-clause values at the far ends of `f64`'s range --
+    // `largest_diagonal = 1e308` (near the top) and `step_scale = 1e-300`
+    // (a tiny but ordinary-magnitude float, not subnormal, chosen so the
+    // product `1e8` still clears RFC 032's `>= 2` bound). Printed in `{}`
+    // either number would be a line of mostly zeros; printed in `{:e}` both
+    // stay on one readable line.
+    let path = write_problem(
+        "rfc072-s2-divergent-step-scale-extreme",
+        r#"
+        [problem]
+        lower = [-1.0, -1.0]
+        upper = [1.0, 1.0]
+        quadratic = [1e308, 0.0, 0.0, 1e308]
+        linear = [0.0, 0.0]
+
+        [config]
+        step_scale = 1e-300
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("`step_scale` = 1e-300"), "{stderr}");
+    assert!(
+        stderr.contains("largest diagonal entry = 1e308"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("0000000000"), "{stderr}");
 }
 
 #[test]
@@ -626,25 +663,83 @@ fn a_door_detail_refusal_prints_the_detail_alone() {
     assert!(!stderr.contains("refused ("), "{stderr}");
 }
 
-// Architect review 153 §5 (M1)'s no-detail fallback (review 152 N2) moved
-// here twice already: first from crossed bounds (RFC 072 S1 diagnosed that),
-// then to `non_finite_input` via `linear = [inf]` (RFC 072 S2 diagnoses that
-// too, now). RFC 072 `## 0.4 Amendment 3`'s S2 handoff trap 3 asks the same
-// question a third time, and this project's own measurement (every
-// `constrained.rs` and `solve.rs` call site, enumerated for obligation 5)
-// answers it: no file reaches the fallback any more. `InvalidInput`,
-// `InvalidDimension`, `NonFiniteInput` and `Overflow` are the only codes a
-// file can ever drive this door's kernel to, and S1/S2 diagnose all four;
-// `DimensionMismatch`, `UnsupportedProblemStructure`, `SingularMatrix`,
-// `IllConditioned`, `NumericalDomain`, `WorkspaceTooSmall`, `Cancelled`,
-// `BackendUnavailable` and `InternalInvariantViolation` are each either
-// handled before `diagnose` is ever reached (`UnsupportedProblemStructure`)
-// or never raised by this door's own call path at all (the other eight --
-// `grep`, not reasoning: no site in `constrained.rs` or `solve.rs` returns
-// any of them). The fallback itself still exists and is still tested --
-// `diagnose_falls_back_to_none_for_every_error_this_slice_does_not_recognise`,
-// in `solve/tests.rs` -- just no longer from a file, which is RFC 072 §6
-// obligation 4's own claim restated one level down.
+// Architect review 184 §1, §3: this comment used to claim that no file
+// reaches the fallback any more, and that claim was false -- `quadratic =
+// [1e308]` with `lower = [-5.0]`, `upper = [5.0]`, `initial = [5.0]` reached
+// it, because `NumericalDomain` has nine sites in `constrained.rs` (the
+// command below prints it first, with a count of `9`) and nothing diagnosed
+// it yet. `## 0.5 Amendment 4` closed that gap (`NUMERICAL_DOMAIN_DETAIL`,
+// `solve.rs`'s `diagnose_numerical_domain`), so the test below is restored
+// rather than left retired, and now asserts the real detail instead of the
+// fallback it used to exercise.
+//
+// The command, re-run rather than re-read off the two files' line order:
+//
+// ```
+// grep -oE 'return Err\(SolverError::[A-Za-z]+\)' \
+//   crates/loeres-cluster/src/solve/constrained.rs | sort | uniq -c | sort -rn
+// #       9 NumericalDomain
+// #       6 InvalidInput
+// #       4 NonFiniteInput
+// #       3 Cancelled
+// #       1 Overflow
+// #       1 InvalidDimension
+// ```
+//
+// `InvalidInput`, `InvalidDimension`, `NonFiniteInput`, `Overflow` and
+// `NumericalDomain` are therefore the five codes a file can drive this
+// door's kernel to, and S1/S2/`## 0.5 Amendment 4` diagnose all five.
+// `Cancelled` has three sites in the same file but no file can reach any of
+// them: cancellation fires only through `ClusterCancellationToken::cancel`,
+// a Rust-API call this door's own `solve.rs` never makes (`grep -rn
+// '\.cancel\(' crates/loeres-cli/` returns `0`), so unlike the other five
+// its site is not file-driven at all -- no TOML content could reach it,
+// which is why no file is listed to prove the negative.
+//
+// The command above is a literal `return Err(...)` match and undercounts:
+// `require_len` builds `DimensionMismatch` as a struct literal (`:52`), and
+// `slot`/`set_slot` build `InternalInvariantViolation` through `.ok_or`/a
+// `None` arm (`:63`, `:72`) -- neither matches that pattern. Both are real
+// sites, confirmed by the broader `grep -noE 'SolverError::[A-Za-z]+'`
+// (read by hand against the surrounding code; it also matches doc comments,
+// which name no site), and neither is file-driven, for `Cancelled`'s own
+// reason: `require_len`'s callers here compare lengths `solve.rs` already
+// guarantees equal before calling in, and `slot`/`set_slot` index buffers
+// with loop variables already bounded by the same lengths. Full detail and
+// counts are in `solve/tests.rs`'s own corrected comment, next to
+// `diagnose_falls_back_to_none_for_every_error_this_project_does_not_
+// recognise`, where the fallback's coverage for the genuinely unreachable
+// variants now lives. `SingularMatrix`, `IllConditioned`,
+// `WorkspaceTooSmall`, `BackendUnavailable` have zero occurrences in either
+// file's command output -- confirmed, not inferred from an absence above.
+
+#[test]
+fn a_no_detail_refusal_still_names_the_class_and_error_code() {
+    // The file review 184 §1 found: every value finite, and so is
+    // `suggested_step_scale`'s own curvature bound -- what overflows is
+    // `λ_max`'s estimate *during* the solve, `NumericalDomain`'s own
+    // surface, not any of the four S1/S2 already diagnosed.
+    let path = write_problem(
+        "amendment4-numerical-domain",
+        r#"
+        [problem]
+        lower = [-5.0]
+        upper = [5.0]
+        quadratic = [1e308]
+        linear = [0.0]
+        initial = [5.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(4));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("a value computed during the solve is not"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("refused ("), "{stderr}");
+}
 
 #[test]
 fn status_4_unrepresentable_precision() {
@@ -893,7 +988,11 @@ fn rfc_072_s2_curvature_row_overflow_names_the_row() {
         stderr.contains("curvature bound this door derives from `quadratic` is not"),
         "{stderr}"
     );
-    assert!(stderr.contains("`quadratic` row 0's sum"), "{stderr}");
+    // Architect review 184 §5 (nit): the second clause used to restate its
+    // own sentence to deliver one integer (`` `quadratic` row 0's sum of
+    // absolute values overflows ``); it now carries only what the detail
+    // string cannot -- the index.
+    assert!(stderr.trim_end().ends_with("`quadratic` row 0"), "{stderr}");
 }
 
 #[test]
@@ -918,7 +1017,12 @@ fn rfc_072_s2_suggested_step_overflow_names_the_curvature_bound() {
     assert_eq!(out.status.code(), Some(4));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("step this door would suggest"), "{stderr}");
+    // Architect review 184 §4: `1e-310` is subnormal; printed with `{}` it
+    // is a run of over 300 zeros. Rendered with `{:e}` instead, the line
+    // stays short and the mantissa is readable.
     assert!(stderr.contains("curvature bound is"), "{stderr}");
+    assert!(!stderr.contains("0000000000"), "{stderr}");
+    assert!(stderr.lines().all(|line| line.len() < 300), "{stderr}");
 }
 
 #[test]
@@ -971,8 +1075,99 @@ fn rfc_072_s2_constraint_row_overflow_names_the_row() {
         stderr.contains("squared norm of one `constraint_matrix` row is not"),
         "{stderr}"
     );
+    // Architect review 184 §5 (nit): same trim as the curvature-row case
+    // above -- the index is all the second clause needs to carry.
     assert!(
-        stderr.contains("`constraint_matrix` row 0's squared norm"),
+        stderr.trim_end().ends_with("`constraint_matrix` row 0"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn rfc_072_amendment4_numerical_domain_from_a_wide_box_with_a_large_linear_term() {
+    // Architect review 184 §1's second file shape: every value finite,
+    // `lower`/`upper` at `±1e308`, a large `linear` term and a large
+    // `initial` -- a different route to the same nine in-loop guards than
+    // the restored fallback test above.
+    let path = write_problem(
+        "amendment4-numerical-domain-wide-box",
+        r#"
+        [problem]
+        lower = [-1e308, -1e308]
+        upper = [1e308, 1e308]
+        quadratic = [2.0, 0.0, 0.0, 2.0]
+        linear = [-1e308, -1e308]
+        initial = [1e308, 1e308]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(4));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("a value computed during the solve is not"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn rfc_072_amendment4_numerical_domain_from_the_sugar_form() {
+    // Architect review 184 §1's third file shape, and the one that matters
+    // most: the sugar form reaches the same fifth class too, not only the
+    // general form -- `quadratic_diag`/`center` are both finite and so is
+    // their derived `linear`, but the solve's own iteration still
+    // overflows on `initial = [1e200]` against `quadratic_diag = [1e308]`.
+    let path = write_problem(
+        "amendment4-numerical-domain-sugar-form",
+        r#"
+        [problem]
+        lower = [-1e308]
+        upper = [1e308]
+        quadratic_diag = [1e308]
+        center = [1.0]
+        initial = [1e200]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(4));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("a value computed during the solve is not"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn rfc_072_amendment4_the_all_zero_objective_is_still_unsupported_structure_not_numerical_domain() {
+    // Handoff §1 / proof obligation 2: `solve.rs:429-434`'s own
+    // interception of `NumericalDomain` from `suggested_step_scale` for an
+    // all-zero objective must keep returning `UnsupportedProblemStructure`
+    // at exit `3` with `ALL_ZERO_OBJECTIVE_DETAIL` -- a later reader adding
+    // the fifth class could otherwise collapse the two paths, since both
+    // begin as the kernel's own `NumericalDomain`. Same file as
+    // `rfc_072_all_zero_objective_string_is_still_the_all_zero_string`
+    // above, asserting the exit status this time rather than only the text.
+    let path = write_problem(
+        "amendment4-all-zero-objective-not-numerical-domain",
+        r#"
+        [problem]
+        lower = [-1.0]
+        upper = [1.0]
+        quadratic = [0.0]
+        linear = [-1.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("this objective has no curvature"),
+        "{stderr}"
+    );
+    assert!(
+        !stderr.contains("a value computed during the solve is not"),
         "{stderr}"
     );
 }

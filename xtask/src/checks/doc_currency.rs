@@ -17,8 +17,9 @@ use loeres_cli::contract::{
     EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION, EXIT_SCOPE,
     EXIT_SOLVED, NON_FINITE_ENTRY_DETAIL, NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL,
     NON_POSITIVE_STEP_SCALE_DETAIL, NON_POSITIVE_TOLERANCE_DETAIL,
-    NOT_POSITIVE_SEMIDEFINITE_DETAIL, SUGAR_DERIVATION_OVERFLOW_DETAIL, ZERO_CONSTRAINT_ROW_DETAIL,
-    ZERO_MAX_ITERATIONS_DETAIL, ZERO_PROJECTION_MAX_SWEEPS_DETAIL, ZERO_VARIABLES_DETAIL,
+    NOT_POSITIVE_SEMIDEFINITE_DETAIL, NUMERICAL_DOMAIN_DETAIL, SUGAR_DERIVATION_OVERFLOW_DETAIL,
+    ZERO_CONSTRAINT_ROW_DETAIL, ZERO_MAX_ITERATIONS_DETAIL, ZERO_PROJECTION_MAX_SWEEPS_DETAIL,
+    ZERO_VARIABLES_DETAIL,
 };
 
 use super::check_rfcs::{RFC_DIRS, mask_code_spans};
@@ -1563,7 +1564,9 @@ fn check_door_contract(errors: &mut Vec<String>) {
 /// S1) establishes. RFC 072 `## 0.2` defect 2: `ALL_ZERO_OBJECTIVE_DETAIL`
 /// held none before this slice, even though it is one of the three strings
 /// a user could already be shown -- this loop now covers every one of them,
-/// not two of three.
+/// not two of three. Eighteen entries now: seventeen already here, plus
+/// `## 0.5 Amendment 4`'s `NUMERICAL_DOMAIN_DETAIL` -- the fifth class
+/// review 184 found missing from the enumeration this very list is part of.
 const PRECONDITION_REFUSAL_DETAILS: &[(&str, &str)] = &[
     ("ASYMMETRIC_QUADRATIC_DETAIL", ASYMMETRIC_QUADRATIC_DETAIL),
     (
@@ -1606,6 +1609,7 @@ const PRECONDITION_REFUSAL_DETAILS: &[(&str, &str)] = &[
         "DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL",
         DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL,
     ),
+    ("NUMERICAL_DOMAIN_DETAIL", NUMERICAL_DOMAIN_DETAIL),
 ];
 
 /// Whitespace-normalized (`normalize_whitespace`), not a per-line
@@ -4119,7 +4123,7 @@ mod tests {
         DIVERGENT_STEP_SCALE_DETAIL, DOCUMENTATION_CONVENTION_CITATIONS, DOOR_CHAPTER_PATH,
         DeferralRow, DestinationPhase, NON_FINITE_ENTRY_DETAIL,
         NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL, NOT_POSITIVE_SEMIDEFINITE_DETAIL,
-        PRECONDITION_REFUSAL_DETAILS, REPRODUCIBILITY_WORKFLOW_IMAGE,
+        NUMERICAL_DOMAIN_DETAIL, PRECONDITION_REFUSAL_DETAILS, REPRODUCIBILITY_WORKFLOW_IMAGE,
         REPRODUCIBILITY_WORKFLOW_PATH, REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION,
         SUGAR_DERIVATION_OVERFLOW_DETAIL, ZERO_CONSTRAINT_ROW_DETAIL,
         ZERO_PROJECTION_MAX_SWEEPS_DETAIL, ZERO_VARIABLES_DETAIL, changelog_marks_released,
@@ -6658,13 +6662,16 @@ mod tests {
     }
 
     /// RFC 071 §9 proof 5 / RFC 072 §9 proof 7 / corrections handoff §6
-    /// proof 6 / `## 0.4 Amendment 3` S2 handoff §8 proof 6: the real
-    /// chapter is clean, and the number of strings compared is reported
-    /// alongside, so a clean result is distinguishable from a scan that
-    /// compared nothing. All seventeen detail strings now re-exported
-    /// through `loeres_cli::contract` -- the three that existed before RFC
-    /// 072 S1, S1's eight (its original four and `## 0.3 Amendment 2`'s
-    /// four more), and S2's six (`## 0.4 Amendment 3`).
+    /// proof 6 / `## 0.4 Amendment 3` S2 handoff §8 proof 6 / `## 0.5
+    /// Amendment 4` S2 corrections handoff §7 proof 7: the real chapter is
+    /// clean, and the number of strings compared is reported alongside, so
+    /// a clean result is distinguishable from a scan that compared
+    /// nothing. All eighteen detail strings now re-exported through
+    /// `loeres_cli::contract` -- the three that existed before RFC 072 S1,
+    /// S1's eight (its original four and `## 0.3 Amendment 2`'s four
+    /// more), S2's six (`## 0.4 Amendment 3`), and Amendment 4's one
+    /// (`NUMERICAL_DOMAIN_DETAIL`), the fifth class review 184 found this
+    /// very enumeration had omitted.
     #[test]
     fn door_precondition_refusal_findings_is_clean_on_the_real_chapter() {
         let chapter = real_door_chapter_source();
@@ -7103,6 +7110,32 @@ mod tests {
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert!(
             findings[0].contains("DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn door_precondition_refusal_findings_fires_on_the_numerical_domain_detail_mutated_by_one_character()
+     {
+        let chapter = real_door_chapter_source();
+        let anchor = "derives from it, but a value computed during the solve is not: this";
+        assert_eq!(normalize_whitespace(&chapter).matches(anchor).count(), 1);
+        let mutated = chapter.replacen(
+            anchor,
+            "derives from it, but a value computed during the solve is Not: this",
+            1,
+        );
+        let normalized_mutated = normalize_whitespace(&mutated);
+        assert_eq!(
+            normalized_mutated
+                .matches(&normalize_whitespace(NUMERICAL_DOMAIN_DETAIL))
+                .count(),
+            0
+        );
+        let findings = door_precondition_refusal_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("NUMERICAL_DOMAIN_DETAIL"),
             "{findings:?}"
         );
     }
