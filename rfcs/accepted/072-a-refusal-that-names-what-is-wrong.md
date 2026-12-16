@@ -377,12 +377,19 @@ RFC's.
 not trail the general one where a reordering is natural. For crossed bounds the pair *is* the
 actionable part, so it leads the second clause.
 
-**A second clause that can carry an extreme magnitude is rendered in scientific notation (§0.5).**
-A `f64` second clause is printed for a person to read on one terminal line, and a subnormal printed
-in decimal is not one: `1e-310` rendered that way runs past 400 characters, every one of them a
-zero. Any clause carrying a curvature bound, a `step_scale` or any other value whose magnitude the
-file controls uses `{:e}`. An index does not, and neither does a bound the user typed and will
-recognise.
+**A second clause's rendering is chosen by magnitude, not by which field it is (§0.5, corrected at
+architect review 185).** A `f64` second clause is printed for a person to read on one terminal
+line, and a subnormal printed in decimal is not one: `1e-310` rendered that way runs past 400
+characters, every one of them a zero. But `2.0` rendered as `2e0` is a number the reader typed
+shown back in a form they did not write. So: `{}` for `0` and for any magnitude in `1e-4 ..=
+1e6`, `{:e}` outside it, whatever the field. Indices stay as they are.
+
+This replaces §0.5's first rule, which named *"a curvature bound, a `step_scale` or any other value
+whose magnitude the file controls"* for `{:e}` and in the next sentence exempted *"a bound the user
+typed and will recognise"* — `step_scale` is both, so the rule contradicted itself on the one field
+it named, and S2 resolved the contradiction the only way it could, by following the explicit
+mention. **The threshold must be proved at its own edge in both directions**, not only at the
+extremes.
 
 ### 2.2 The `step_scale` origin trap
 
