@@ -53,21 +53,15 @@ published crate. A public item added or removed without one of those tokens pass
   on `0.31.0`, even though nothing in that file is non-finite; it now names the derived term that
   overflowed instead. No status moves: the eleven RFC 071/S1 files and eight regression files keep
   their `0.31.0` statuses, measured through the rebuilt binary.
-- **A false count shipped in this same slice's own review, and is corrected before anything cuts
-  (RFC 072 `## 0.5 Amendment 4`, architect review 184).** The paragraph above's first draft said
-  `invalid_input`, `non_finite_input`, `invalid_dimension` and `overflow` were the only four codes
-  a file can drive this door's kernel to, and that seeing one bare was this project's own bug to
-  file. A fifth exists: `numerical_domain`, from three file shapes whose every value is finite —
-  `quadratic = [1e308]` inside a small box; a wide box with a large linear term; and the sugar
-  form — each printing that bare line today. Nine sites in
-  `crates/loeres-cluster/src/solve/constrained.rs` produce it, every one an in-loop finiteness
-  guard reached once a value computed **during** the solve, not in the file or anything derived
-  from it, overflows. One more sentence now covers all nine, with no second clause — the iteration
-  state is gone by the time the refusal prints, so there is no index or value left to name.
-  `invalid_input`, `non_finite_input`, `invalid_dimension`, `overflow` and `numerical_domain` are
-  the five codes a file can drive this door's kernel to, and all five are now diagnosed; the
-  chapter's §6 states the number rather than the words "only" and "every," both of which were
-  wrong at least once this release.
+- **A fifth code a file can drive this door's kernel to is now diagnosed too (RFC 072 `## 0.5
+  Amendment 4`).** `numerical_domain` is reached when every value in a file, and everything this
+  door derives from it, is finite, but a value computed **during** the solve is not — measured
+  from three file shapes: `quadratic = [1e308]` inside a small box; a wide box with a large linear
+  term; and the sugar form. Nine sites in `crates/loeres-cluster/src/solve/constrained.rs` produce
+  it, every one an in-loop finiteness guard. All nine printed `loeres: refused (an unrepresentable
+  precision): numerical_domain` with nothing after it on `0.31.0`; one sentence now covers all
+  nine, with no second clause — the iteration state that overflowed is gone by the time the
+  refusal prints, so there is no index or value left to name.
 - **The row now states what the gate asserts, and the chapter states the non-claim beside it.** No
   gate records which symbols a published crate exposes; catching such a change is architecture
   review's work, and this project does not claim otherwise. The mechanism that would hold the

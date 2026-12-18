@@ -23,6 +23,8 @@ mod cli;
 pub mod contract;
 mod read;
 mod solve;
+#[cfg(test)]
+mod tests;
 
 use std::fs;
 use std::path::Path;
@@ -104,8 +106,10 @@ fn solve_file(path: &Path) -> i32 {
                         step_scale,
                         largest_diagonal,
                     }) => eprintln!(
-                        "loeres: refused: {detail}: `step_scale` = {step_scale:e}, `quadratic`'s \
-                         largest diagonal entry = {largest_diagonal:e}"
+                        "loeres: refused: {detail}: `step_scale` = {}, `quadratic`'s largest \
+                         diagonal entry = {}",
+                        render_f64_second_clause(step_scale),
+                        render_f64_second_clause(largest_diagonal)
                     ),
                     Some(SecondClause::ZeroConstraintRow(index)) => eprintln!(
                         "loeres: refused: {detail}: `constraint_matrix` row {index} is all zero"
@@ -123,7 +127,8 @@ fn solve_file(path: &Path) -> i32 {
                         eprintln!("loeres: refused: {detail}: `quadratic` row {index}")
                     }
                     Some(SecondClause::SuggestedStepOverflow(curvature_bound)) => eprintln!(
-                        "loeres: refused: {detail}: the curvature bound is {curvature_bound:e}"
+                        "loeres: refused: {detail}: the curvature bound is {}",
+                        render_f64_second_clause(curvature_bound)
                     ),
                     Some(SecondClause::ConstraintRowOverflow(index)) => {
                         eprintln!("loeres: refused: {detail}: `constraint_matrix` row {index}")
@@ -227,6 +232,19 @@ fn print_settings(
             "the file's `[problem].initial`"
         }
     );
+}
+
+/// RFC 072 §2.1, corrected at architect review 185: an `f64` second clause
+/// is rendered by magnitude, not by which field it is. `{}` for `0` and for
+/// any magnitude in `1e-4 ..= 1e6` -- a reader's own `2.0` comes back as
+/// `2`, not `2e0` -- and `{:e}` outside that range, where a subnormal like
+/// `1e-310` would otherwise run past 400 characters of zeros.
+fn render_f64_second_clause(value: f64) -> String {
+    if value == 0.0 || (1e-4..=1e6).contains(&value.abs()) {
+        format!("{value}")
+    } else {
+        format!("{value:e}")
+    }
 }
 
 fn render_slice(values: &[f64]) -> String {

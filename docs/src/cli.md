@@ -266,16 +266,10 @@ you want to tell non-convergence apart from a refusal.
   conformance corpus's own file shape: a corpus fixture is not a valid door
   file, by design (its `[expected]` table is the thing you came to find
   out).
-- This door's kernel path can drive a file to five codes, measured by
-  enumerating every call site the kernel can return an error to rather than
-  by reading the files on hand (the count was wrong once already, at five
-  codes instead of four, and "the only" and "every" were the words that
-  turned out false — check this number against §2, §4 and §5 rather than
-  trust either word again): `invalid_input`, `non_finite_input`,
-  `invalid_dimension`, `overflow`, and `numerical_domain`, all five now
-  diagnosed above. If a bare code — one of those five with nothing printed
-  after it — ever reaches you, that is a bug in this project; file it, with
-  the problem file that produced it.
+- Every refusal this door can reach from a problem file names what is
+  wrong, not just the class it belongs to. If a bare code — one with
+  nothing printed after it — ever reaches you, that is a bug in this
+  project; file it, with the problem file that produced it.
 
 ## 7. If you outgrow this door
 

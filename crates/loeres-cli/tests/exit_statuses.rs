@@ -544,11 +544,14 @@ fn rfc_072_divergent_step_scale_is_refused_naming_both_numbers() {
         stderr.contains("divided by the largest diagonal"),
         "{stderr}"
     );
-    // Architect review 184 §4: rendered with `{:e}` now, not `{}` -- `2e0`
-    // rather than `2`, proved against an ordinary magnitude here and against
-    // an extreme one below.
-    assert!(stderr.contains("`step_scale` = 2e0"), "{stderr}");
-    assert!(stderr.contains("largest diagonal entry = 2e0"), "{stderr}");
+    // Architect review 185 §3: rendering is chosen by magnitude, not by
+    // field, so an ordinary value like `2.0` is shown as the reader typed
+    // it -- `2`, not `2e0` -- while an extreme one still renders in
+    // scientific notation, proved below.
+    assert!(stderr.contains("`step_scale` = 2"), "{stderr}");
+    assert!(!stderr.contains("`step_scale` = 2e0"), "{stderr}");
+    assert!(stderr.contains("largest diagonal entry = 2"), "{stderr}");
+    assert!(!stderr.contains("largest diagonal entry = 2e0"), "{stderr}");
 }
 
 #[test]
