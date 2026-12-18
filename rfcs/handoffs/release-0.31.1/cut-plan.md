@@ -286,3 +286,77 @@ apex `last_reconciled`.
    `; not published to crates.io`.
 
 Nothing in §4, §5 or §6 is executed before both answers.
+
+## 9. Executed — cut, tagged, distributed and published — 2026-12-19
+
+Authorized by the owner on 2026-12-19 ("Yes. Authorized.") for both §8 decisions.
+
+**The cut commit** is `0520896`. RFC 072 moved to `rfcs/done/` with the measured range Status form;
+the apex scope was **re-derived from the tree after the move** at 70 files and came out
+`RFCs 001-046, 048-068, 071-072`, exactly as §0 item 3 predicted; `ROADMAP.md`'s status rode with
+it (H1); and the entry's one unmeasured claim was corrected. **The coverage pin held at six, proved
+by running `cargo test -p xtask --bin xtask governing_scoping` after the move** — real exit `0`,
+three passed. `cargo xtask check` real exit `0`, 21 summary lines, the same two near-misses.
+`release-gate --intended-tag 0.31.1` real exit `0`, evidence at
+`.git-exclude/release-evidence/0520896ecf81ffa84805a967ca4858003b6386b9-v0.31.1`.
+
+**§0 item 1 held.** README's four dependency minors were not touched. The named risk did not fire
+because it was named.
+
+**CI before the tag**: `ci`, `msrv`, `no-std`, `published-identity` — four runs, all success.
+**Tag**: `0.31.1`, annotated and PGP-signed, `Loeres 0.31.1 — a refusal that names what is wrong`;
+`git tag -v` real exit `0`, good signature, peeling to the pushed cut commit.
+**Anchor**: `59c4db164d7cbae3b1689e4cad9b6a30637501fa499288071695adae22493b0c`, three ways,
+agreeing — and see §9.1.
+**After the tag**: six runs at the cut commit, `release` and `release page` included, all success.
+**Release page**: live, non-draft, non-prerelease, title `0.31.1`, notes carrying the heading and
+the anchor, `assets: 0`.
+
+**Publication.** Six crates in `PUBLISHED_CRATES` order with `loeres-cli` last, each dry-run first,
+each real exit `0`, from a detached worktree at the tag. All six present on `index.crates.io`,
+`yanked=false`. Twelve digests recorded, `--check` real exit `0`, `--against-registry` real exit `0`
+with six matching lines. RFC 067 §7 proof 7 by count: cluster **5**, device **3**, no-feature
+device real exit **101** naming the flag. **The stranger path**: `loeres 0.31.1` from an isolated
+install root; the chapter's §2 file `diff`ed against §3's block, **real exit `0` on all ten lines**;
+and through that installed binary, eleven `§1.1` files at `3`, the five codes at `4 4 3 4 4 4`, the
+three `numerical_domain` shapes at `4`, and **zero bare codes across all 35 corpus files**.
+
+**The post-release commit** is `d91d425`: all seven rows, row 2 dead for §0 item 1's reason, the
+release table's new row re-derived at 70 files, `0.31.2` across the workspace and six pins, eight
+lockfiles with all eight commands run literally and a non-version-line filter returning **zero**.
+`cargo xtask check` real exit `0`; pushed; `published-identity` green on its **first** firing where
+`newest_published_version` reads `0.31.1`.
+
+### 9.1 One finding, measured during §4 step 5 and not caused by this cut
+
+**The recorded RFC 028 anchor does not match the archive a consumer can download.** Measured
+2026-12-19:
+
+| value | digest |
+|---|---|
+| `git archive --format=tar 0.31.1`, no prefix — **what is recorded** | `59c4db164d7cbae3b1689e4cad9b6a30637501fa499288071695adae22493b0c` |
+| `git archive --format=tar --prefix=loeres-0.31.1/ 0.31.1` | `32dd95595ac8038c58bbe339f76fc8b7baddb0157b3c879df62bbe493c0b58dd` |
+| GitHub's release tarball, `gzip -dc \| sha256sum` | `32dd95595ac8038c58bbe339f76fc8b7baddb0157b3c879df62bbe493c0b58dd` |
+
+RFC 028 §64 tells a consumer to *"download, `gzip -dc | sha256sum`, compare against the
+uncompressed digest."* **That comparison fails**, because the release page carries no asset of this
+project's own (`assets: 0`) and GitHub's generated source archive is the prefixed form.
+
+**How far it goes, measured rather than assumed:** `0.30.2` and `0.31.0` both recorded the
+no-prefix form too, so this is **pre-existing and not introduced by this cut**; `0.21.0`'s recorded
+value matches neither form against today's tree, which is a separate question and is not this
+record's business.
+
+**Blast radius, including what it does not reach.** It does **not** touch the published crates:
+their twelve digests are recorded, recomputed and compared against the registry, and all six
+matched. It does **not** make any release wrong, and nothing needs yanking. What it reaches is
+exactly the reader RFC 028 was written for — someone verifying the source archive with nothing but
+a download — and `0.30.2`'s own release theme was *"what you can verify with nothing but a
+download."* Under Consequence 1 that is a defect a stranger meets by following the book, which
+outranks everything else now open.
+
+**Carried, with its condition**, to
+`rfcs/handoffs/post-0.31.0-scope/scope-and-decision-points.md` §8.2 as **H4**. It is a defect
+rather than a deferral: the repair is to record the digest of the archive a consumer can actually
+fetch, or to say which archive the recorded digest is of — one of the two, decided when the next
+cycle is scoped, and not by leaving the sentence as it stands.

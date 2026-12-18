@@ -464,6 +464,25 @@ finished door fix should not wait on a 15-page audit.
 | **H2** | **`0.31.1` released, published and verified from the registry** — not the cut, because `CHANGELOG.md` is read by `doc-currency`, `published-metadata` and D12's long-line count, and restructuring it while a release is in flight puts those gates on a moving file | A slice with proofs: the file restructured to keepachangelog 1.1.0, **every** gate that reads it proved to still fire by mutation, D12's count restated, and no release entry's content changed in meaning |
 | **H3** | **The same condition as H2**, and scoped as the next cycle's spine rather than as a task inside it | Named when that cycle is scoped. The architect's reading — that the deliverable is a wider gate with the sweep as its cheaper half — is recorded above and is the owner's to accept or reject when the scope is put to them |
 
+**H4 — added 2026-12-19, found while executing the `0.31.1` cut.** Not housekeeping: a defect, and
+the only one of these four a stranger meets by following the book. **The recorded RFC 028 archive
+anchor does not match the archive a consumer can download.** The recorded value is
+`git archive --format=tar <tag>` with **no prefix**; the release page carries no asset of this
+project's own (`assets: 0`), so the only archive a reader can fetch is GitHub's generated source
+tarball, which is the **prefixed** form and decompresses to a different digest. RFC 028 §64 tells
+that reader to *"download, `gzip -dc | sha256sum`, compare against the uncompressed digest"* — and
+the comparison fails. Measured at three tags: `0.30.2` and `0.31.0` recorded the no-prefix form
+too, so it is **pre-existing**, and `0.21.0`'s recorded value matches neither form today, which is a
+separate question. **It does not reach the published crates** — their twelve digests are recorded,
+recomputed and compared against the registry, all six matching — and nothing needs yanking.
+`rfcs/handoffs/release-0.31.1/cut-plan.md` §9.1 holds the measurement.
+
+**Trigger:** the same condition as H2 and H3, and it is ranked **first** among the four under
+Consequence 1, since `0.30.2`'s own release theme was *"what you can verify with nothing but a
+download."* **The closing condition:** either the digest of the archive a consumer can actually
+fetch is recorded, or the book says which archive the recorded digest is of — one of the two. **A
+sentence left as it stands does not close it**, which is the whole of Consequence 2.
+
 **What the split costs, stated so it is not forgotten:** the `CHANGELOG`'s bloat and any stale
 documentation live through one more release. That was the price of cutting `0.31.1` on the work
 that is already done, and the owner paid it knowingly.
