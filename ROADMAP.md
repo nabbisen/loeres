@@ -14,7 +14,7 @@ of each of its phases, is
 > **Release currency metadata.**
 > This tree: **0.31.1**.
 > Last reconciled repository release: **0.31.0**.
-> Implemented scope: **RFCs 001-046, 048-068, 071**.
+> Implemented scope: **RFCs 001-046, 048-068, 071-072**.
 >
 
 > **Architecture recovery notice (2026-07-15, resolved 2026-07-30).** An
@@ -122,6 +122,18 @@ projected-first-order family on device and cluster, over a box and, since
 Conformance is a bounded smoke corpus; no broad LP/SOCP, large-N,
 throughput, or adversarial parity claim is made. Observability is metadata-
 only, the gateway is mock-only, and validation caching is process-local.
+
+The one surface a stranger touches without writing Rust or cloning this
+repository is the command-line door, `loeres-cli`. Its contract is
+[`docs/src/cli.md`](docs/src/cli.md), which `doc-currency` asserts against the
+binary's own constants, so no part of it is restated here. Two layer
+distinctions the paragraph above does not make on its own: the door reads a
+**stated subset** of this project's native format and not the conformance
+corpus's fixture shape, and it refuses an all-zero objective (RFC 064 D-c)
+although the library solves `Q = 0` as described. Since RFC 072 every refusal
+the door can reach from a problem file names the condition that caused it
+rather than printing the class it belongs to.
+
 RFCs 019/020/021 shipped in repository release `0.20.2`, released 2026-07-30
 under RFC 021's conditional-finalization protocol; immutable local tag
 `0.20.1` and its accepted evidence remain historical blocked-candidate

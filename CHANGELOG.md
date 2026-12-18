@@ -11,7 +11,7 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.31.1] — unreleased
+## [0.31.1] — 2026-12-19 — A refusal that names what is wrong
 
 **Release status:** unreleased
 
@@ -58,8 +58,9 @@ published crate. A public item added or removed without one of those tokens pass
   door derives from it, is finite, but a value computed **during** the solve is not — measured
   from three file shapes: `quadratic = [1e308]` inside a small box; a wide box with a large linear
   term; and the sugar form. Nine sites in `crates/loeres-cluster/src/solve/constrained.rs` produce
-  it, every one an in-loop finiteness guard. All nine printed `loeres: refused (an unrepresentable
-  precision): numerical_domain` with nothing after it on `0.31.0`; one sentence now covers all
+  it, every one an in-loop finiteness guard. Any of the nine would have printed `loeres: refused
+  (an unrepresentable precision): numerical_domain` with nothing after it on `0.31.0`, which had no
+  arm for the code at all; one sentence now covers all
   nine, with no second clause — the iteration state that overflowed is gone by the time the
   refusal prints, so there is no index or value left to name.
 - **The row now states what the gate asserts, and the chapter states the non-claim beside it.** No

@@ -1,11 +1,7 @@
 # RFC 072 - A Refusal That Names What Is Wrong
 
-**Status.** Accepted (design frozen 2026-12-15). Amendments 1 (§0.2), 2 (§0.3) and 3 (§0.4) of
-2026-12-15 and 4 (§0.5) of 2026-12-16 were made while Accepted under RFC 000's in-place-amendment
-rule; implementation of the amended provisions is authorized, Amendment 2's widening of S1 on the
-owner's word of 2026-12-15 ("Yes. Authorized."). **S1 is implemented and accepted at architect
-review 183**; S2 was written and returned **No-Go at architect review 184**, and Amendment 4 records
-why.
+**Status.** Implemented (v0.31.1). Amendments 1-4 were made while Accepted, under RFC 000's
+in-place-amendment rule.
 
 **Design approval.** The **scope** was authorized on 2026-12-15 ("Yes.") at
 `rfcs/handoffs/post-0.31.0-scope/scope-and-decision-points.md` §8 decision 1, which authorized §6 of
