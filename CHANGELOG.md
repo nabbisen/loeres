@@ -11,9 +11,13 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.31.1] — 2026-12-19 — A refusal that names what is wrong
+## [0.31.2] — unreleased
 
 **Release status:** unreleased
+
+## [0.31.1] — 2026-12-19 — A refusal that names what is wrong
+
+**Release status:** released (tagged 2026-12-19, distributed 2026-12-19); published to crates.io
 
 **A claim this book made about one of its own gates was false, and the deferral that carried the
 question is retired rather than renewed.** `docs/src/verification.md` said `check-public-api`
@@ -80,6 +84,24 @@ published crate. A public item added or removed without one of those tokens pass
   register's §6 records the non-claim where the rows used to point.
 - **One stale count in the gate's own source**: `xtask/src/checks/public_api.rs:14` described
   `PUBLISHED_SRC` as *"All five published crates"* while the list holds six.
+
+**Published artifact identity.** RFC 066 S1. Two SHA-256 digests per published crate, measured on
+2026-12-19 from a detached worktree at this tag, packaged with cargo 1.100.1: the package digest
+(the `.crate` file a `cargo install` or registry download receives) and the content digest (the
+manifest of `sha256  path` lines over every extracted file, sorted bytewise by path, with the
+`<name>-<version>/` root prefix stripped). Each package digest below was also compared, before
+this block was written, against the sparse index's own `cksum` for the version it names — six
+comparisons, six matches, `yanked=false` on all six. A reader verifies these against a downloaded
+`.crate` with no clone and no tag, as `docs/src/verification.md` documents.
+
+| crate | package SHA-256 | content SHA-256 |
+| --- | --- | --- |
+| `loeres` | `8adc7451c38dd9be5fdae63f435392baa9d221c4dde8b897b981a207f14b6263` | `48e27498fb16d5d64f1ef8b17bdee47987dac854eb5feeca5393e999bbd6e846` |
+| `loeres-backend-static` | `8153f4a7f78d187aa7ecbefbdaf016d037cfe798ae8cce30afe1f6e73a7052e9` | `756e84d2b88d0f435d9c2944ab78923e2c8f791f4a57bca81cda40f80d707a26` |
+| `loeres-backend-std` | `e35f3f02eabc1b6854ba5b3451dcb7732572b374e2e7e4a92b2823aa22c8d1ba` | `8ca0774b5c9d2b50915eecf9a41aaf6cce8c5bc3c2a6ac1d25b9bef68dfe2c56` |
+| `loeres-device` | `0e5255d8b89da092cbb0e99f816efd7ce658684f33a3ce1496e4ba33dc029223` | `62d71f357934cc35a9114c67ea0ddac36df7e199123bd7abd349395a106faa77` |
+| `loeres-cluster` | `a28b3348ef74bd413454da07b9eac2997b6ce1a513b2c23aaa97601502c2871a` | `707e53c55b07a1b82ea0b23a0cffd307219137678d35702fe21773089d95b879` |
+| `loeres-cli` | `8c150b4ae3284192cc764c52ab146a796c044ee54bccb66c8e553f505cb99a1f` | `679698a4ce84a3826aec705d75f6d78e1d4e742b6fb6c6d0faad240ff20abc0f` |
 
 ## [0.31.0] — 2026-12-15 — A door that refuses what it cannot solve
 
