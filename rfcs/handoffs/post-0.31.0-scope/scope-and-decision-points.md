@@ -430,6 +430,7 @@ anything not recorded here is still open.
 | C1's size, beyond what decision 1 named | **Authorized 2026-12-15** ("Yes.") | RFC 072 §7.1. Designing C1 measured two things this document had not: `non_finite_input` covers six more files and `invalid_dimension` one, and one of those messages is **false about the file it refuses** (RFC 072 §1.2). The authorized surface is therefore seven conditions, not four. Recorded here because it widens decision 1 rather than executing it. |
 | 3. The version | **Settled by decision 1** | §6 names mechanism **(c)**, so authorizing §6 chose it; `0.31.1` follows and is already on `main`. No status moves and no public API is added, which is what made the choice a patch rather than a minor. Stated as a consequence, not as a separate answer — say so if that reading is wrong. |
 | 2. C2 — D16 | **Decided 2026-12-15** ("Yes. Authorized.") | **Option C**: the row is retired and the non-claim is stated. Executing it found that the claim was already being made — `docs/src/verification.md` said `check-public-api` asserts *"the public surface matches its recorded shape"*, and there is no recorded shape — so Option C was a correction to the book, not only a deletion from the register. The same table listed **19** of the **21** gates the aggregate runs. Both are repaired and recorded in `CHANGELOG.md`'s `0.31.1` entry. **The register holds 14 rows.** |
+| 4. H1-H3, the housekeeping programs | **Decided 2026-12-19** ("Authorized.") | **The split**, §8.2: `ROADMAP.md`'s status rides along with the `0.31.1` cut; the `CHANGELOG` restructure and the documentation audit are the next cycle's own scope, triggered on `0.31.1` being released, published and verified from the registry. Raised by the owner 2026-12-16; sizes measured the same day, not estimated. |
 
 ### 8.2 Raised by the owner 2026-12-16, scheduling not yet decided
 
@@ -450,5 +451,19 @@ current-facing documents, and the last four review rounds were all the same fail
 a document that no gate held to account. **So H3's real deliverable is a wider gate, not a sweep.**
 A sweep is the cheaper half and should not be mistaken for the whole.
 
-**Not scheduled here.** §8.1's table records decisions; this one records that the question is open,
-and the three options with their costs went to the owner on 2026-12-16.
+**Decided 2026-12-19 — the split** ("Authorized."), on the architect's recommendation of three
+options with their costs. **H1 rides along with the `0.31.1` cut; H2 and H3 are the next cycle's
+own scope.** The architect would not restructure a gated 4638-line file during a cut, and a
+finished door fix should not wait on a 15-page audit.
+
+**The triggers, since a carried item owes one.**
+
+| item | trigger | the condition that closes it |
+|---|---|---|
+| **H1** | **The `0.31.1` cut itself** — the same commit as the version bump, because the architect writes the status at a release anyway and a status written earlier would name an unreleased version | `ROADMAP.md`'s `Current status` names `0.31.1` and what it carried; the `Phases` table agrees with the tree, checked rather than assumed; `History` gains `0.31.1`'s line. **Not** the deeper reorganisation — that is H3's |
+| **H2** | **`0.31.1` released, published and verified from the registry** — not the cut, because `CHANGELOG.md` is read by `doc-currency`, `published-metadata` and D12's long-line count, and restructuring it while a release is in flight puts those gates on a moving file | A slice with proofs: the file restructured to keepachangelog 1.1.0, **every** gate that reads it proved to still fire by mutation, D12's count restated, and no release entry's content changed in meaning |
+| **H3** | **The same condition as H2**, and scoped as the next cycle's spine rather than as a task inside it | Named when that cycle is scoped. The architect's reading — that the deliverable is a wider gate with the sweep as its cheaper half — is recorded above and is the owner's to accept or reject when the scope is put to them |
+
+**What the split costs, stated so it is not forgotten:** the `CHANGELOG`'s bloat and any stale
+documentation live through one more release. That was the price of cutting `0.31.1` on the work
+that is already done, and the owner paid it knowingly.
