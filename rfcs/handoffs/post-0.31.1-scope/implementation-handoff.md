@@ -123,19 +123,106 @@ code says so above `stationary_report`. Exit statuses do not move in this slice;
 `docs/src/cli.md:261` currently reads *"It does not detect infeasibility as a status."* True, and
 misleading by omission once this ships. It must be rewritten in the same slice.
 
-## Slices 3-6
+## Slices 3-5 — closed. Recorded because a stale instruction costs a round
 
-Named here so the sequence is not guessed; each gets its own handoff when slice 2 is reviewed.
+**Last cycle this section told the dev team to add a `CHANGELOG.md` paragraph that the superseded
+no-bump cycle had required.** They declined it with `git log` evidence and said why, which was
+right — **a stale written instruction is not authority** — but the round paid for it. So this
+section is now the state, not the plan.
 
-3. **The archive anchor covers what users receive** — `rfcs/handoffs/release-0.31.1/cut-plan.md`
-   §9.1 holds the three measured digests and both candidate repairs.
-4. **The four authorized slices A-D** — `rfcs/handoffs/post-0.31.0-scope/implementation-handoff.md`,
-   unchanged and still accurate. **A is overdue**; its premise is now visible in the register,
-   whose 14 `Confirmed` cells read ``post-`0.31.1` `` while the gate keys on the newest scope
-   directory.
-5. **The C3 envelope RFC** — architect's, not the dev team's, and it returns to the owner for
-   authorization before any field is printed.
-6. **C3 itself** — one structured report, two renderers, every field gated.
+| slice | state | where |
+|---|---|---|
+| 3 — C2 | **closed** `0.32.0`. Documentation half shipped; the release-notes half split out as **C12**, deferred until the first cycle after `0.32.0` ships, because RFC 056 §0 forbids release machinery changing in the release that uses it | `post-0.31.1-scope` §3.8 |
+| 4 — C5-C8 | **closed** `0.32.0`, reviews 191, 192 and 193 — three rounds, all on C5's procedure and none on its code | `post-0.31.0-scope/implementation-handoff.md` |
+| 5 — the C3 RFC | **closed** `0.32.0`. Accepted 2026-12-20 | `rfcs/accepted/073-one-report-and-the-promise-in-the-book.md` |
+
+**Slice 6 was described here as *"one structured report, two renderers, every field gated"*. That
+is now wrong.** RFC 073 §7 was answered against the second renderer: **one report, one renderer, no
+new printed field.** §6 below is authoritative and this row is not.
+
+## Slice 6 — one report, rendered (RFC 073 §3)
+
+**Authorized 2026-12-20** (*"Yes. Accepted."*). Read
+`rfcs/accepted/073-one-report-and-the-promise-in-the-book.md` §2 and §3 before writing anything;
+§2's table is the field list and §3 is the mechanism. The RFC's own Status paragraph states what
+the authorization does **not** cover.
+
+### 6.1 What is authorized, exactly
+
+**One value carrying the eleven fields §2 enumerates, constructed once, handed to a renderer that
+produces today's bytes.** That is the whole slice.
+
+**What is not authorized**, and would be a No-Go on sight:
+
+- **No new printed field, no removed field, no reordered field, no reworded field.** §7's
+  irreversible option was declined. If the diff changes one byte of output, it is wrong.
+- **No `--format` flag, no JSON, no second renderer.** §4 is held by register row `D16` under an
+  `event:` condition. Building it now is building unwithdrawable surface nobody authorized.
+- **No change to any exit status**, and no change to the refusal path's stderr text.
+
+### 6.2 The three fields that are not what they look like
+
+§2 found these, and they are the reason this is a design slice rather than a mechanical one. **A
+report type that flattens them back into strings has done nothing.**
+
+| field | the trap |
+|---|---|
+| **8** — infeasibility evidence | not a `key = value` pair at all: an English sentence, printed or absent. Model it as an `Option`/`bool`, **never as a pre-formatted line** |
+| **11** — status | three facts in one line: the numeric code, the label (`solved` / `converged, but refused` / `not converged`), and **one to three** causes. Model the causes as a collection, not a joined string |
+| **1** and **6** — `step_scale`, `initial` | each carries a provenance clause sharing the line. Model value and origin separately |
+
+**The human renderer is where they get joined back together**, which is the point: the joining
+becomes one place that can be read, instead of eleven `writeln!` call sites.
+
+### 6.3 The acceptance condition, and how to prove it
+
+**Byte-for-byte identical output.** Not "equivalent", not "the tests still pass".
+
+The proof the architect will ask for, so produce it unprompted:
+
+1. **Capture before and after.** On the parent commit, run the door over at least one fixture per
+   outcome — **solved, not-converged, and a refusal** — redirecting stdout and stderr to separate
+   files. Repeat on the slice's commit. `diff` each pair: **0** lines, and say so with the real
+   exit status of `diff`, not a description of it.
+2. **Prove the capture would have caught a change.** Append a byte to one expected file and show
+   the same `diff` returns non-zero. **A comparison that has never failed is not evidence** — this
+   is the project's standing rule about detectors, and it applies to your own harness.
+3. **The existing fixtures.** `cargo test -p loeres-cli` unchanged, and say how many tests ran.
+
+### 6.4 Two tests the slice owes
+
+§8 names them, and they exist because §2 says these are the two a renderer gets wrong:
+
+- **Field 8's conditional line** — one test that it appears when the kernel sets the flag and one
+  that it is absent otherwise. `exit_statuses.rs` already has an infeasible fixture from slice 2.
+- **Field 11's three parts asserted separately** — the code, the label, and **each cause
+  individually**. Slice 1 established why: a group assertion proves nothing about its members, and
+  status `1` reaches three distinct cause combinations.
+
+### 6.5 The seam B3 is waiting on
+
+Architect review 191 §3 found the closed-pipe test's arms assert membership because the honest
+test — an injected writer that fails on command — is impossible while the print helpers write to
+`io::stdout()` directly. **If §3's renderer takes a `W: Write`, that seam opens.**
+
+**Open the seam; do not spend it.** Parameterizing the renderer is in scope because the report has
+to be handed to something. **Rewriting the C11 arms to use it is not this slice** — report that the
+seam is open and leave the arms alone, so the architect can review the seam before anything depends
+on it.
+
+### 6.6 Where the work is
+
+- `crates/loeres-cli/src/lib.rs` — `print_solved`, `print_settings`, and the report type.
+- `crates/loeres-cli/tests/exit_statuses.rs` — §6.4's two tests.
+- **Nothing under `crates/loeres`, `crates/loeres-backend-static` or `crates/loeres-device`**
+  (RFC 047 property F). `loeres-cluster` is not protected by F, but this slice has no reason to
+  touch it either.
+
+### 6.7 One welcome item, if that file is open anyway
+
+`exit_statuses.rs` still owes a sentence recording that C11's first arm depends on the door
+emitting nothing before `fs::read_to_string`. It has been owed since review 190 and is not worth a
+commit of its own.
 
 ## Standing requirements
 
