@@ -32,6 +32,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use loeres::{VectorAccess, error_code_to_str, refusal_vocabulary_case};
+use loeres_backend_std::DenseVector;
 
 use solve::{Outcome, Refusal, SecondClause, Solved};
 
@@ -92,7 +93,9 @@ fn solve_file(path: &Path) -> io::Result<i32> {
             print_refusal(&refusal)?;
             Ok(solve::exit_status_for_error(refusal.error))
         }
-        Outcome::Solved(solved) => print_solved(&problem, &config, *solved),
+        Outcome::Solved(solved) => {
+            print_solved(&problem, &config, *solved, &mut io::stdout().lock())
+        }
     }
 }
 
@@ -174,18 +177,149 @@ fn print_refusal(refusal: &Refusal) -> io::Result<()> {
     }
 }
 
-fn print_solved(problem: &read::Problem, config: &read::Config, solved: Solved) -> io::Result<i32> {
-    let converged = matches!(
-        solved.record.report.status(),
-        loeres::SolveStatus::Converged
-    );
-    let success = solve::reports_success(&solved.record, config.projection_tolerance);
-    print_settings(config, problem, solved.step_scale, solved.step_scale_origin)?;
-    let mut stdout = io::stdout().lock();
+/// `0.32.0` slice 6 / RFC 073 §2-§3: the door's entire printed surface on a
+/// solve, computed once and handed to a renderer -- instead of eleven
+/// `writeln!` call sites each deciding their own wording, which is how C1
+/// happened at one field's scale. Byte-for-byte identical output is the
+/// acceptance condition (RFC 073 §6.3); this type changes nothing about
+/// what is printed, only where the values live before they are.
+///
+/// Three of the eleven fields are not plain `key = value` pairs (RFC 073
+/// §6.2), and are not flattened to strings here: `infeasibility_evidence`
+/// is a sentence or nothing, not a pre-formatted line; `status` keeps its
+/// code, label and causes apart instead of joining them early; `step_scale`
+/// and `initial` each keep their provenance clause as a separate value
+/// sharing the field, not baked into one string.
+struct Report {
+    step_scale: f64,
+    step_scale_origin: &'static str,
+    max_iterations: u32,
+    tolerance: f64,
+    projection_max_sweeps: u32,
+    projection_tolerance: f64,
+    initial: Vec<f64>,
+    initial_is_default: bool,
+    max_constraint_violation: f64,
+    infeasibility_evidence: bool,
+    x: DenseVector<f64>,
+    iterations_executed: u32,
+    status: Status,
+}
+
+/// Field 11: three facts in one printed line, kept apart (RFC 073 §6.2) so
+/// a renderer can read the numeric code, the label and each cause
+/// individually instead of parsing a joined string back apart.
+struct Status {
+    code: i32,
+    label: StatusLabel,
+    /// Between one and three entries when `label` is not `Solved`; always
+    /// empty when it is -- attributing a cause that did not happen leaves a
+    /// stranger raising the wrong one (architect review 152 §3, N1).
+    causes: Vec<String>,
+}
+
+#[derive(Clone, Copy)]
+enum StatusLabel {
+    Solved,
+    ConvergedButRefused,
+    NotConverged,
+}
+
+impl StatusLabel {
+    fn as_str(self) -> &'static str {
+        match self {
+            StatusLabel::Solved => "solved",
+            StatusLabel::ConvergedButRefused => "converged, but refused",
+            StatusLabel::NotConverged => "not converged",
+        }
+    }
+}
+
+impl Report {
+    fn new(problem: &read::Problem, config: &read::Config, solved: Solved) -> Self {
+        let converged = matches!(
+            solved.record.report.status(),
+            loeres::SolveStatus::Converged
+        );
+        let success = solve::reports_success(&solved.record, config.projection_tolerance);
+        let iterations_executed = solved.record.report.iterations_executed();
+        let status = if success {
+            Status {
+                code: solve::EXIT_SOLVED,
+                label: StatusLabel::Solved,
+                causes: Vec::new(),
+            }
+        } else {
+            // A1.2 requires both numbers to be printed, but status `1` can
+            // be reached three distinct ways and each names a different
+            // pair of keys -- attributing it to a cause that did not
+            // happen leaves a stranger raising the wrong one (architect
+            // review 152 §3, N1).
+            let mut causes = Vec::new();
+            if !converged {
+                causes.push(format!(
+                    "the outer loop did not stabilize within `[config].max_iterations` = {} \
+                     and `[config].tolerance` = {} ({iterations_executed} iteration(s) \
+                     executed)",
+                    config.max_iterations,
+                    render_f64_by_magnitude(config.tolerance),
+                ));
+            }
+            if solved.record.projection_cap_hits > 0 {
+                causes.push(format!(
+                    "`[config].projection_max_sweeps` = {} was reached on {} projection \
+                     step(s)",
+                    config.projection_max_sweeps, solved.record.projection_cap_hits
+                ));
+            }
+            if solved.record.max_constraint_violation > config.projection_tolerance {
+                causes.push(format!(
+                    "the terminal violation {} exceeds `[config].projection_tolerance` = {}",
+                    render_f64_by_magnitude(solved.record.max_constraint_violation),
+                    render_f64_by_magnitude(config.projection_tolerance)
+                ));
+            }
+            let label = if converged {
+                StatusLabel::ConvergedButRefused
+            } else {
+                StatusLabel::NotConverged
+            };
+            Status {
+                code: solve::EXIT_NOT_CONVERGED,
+                label,
+                causes,
+            }
+        };
+        Report {
+            step_scale: solved.step_scale,
+            step_scale_origin: solved.step_scale_origin,
+            max_iterations: config.max_iterations,
+            tolerance: config.tolerance,
+            projection_max_sweeps: config.projection_max_sweeps,
+            projection_tolerance: config.projection_tolerance,
+            initial: problem.initial.clone(),
+            initial_is_default: problem.initial_is_default,
+            max_constraint_violation: solved.record.max_constraint_violation,
+            infeasibility_evidence: solved.record.infeasibility_evidence,
+            x: solved.x,
+            iterations_executed,
+            status,
+        }
+    }
+}
+
+fn print_solved<W: Write>(
+    problem: &read::Problem,
+    config: &read::Config,
+    solved: Solved,
+    out: &mut W,
+) -> io::Result<i32> {
+    let report = Report::new(problem, config, solved);
+    print_settings(&report, out)?;
     writeln!(
-        stdout,
+        out,
         "max_constraint_violation = {}",
-        render_f64_by_magnitude(solved.record.max_constraint_violation)
+        render_f64_by_magnitude(report.max_constraint_violation)
     )?;
     // RFC 034 Amendment 2 / `0.32.0` slice 2: `infeasibility_evidence` is a
     // heuristic, wrong in both directions (`ConstrainedSolveRecord`'s own
@@ -193,93 +327,65 @@ fn print_solved(problem: &read::Problem, config: &read::Config, solved: Solved) 
     // no `Infeasible` variant, by design, and this does not add one. Set
     // means evidence; unset means nothing, so the line is printed only
     // when set, never as its own negation.
-    if solved.record.infeasibility_evidence {
+    if report.infeasibility_evidence {
         writeln!(
-            stdout,
+            out,
             "evidence of infeasibility: a heuristic sign, not a proof, that this problem may \
              have no feasible point"
         )?;
     }
-    writeln!(stdout, "x = {}", render(&solved.x))?;
-    writeln!(
-        stdout,
-        "iterations_executed = {}",
-        solved.record.report.iterations_executed()
-    )?;
-    if success {
-        writeln!(stdout, "status = 0 (solved)")?;
-        Ok(solve::EXIT_SOLVED)
-    } else {
-        // A1.2 requires both numbers to be printed, but status `1` can be
-        // reached three distinct ways and each names a different pair of
-        // keys -- attributing it to a cause that did not happen leaves a
-        // stranger raising the wrong one (architect review 152 §3, N1).
-        let mut causes = Vec::new();
-        if !converged {
-            causes.push(format!(
-                "the outer loop did not stabilize within `[config].max_iterations` = {} and \
-                 `[config].tolerance` = {} ({} iteration(s) executed)",
-                config.max_iterations,
-                render_f64_by_magnitude(config.tolerance),
-                solved.record.report.iterations_executed()
-            ));
+    writeln!(out, "x = {}", render(&report.x))?;
+    writeln!(out, "iterations_executed = {}", report.iterations_executed)?;
+    match report.status.label {
+        StatusLabel::Solved => {
+            writeln!(
+                out,
+                "status = {} ({})",
+                report.status.code,
+                report.status.label.as_str()
+            )?;
         }
-        if solved.record.projection_cap_hits > 0 {
-            causes.push(format!(
-                "`[config].projection_max_sweeps` = {} was reached on {} projection step(s)",
-                config.projection_max_sweeps, solved.record.projection_cap_hits
-            ));
+        StatusLabel::ConvergedButRefused | StatusLabel::NotConverged => {
+            writeln!(
+                out,
+                "status = {} ({}): {}",
+                report.status.code,
+                report.status.label.as_str(),
+                report.status.causes.join("; ")
+            )?;
         }
-        if solved.record.max_constraint_violation > config.projection_tolerance {
-            causes.push(format!(
-                "the terminal violation {} exceeds `[config].projection_tolerance` = {}",
-                render_f64_by_magnitude(solved.record.max_constraint_violation),
-                render_f64_by_magnitude(config.projection_tolerance)
-            ));
-        }
-        let label = if converged {
-            "converged, but refused"
-        } else {
-            "not converged"
-        };
-        writeln!(stdout, "status = 1 ({label}): {}", causes.join("; "))?;
-        Ok(solve::EXIT_NOT_CONVERGED)
     }
+    Ok(report.status.code)
 }
 
-fn print_settings(
-    config: &read::Config,
-    problem: &read::Problem,
-    step_scale: f64,
-    step_scale_origin: &str,
-) -> io::Result<()> {
-    let mut stdout = io::stdout().lock();
+fn print_settings<W: Write>(report: &Report, out: &mut W) -> io::Result<()> {
     writeln!(
-        stdout,
-        "step_scale = {} (from {step_scale_origin})",
-        render_f64_by_magnitude(step_scale)
+        out,
+        "step_scale = {} (from {})",
+        render_f64_by_magnitude(report.step_scale),
+        report.step_scale_origin
     )?;
-    writeln!(stdout, "max_iterations = {}", config.max_iterations)?;
+    writeln!(out, "max_iterations = {}", report.max_iterations)?;
     writeln!(
-        stdout,
+        out,
         "tolerance = {}",
-        render_f64_by_magnitude(config.tolerance)
+        render_f64_by_magnitude(report.tolerance)
     )?;
     writeln!(
-        stdout,
+        out,
         "projection_max_sweeps = {}",
-        config.projection_max_sweeps
+        report.projection_max_sweeps
     )?;
     writeln!(
-        stdout,
+        out,
         "projection_tolerance = {}",
-        render_f64_by_magnitude(config.projection_tolerance)
+        render_f64_by_magnitude(report.projection_tolerance)
     )?;
     writeln!(
-        stdout,
+        out,
         "initial = {} (from {})",
-        render_slice(&problem.initial),
-        if problem.initial_is_default {
+        render_slice(&report.initial),
+        if report.initial_is_default {
             "the default: clamp(0, lower, upper)"
         } else {
             "the file's `[problem].initial`"

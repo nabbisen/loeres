@@ -143,6 +143,77 @@ fn status_1_exhausted_iteration_budget_is_not_converged() {
     assert!(!status_line.contains("was reached on"), "{stdout}");
 }
 
+/// `0.32.0` slice 6 / RFC 073 §6.4's second test: field 11 packs a code, a
+/// label and a `; `-joined list of between one and three causes into one
+/// line, and a group assertion ("the line contains these substrings")
+/// proves nothing about which cause sits where, or whether a cause snuck in
+/// or went missing -- the same reason architect review 152 §3 (N1) gave for
+/// naming a specific cause rather than any. This fixture is the A1.2
+/// fixture above with `max_iterations` cut from `5000` to `5`, so the outer
+/// loop fails to stabilize *and* still hits the sweep cap once early on --
+/// two of the three causes at once, named and split apart below rather than
+/// matched as substrings of the combined line.
+#[test]
+fn status_1_reaches_two_causes_each_asserted_individually() {
+    let path = write_problem(
+        "status-1-two-causes",
+        r#"
+        [problem]
+        lower = [-10.0, -10.0]
+        upper = [10.0, 10.0]
+        quadratic_diag = [1.0, 1.0]
+        center = [0.5, 5.0]
+        constraint_matrix = [1.0, 0.0, 1.0, -0.001]
+        constraint_rhs = [0.0, -0.001]
+
+        [config]
+        max_iterations = 5
+        tolerance = 1e-9
+        step_scale = 0.05
+        projection_max_sweeps = 305
+        projection_tolerance = 1e-9
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(1));
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let status_line = stdout
+        .lines()
+        .find(|line| line.starts_with("status ="))
+        .expect("the status line must be printed");
+    let rest = status_line
+        .strip_prefix("status = ")
+        .expect("the line itself was matched on this prefix");
+    let (code, rest) = rest
+        .split_once(" (")
+        .expect("the code and the label share one line");
+    let (label, causes_joined) = rest
+        .split_once("): ")
+        .expect("the label and the cause list share one line");
+    let causes: Vec<&str> = causes_joined.split("; ").collect();
+
+    // The code and the label, apart from the causes and from each other.
+    assert_eq!(code, "1", "{status_line}");
+    assert_eq!(label, "not converged", "{status_line}");
+
+    // Each cause on its own, not a substring check against the joined
+    // line: the exact count and the exact text of both, in the order the
+    // report builds them (the exhausted budget first, the sweep cap
+    // second).
+    assert_eq!(causes.len(), 2, "{causes:?}");
+    assert_eq!(
+        causes[0],
+        "the outer loop did not stabilize within `[config].max_iterations` = 5 and \
+         `[config].tolerance` = 1e-9 (5 iteration(s) executed)"
+    );
+    assert_eq!(
+        causes[1],
+        "`[config].projection_max_sweeps` = 305 was reached on 1 projection step(s)"
+    );
+}
+
 #[test]
 fn status_2_usage_is_claps_own() {
     // No FILE argument at all: a usage error before any file is read.
@@ -1389,8 +1460,22 @@ fn rfc034_amendment2_a_solved_run_prints_no_infeasibility_line() {
 // there at 54 of 60) -- unlike `head`, which buffers through libc stdio and
 // sometimes reads the whole output before closing at all (measured: only
 // roughly a fifth of 200 trials). Both arms therefore assert only
-// membership in the documented set; a writer that fails on command, rather
-// than a pipe that might not have broken yet, is the real fix (slice 6).
+// membership in the documented set.
+//
+// The `false` arm also depends on `solve_file` emitting nothing to stdout
+// before its own `fs::read_to_string` call -- that read is the first thing
+// it does, so the read end is still closed when the first write happens to
+// be attempted. A future change that printed a banner or progress line
+// ahead of the read would move that first write earlier than this arm's
+// own close, and the arm would start asserting a different race than the
+// one its comment describes (owed since architect review 190).
+//
+// `0.32.0` slice 6 opened the seam this arm was waiting on: `print_solved`
+// now takes a `W: Write` instead of locking `io::stdout()` itself, so an
+// injected writer that fails on command is possible without a real pipe.
+// Rewriting these two arms to use it is deliberately not this slice (RFC
+// 073 §6.5 / the handoff §6.5): opening the seam and spending it are kept
+// separate so the seam itself gets reviewed before anything depends on it.
 fn c11_closed_pipe_exit_code(read_one_byte_first: bool) -> i32 {
     use std::io::Read;
     use std::process::Stdio;
@@ -1425,7 +1510,10 @@ fn c11_closing_the_pipe_before_any_write_exits_inside_the_documented_set() {
     // (measured directly, not inferred), because the ordering this arm
     // relies on is a race between the parent closing its read end and the
     // child's `exec`/parse/solve, not a guarantee. Membership only, like
-    // the arm below, until slice 6's injected writer replaces both arms.
+    // the arm below. `0.32.0` slice 6 opened the `W: Write` seam this arm
+    // is waiting on but deliberately left both arms as membership-only
+    // (RFC 073 §6.5): replacing them with an injected writer is a later
+    // round's work, reviewed on its own.
     for _ in 0..10 {
         let code = c11_closed_pipe_exit_code(false);
         assert!(
