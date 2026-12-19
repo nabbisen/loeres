@@ -327,6 +327,44 @@ lockfiles with all eight commands run literally and a non-version-line filter re
 `cargo xtask check` real exit `0`; pushed; `published-identity` green on its **first** firing where
 `newest_published_version` reads `0.31.1`.
 
+### 9.2 Retraction — 2026-12-19, §9.1's central claim was wrong
+
+**§9.1 below is retracted in its conclusion and kept for the record.** Its *measurements* hold; its
+*interpretation* does not. The error was mine and it is the one this project has paid for most
+often: **I stated what a reference instructs without reading which artifact it names.**
+
+**What §9.1 claimed.** That RFC 028's consumer instruction is falsified, because the only archive a
+consumer can download is GitHub's prefixed source tarball while the recorded anchor is the
+no-prefix form.
+
+**What the tree says.** Read at `a6fb271`:
+
+- `xtask/src/checks/release_gate/package.rs:180-189` runs
+  `git archive --format=tar.gz --output=…/loeres-v<version>.tar.gz <revision>` — **no `--prefix`**
+  — and `:197` takes the uncompressed digest of that exact file. The anchor is the no-prefix form
+  of the archive the gate itself produced.
+- The release notes the gate writes (`:661-672`) give the reproduction command
+  `git archive --format=tar <version> | sha256sum`, which is also no-prefix, **and state in bold
+  that "GitHub's own 'Source code (zip)' and 'Source code (tar.gz)' downloads on this page are not
+  that identity."**
+- `docs/src/verification.md:229` names **`loeres-vX.Y.Z.tar.gz`** — the gate's own artifact, not
+  GitHub's, which is served from `…/tarball/<tag>` under a different name entirely.
+
+**So the chain is internally consistent and the anchor is reproducible by the published command.**
+The two digests §9.1 measured are both real; what was false was the claim that the project tells
+anyone to compare them. **It tells readers the opposite, in bold, on every release page.**
+
+**What is actually wrong, and it is much smaller.** `docs/src/verification.md:229` says *"To verify
+a download or a rebuild…"*. **The rebuild half is sound.** The download half names a file that is
+distributed nowhere: `loeres-v<version>.tar.gz` is built into the untracked evidence bundle, and
+every release carries **`assets: 0`** (measured for `0.31.1`). A reader following that sentence
+looks for a file that does not exist.
+
+**Consequence for the scope.** C2 in `rfcs/handoffs/post-0.31.1-scope/scope-and-decision-points.md`
+is restated there under §3.2a. Its property-**C** mapping was also wrong: the anchor does cover what
+a reader can reproduce, so nothing about *"covers what users receive, not only what this project
+archives"* was being violated.
+
 ### 9.1 One finding, measured during §4 step 5 and not caused by this cut
 
 **The recorded RFC 028 anchor does not match the archive a consumer can download.** Measured

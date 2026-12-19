@@ -111,8 +111,9 @@ stated last here for that reason.
 
 1. **RFC 047's properties A-G.** Two are unmet and both are named by the properties' own words. C1
    lands on **B**, whose list includes *"the printed output"*. C2 lands on **C**, which says the
-   identity anchor *"covers what users receive, not only what this project archives"* — which is
-   the defect in one line.
+   identity anchor *"covers what users receive, not only what this project archives."* **That
+   mapping was retracted on 2026-12-19** (§3.2a): the anchor does cover what a reader can
+   reproduce, and C2 is a documentation defect, not a property-**C** breach.
 2. **The phases.** Nothing scheduled; both deferred phases remain event-gated (D1, D2, D3) and are
    re-read in §7.
 3. **The register.** 14 rows, every closure check run (§7). **No trigger fires this cycle** —
@@ -159,7 +160,46 @@ defaults table following it. Both are gate-asserted, so the gate moves with it.
 **Reach.** Every run, solved and non-converged alike — not only the runs where a person made a
 mistake. Under Consequence 1 that is the widest surface open.
 
-### 3.2 C2 — the identity anchor does not cover what users receive (H4)
+### 3.2 C2 — struck. The claim was wrong; see §3.2a and the retraction at
+`rfcs/handoffs/release-0.31.1/cut-plan.md` §9.2.
+
+### 3.2a C2 — the book tells a reader to verify a download that does not exist
+
+**Restated 2026-12-19 after the original was retracted.** The retraction is at
+`rfcs/handoffs/release-0.31.1/cut-plan.md` §9.2 and names its cause: **the architect stated what
+RFC 028's instruction requires without reading which artifact it names.** The measurements were
+sound; the conclusion was not.
+
+**What is true.** `xtask/src/checks/release_gate/package.rs:180-189` builds the archive with
+**no `--prefix`**, the anchor is the uncompressed digest of that exact file, and the release notes
+publish the matching command `git archive --format=tar <version> | sha256sum` **while stating in
+bold that GitHub's own source downloads are not that identity**. Reproduction works, and property
+**C** is not violated: the anchor covers what a reader can reproduce.
+
+**What is wrong.** `docs/src/verification.md:229` reads *"To verify a download or a rebuild, run
+`gzip -dc loeres-vX.Y.Z.tar.gz | sha256sum`…"*. **The rebuild half is served by the notes'
+command. The download half names a file distributed nowhere** — `loeres-v<version>.tar.gz` is the
+gate's own artifact inside the untracked evidence bundle, and `0.31.1`'s release page carries
+**`assets: 0`**, measured. A reader following the book hunts for a file that was never published.
+
+**And P1 makes it a question rather than a typo.** RFC 028 §61-62 gives the compressed **archive
+SHA-256** a stated purpose: *"integrity of this build's bytes, for verifying a download of this
+exact file."* **Nobody can download that file**, so the digest is recorded every release and serves
+no reachable purpose. Under P1 — *remove what is unused rather than disclaim it* — that is dead
+weight with a sentence defending it, which is Consequence 2 in miniature.
+
+**So the repair is one of two, and the choice is the owner's** because it decides whether this
+project distributes a source asset at all:
+
+| | what it does | what it costs |
+| --- | --- | --- |
+| **(a) distribute the archive** | attach `loeres-v<version>.tar.gz` to the release page, making the download half true and giving the archive digest the purpose RFC 028 wrote for it | a `release` workflow change, an asset hosted per release, and a new distribution surface this project has never had — P1 is against new surface, and it cannot be withdrawn quietly once readers rely on it |
+| **(b) say there is no download** | reword `:229` to cover rebuild only, state that no source asset ships, and point at the notes' `git archive` command | one paragraph, no new surface — but it leaves the archive SHA-256 recorded with no reachable use, so P1 then asks whether that digest should stop being published |
+
+**The architect recommends (b)**, with the archive-digest question answered in the same slice rather
+than left: either the digest keeps a stated use a reader can reach, or it stops being advertised to
+readers while remaining in the evidence bundle, where it does verify the bundle's own file.
+
 
 Property **C** in its own words. Measured at the `0.31.1` cut and recorded with its three digests
 at `rfcs/handoffs/release-0.31.1/cut-plan.md` §9.1: the recorded anchor is the **no-prefix** form,
@@ -291,7 +331,7 @@ published and verified — **which it now is**.
 | --- | --- | --- | --- |
 | **C4a** | a user whose problem has no solution, told only that the loop *"did not stabilize"* while the answer sits in a struct the door is holding | mechanism (c), the one RFC 072 proved; no new surface, property F untouched; and it removes a line that misleads by omission | **1** |
 | **C1** | every run, solved and failed, and the book's own first example | the project wrote the right rule down and does not follow it — P4 exactly | **2** |
-| **C2** | the reader who verifies a download with nothing else | property C's own words; a sentence is not a fix | **3** |
+| **C2** | the reader who follows the book to a file that was never published | **not** property C — see §3.2a; a documentation defect, plus a digest P1 says must find a use or stop being advertised | **3** |
 | **C5-C8** | maintainer-facing, except slice B's RFC-000 compliance | authorized; A is overdue, the rest are small | **4** |
 | **C9/C10** | a reader of the changelog and the book | triggered by the owner; C10's deliverable should be a gate | **5** |
 | **C3** | script authors, who are a real audience, and the only one whose deferral has no trigger | adds unwithdrawable surface to a door narrowed on purpose; needs one report rendered twice, so an RFC first | **6** |
@@ -398,7 +438,7 @@ dropped is the claim that it needed a separate cycle.
 | --- | --- | --- |
 | 1 | **C1** — one number-rendering rule for the whole door | the renderer must hold one rule before a second renderer is derived from it |
 | 2 | **C4a** — the door passes on the kernel's infeasibility evidence | the last accepted outcome the door discards; completes the field set C3 must cover |
-| 3 | **C2** — the archive anchor covers what users receive | independent of the renderer; property **C** |
+| 3 | **C2** — the book stops naming a download that does not exist, and the archive digest finds a use or stops being advertised | independent of the renderer; §3.2a, and §8 decision 4 is the owner's |
 | 4 | **C5-C8** — the four authorized slices | independent; A is overdue |
 | 4b | **C11** — the door survives a closed pipe and exits inside its documented set | §3.7; its trigger is *before slice 5*, because slice 6's primary consumer closes pipes |
 | 5 | **C3 RFC** — the envelope: version field, field set, stability promise | written against a renderer that now has one number rule and no discarded outcome |

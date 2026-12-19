@@ -464,7 +464,12 @@ finished door fix should not wait on a 15-page audit.
 | **H2** | **`0.31.1` released, published and verified from the registry** — not the cut, because `CHANGELOG.md` is read by `doc-currency`, `published-metadata` and D12's long-line count, and restructuring it while a release is in flight puts those gates on a moving file | A slice with proofs: the file restructured to keepachangelog 1.1.0, **every** gate that reads it proved to still fire by mutation, D12's count restated, and no release entry's content changed in meaning |
 | **H3** | **The same condition as H2**, and scoped as the next cycle's spine rather than as a task inside it | Named when that cycle is scoped. The architect's reading — that the deliverable is a wider gate with the sweep as its cheaper half — is recorded above and is the owner's to accept or reject when the scope is put to them |
 
-**H4 — added 2026-12-19, found while executing the `0.31.1` cut.** Not housekeeping: a defect, and
+**H4 — added 2026-12-19, found while executing the `0.31.1` cut. Its central claim was
+retracted the same day**, at `rfcs/handoffs/release-0.31.1/cut-plan.md` §9.2, and restated as
+C2 at `rfcs/handoffs/post-0.31.1-scope/scope-and-decision-points.md` §3.2a. **Read those before
+the paragraph below**, which overstates the defect: the anchor is reproducible by the command
+the release notes publish, and those notes say in bold that GitHub's own downloads are not
+that identity. Not housekeeping: a defect, and
 the only one of these four a stranger meets by following the book. **The recorded RFC 028 archive
 anchor does not match the archive a consumer can download.** The recorded value is
 `git archive --format=tar <tag>` with **no prefix**; the release page carries no asset of this
