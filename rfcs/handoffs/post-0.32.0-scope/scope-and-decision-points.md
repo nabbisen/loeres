@@ -64,7 +64,33 @@ exactly this failure — a register that attests to a cycle on nobody's measurem
 rows as re-confirmed without running their checks would be that same defect, committed by the
 person who reviewed it.
 
-## 4. One finding from running §1
+## 4. A second finding — the identity gate does not print the identity
+
+`published-identity --against-registry` reports, per crate:
+
+> `loeres: registry cksum matches recorded package digest, yanked=false`
+
+**It never names the version.** Measured on `0.32.0`'s own post-release CI run (`50554711568`):
+`grep -oE '0\.3[0-9]\.[0-9]+'` over the whole 56 KB job log returns **nothing**, while the six
+match lines are all present. The same is true of the local run.
+
+**So the log cannot answer the one question the gate exists to answer.** A reader seeing six
+matches cannot tell whether the digests compared were `0.32.0`'s or the previous release's, and
+this run is precisely the case where that distinction matters: it is the first firing in which
+`newest_published_version` reads `0.32.0`.
+
+**What this does and does not put in doubt.** `0.32.0`'s publication *is* verified — the six
+`index.crates.io` `cksum` values were fetched directly and compared against the six package digests
+recorded in `CHANGELOG.md`'s `0.32.0` block, six for six, `yanked=false` on all six. **That is an
+independent measurement and it stands.** What does not stand is reading the workflow's own log as
+evidence of *which* version it checked; the architect asserted that from the mechanism and the log
+does not carry it.
+
+**Candidate for this cycle:** the line names the version. One field, in the gate whose subject is
+identity.
+
+## 5. One finding from running §1
+
 
 **The register's closure-check column cannot be read mechanically.** Several cells contain shell
 pipelines, and their `|` characters are indistinguishable from the table's own delimiters — so
