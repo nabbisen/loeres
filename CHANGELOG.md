@@ -11,9 +11,31 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.32.0] — unreleased — One report, and the promises the book stopped making
+## [0.32.1] — unreleased
 
 **Release status:** unreleased
+
+## [0.32.0] — 2026-12-20 — One report, and the promises the book stopped making
+
+**Release status:** released (tagged 2026-12-20, distributed 2026-12-20); published to crates.io
+
+**Published artifact identity.** RFC 066 S1. Two SHA-256 digests per published crate, measured
+on 2026-12-20 from a detached worktree at this tag, packaged with cargo 1.100.1: the package
+digest (the `.crate` file a `cargo install` or registry download receives) and the content digest
+(the manifest of `sha256  path` lines over every extracted file, sorted bytewise by path, with
+the `<name>-<version>/` root prefix stripped). Each package digest below was also compared,
+before this block was written, against the sparse index's own `cksum` for the version it names —
+six comparisons, six matches, `yanked=false` on all six. A reader verifies these against a
+downloaded `.crate` with no clone and no tag, as `docs/src/verification.md` documents.
+
+| crate | package SHA-256 | content SHA-256 |
+| --- | --- | --- |
+| `loeres` | `2ce16b8d418e710119c0e8939a412eadce8a00bf2571f44b6cee57b69e2e5162` | `a90c6a588fd332d4e679854665eefe44f81fe48217744ed3c6a08f496844e2f2` |
+| `loeres-backend-static` | `2fa3c6c8c3b01c3891de70b801b2fc43403469d4803a3a1cee123e68eb057be1` | `2ae23b136b30aa27eb68f80934805534d77f8649692c0dcb5fda09cd4405ffa7` |
+| `loeres-backend-std` | `68c9c331f11d592e8cf26644288e7f782758fc73672dcca6bf3d894fee074fc6` | `81266808168f9337d5b48169bfb176d142a8eae149688b21b83c95498db3d5b9` |
+| `loeres-device` | `4667b6d6ed88cb0c846b0acfab1b15e7120643ef1ddf7df50fef32687bbdc29b` | `a2787e0ef14db62a15aa9873cb165df60d1905a427368ece3557c4d55e8f6d52` |
+| `loeres-cluster` | `9e22ed97966d7a1b9c117ec89bd9afb359dfd281dbde432020f5c628d2419519` | `5508ca1ed8b31942f68d6083e48087f1473c4c7821449eada17760efa5eed545` |
+| `loeres-cli` | `73a2189f066de7d5c29954bb844b4e2e234cf4f72d4ff46a53b0201a172a7d6f` | `f59c3389f4cae441081a71dcdf7c9d667505aa72c73091ee01a085c70bb871e2` |
 
 **This door printed numbers seven different ways and promised an output format that was never
 planned.** Both are fixed, and the second is the more important: `docs/src/cli.md` said *"There is
