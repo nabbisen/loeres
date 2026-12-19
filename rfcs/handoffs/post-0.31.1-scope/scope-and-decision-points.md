@@ -3,6 +3,37 @@
 **Architect, 2026-12-19.** Prepared at `00d69c5`, with `0.31.1` released, published and verified
 from the registry.
 
+## 0.1 Correction — 2026-12-19, after the owner asked for `0.32` a third time
+
+**§3.4 was wrong in two ways, and both were found by measuring rather than re-reading.** It is
+struck and replaced by §3.4a. The original text said *"Numerical work inside `loeres-cluster`, so
+property F applies"* and treated infeasibility-as-a-status as open work.
+
+**Error 1 — the wrong crate.** Property **F** names `loeres`, `loeres-backend-static` and
+`loeres-device`. **`loeres-cluster` is not among them.** The sentence cited a convention whose scope
+I had not re-read, which is the error this project has now paid for often enough to have a rule
+about. Property F *is* engaged by a status change — `SolveStatus` is at
+`crates/loeres/src/solver.rs:37`, inside the first crate F protects — but the reason given was not
+that one.
+
+**Error 2 — the decision was already made, and the mechanism already exists.** Measured at
+`crates/loeres-cluster/src/solve/constrained.rs`:
+
+- RFC 034 Amendment 2 settled it, and the code says so in the doc comment above
+  `stationary_report`: *"the status is **never** `Infeasible` — there is no such status — and it
+  does not depend on the evidence below."* Scoping it as open work would have reopened a decision
+  the project made in `0.22.0` **with its reasons recorded**.
+- The kernel already computes the five-condition discriminant of RFC 034 §0.1.2 in
+  `has_infeasibility_evidence` and publishes the result as `pub infeasibility_evidence: bool` on
+  `ConstrainedSolveRecord`.
+- **The door is already holding that field.** `crates/loeres-cli/src/solve.rs:380` reads
+  `pub record: ConstrainedSolveRecord<f64>`, and `crates/loeres-cli/src/lib.rs:162` prints
+  `max_constraint_violation` from that very record.
+- **`crates/loeres-cli/src/` mentions `infeasib` exactly zero times.**
+
+So the candidate is not *"add a status"*. It is **C4a** below, and it is the strongest item in this
+document.
+
 ## 0. The naming, corrected before anything else
 
 **The owner has asked twice for `0.32` to be scoped, and the measurement has twice answered
@@ -96,22 +127,67 @@ matches neither form today, which is a separate question and stays separate.
 against the registry. It reaches exactly the reader RFC 028 was written for, in the release whose
 own theme was *"what you can verify with nothing but a download."*
 
-### 3.3 C3 — there is no machine-readable output
+### 3.3 C3 — there is no machine-readable output, and "yet" is a promise with no trigger
 
 `docs/src/cli.md` §6: *"It prints one format, this one. There is no machine-readable output yet."*
-A script author parses prose, and `0.31.1` just changed that prose in eighteen places — which is
-precisely the fragility the disclaimer admits and does not remove (Consequence 2).
+A script author parses prose, and `0.31.1` changed that prose in eighteen places — which is exactly
+the fragility the sentence admits and does not remove.
 
-**But it adds public surface**, which forces a minor and reopens a door `0.29.0` deliberately
-narrowed. It is the largest candidate here and the only one whose shape is not yet decided.
+**Read against the owner's own rule on deferrals, the word to look at is `yet`.** The standing
+instruction is that everything deferred *"should be controlled with relation to the schedule —
+when, what trigger or what condition"*. Every deferral this project carries obeys that, in a
+register with fourteen rows and a gate. **`yet` is a deferral with no row, no trigger and no
+condition, sitting in the document users actually read.** That is the one place the rule is not
+being kept, and it is the place with the most reach.
 
-### 3.4 C4 — infeasibility is not a status
+**What P4 asks before any flag is written.** The door would then have two print paths over the same
+facts — which is what C1 *is*, measured and still unrepaired. The right mechanism is **one
+structured report that the door renders two ways**, not a second renderer bolted beside the first.
+That is a design question, so this candidate's first deliverable is an RFC, not code.
 
-Property **D**. An infeasible polyhedron returns status `1` with a violation that does not shrink;
-the chapter says so, and the status line names the violation and both caps, so the reader is not
-misled — but *"not converged"* and *"no point satisfies these constraints"* are different answers
-and the door gives one for both. **Numerical work inside `loeres-cluster`, so property F applies**
-and the slice is not small.
+**What P1 asks.** Published output shape cannot be withdrawn. `0.29.0` narrowed this door on
+purpose, and D2 records that the only remaining Phase VI shape *"adds public surface to a door
+`0.29.0` deliberately narrowed"*. A JSON envelope is a compatibility obligation for every release
+after it, and P3 adds that it is unversionable without a version field decided up front.
+
+**This is the only candidate in this document that makes the cycle a minor.**
+
+### 3.4 C4 — struck. See §0.1 and §3.4a.
+
+### 3.4a C4a — the kernel says "this looks infeasible" and the door does not pass it on
+
+Property **D**. **Measured 2026-12-19 through the real door**, by building the CLI with one
+`eprintln!` added beside the existing `max_constraint_violation` line, in a detached worktree that
+was removed afterwards — not by a hand-built kernel call, and not by reading the code:
+
+```text
+max_constraint_violation = 2e0
+SCRATCH-MEASUREMENT infeasibility_evidence=true
+status = 1 (not converged): the outer loop did not stabilize within ...
+```
+
+The file is `.git-exclude/door-probe/files/g-infeasible.toml`, a two-variable box with
+`x0 + x1 <= -1` and `-x0 - x1 <= -1` — a system with no solution. **The kernel decided there is
+evidence of infeasibility, handed it to the door on the same struct the door prints from, and the
+door said nothing about it.** Across the whole probe corpus, four files reach a solve and the flag
+is set on exactly one: the infeasible one.
+
+**This is RFC 072's mechanism (c), again, on the one remaining outcome it did not cover.** RFC 072
+took eighteen refusals that printed a bare code and made each name the class the kernel had already
+decided. This takes the one *accepted* outcome where the kernel decides something the door discards.
+No new status, no new public surface, no change to `loeres`, **property F untouched**, and the
+plumbing is already there.
+
+**The honest sentence is one-directional, and that is the design.** RFC 034's own doc comment says
+the discriminant *"misses most weakly infeasible systems"*. So set means evidence; unset means
+nothing. The printed wording must carry that asymmetry — *evidence of infeasibility*, never
+*infeasible* — which is precisely what Amendment 2 decided and what a status variant could not
+have expressed.
+
+**And it falsifies a current line in the book.** `docs/src/cli.md:261` reads *"It does not detect
+infeasibility as a status."* True as written, and it misleads by omission: the project **does**
+detect evidence, and has since `0.22.0`. Under Consequence 2 that line is a disclaimer standing in
+for a missing sentence.
 
 ### 3.5 C5-C8 — the four authorized slices, still unstarted
 
@@ -137,41 +213,78 @@ published and verified — **which it now is**.
 
 | candidate | P5 reach | P1/P4 | rank |
 | --- | --- | --- | --- |
-| **C1** | every run, solved and failed, and the book's own first example | the project has written the right rule down and does not follow it — P4 exactly | **1** |
-| **C2** | the reader who verifies a download with nothing else | property C's own words; a sentence is not a fix (Consequence 2) | **2** |
-| **C5-C8** | maintainer-facing except B's RFC-000 compliance | authorized; A is overdue and the others are small | **3** |
-| **C9/C10** | a reader of the changelog and the book | triggered by the owner, and C10's deliverable is a wider gate | **4** |
-| **C4** | a reader with an infeasible problem, who is told something true but incomplete | real, but property F makes it a cycle of its own | **5** |
-| **C3** | script authors, who are a real audience | the largest, adds surface, forces a minor | **6** |
+| **C4a** | a user whose problem has no solution, told only that the loop *"did not stabilize"* while the answer sits in a struct the door is holding | mechanism (c), the one RFC 072 proved; no new surface, property F untouched; and it removes a line that misleads by omission | **1** |
+| **C1** | every run, solved and failed, and the book's own first example | the project wrote the right rule down and does not follow it — P4 exactly | **2** |
+| **C2** | the reader who verifies a download with nothing else | property C's own words; a sentence is not a fix | **3** |
+| **C5-C8** | maintainer-facing, except slice B's RFC-000 compliance | authorized; A is overdue, the rest are small | **4** |
+| **C9/C10** | a reader of the changelog and the book | triggered by the owner; C10's deliverable should be a gate | **5** |
+| **C3** | script authors, who are a real audience, and the only one whose deferral has no trigger | adds unwithdrawable surface to a door narrowed on purpose; needs one report rendered twice, so an RFC first | **6** |
 
-## 5. The version, which the content decides
+**C4a and C1 share a shape, and it is the shape this project is good at**: the kernel already knows,
+the door already holds it, and the only thing missing is the sentence. Both are small. Both reach
+every user who meets them. Neither adds surface.
 
-`docs/src/development.md:400-448`: a slice that **fixes, measures or documents** takes the patch
-already on `main`; one that **adds** or **breaks a caller** takes a minor.
+## 5. The version — the direct answer to *"scope 0.32"*
 
-- **C1, C2, C5-C8, C9, C10 are all fix/measure/document.** C1 changes printed text, as RFC 072's
-  eighteen sentences did, and moves no exit status — the same reasoning that made `0.31.1` a patch.
-- **C3 adds public surface. C4 changes what a status means.** Either one forces **`0.32.0`**.
+`docs/src/development.md:400-448`: fix / measure / document takes the patch already on `main`;
+**add** or **break a caller** takes a minor.
 
-**So the number follows one decision**: whether C3 or C4 is in. Without them this cycle is
-**`0.31.2`**, the patch already on `main`. **This is the second cycle running where the instruction
-named `0.32` and the measurement named a patch**, and that is worth saying plainly rather than
-quietly cutting a third patch under a minor's name.
+Measured against that rule, candidate by candidate:
 
-## 6. Scope recommendation, and the schedule it implies
+| candidate | adds public surface? | breaks a caller? | version it forces |
+| --- | --- | --- | --- |
+| C4a | no — the field is already `pub` and already in the door's hand | no | patch |
+| C1 | no | no — moves no exit status, as RFC 072's eighteen sentences did not | patch |
+| C2 | no | no | patch |
+| C5-C8 | no | no | patch |
+| C9, C10 | no | no | patch |
+| **C3** | **yes — an output contract** | no, but it creates one to break later | **minor** |
 
-**Recommended: C1, C2 and C5-C8, as `0.31.2`.** C1 and C2 are the two properties this project
-states and does not meet, both measured, both small enough to be one slice each. C5-C8 are already
-authorized and A is overdue. That is six slices, two of them user-facing.
+**So `0.32.0` has exactly one possible content, and it is C3.** Everything else this project has
+open is patch-shaped. That is not a reluctance to cut a minor; it is what the tree measures. The
+previous two cycles were asked for as `0.32` and were honestly `0.31.1`; **this is the first time
+the instruction can be met, and C3 is the only way to meet it.**
 
-**Then C9 and C10 as the cycle after**, with C10 scoped as a gate rather than a sweep. They are
-triggered, but putting a 4638-line restructure and a 15-page audit in the same cycle as two
-user-facing fixes repeats the mistake the split decision avoided three days ago.
+## 6. Two schedules, because the instruction and the measurement point different ways
 
-**C3 and C4 are not recommended now** and are not deferred by silence: each is a cycle of its own,
-C3 because it adds surface a narrowed door gave up on purpose and C4 because property F puts it in
-the kernel. If either is authorized instead, the cycle becomes `0.32.0` and the recommendation
-above is what gets displaced, not supplemented.
+**The owner asked for `0.32`, carefully, with the philosophy.** Carefully is the operative word, so
+both readings are scoped rather than one chosen silently.
+
+### 6.1 If `0.32.0` is the instruction — C3, and an RFC before any code
+
+**`0.32.0` = C3, scoped as one report rendered twice.** Four slices: an RFC settling the envelope
+(version field, field set, the stability promise and its limits); the internal report type that both
+renderers read, which **subsumes C1** because one renderer cannot hold two number rules; the text
+renderer re-expressed on it with the chapter's blocks following; the JSON renderer plus gate
+assertions over every field. **C1 is absorbed, not displaced** — and that is the honest argument for
+doing C3 now rather than later: the second renderer is what makes two number-rendering rules
+impossible, instead of merely wrong.
+
+**What it costs.** The largest cycle since `0.29.0`, an unwithdrawable output contract, and C4a and
+C2 wait — the two items with the widest reach and the smallest cost in the whole document. P1 is
+against it. **P5 is for it**, on the ground that `yet` is the project's only untriggered deferral
+and it lives where users read.
+
+### 6.2 If the content decides — C4a, C1, C2 and C5-C8 as `0.31.2`
+
+Six slices, three user-facing, each small, no new surface, property F untouched. It closes the two
+properties this project states and does not meet (**C** via C2, **D** via C4a) and repairs the rule
+the project wrote down and broke (C1). **It does not answer the instruction's number.**
+
+### 6.3 The architect's recommendation
+
+**§6.2 first as `0.31.2`, then C3 as `0.32.0` with its RFC written during that cycle.**
+
+The reason is P4, not caution. C3's right mechanism is one report rendered twice; C4a and C1 are
+each *one sentence the door already has the facts for*. Doing C3 first means designing the envelope
+around a text renderer that still carries two number rules and still drops the kernel's
+infeasibility evidence — **the JSON schema would be derived from a renderer with two known
+defects in it.** Fixing those first costs one patch cycle and makes C3's field set a question with
+a correct answer.
+
+**C10 — the documentation audit — should be scoped so that `docs/src/cli.md:261` and the `yet`
+sentence are both findings it is required to produce**, which is how an audit earns its keep rather
+than reading as a sweep.
 
 ## 7. The register — every row, re-read 2026-12-19
 
@@ -201,12 +314,16 @@ directory exists — and is itself the evidence for slice A's premise.
 
 ## 8. Decision points for the owner
 
-1. **The scope.** §6: C1, C2 and C5-C8 as `0.31.2`. Approving it settles the version; there is no
-   separate version question unless decision 2 changes the content.
-2. **C3 or C4, in or out.** Either one makes the cycle `0.32.0` and displaces §6 rather than adding
-   to it. **The architect's recommendation is out, for now**: both are cycles of their own, and
-   this cycle's two user-facing items are the two properties the project already claims.
-3. **C9 and C10's cycle.** Recommended next rather than now, for the reason the split decision of
-   2026-12-19 gave.
+1. **Which schedule.** §6.1 (`0.32.0` = C3 now, absorbing C1, with C4a and C2 waiting) or §6.2
+   (`0.31.2` = C4a, C1, C2, C5-C8 now, C3 next as `0.32.0`). **The architect recommends §6.2 then
+   C3**, for the P4 reason in §6.3: a JSON envelope designed now would be derived from a renderer
+   with two measured defects still in it. **The cost of that recommendation is that the
+   instruction's number waits one more cycle** — the third time — and the owner may reasonably
+   weigh the `yet` sentence's reach above the architect's ordering.
+2. **C3's envelope, if it is authorized at all.** The RFC must settle the version field and the
+   stability promise before any field is printed. The architect will not begin it on an
+   authorization of §6.1 alone; §6.1 means *write the RFC*, and the envelope comes back for
+   authorization.
+3. **C9 and C10's cycle**, and whether C10 is scoped as a gate with §6.3's two required findings.
 
 Nothing below §6 is started before an answer.
