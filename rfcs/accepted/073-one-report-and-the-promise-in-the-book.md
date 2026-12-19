@@ -1,6 +1,7 @@
 # RFC 073 - One Report, And The Promise In The Book
 
-**Status.** Accepted (design frozen 2026-12-20).
+**Status.** Accepted (design frozen 2026-12-20). Amendment 1 was made while Accepted, under
+RFC 000's in-place-amendment rule; it corrects a claim in §7 and authorizes no implementation.
 
 **Design approval.** The project owner authorized this RFC on 2026-12-20 (*"Yes. Accepted."*),
 answering §7 in favour of §6: **§3 ships, §4 does not, `yet` goes, and the register row opens.**
@@ -179,6 +180,33 @@ without re-deriving §2.
 **The decision is the owner's because only (b) is irreversible.** §3, §5 and §6's row are all
 reversible or internal; shipping a published output shape is not, and *yank, never replace* applies
 to the format as much as to the crate.
+
+## 0.1 Amendment 1 (2026-12-20) — §7's "forecloses nothing" was an argument, not a measurement
+
+**Raised by architect review 194 §6, against this RFC, after reading the code §3 produced.**
+
+§7's table says option (a) forecloses nothing, because *"§2's enumeration and the §3 report make
+§4 a rendering, not a redesign."* **Measured against `Report` as slice 6 built it, that is wrong
+for one field.**
+
+`Status.causes` holds fully-rendered English, its numbers already passed through
+`render_f64_by_magnitude` at construction. **That is what §3 specified**, so the implementation is
+correct; the error is in §7's claim about what §3 would leave behind:
+
+| fields 1-7, 9, 10 | store the raw value and render late, in the renderer |
+| **field 11's causes** | **render early, at construction** |
+
+A second renderer reading this report emits prose for the one field a consumer most needs
+structured — **which cause fired, and with which two numbers**. Structuring it means changing
+`Status.causes`' type, which is a redesign of that field rather than a rendering of it.
+
+**What this amendment changes.** §7's recommendation stands and §4 stays unshipped; **what does not
+stand is the reassurance.** Answering `D16`'s `event:` condition later costs one field's
+restructuring on top of the rendering, and whoever answers it should read this before §7.
+
+**Why it is recorded rather than quietly fixed.** §7 was the paragraph that asked the owner for a
+decision, and *"forecloses nothing"* was part of the case for the option they took. **A claim that
+carried a decision cannot be edited out of the document that carried it.**
 
 ## 8. What a gate must assert, under either answer
 
