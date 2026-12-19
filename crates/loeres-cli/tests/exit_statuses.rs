@@ -1278,3 +1278,92 @@ fn c1_report_renders_an_out_of_band_step_scale_in_scientific_notation() {
     );
     assert!(!stdout.contains("0.0000001"), "{stdout}");
 }
+
+#[test]
+fn rfc034_amendment2_an_infeasible_system_prints_evidence_of_infeasibility() {
+    // `0.32.0` slice 2: the kernel already computes RFC 034 Amendment 2's
+    // five-condition discriminant and publishes it as
+    // `ConstrainedSolveRecord::infeasibility_evidence`; this door used to
+    // hold the field and print nothing from it. `x0 + x1 <= -1` and
+    // `-x0 - x1 <= -1` on a `[0,1]^2` box has no feasible point, the exact
+    // shape the implementation handoff measured through a real build
+    // (`.git-exclude/door-probe/files/g-infeasible.toml`).
+    let path = write_problem(
+        "rfc034-amendment2-infeasible",
+        r#"
+        [problem]
+        lower = [0.0, 0.0]
+        upper = [1.0, 1.0]
+        quadratic = [2.0, 0.0, 0.0, 2.0]
+        linear = [-1.0, -1.0]
+        constraint_matrix = [1.0, 1.0, -1.0, -1.0]
+        constraint_rhs = [-1.0, -1.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    // No status moves: `SolveStatus` has no `Infeasible` variant (RFC 034
+    // Amendment 2), and this slice does not add one -- still `1`.
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains(
+            "evidence of infeasibility: a heuristic sign, not a proof, that this problem may \
+             have no feasible point"
+        ),
+        "{stdout}"
+    );
+    // The wording constraint, checked rather than trusted: "infeasibility"
+    // does not contain "infeasible" as a substring (they diverge at the
+    // ninth character), so this also fails if a future edit ever prints
+    // the bare word as a claim about the problem.
+    assert!(!stdout.contains("infeasible"), "{stdout}");
+}
+
+#[test]
+fn rfc034_amendment2_an_ordinary_not_converged_run_prints_no_infeasibility_line() {
+    // The flag is one-directional: unset means nothing, not "feasible",
+    // and the line must not appear at all -- never as "no evidence of
+    // infeasibility," which would be read as a claim the flag cannot
+    // support. This run exhausts `max_iterations` on a feasible,
+    // unconstrained problem, so the discriminant's own preconditions
+    // (RFC 034 §0.1.2) are never met.
+    let path = write_problem(
+        "rfc034-amendment2-not-converged-not-infeasible",
+        r#"
+        [problem]
+        lower = [0.0]
+        upper = [1.0]
+        quadratic = [2.0]
+        linear = [-1.0]
+
+        [config]
+        max_iterations = 1
+        tolerance = 1e-14
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(!stdout.contains("infeasib"), "{stdout}");
+}
+
+#[test]
+fn rfc034_amendment2_a_solved_run_prints_no_infeasibility_line() {
+    let path = write_problem(
+        "rfc034-amendment2-solved-not-infeasible",
+        r#"
+        [problem]
+        lower = [-10.0]
+        upper = [10.0]
+        quadratic = [2.0]
+        linear = [-2.0]
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(!stdout.contains("infeasib"), "{stdout}");
+}

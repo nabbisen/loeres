@@ -162,6 +162,18 @@ fn solve_file(path: &Path) -> i32 {
                 "max_constraint_violation = {}",
                 render_f64_by_magnitude(solved.record.max_constraint_violation)
             );
+            // RFC 034 Amendment 2 / `0.32.0` slice 2: `infeasibility_evidence`
+            // is a heuristic, wrong in both directions (`ConstrainedSolveRecord`'s
+            // own doc comment), never a proof and never a status -- `SolveStatus`
+            // has no `Infeasible` variant, by design, and this does not add one.
+            // Set means evidence; unset means nothing, so the line is printed
+            // only when set, never as its own negation.
+            if solved.record.infeasibility_evidence {
+                println!(
+                    "evidence of infeasibility: a heuristic sign, not a proof, that this \
+                     problem may have no feasible point"
+                );
+            }
             println!("x = {}", render(&solved.x));
             println!(
                 "iterations_executed = {}",

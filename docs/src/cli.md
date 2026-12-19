@@ -172,6 +172,14 @@ status = 0 (solved)
 `max_constraint_violation` is printed on every run, success included: it is
 your evidence that the answer satisfies the constraints you wrote.
 
+A second line, `` evidence of infeasibility: a heuristic sign, not a proof, that this problem may
+have no feasible point ``, can follow it — but only when the kernel's own heuristic finds one, and
+never otherwise: an absent line means no information, not "feasible." Treat it as a hint worth
+checking by hand, not a verdict: it misses most weakly infeasible systems, and it can appear on a
+feasible problem whose projection would just need more sweeps than
+`[config].projection_max_sweeps` allows. There is no status for infeasibility (§6), and this line
+does not create one.
+
 ## 4. `[config]`, and its defaults
 
 `[config]` is optional, and every key in it is optional. Each default below
@@ -258,9 +266,13 @@ you want to tell non-convergence apart from a refusal.
 
 ## 6. What this door does not do
 
-- It does not detect infeasibility as a status. An infeasible polyhedron is
-  reported as status `1`, with a `max_constraint_violation` that does not
-  shrink as `projection_max_sweeps` is raised.
+- It does not add a status for infeasibility, and does not prove it either
+  way. An infeasible polyhedron is reported as status `1`, with a
+  `max_constraint_violation` that does not shrink as
+  `projection_max_sweeps` is raised; alongside that report, this door
+  sometimes prints a heuristic `evidence of infeasibility` line (§3),
+  which is wrong often enough in both directions that it is not a verdict
+  either.
 - It prints one format, this one. There is no machine-readable output yet.
 - It reads a **stated subset** of this project's native format, not the
   conformance corpus's own file shape: a corpus fixture is not a valid door
