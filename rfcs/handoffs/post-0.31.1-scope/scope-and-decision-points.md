@@ -3,6 +3,50 @@
 **Architect, 2026-12-19.** Prepared at `00d69c5`, with `0.31.1` released, published and verified
 from the registry.
 
+## 0.2 Decision and second correction — 2026-12-19, by the owner
+
+**The owner authorized `0.32.0` to start now** — *"No. 0.31 lines have been too long. Start 0.32
+now."* — and then corrected the reasoning behind the recommendation it overrode: *"You must
+understand what semver is. What patch version means."*
+
+**The correction is upheld, and it invalidates §5's test rather than only §6.3's ordering.** The
+specification's clauses, fetched and quoted rather than recalled:
+
+> Patch version Z (x.y.Z | x > 0) MUST be incremented if only backward compatible bug fixes are
+> introduced. **A bug fix is defined as an internal change that fixes incorrect behavior.**
+
+> Minor version Y (x.Y.z | x > 0) MUST be incremented if new, backward compatible functionality is
+> introduced to the public API. … **It MAY include patch level changes.**
+
+Three consequences, in the order they matter:
+
+1. **A patch is an *internal* change that fixes *incorrect* behaviour.** §5 asked *"adds public
+   surface? breaks a caller?"* and answered *patch* for anything that added no Rust item. But
+   printed output is the product's interface — RFC 047's property **B** names *"the printed
+   output"* itself — so **C4a is additive and forces a minor on its own**, and so does any slice
+   that puts a sentence on the terminal that was not there before.
+2. **A minor *"MAY include patch level changes."*** This is the clause the recommendation ignored.
+   §6.1 and §6.2 were posed as alternatives — C3 *or* the patch-shaped work — on the unstated
+   assumption that bundling fix-shaped slices pulls the number down. It does not. **The trade-off
+   in §6.3 did not exist**, and the owner's instruction and the measurement do not conflict: one
+   minor cycle carries all of it.
+3. **`0.31.1` was mis-numbered.** Seventeen new printed sentences and one genuine fix, released as
+   a patch; under the corrected test it was a minor and should have been `0.32.0`. Earlier release
+   titles show the same shape — clearest are **`0.21.1` — *"Constrained quadratic programming"***
+   and **`0.6.3` — *"`loeres-core` renamed to `loeres`"***, a published crate renamed under a patch.
+   **Blast radius:** the artifacts are correct and nothing is yanked or withdrawn; what was wrong is
+   the signal. It reaches any consumer who reads a patch number as *"I need not read the
+   changelog"*, which is the whole reason the number exists.
+
+**The root cause is corrected where it governs**, not only here: the version-convention table at
+`docs/src/development.md` now tests the four surfaces a user can observe — printed output, exit
+status, file-format key, public item — and carries a row for a mixed slice, with the reasoning and
+the cost recorded under *"What a patch means, and what this table got wrong until 2026-12-19"*. A
+full pass over the release table is left to C10, the documentation audit.
+
+**§5 and §6 below are superseded by §6.4.** They are kept unedited, because they are the record of
+the error.
+
 ## 0.1 Correction — 2026-12-19, after the owner asked for `0.32` a third time
 
 **§3.4 was wrong in two ways, and both were found by measuring rather than re-reading.** It is
@@ -312,18 +356,40 @@ in this document's first draft, which is the enumeration shortcut this project k
 document**, which is what `check_deferral_register_confirmed_this_cycle` requires once this
 directory exists — and is itself the evidence for slice A's premise.
 
-## 8. Decision points for the owner
+### 6.4 The authorized cycle — `0.32.0`, one minor carrying all of it
 
-1. **Which schedule.** §6.1 (`0.32.0` = C3 now, absorbing C1, with C4a and C2 waiting) or §6.2
-   (`0.31.2` = C4a, C1, C2, C5-C8 now, C3 next as `0.32.0`). **The architect recommends §6.2 then
-   C3**, for the P4 reason in §6.3: a JSON envelope designed now would be derived from a renderer
-   with two measured defects still in it. **The cost of that recommendation is that the
-   instruction's number waits one more cycle** — the third time — and the owner may reasonably
-   weigh the `yet` sentence's reach above the architect's ordering.
-2. **C3's envelope, if it is authorized at all.** The RFC must settle the version field and the
-   stability promise before any field is printed. The architect will not begin it on an
-   authorization of §6.1 alone; §6.1 means *write the RFC*, and the envelope comes back for
-   authorization.
-3. **C9 and C10's cycle**, and whether C10 is scoped as a gate with §6.3's two required findings.
+Authorized 2026-12-19. **`0.32.0` = C4a, C1, C2, C5-C8 and C3**, sequenced so that the envelope is
+designed last, against a renderer that is correct by then. The P4 ordering of §6.3 is kept; what is
+dropped is the claim that it needed a separate cycle.
 
-Nothing below §6 is started before an answer.
+| # | slice | why here |
+| --- | --- | --- |
+| 1 | **C1** — one number-rendering rule for the whole door | the renderer must hold one rule before a second renderer is derived from it |
+| 2 | **C4a** — the door passes on the kernel's infeasibility evidence | the last accepted outcome the door discards; completes the field set C3 must cover |
+| 3 | **C2** — the archive anchor covers what users receive | independent of the renderer; property **C** |
+| 4 | **C5-C8** — the four authorized slices | independent; A is overdue |
+| 5 | **C3 RFC** — the envelope: version field, field set, stability promise | written against a renderer that now has one number rule and no discarded outcome |
+| 6 | **C3** — one structured report, two renderers, every field gated | the `yet` sentence is retired, not restated |
+
+**The version moves now, not at the cut.** `docs/src/development.md`'s own rule — *a slice whose
+content changes which version the next release will carry bumps before the cut, because
+`release-gate --intended-tag` validates the intended tag against the workspace version* — applies
+from slice 1, since slice 2 alone forces the minor. `main` goes to **`0.32.0`** with this document:
+the workspace version and six pins, eight lockfiles, the apex `This tree` in all seven `APEX_DOCS`,
+and the `CHANGELOG.md` heading, which `release-gate` checks first.
+
+**What is not in `0.32.0`.** C9 and C10 — the changelog restructure and the documentation audit —
+stay next, and C10 is now owed **three** required findings: `docs/src/cli.md:261`, the `yet`
+sentence, and a pass over the release table for the mis-numbering in §0.2 item 3.
+
+## 8. Decision points — answered 2026-12-19
+
+1. **Which schedule.** **Answered: `0.32.0` now**, per §6.4. The architect's §6.3 recommendation was
+   overridden and its reasoning corrected; §0.2 records why the override was right and why the
+   trade-off it rejected was never real.
+2. **C3's envelope.** Still open, and reached at slice 5. The RFC settles the version field, the
+   field set and the stability promise, and **comes back for authorization before any field is
+   printed**.
+3. **C9 and C10's cycle**, and whether C10 is scoped as a gate with §6.4's three required findings.
+
+Slice 1 begins on this document. Slice 5's RFC does not become slice 6 without decision 2.

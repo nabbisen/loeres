@@ -401,9 +401,61 @@ set by the post-release commit. Which release it actually becomes follows from t
 
 | The slice | Next release | Who bumps |
 | --- | --- | --- |
-| fixes a defect, or only measures or documents | the patch already on `main` | nobody; the placeholder was right |
-| **adds** functionality a caller can call | a minor | the first such slice |
-| **breaks** a caller | a minor (Cargo's `0.x` rules) | the first such slice |
+| makes an **internal** change that fixes **incorrect** behaviour, and **only** that | the patch already on `main` | nobody; the placeholder was right |
+| only measures or documents, changing nothing a user can observe | the patch already on `main` | nobody; the placeholder was right |
+| **adds** anything a user can observe — printed output, an exit status, a file-format key, a public item | a minor | the first such slice |
+| **breaks** a user, in any of those same four surfaces | a minor (Cargo's `0.x` rules) | the first such slice |
+| mixes a fix with any addition | **a minor** — see the `only` below | the first such slice |
+
+#### What a patch means, and what this table got wrong until 2026-12-19
+
+**Corrected by the owner**, who said the numbering had to answer to what a patch *means*. The table
+above read *"fixes a defect, or only measures or documents"* against *"**adds** functionality a
+caller can call"*, and that phrasing was wrong in three ways. The reasoning is recorded because the
+error reached published releases.
+
+SemVer 2.0.0 defines the two clauses this project borrows:
+
+> Patch version Z (x.y.Z | x > 0) MUST be incremented if only backward compatible bug fixes are
+> introduced. **A bug fix is defined as an internal change that fixes incorrect behavior.**
+
+> Minor version Y (x.Y.z | x > 0) MUST be incremented if new, backward compatible functionality is
+> introduced to the public API. … **It MAY include patch level changes.**
+
+**Both clauses are scoped `x > 0`, and §4 says of `0.y.z` that *"Anything MAY change at any
+time."* So the specification does not bind this project's numbers, and no claim here says it
+does.** What binds them is **P5**: a reader takes a patch number to mean what the specification says
+it means, so if this project's patch means something wider, the number misleads — and it misleads
+every consumer who uses the number to decide whether the changelog is worth reading. The number is
+an API. That is why the test below is the specification's test.
+
+**Defect 1 — *"a caller can call"* conceived the public surface as the Rust API alone.** For
+`loeres-cli` the user-facing surface is the file format, the exit statuses and **the printed
+output**; RFC 047's property **B** names *"the printed output"* in its own list of what a user reads
+and a gate asserts. A change a user sees on their terminal is a change to the product's interface
+whether or not any Rust item moved.
+
+**Defect 2 — *"fixes a defect"* dropped both qualifiers.** A bug fix is an **internal** change that
+fixes **incorrect** behaviour. Output that was terse but correct, replaced by output that says more,
+is neither internal nor a fix. It is new functionality on the surface named in defect 1.
+
+**Defect 3 — the table had no *"only"*, and no row for a mixed slice.** The patch clause requires
+that **only** fixes are introduced, while the minor clause **may include** patch-level changes. So a
+slice carrying one fix and one addition is a minor, and **bundling fixes into a minor is correct
+rather than a compromise.** This was the defect with teeth: it made *"this cycle also contains
+fix-shaped work"* read as an argument for a patch number, when the specification says the opposite.
+
+**What it cost.** `0.31.1` was numbered a patch and carried eighteen printed sentences that did not
+exist before, of which one replaced output that was actually wrong. Under the corrected test that
+is a minor — seventeen additions and one fix — and it should have been `0.32.0`. The titles of
+earlier patch releases show the same shape and are listed in
+`rfcs/handoffs/post-0.31.1-scope/scope-and-decision-points.md` §0.2; the clearest are
+**`0.21.1` — *"Constrained quadratic programming"***, an entire problem class, and **`0.6.3` —
+*"`loeres-core` renamed to `loeres`"***, a rename of a published crate. A full pass over the
+release table belongs to the documentation audit, not to this section.
+
+**Nothing is yanked and no release is withdrawn.** The artifacts are correct; what was wrong is the
+signal attached to them. The repair is this test, applied from `0.32.0` forward.
 
 The bump touches four places, every one of them gated:
 
