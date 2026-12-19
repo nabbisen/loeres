@@ -172,11 +172,11 @@ status = 0 (solved)
 `max_constraint_violation` is printed on every run, success included: it is
 your evidence that the answer satisfies the constraints you wrote.
 
-A second line, `` evidence of infeasibility: a heuristic sign, not a proof, that this problem may
-have no feasible point ``, can follow it — but only when the kernel's own heuristic finds one, and
-never otherwise: an absent line means no information, not "feasible." Treat it as a hint worth
-checking by hand, not a verdict: it misses most weakly infeasible systems, and it can appear on a
-feasible problem whose projection would just need more sweeps than
+Alongside that line, the door can print one more: a sign, from the kernel's own heuristic, that
+the problem might have no solution. It appears only when that heuristic actually finds something,
+never otherwise — an absent line means no information, not that the problem is feasible. Treat it
+as a hint worth checking by hand, not a verdict: it misses most weakly infeasible systems, and it
+can appear on a feasible problem whose projection would just need more sweeps than
 `[config].projection_max_sweeps` allows. There is no status for infeasibility (§6), and this line
 does not create one.
 
@@ -270,9 +270,9 @@ you want to tell non-convergence apart from a refusal.
   way. An infeasible polyhedron is reported as status `1`, with a
   `max_constraint_violation` that does not shrink as
   `projection_max_sweeps` is raised; alongside that report, this door
-  sometimes prints a heuristic `evidence of infeasibility` line (§3),
-  which is wrong often enough in both directions that it is not a verdict
-  either.
+  sometimes prints a heuristic sign of one (§3) — but its absence carries
+  almost no information, while its presence carries some, since it misses
+  most weakly infeasible systems and can still fire on a feasible one.
 - It prints one format, this one. There is no machine-readable output yet.
 - It reads a **stated subset** of this project's native format, not the
   conformance corpus's own file shape: a corpus fixture is not a valid door
