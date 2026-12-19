@@ -86,8 +86,15 @@ after writing the entry and expect **19**.
    because this push touches `CHANGELOG.md` — unlike every push this cycle, where its absence was
    correct.
 6. **Tag** — the architect's and the owner's, never the implementer's
-   (`docs/src/development.md:574`). Signed, at the cut commit.
-7. One documentation item, the only thing here beyond the closed slices: **`docs/src/development.md`
+   (`docs/src/development.md:574`). Signed, at the cut commit. **Verify it by exit status**:
+   `git tag -v <tag>` real exit `0`, not the presence of a *"Good signature"* line.
+7. **Distribute — push the tag.** **This step was missing from this plan entirely**, and the gap
+   was found by executing it: the word *"distributed"* appeared only in §6's field list and §6.2,
+   never as an action, while §6 row 1 requires a **`distributed`** date the plan gave no step to
+   earn. A tag that exists only locally is not a release. **Distribution is a separate dated fact
+   from tagging** — the status line records both — and it is separately authorized, because
+   pushing the tag publishes a release page.
+8. One documentation item, the only thing here beyond the closed slices: **`docs/src/development.md`
    gains a pointer from its post-release section to this plan's §6**, because review 193 §3
    measured that the section documents part of that commit and `grep -c 'specifications.md'` over
    the file returns **0**. One sentence, documentation only, reversible. **If the owner prefers the
@@ -167,9 +174,9 @@ rather than assumed, and it is why §6.2 says re-derive rather than copy.
 
 ## 8. Decision points for the owner
 
-1. **Authorize the cut** — §4 steps 1-6, including the signed tag.
+1. **Authorize the cut** — §4 steps 1-7, the signed tag and its distribution.
 2. **Authorize publication, or not** — §5. Rows 2, 4 and 7 of §6 are live **only** if publication
    is authorized; the release is coherent either way.
-3. **§4 step 7** — the one-sentence pointer in `docs/src/development.md`, or defer it to the next
+3. **§4 step 8** — the one-sentence pointer in `docs/src/development.md`, or defer it to the next
    scope document. **The cycle's authorized scope is otherwise closed**, so this is the only item
    that widens it, and it is documentation only.
