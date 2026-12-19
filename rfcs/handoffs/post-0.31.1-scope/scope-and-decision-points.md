@@ -305,6 +305,38 @@ date. **The closing condition:** `loeres FILE | head -1` exits inside the docume
 repeated trial, and whatever it exits with is in `docs/src/cli.md` §5. If the answer is that a
 closed pipe is an operational condition, then `5` already exists for it and the chapter says so.
 
+### 3.8 C12 — the release page still prints a digest of a file nobody can download
+
+**Split out of C2 on 2026-12-19 by the philosophy test the owner required**, which moved it out of
+this cycle. C2's documentation half shipped; this half did not, for a reason C2 itself did not see.
+
+**What it is.** `xtask/src/checks/release_gate/package.rs:666-671` has every release page print
+*"this build's compressed archive hashed `X`, and that value is not expected to reproduce
+elsewhere."* RFC 028 §61-62 gives that digest its purpose — *"integrity of this build's bytes, for
+verifying a download of this exact file"* — and **RFC 056 §1 attaches no file**: *"No artifact is
+attached. Attaching one is a channel, and no channel without verifiable artifact identity is an
+anti-goal."*
+
+**So two Done RFCs disagree, and that is the finding.** RFC 028 §12 lists *"drop the archive
+digest"* among its rejected alternatives, on the ground that *"it still verifies that downloaded
+bytes are the bytes CI produced"* — a reason that was true when written and that RFC 056 later made
+vacuous by deciding to attach nothing. **Neither RFC is wrong on its own terms; the pair is
+inconsistent.** Under P1 the clause defending a value no reader can use is the documentation
+analogue of `#[allow(dead_code)]` — Consequence 2 exactly — but the remedy touches a decision two
+accepted RFCs share.
+
+**Why it is not in `0.32.0`.** RFC 056 §0 states the convention in its own words: **"release
+machinery must not change in the release that uses it,"** which is why RFC 056 itself targeted
+`0.25.1` rather than `0.25.0`. Editing the notes template during `0.32.0` would have `0.32.0`'s own
+release page produced by machinery changed in that release. **The philosophy test caught this; the
+original C2 did not, and would have shipped it.**
+
+**Trigger:** the first cycle after `0.32.0` is released. **Form:** an amendment to RFC 028 that
+retires §12's rejected alternative on the record, since its stated reason no longer holds — **not a
+quiet template edit**, because what changes is a decision two accepted RFCs share. **Closing
+condition:** the release page prints no digest a reader cannot use, and `EVIDENCE.md` keeps both
+digests, where the compressed one does verify the bundle's own file.
+
 ### 3.5 C5-C8 — the four authorized slices, still unstarted
 
 **A** (the register's cycle key against the newest *released* version), **B** (RFC 047 Amendment 4,
