@@ -21,7 +21,7 @@ pub fn run() -> bool {
     let rfcs = collect_rfcs();
     ok &= check_file_names_and_uniqueness(&rfcs);
     ok &= check_status_fields(&rfcs);
-    ok &= check_done_rfc_amendments_are_named_by_status(&rfcs);
+    ok &= check_amendable_rfc_amendments_are_named_by_status(&rfcs);
     ok &= check_readme_index(&rfcs);
     ok &= check_markdown_links(&rfc_markdown_files());
     eprintln!("[check-rfcs] {}", if ok { "PASS" } else { "FAIL" });
@@ -167,26 +167,39 @@ fn status_matches_folder(folder: &str, status: &str) -> bool {
     }
 }
 
-/// RFC 000's in-place-amendment section (added by RFC 025) draws the boundary at
-/// `done/`: an Accepted RFC may be corrected in place, a shipped one is
-/// superseded by a new RFC instead. This asserts **accountability, not absence**
-/// (RFC 025 §0, Amendment 1): a `done/` RFC may carry `0.N Amendment` headings —
-/// an RFC amended while Accepted carries that record into `done/` legitimately —
-/// but every one of them must be named by its Status line.
+/// RFC 000's in-place-amendment section (added by RFC 025) governs two
+/// folders, not one: an Accepted RFC may be corrected in place (condition 3
+/// of that section, on the RFC it is amending), and the same record then
+/// carries into `done/` when the RFC ships (condition 2's "original body
+/// updated in place"). Both folders can therefore carry `0.N Amendment`
+/// headings honestly, and in both the Status line is where condition 3
+/// requires them named — so both are scanned here. This asserts
+/// **accountability, not absence** (RFC 025 §0, Amendment 1): a heading is
+/// never forbidden, only a heading its own Status line does not name.
+/// `proposed/` is excluded because nothing there is frozen yet, and
+/// `archive/` because a withdrawn or superseded RFC is not live for anyone
+/// to amend (0.32.0 slice B / `post-0.31.0-scope/implementation-handoff.md`
+/// §3: extends what was `done/`-only to `accepted/` as well, since RFC 000's
+/// condition 3 states no such narrowing and the first RFC to carry four
+/// amendments while still `accepted/` — RFC 047 — went unchecked there).
 ///
-/// Asserting absence, as this check originally did, forbade the *presence* of a
-/// heading where the rule forbids its *addition after shipping*, and so barred
+/// Asserting absence, as the `done/`-only form of this check originally did
+/// before even `done/` was scanned, forbade the *presence* of a heading
+/// where the rule forbids its *addition after shipping*, and so barred
 /// every RFC that had used RFC 025's own rule from ever reaching `done/`. It
 /// surfaced at the first such transition: the `0.21.0` finalization revision,
 /// where RFCs 022, 023, and 024 could not move.
 ///
-/// What this catches is the realistic failure: appending an amendment to a
-/// shipped RFC and leaving the Status line untouched. What it cannot catch is an
-/// editor who updates both — nothing readable from tracked bytes can, and RFC 000
-/// condition (4) places that in the architect's recorded review.
-fn check_done_rfc_amendments_are_named_by_status(rfcs: &[RfcFile]) -> bool {
+/// What this catches is the realistic failure: appending an amendment to an
+/// amendable RFC and leaving the Status line untouched. What it cannot catch
+/// is an editor who updates both — nothing readable from tracked bytes can,
+/// and RFC 000 condition (4) places that in the architect's recorded review.
+fn check_amendable_rfc_amendments_are_named_by_status(rfcs: &[RfcFile]) -> bool {
     let mut ok = true;
-    for rfc in rfcs.iter().filter(|rfc| rfc.folder == "done") {
+    for rfc in rfcs
+        .iter()
+        .filter(|rfc| rfc.folder == "accepted" || rfc.folder == "done")
+    {
         let src = match fs::read_to_string(&rfc.path) {
             Ok(src) => src,
             // `check_status_fields` already reported the read failure.
@@ -481,10 +494,11 @@ pub(crate) fn external_or_anchor(target: &str) -> bool {
 mod tests {
     use super::{
         RFC_DIRS, RfcFile, amendment_headings, amendment_ordinal, amendments_named_in_status,
-        check_done_rfc_amendments_are_named_by_status, markdown_links,
+        check_amendable_rfc_amendments_are_named_by_status, markdown_links,
         missing_governed_directories, status_matches_folder, unaccounted_amendments,
     };
     use std::collections::BTreeSet;
+    use std::fs;
     use std::path::PathBuf;
 
     /// A `done/` RFC amended while it was Accepted: the exact shape that
@@ -557,18 +571,85 @@ mod tests {
         assert!(findings[0].contains("no amendment number"), "{findings:?}");
     }
 
+    /// Writes a scratch RFC file under the system temp directory (PID-suffixed,
+    /// matching `crates/loeres-cli/tests/exit_statuses.rs`'s own scratch-file
+    /// convention) and returns its path. The function under test reads
+    /// `rfc.path` from disk, so these three tests cannot use a synthetic
+    /// string the way `unaccounted_amendments`'s own tests above do.
+    fn scratch_rfc_file(name: &str, status: &str, amendment_heading: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "check-rfcs-amendment-scope-test-{name}-{}.md",
+            std::process::id()
+        ));
+        fs::write(
+            &path,
+            format!("# RFC 099\n\n**Status.** {status}\n\n{amendment_heading}\n\nSomething.\n"),
+        )
+        .expect("write a scratch RFC file");
+        path
+    }
+
+    /// 0.32.0 slice B: RFC 047 carried four amendments while still
+    /// `accepted/`, naming none of them in its Status line, unchecked
+    /// before this extension because the filter below used to read only
+    /// `folder == "done"`.
     #[test]
-    fn an_accepted_rfc_carrying_an_amendment_is_not_inspected() {
-        // RFC 000 permits in-place amendment right up to `done/`, so an
-        // `accepted/` file is never read — the check filters on the folder first.
+    fn an_accepted_rfc_carrying_an_unnamed_amendment_is_now_inspected() {
+        let path = scratch_rfc_file(
+            "unnamed",
+            "Accepted (design frozen 2026-12-19).",
+            "## 0.1 Amendment 1 (2026-12-19)",
+        );
         let accepted = RfcFile {
             number: "099".to_owned(),
-            path: PathBuf::from("rfcs/accepted/099-example.md"),
+            path: path.clone(),
             folder: "accepted".to_owned(),
             file_name: "099-example.md".to_owned(),
         };
-        assert_ne!(accepted.folder, "done");
-        assert!(check_done_rfc_amendments_are_named_by_status(&[accepted]));
+        let ok = check_amendable_rfc_amendments_are_named_by_status(&[accepted]);
+        fs::remove_file(&path).ok();
+        assert!(
+            !ok,
+            "an `accepted/` RFC with an unnamed amendment must now fail"
+        );
+    }
+
+    #[test]
+    fn an_accepted_rfc_carrying_a_named_amendment_still_passes() {
+        let path = scratch_rfc_file(
+            "named",
+            "Accepted (design frozen 2026-12-19). Amendment 1 was made while Accepted.",
+            "## 0.1 Amendment 1 (2026-12-19)",
+        );
+        let accepted = RfcFile {
+            number: "099".to_owned(),
+            path: path.clone(),
+            folder: "accepted".to_owned(),
+            file_name: "099-example.md".to_owned(),
+        };
+        let ok = check_amendable_rfc_amendments_are_named_by_status(&[accepted]);
+        fs::remove_file(&path).ok();
+        assert!(ok, "a Status line that names the amendment must still pass");
+    }
+
+    /// RFC 000's in-place-amendment rule governs `accepted/` and `done/`,
+    /// not `proposed/`: nothing in a proposal is frozen for an amendment
+    /// heading to amend, so the filter must still exclude it.
+    #[test]
+    fn a_proposed_rfc_carrying_an_unnamed_amendment_is_still_not_inspected() {
+        let path = scratch_rfc_file("proposed", "Proposed.", "## 0.1 Amendment 1 (2026-12-19)");
+        let proposed = RfcFile {
+            number: "099".to_owned(),
+            path: path.clone(),
+            folder: "proposed".to_owned(),
+            file_name: "099-example.md".to_owned(),
+        };
+        let ok = check_amendable_rfc_amendments_are_named_by_status(&[proposed]);
+        fs::remove_file(&path).ok();
+        assert!(
+            ok,
+            "RFC 000's in-place-amendment rule does not govern `proposed/`"
+        );
     }
 
     #[test]

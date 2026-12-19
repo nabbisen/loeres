@@ -1,6 +1,8 @@
 # RFC 047 - The State Worth Aiming At
 
-**Status.** Accepted (design frozen 2026-10-29)
+**Status.** Accepted (design frozen 2026-10-29). Amendments 1-4 were made while Accepted, under
+RFC 000's in-place-amendment rule. Amendment 3 authorized a new obligation, implemented by
+RFC 071 S1; Amendments 1, 2 and 4 are corrections and authorize no implementation.
 
 **Author tier.** `architect`.
 
@@ -89,16 +91,16 @@ paragraph, binding every front door to check both preconditions before it solves
 RFC 071 (*"A Door That Refuses What It Cannot Solve"*) found the command-line door answering
 problems outside §2.2's class and calling them `solved`; the owner decided 2026-12-14 (*"Yes."*)
 that the obligation belongs here rather than only in RFC 071, because every future front door
-inherits it and property **G** then subjects the claim to a gate. Authorized at RFC 071 §7.3.1,
-whose text is transcribed below verbatim rather than paraphrased.
+inherits it and property **G** then subjects the claim to a gate. Authorized at RFC 071 §7.3.1.
+~~Its text is transcribed below verbatim rather than paraphrased.~~ **Superseded 2026-12-19 by
+Amendment 4 — see `## 0.4 Amendment 4`.** A3.1 below cites that text instead of transcribing it.
 
-### A3.1 The paragraph, verbatim
+### A3.1 The paragraph, cited
 
-> **A front door checks both.** The clause above scopes the library, whose caller can make the
-> request. A front door's audience cannot: a user who writes a problem file has no place to ask.
-> So every front door — the command-line door, and any later one — establishes symmetry and
-> positive semidefiniteness before it solves, and refuses a problem that fails either rather than
-> answering it. The library's default is unchanged by this; a door is not a default.
+Not reproduced a third time. The live text is `## 2.2`'s own paragraph, immediately after the
+block quote; the text this amendment was authorized to add is `rfcs/done/071-a-door-that-refuses-
+what-it-cannot-solve.md` §7.3.1. See Amendment 4 for why a citation replaced the verbatim copy
+this subsection used to hold, and for the non-claim that governs the two copies which remain.
 
 ### A3.2 Scope of this amendment
 
@@ -111,6 +113,35 @@ contradicting each other. This RFC remains **Accepted (design frozen 2026-10-29)
 remain unimplemented. Lands in the same commit as RFC 071 S1: amending before S1 exists would
 describe a door that does not check; amending after would leave this paragraph silent about a
 door that had already started refusing.
+
+## 0.4 Amendment 4 (2026-12-19)
+
+**Defect.** Amendment 3's paragraph was held three times across two files: live in `## 2.2`,
+verbatim again in A3.1, and verbatim a third time in `rfcs/done/071-a-door-that-refuses-what-it-
+cannot-solve.md` §7.3.1 — the text RFC 071 §7.3.1 itself authorized. Nothing asserted that any
+pair of the three agreed. **Change.** A3.1 no longer quotes the paragraph; it cites `## 2.2` for
+the live text and RFC 071 §7.3.1 for the text Amendment 3 was authorized to add. Copies go from
+three to two. **Reason.** Measured, not supposed: the file loses about six lines of duplicate and
+gains about eight of record, so this amendment's gain is not in the line count. It is that
+normative text held twice can drift and nothing asserted the copies agreed; a reader comparing
+A3.1 against `## 2.2` after some later edit to either would have had no way to know whether a
+difference was deliberate or decay. The record is paid once, here, and the drift risk this
+amendment removes is permanent, not merely reduced, because there is now exactly one live copy
+to drift from.
+
+### A4.1 Scope of this amendment
+
+A3.1 only, and only in how it points at the paragraph Amendment 3 added. No text of `## 2.2`
+changes, no property is restated, no anti-goal is touched, and no other RFC 047 section beyond
+Amendment 3's own lead-in sentence (struck and restated above, for the same staleness reason) is
+edited. **The two copies this amendment leaves are not asserted to agree with each other.**
+`## 2.2` is live and may be amended again; `rfcs/done/071-…` §7.3.1 is frozen, as every `done/`
+RFC is. A gate equating them would forbid a legitimate future amendment to `## 2.2` — RFC 071's
+own text would then have to move in lockstep with a live RFC it does not govern — so none is
+added. This amendment states that non-claim rather than leaving a reader to wonder why nothing
+holds the two together. This RFC remains **Accepted (design frozen 2026-10-29)**; Phases IV-VI
+remain unimplemented. Authorizes no implementation: this amendment is a record correction, like
+Amendments 1 and 2, not a new obligation like Amendment 3.
 
 ## 1. Why a destination needs to be tracked
 
