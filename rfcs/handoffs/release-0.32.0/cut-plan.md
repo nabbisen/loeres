@@ -76,13 +76,18 @@ after writing the entry and expect **19**.
 
 1. Write §3's entry. Re-measure **D12 = 19**.
 2. `cargo xtask check` — real exit `0`, read directly.
-3. `cargo xtask release-gate --intended-tag 0.32.0` on a **clean** tree — real exit `0`.
-4. Commit. **Push, and confirm CI**: `ci`, `msrv`, `no-std`. `published-identity` fires **only**
+3. **Commit.** This step was numbered 4 in the first draft of this plan, after `release-gate`.
+   **That order cannot run**, and executing the plan is what found it: `release-gate` refuses a
+   tree with uncommitted tracked changes — measured, `CLEANLINESS: staged or unstaged tracked
+   changes exist`, real exit `1`. The entry must be committed before the candidate can be
+   validated, which is also what `0.31.1`'s record shows ("real exit `0` **on a clean tree**").
+4. `cargo xtask release-gate --intended-tag 0.32.0` on the now-clean tree — real exit `0`.
+5. **Push, and confirm CI**: `ci`, `msrv`, `no-std`, and `published-identity`, which fires **only**
    because this push touches `CHANGELOG.md` — unlike every push this cycle, where its absence was
    correct.
-5. **Tag** — the architect's and the owner's, never the implementer's
+6. **Tag** — the architect's and the owner's, never the implementer's
    (`docs/src/development.md:574`). Signed, at the cut commit.
-6. One documentation item, the only thing here beyond the closed slices: **`docs/src/development.md`
+7. One documentation item, the only thing here beyond the closed slices: **`docs/src/development.md`
    gains a pointer from its post-release section to this plan's §6**, because review 193 §3
    measured that the section documents part of that commit and `grep -c 'specifications.md'` over
    the file returns **0**. One sentence, documentation only, reversible. **If the owner prefers the
@@ -162,9 +167,9 @@ rather than assumed, and it is why §6.2 says re-derive rather than copy.
 
 ## 8. Decision points for the owner
 
-1. **Authorize the cut** — §4 steps 1-5, including the signed tag.
+1. **Authorize the cut** — §4 steps 1-6, including the signed tag.
 2. **Authorize publication, or not** — §5. Rows 2, 4 and 7 of §6 are live **only** if publication
    is authorized; the release is coherent either way.
-3. **§4 step 6** — the one-sentence pointer in `docs/src/development.md`, or defer it to the next
+3. **§4 step 7** — the one-sentence pointer in `docs/src/development.md`, or defer it to the next
    scope document. **The cycle's authorized scope is otherwise closed**, so this is the only item
    that widens it, and it is documentation only.
