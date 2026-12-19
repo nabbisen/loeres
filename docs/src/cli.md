@@ -278,7 +278,10 @@ write — not a crash, and not a seventh status.
   sometimes prints a heuristic sign of one (§3) — but its absence carries
   almost no information, while its presence carries some, since it misses
   most weakly infeasible systems and can still fire on a feasible one.
-- It prints one format, this one. There is no machine-readable output yet.
+- It prints one format, this one, and that format is specified in this
+  chapter and checked by a gate. A machine-readable rendering is **not
+  planned**. If you need one, say what you are parsing today — that turns
+  it from a guess about demand into a decision.
 - It reads a **stated subset** of this project's native format, not the
   conformance corpus's own file shape: a corpus fixture is not a valid door
   file, by design (its `[expected]` table is the thing you came to find

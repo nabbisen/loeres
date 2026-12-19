@@ -1672,6 +1672,7 @@ fn check_door_contract(errors: &mut Vec<String>) {
     errors.extend(door_exit_status_findings(&chapter));
     errors.extend(door_fixture_findings(&chapter));
     errors.extend(door_section_7_trait_findings(&chapter));
+    errors.extend(door_machine_readable_promise_findings(&chapter));
     let precondition_refusal_findings = door_precondition_refusal_findings(&chapter);
     if precondition_refusal_findings.is_empty() {
         eprintln!(
@@ -2087,6 +2088,46 @@ fn door_exit_status_findings(chapter: &str) -> Vec<String> {
         findings.push(format!(
             "DOOR EXIT STATUS: refusal_class's split is ({scope}, {precision}, {operational}), \
              not the (4, 5, 4) the book's three refusal-shaped rows describe"
+        ));
+    }
+    findings
+}
+
+/// RFC 073 §5 / handoff §7.3: anchored on the promise, not the word `yet` --
+/// a bare `grep -oiw 'yet'` would pass today (the word occurs once) and
+/// then fail falsely the first time the chapter used an ordinary English
+/// "yet" anywhere, the "sound and fragile" shape `D2`'s own cell already
+/// declined once. Two assertions, matching §7.3 exactly:
+///
+/// 1. The chapter must not contain `no machine-readable output` --
+///    `D16`'s own closure check (`rfcs/deferral-register.md` row `D16`),
+///    so this *is* that row's check, automated.
+/// 2. The chapter must contain §7.2's replacement sentence verbatim,
+///    `not planned` together with the sentence it sits in -- presence,
+///    not only absence, since an absence-only pair of assertions would
+///    pass if the whole bullet were deleted.
+///
+/// Whitespace-normalized like `door_precondition_refusal_findings`, since
+/// the replacement sentence wraps across a line break in the chapter's own
+/// prose and a raw `contains` would not see it as one string.
+const DOOR_NO_MACHINE_READABLE_PROMISE: &str = "no machine-readable output";
+const DOOR_NOT_PLANNED_SENTENCE: &str = "A machine-readable rendering is **not planned**. If \
+     you need one, say what you are parsing today";
+
+fn door_machine_readable_promise_findings(chapter: &str) -> Vec<String> {
+    let normalized = normalize_whitespace(chapter);
+    let mut findings = Vec::new();
+    if normalized.contains(DOOR_NO_MACHINE_READABLE_PROMISE) {
+        findings.push(format!(
+            "DOOR MACHINE-READABLE PROMISE: {DOOR_CHAPTER_PATH} still contains \
+             \"{DOOR_NO_MACHINE_READABLE_PROMISE}\" -- RFC 073 §5's deferral with no row, no \
+             trigger and no condition, which `D16`'s own closure check also reads"
+        ));
+    }
+    if !normalized.contains(DOOR_NOT_PLANNED_SENTENCE) {
+        findings.push(format!(
+            "DOOR MACHINE-READABLE PROMISE: {DOOR_CHAPTER_PATH} does not contain RFC 073 \
+             §7.2's replacement sentence verbatim: \"{DOOR_NOT_PLANNED_SENTENCE}\""
         ));
     }
     findings
@@ -4280,20 +4321,21 @@ mod tests {
         CROSSED_BOUNDS_DETAIL, DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL,
         DERIVED_CURVATURE_OVERFLOW_DETAIL, DERIVED_STEP_OVERFLOW_DETAIL,
         DIVERGENT_STEP_SCALE_DETAIL, DOCUMENTATION_CONVENTION_CITATIONS, DOOR_CHAPTER_PATH,
-        DeferralRow, DestinationPhase, NON_FINITE_ENTRY_DETAIL,
-        NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL, NOT_POSITIVE_SEMIDEFINITE_DETAIL,
-        NUMERICAL_DOMAIN_DETAIL, PRECONDITION_REFUSAL_DETAILS, REPRODUCIBILITY_WORKFLOW_IMAGE,
-        REPRODUCIBILITY_WORKFLOW_PATH, REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION,
-        SUGAR_DERIVATION_OVERFLOW_DETAIL, VERIFICATION_CHAPTER_PATH, ZERO_CONSTRAINT_ROW_DETAIL,
-        ZERO_PROJECTION_MAX_SWEEPS_DETAIL, ZERO_VARIABLES_DETAIL, changelog_marks_released,
-        check_fenced_block_claim, citation_findings, current_before_historical,
-        deferral_register_rows, deferral_rows_confirmed_for_cycle, door_config_ranges_findings,
-        door_precondition_refusal_findings, governing_scoping_field, governing_scoping_findings,
-        governing_scoping_phase_numerals, implemented_scope_at, import_model_findings,
-        index_status_matches, is_under_rfcs_done, major_minor, newest_published_version,
-        newest_released_version, normalize_whitespace, numbered_rfc_file,
-        paragraph_states_newest_published, parse_changelog_release_status, parse_d_id,
-        parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
+        DOOR_NO_MACHINE_READABLE_PROMISE, DOOR_NOT_PLANNED_SENTENCE, DeferralRow, DestinationPhase,
+        NON_FINITE_ENTRY_DETAIL, NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL,
+        NOT_POSITIVE_SEMIDEFINITE_DETAIL, NUMERICAL_DOMAIN_DETAIL, PRECONDITION_REFUSAL_DETAILS,
+        REPRODUCIBILITY_WORKFLOW_IMAGE, REPRODUCIBILITY_WORKFLOW_PATH,
+        REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION, SUGAR_DERIVATION_OVERFLOW_DETAIL,
+        VERIFICATION_CHAPTER_PATH, ZERO_CONSTRAINT_ROW_DETAIL, ZERO_PROJECTION_MAX_SWEEPS_DETAIL,
+        ZERO_VARIABLES_DETAIL, changelog_marks_released, check_fenced_block_claim,
+        citation_findings, current_before_historical, deferral_register_rows,
+        deferral_rows_confirmed_for_cycle, door_config_ranges_findings,
+        door_machine_readable_promise_findings, door_precondition_refusal_findings,
+        governing_scoping_field, governing_scoping_findings, governing_scoping_phase_numerals,
+        implemented_scope_at, import_model_findings, index_status_matches, is_under_rfcs_done,
+        major_minor, newest_published_version, newest_released_version, normalize_whitespace,
+        numbered_rfc_file, paragraph_states_newest_published, parse_changelog_release_status,
+        parse_d_id, parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
         phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
         phase_state_findings, read_required, readme_requirement_findings, release_table_findings,
         render_scope, reproducibility_workflow_pin_findings, retired_conditional_prose_in,
@@ -7023,6 +7065,72 @@ mod tests {
         assert_eq!(CONFIG_RANGE_FRAGMENTS.len(), 5);
         let findings = door_config_ranges_findings(&chapter);
         assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    /// `0.32.0` slice 7 / RFC 073 §5 / handoff §7.4: the real chapter
+    /// carries neither the old promise nor an absence of the new one.
+    #[test]
+    fn door_machine_readable_promise_findings_is_clean_on_the_real_chapter() {
+        let chapter = real_door_chapter_source();
+        let findings = door_machine_readable_promise_findings(&chapter);
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    /// Handoff §7.4 proof 1, first direction: restoring the old sentence
+    /// makes assertion 1 fire. Appended beside the replacement rather than
+    /// in place of it, so this isolates assertion 1 -- assertion 2 stays
+    /// satisfied, and only the finding naming the restored promise appears.
+    #[test]
+    fn door_machine_readable_promise_findings_fires_when_the_old_promise_returns() {
+        let chapter = real_door_chapter_source();
+        let normalized = normalize_whitespace(&chapter);
+        assert_eq!(
+            normalized.matches(DOOR_NO_MACHINE_READABLE_PROMISE).count(),
+            0,
+            "the old promise should already be gone"
+        );
+        let mutated = format!(
+            "{normalized} It prints one format, this one. There is no machine-readable output \
+             yet."
+        );
+        assert_eq!(
+            mutated.matches(DOOR_NO_MACHINE_READABLE_PROMISE).count(),
+            1,
+            "the mutation should have restored the old promise"
+        );
+        let findings = door_machine_readable_promise_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains(DOOR_NO_MACHINE_READABLE_PROMISE),
+            "{findings:?}"
+        );
+    }
+
+    /// Handoff §7.4 proof 1, second direction: deleting the new bullet
+    /// entirely makes assertion 2 fire — presence, not only absence, is
+    /// what catches a wholesale deletion the first assertion would miss.
+    #[test]
+    fn door_machine_readable_promise_findings_fires_when_the_new_bullet_is_deleted() {
+        let chapter = real_door_chapter_source();
+        let normalized = normalize_whitespace(&chapter);
+        let normalized_new_sentence = normalize_whitespace(DOOR_NOT_PLANNED_SENTENCE);
+        assert_eq!(
+            normalized.matches(&normalized_new_sentence).count(),
+            1,
+            "the replacement sentence should occur exactly once before mutation"
+        );
+        let mutated = normalized.replacen(&normalized_new_sentence, "", 1);
+        assert_eq!(
+            mutated.matches(&normalized_new_sentence).count(),
+            0,
+            "the mutation should have removed the replacement sentence"
+        );
+        let findings = door_machine_readable_promise_findings(&mutated);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains(DOOR_NOT_PLANNED_SENTENCE),
+            "{findings:?}"
+        );
     }
 
     /// RFC 071 §9 proof 4: mutate a copy of the chapter so the symmetry
