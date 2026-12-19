@@ -233,6 +233,38 @@ infeasibility as a status."* True as written, and it misleads by omission: the p
 detect evidence, and has since `0.22.0`. Under Consequence 2 that line is a disclaimer standing in
 for a missing sentence.
 
+### 3.7 C11 — the door panics under a pipe, and exits a status it does not document
+
+**Added 2026-12-19, found during architect review 188 while reading slice 2's output through
+`head`.** Not slice 2's: measured against the door chapter's own **feasible** fixture, a file that
+never reaches slice 2's new line.
+
+```text
+$ loeres crates/loeres-cli/tests/door/problem.toml | head -1
+thread 'main' panicked at library/std/src/io/stdio.rs:
+failed printing to stdout: Broken pipe (os error 32)
+trials=30  nonzero-exit=19  (all 101)
+```
+
+Roughly two runs in three. `grep -cE '^\| `101`' docs/src/cli.md` returns **0**: the chapter
+documents `0`-`5` and §5 tells a script to *"check for `1` specifically"*. **`101` is not in the
+contract**, and what the reader gets instead of a status is a Rust panic trace.
+
+**Reach.** Under Consequence 1, `loeres problem.toml | head` is about as ordinary a command as
+exists, and the exit statuses are the whole of this door's machine-facing contract. RFC 047
+property **D** makes refusal a first-class answer; a panic is the opposite of one.
+
+**Why it is scheduled inside this cycle rather than after it.** **C3 is the reason.** Slice 6's
+entire purpose is output a script consumes, where `| jq -e .x` closing the pipe early is the normal
+case and not an accident. **A machine-readable mode whose primary consumer makes it panic would be
+broken at birth**, and the envelope RFC cannot be written honestly without deciding what the door
+does when its reader goes away.
+
+**Trigger:** **before slice 5's envelope RFC is written** — a condition inside this cycle, not a
+date. **The closing condition:** `loeres FILE | head -1` exits inside the documented set over a
+repeated trial, and whatever it exits with is in `docs/src/cli.md` §5. If the answer is that a
+closed pipe is an operational condition, then `5` already exists for it and the chapter says so.
+
 ### 3.5 C5-C8 — the four authorized slices, still unstarted
 
 **A** (the register's cycle key against the newest *released* version), **B** (RFC 047 Amendment 4,
@@ -368,6 +400,7 @@ dropped is the claim that it needed a separate cycle.
 | 2 | **C4a** — the door passes on the kernel's infeasibility evidence | the last accepted outcome the door discards; completes the field set C3 must cover |
 | 3 | **C2** — the archive anchor covers what users receive | independent of the renderer; property **C** |
 | 4 | **C5-C8** — the four authorized slices | independent; A is overdue |
+| 4b | **C11** — the door survives a closed pipe and exits inside its documented set | §3.7; its trigger is *before slice 5*, because slice 6's primary consumer closes pipes |
 | 5 | **C3 RFC** — the envelope: version field, field set, stability promise | written against a renderer that now has one number rule and no discarded outcome |
 | 6 | **C3** — one structured report, two renderers, every field gated | the `yet` sentence is retired, not restated |
 
