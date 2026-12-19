@@ -224,6 +224,77 @@ on it.
 emitting nothing before `fs::read_to_string`. It has been owed since review 190 and is not worth a
 commit of its own.
 
+## Slice 7 — the book stops promising what is not planned (RFC 073 §5)
+
+**Authorized 2026-12-20** as part of RFC 073's acceptance. **This is the last authorized slice of
+the `0.32.0` cycle.** Read `rfcs/accepted/073-one-report-and-the-promise-in-the-book.md` §5 and
+§8, and `rfcs/deferral-register.md` row `D16`.
+
+### 7.1 The one line
+
+`docs/src/cli.md:281`, today, the only `yet` in the chapter:
+
+> - It prints one format, this one. There is no machine-readable output yet.
+
+**`yet` is a deferral with no row, no trigger and no condition, in the document with the most
+reach.** Every other deferral this project carries is controlled from a register with a gate;
+`D16` now carries this one. **The sentence has to stop making a promise the register already
+holds.**
+
+### 7.2 The replacement, exactly
+
+Replace that single bullet with:
+
+> - It prints one format, this one, and that format is specified in this chapter and checked by a
+>   gate. A machine-readable rendering is **not planned**. If you need one, say what you are
+>   parsing today — that turns it from a guess about demand into a decision.
+
+**Why each clause is there**, so none of it is rewritten as a matter of taste:
+
+- *"specified in this chapter and checked by a gate"* replaces an absence with a claim a reader
+  can rely on, and it is true — RFC 047 property B is what makes it true.
+- *"not planned"* is the honest state. **Not *"not supported"*, not *"not yet"*** — §5 of the RFC
+  is about removing a promise, and a hedge is the same promise in quieter words.
+- *"say what you are parsing today"* is `D16`'s `event:` condition, written in the user's
+  vocabulary rather than the register's. **Refusal is a first-class answer (property D), and a
+  refusal that names the way forward is the version of it that does not confuse anyone.**
+
+### 7.3 The gate — and why §8's wording would mislead you
+
+RFC 073 §8 says the assertion is literal: *"the chapter does not contain `yet` in that sentence."*
+**Do not implement a bare `yet` check.** Measured: `grep -oiw 'yet' docs/src/cli.md | wc -l`
+returns **1** today, so such a check would pass — and would then fail falsely the first time the
+chapter uses an ordinary English *"yet"* anywhere. **That is the "sound and fragile" shape this
+project already rejected once**, at `D2`, whose own cell records an unanchored grep that *"was
+sound and fragile, and P3 asks that it hold without a person remembering that."*
+
+**Anchor on the promise, not the word.** Two assertions in `xtask/src/checks/doc_currency.rs`:
+
+1. **The chapter does not contain `no machine-readable output`.** That string is **`D16`'s own
+   closure check**, so this gate *is* the register row's check, automated — which is what the row
+   asks for and what stops it drifting.
+2. **The chapter does contain the replacement's load-bearing clause verbatim** — `not planned`
+   together with the sentence it sits in. Absence-only assertions pass when a paragraph is deleted
+   wholesale; presence is what makes deletion fail too.
+
+### 7.4 Proof owed
+
+- **The gate fires in both directions.** Restore the old sentence in a scratch copy → assertion 1
+  fires. Delete the new bullet entirely → assertion 2 fires. **Both with the real exit status**,
+  and restore from a backup afterwards.
+- **It is clean on the real chapter**, with `cargo xtask check` at real exit `0`.
+- **`D16`'s closure check returns `0` afterwards.** It returns **`1`** right now — the row was
+  written ahead of this slice and its check only becomes meaningful once this lands. **Report both
+  numbers**, before and after.
+- **No printed output changes.** This is a documentation slice; the door is untouched. Say so by
+  measuring: `git diff --name-only` over `crates/` returns nothing.
+
+### 7.5 Where the work is
+
+- `docs/src/cli.md` — §6's one bullet.
+- `xtask/src/checks/doc_currency.rs` — §7.3's two assertions and their unit tests.
+- **Nothing under `crates/`.**
+
 ## Standing requirements
 
 - **Name your parent commit correctly in the review request.** It was wrong in four consecutive
