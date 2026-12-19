@@ -20,7 +20,7 @@
 //! produce false confidence, which RFC 022 §0.2 and this project's operating
 //! rules treat as worse than no check.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -42,6 +42,11 @@ const CLOSED_TIERS: &[&str] = &[
 pub fn run() -> bool {
     eprintln!("[review-evidence] RFC 022 citation and provenance integrity");
     let mut ok = true;
+    // 0.32.0 slice D: every label pushed here is one that also set `ok =
+    // false` beside it, so `blocking.len()` and the verdict line's own
+    // "blocking" claim never drift apart (one assignment, one push, same
+    // statement).
+    let mut blocking: Vec<&'static str> = Vec::new();
 
     let index_source = match fs::read_to_string(INDEX_PATH) {
         Ok(source) => source,
@@ -63,6 +68,7 @@ pub fn run() -> bool {
     for error in validate_tiers(&rows) {
         eprintln!("  TIER: {error}");
         ok = false;
+        blocking.push("TIER");
     }
 
     let mut files = Vec::new();
@@ -104,6 +110,7 @@ pub fn run() -> bool {
             "  UNRESOLVED CITATION: {path} cites review {reference}, no matching row in {INDEX_PATH}"
         );
         ok = false;
+        blocking.push("UNRESOLVED CITATION");
     }
 
     for finding in &near_miss_findings {
@@ -114,6 +121,7 @@ pub fn run() -> bool {
     for error in cited_column_disagreements(&rows, &distinct_cited) {
         eprintln!("  CITED COLUMN: {error}");
         ok = false;
+        blocking.push("CITED COLUMN");
     }
 
     match corpus_files(Path::new(CORPUS_DIR)) {
@@ -123,6 +131,7 @@ pub fn run() -> bool {
             for error in verify_hashes(&rows, &hashes) {
                 eprintln!("  HASH: {error}");
                 ok = false;
+                blocking.push("HASH");
             }
             // file -> row: and every corpus file must be registered, so that
             // forgetting to register a review is a gate failure rather than
@@ -130,12 +139,14 @@ pub fn run() -> bool {
             for error in unregistered_corpus_files(&corpus, &rows) {
                 eprintln!("  COVERAGE: {error}");
                 ok = false;
+                blocking.push("COVERAGE");
             }
             // Counts as well as sets, so a duplicated row cannot ride along on
             // set equality (Amendment 3 §0.5).
             if let Some(error) = row_count_mismatch(rows.len(), corpus.len()) {
                 eprintln!("  ROW COUNT: {error}");
                 ok = false;
+                blocking.push("ROW COUNT");
             }
             eprintln!(
                 "  hash verification, coverage symmetry, and row count: corpus present, {} file(s)",
@@ -155,7 +166,7 @@ pub fn run() -> bool {
     );
     eprintln!(
         "[review-evidence] {}",
-        verdict_line(ok, near_miss_findings.len())
+        verdict_line(ok, near_miss_findings.len(), &blocking)
     );
     ok
 }
@@ -176,16 +187,57 @@ fn summary_line(registered: usize, resolved: usize, near_misses: usize) -> Strin
     )
 }
 
-/// The verdict token, carrying a non-zero near-miss count so the terminal's
-/// last line shows it (architect review 040, answer 3). A near miss never
-/// changes the verdict itself.
-fn verdict_line(ok: bool, near_misses: usize) -> String {
-    let verdict = if ok { "PASS" } else { "FAIL" };
-    if near_misses == 0 {
-        verdict.to_owned()
+/// The verdict token. On a pass, it carries a non-zero near-miss count so
+/// the terminal's last line shows it (architect review 040, answer 3) — a
+/// near miss never changes the verdict itself, and a pass has no blocking
+/// finding to name instead.
+///
+/// On a failure, the near-miss count is the wrong thing to carry: it is
+/// -- by RFC 022 §11.4's own word -- *not* what decided `FAIL`, so stating
+/// it here reads as the reason when the real reason is whatever set `ok`
+/// false. 0.32.0 slice D / `post-0.31.0-scope/implementation-handoff.md`
+/// §4.1: this was measured printing `FAIL (2 near-miss)` for a tree whose
+/// two near-misses were unrelated to its one real `CITED COLUMN` finding
+/// -- a maintainer reading that line goes looking for a citation-grammar
+/// problem in files that are fine. A failure instead names each blocking
+/// category and its count, in the fixed, alphabetical order
+/// `blocking_breakdown` returns, so the line's own shape does not depend
+/// on which check happened to run first.
+fn verdict_line(ok: bool, near_misses: usize, blocking: &[&str]) -> String {
+    if ok {
+        debug_assert!(
+            blocking.is_empty(),
+            "a passing run cannot have a blocking finding by construction"
+        );
+        if near_misses == 0 {
+            "PASS".to_owned()
+        } else {
+            format!("PASS ({near_misses} near-miss)")
+        }
     } else {
-        format!("{verdict} ({near_misses} near-miss)")
+        format!(
+            "FAIL ({} blocking: {})",
+            blocking.len(),
+            blocking_breakdown(blocking)
+        )
     }
+}
+
+/// `blocking`'s distinct category labels, each with its own count, in
+/// alphabetical order (a `BTreeMap`, not first-occurrence order, so the
+/// rendered breakdown does not reorder itself if this function's own
+/// callers are ever reordered). `"2 CITED COLUMN, 1 HASH"` for two of one
+/// and one of the other.
+fn blocking_breakdown(blocking: &[&str]) -> String {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for label in blocking {
+        *counts.entry(label).or_insert(0) += 1;
+    }
+    counts
+        .into_iter()
+        .map(|(label, count)| format!("{count} {label}"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -526,8 +578,8 @@ fn clean_word(word: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::{
-        CorpusFile, IndexRow, cited_column_disagreements, classify_token, corpus_files,
-        find_citations_in_line, parse_index_rows, row_count_mismatch, summary_line,
+        CorpusFile, IndexRow, blocking_breakdown, cited_column_disagreements, classify_token,
+        corpus_files, find_citations_in_line, parse_index_rows, row_count_mismatch, summary_line,
         unregistered_corpus_files, unresolved_citations, validate_tiers, verdict_line,
         verify_hashes,
     };
@@ -854,11 +906,41 @@ mod tests {
     }
 
     #[test]
-    fn verdict_line_carries_a_non_zero_near_miss_count_without_changing_the_verdict() {
-        assert_eq!(verdict_line(true, 0), "PASS");
-        assert_eq!(verdict_line(true, 2), "PASS (2 near-miss)");
-        assert_eq!(verdict_line(false, 0), "FAIL");
-        assert_eq!(verdict_line(false, 1), "FAIL (1 near-miss)");
+    fn verdict_line_on_a_pass_carries_a_non_zero_near_miss_count() {
+        assert_eq!(verdict_line(true, 0, &[]), "PASS");
+        assert_eq!(verdict_line(true, 2, &[]), "PASS (2 near-miss)");
+    }
+
+    /// 0.32.0 slice D's own proof: the gate must fail both ways, and the
+    /// summary line shown each time must name what decided the verdict --
+    /// never the near-miss count, even when one is also present.
+    #[test]
+    fn verdict_line_on_a_failure_with_no_near_miss_names_the_blocking_finding() {
+        assert_eq!(
+            verdict_line(false, 0, &["HASH"]),
+            "FAIL (1 blocking: 1 HASH)"
+        );
+    }
+
+    #[test]
+    fn verdict_line_on_a_failure_with_a_near_miss_still_names_only_the_blocking_findings() {
+        let line = verdict_line(false, 2, &["HASH", "CITED COLUMN"]);
+        assert_eq!(line, "FAIL (2 blocking: 1 CITED COLUMN, 1 HASH)");
+        assert!(
+            !line.contains("near-miss"),
+            "a failure's summary must not carry the near-miss count: {line}"
+        );
+    }
+
+    #[test]
+    fn blocking_breakdown_counts_each_label_and_orders_them_alphabetically() {
+        // Insertion order is TIER, HASH, TIER -- deliberately not
+        // alphabetical, so a pass here cannot be an accident of the input
+        // order already matching the expected output order.
+        assert_eq!(
+            blocking_breakdown(&["TIER", "HASH", "TIER"]),
+            "1 HASH, 2 TIER"
+        );
     }
 
     fn row(reference: Option<&str>, sha256: &str, cited: bool) -> IndexRow {
