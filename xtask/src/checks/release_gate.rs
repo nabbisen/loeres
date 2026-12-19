@@ -184,47 +184,76 @@ fn workflow_files_check() -> bool {
     }
 }
 
+/// `conformance::run` takes the raw CLI args this aggregate never has; the
+/// aggregate gate table needs a plain `fn() -> bool` for every row, so this
+/// wraps it rather than special-casing one row's call shape.
+fn conformance_check() -> bool {
+    conformance::run(&[])
+}
+
+/// The aggregate's gate table: the one place this project's list of
+/// developer gates is written down (0.32.0 slice C /
+/// `post-0.31.0-scope/implementation-handoff.md` §4). `run_developer_named`
+/// below runs every row in order; `gate_names` lets `doc_currency` assert
+/// `docs/src/verification.md`'s table against this same list, rather than
+/// against a second hand-maintained copy that could say 21 names while this
+/// array said 20 — the defect a second constant plus a comparing test would
+/// have reintroduced one level up (P4: the mechanism that is right, not the
+/// one that passes). `GateKind` stays private to this module; only the
+/// names cross the boundary, the way `published_metadata::PUBLISHED_CRATES`
+/// already does for a different table.
+type Gate = (&'static str, GateKind, fn() -> bool);
+
+const GATES: &[Gate] = &[
+    ("host-check", GateKind::Enforced, basic::run),
+    (
+        "workflow-files-required",
+        GateKind::Enforced,
+        workflow_files_check,
+    ),
+    ("zero-bleed", GateKind::Enforced, zero_bleed::run),
+    ("no-std", GateKind::Enforced, no_std::run),
+    ("feature-matrix", GateKind::Enforced, feature_matrix::run),
+    ("target-profiles", GateKind::Enforced, target_profiles::run),
+    ("check-rfcs", GateKind::Enforced, check_rfcs::run),
+    ("doc-currency", GateKind::Enforced, doc_currency::run),
+    ("review-evidence", GateKind::Enforced, review_evidence::run),
+    ("check-public-api", GateKind::Enforced, public_api::run),
+    ("panic-audit", GateKind::Enforced, panic_audit::run),
+    ("size-budget", GateKind::Advisory, size_budget::run),
+    ("unsafe-audit", GateKind::Enforced, unsafe_audit::run),
+    ("supply-chain", GateKind::Enforced, supply_chain::run),
+    ("examples", GateKind::Enforced, examples::run),
+    ("conformance", GateKind::Enforced, conformance_check),
+    ("differential", GateKind::Enforced, differential::run),
+    ("link-audit", GateKind::Enforced, link_audit::run),
+    (
+        "published-metadata",
+        GateKind::Enforced,
+        published_metadata::run,
+    ),
+    ("doc-build", GateKind::Enforced, doc_build::run),
+    ("bench-baseline", GateKind::Enforced, bench_baseline::run),
+];
+
+/// `GATES`' own names, in `GATES`' own order — the sequence
+/// `docs/src/verification.md`'s table claims to follow (0.32.0 slice C).
+pub(crate) fn gate_names() -> Vec<&'static str> {
+    GATES.iter().map(|(name, _, _)| *name).collect()
+}
+
 fn run_developer_named(name: &str) -> bool {
     eprintln!("[{name}] running RFC 010 aggregate gates");
-    let results = [
-        ("host-check", GateKind::Enforced, basic::run()),
-        (
-            "workflow-files-required",
-            GateKind::Enforced,
-            workflow_files_check(),
-        ),
-        ("zero-bleed", GateKind::Enforced, zero_bleed::run()),
-        ("no-std", GateKind::Enforced, no_std::run()),
-        ("feature-matrix", GateKind::Enforced, feature_matrix::run()),
-        (
-            "target-profiles",
-            GateKind::Enforced,
-            target_profiles::run(),
-        ),
-        ("check-rfcs", GateKind::Enforced, check_rfcs::run()),
-        ("doc-currency", GateKind::Enforced, doc_currency::run()),
-        (
-            "review-evidence",
-            GateKind::Enforced,
-            review_evidence::run(),
-        ),
-        ("check-public-api", GateKind::Enforced, public_api::run()),
-        ("panic-audit", GateKind::Enforced, panic_audit::run()),
-        ("size-budget", GateKind::Advisory, size_budget::run()),
-        ("unsafe-audit", GateKind::Enforced, unsafe_audit::run()),
-        ("supply-chain", GateKind::Enforced, supply_chain::run()),
-        ("examples", GateKind::Enforced, examples::run()),
-        ("conformance", GateKind::Enforced, conformance::run(&[])),
-        ("differential", GateKind::Enforced, differential::run()),
-        ("link-audit", GateKind::Enforced, link_audit::run()),
-        (
-            "published-metadata",
-            GateKind::Enforced,
-            published_metadata::run(),
-        ),
-        ("doc-build", GateKind::Enforced, doc_build::run()),
-        ("bench-baseline", GateKind::Enforced, bench_baseline::run()),
-    ];
+    // `.map` over `GATES` and `.collect()` into a `Vec` runs every row's
+    // `run` unconditionally, in order, before `ok` is computed from the
+    // results -- there is no `?`, `all()`, or other short-circuit between
+    // a row's call and the next row's, so an earlier FAIL cannot suppress
+    // a later gate from running (the property the eager array literal this
+    // replaced already had, and must keep).
+    let results: Vec<(&str, GateKind, bool)> = GATES
+        .iter()
+        .map(|(gate, kind, run)| (*gate, *kind, run()))
+        .collect();
     let ok = results.iter().all(|(_, _, result)| *result);
     eprintln!("[{name}] summary:");
     for (gate, kind, result) in results {

@@ -27,6 +27,7 @@ use super::conformance;
 use super::link_audit;
 use super::published_identity;
 use super::published_metadata::{CLUSTER_SMOKE_FIXTURES, DEVICE_SMOKE_FIXTURES, PUBLISHED_CRATES};
+use super::release_gate;
 
 /// RFC 048: the three normative apex specs plus the four current-facing
 /// documents that make release-scope claims of their own — a roadmap, a book
@@ -768,7 +769,103 @@ fn validate_repository() -> Vec<String> {
     check_reproducibility_workflow_pins(&mut errors);
     check_roadmap_points_forward(&mut errors);
     check_deferral_register_confirmed_this_cycle(&mut errors);
+    check_verification_chapter_gate_table(&mut errors);
     errors
+}
+
+/// 0.32.0 slice C / `post-0.31.0-scope/implementation-handoff.md` §4:
+/// `docs/src/verification.md`'s "## The gate set" table once claimed
+/// `check-public-api` asserted "the public surface matches its recorded
+/// shape" — there is no recorded shape — and named 19 of the aggregate's
+/// 21 gates. Both were repaired by hand; nothing asserted the repair,
+/// which is why it drifted in the first place (property **B**: every
+/// claim a user can read is asserted by a gate; property **G** applies
+/// that to this project's own documents). This reads the chapter's own
+/// gate-name column and compares it against `release_gate::gate_names()`
+/// — the runner's one list, not a second hand-maintained copy.
+fn check_verification_chapter_gate_table(errors: &mut Vec<String>) {
+    let Some(chapter) = read_required(VERIFICATION_CHAPTER_PATH, errors) else {
+        return;
+    };
+    let runner_names = release_gate::gate_names();
+    let findings = verification_chapter_gate_table_findings(&chapter, &runner_names);
+    if findings.is_empty() {
+        eprintln!(
+            "  {VERIFICATION_CHAPTER_PATH}: {} gate name(s) agree with the runner's own order",
+            runner_names.len()
+        );
+    }
+    errors.extend(findings);
+}
+
+/// `docs/src/verification.md`'s "## The gate set" table, gate names only,
+/// in table order — the first cell of every row after the header and its
+/// `|---|---|---|` separator, backticks stripped. The header and
+/// separator rows are excluded by the same rule that selects a real row:
+/// every real row's first cell is backtick-wrapped, and neither of those
+/// two is, so no heading-row special case is needed. A row whose first
+/// cell is not backtick-wrapped is otherwise skipped rather than guessed
+/// at — a malformed row should shrink the count compared, not be read as
+/// a name that was never written (RFC 063's own lesson: a clean result
+/// from a scan that matched the wrong rows is the failure, not a pass).
+fn verification_chapter_gate_names(chapter: &str) -> Vec<String> {
+    let Some(section) = section_after_heading(chapter, "## The gate set") else {
+        return Vec::new();
+    };
+    let mut names = Vec::new();
+    for line in section.lines() {
+        let Some(cells) = table_row_cells(line) else {
+            continue;
+        };
+        let Some(first) = cells.first() else { continue };
+        if let Some(name) = first
+            .trim()
+            .strip_prefix('`')
+            .and_then(|s| s.strip_suffix('`'))
+        {
+            names.push(name.to_owned());
+        }
+    }
+    names
+}
+
+/// The comparison half of `check_verification_chapter_gate_table`, pulled
+/// out for the same reason `stale_scope_directory_finding` above was: unit
+/// tests need it without touching the filesystem. Membership is checked
+/// **before and independent of** order (both directions, so a row the
+/// runner lost and a row the chapter never had are told apart): equal sets
+/// in different orders is a defect the slice's own proof requires catching
+/// separately from a missing or extra row, so an order mismatch is only
+/// reported once the two sets already agree — otherwise a membership
+/// finding would always also print a spurious order finding beside it.
+fn verification_chapter_gate_table_findings(chapter: &str, runner_names: &[&str]) -> Vec<String> {
+    let chapter_names = verification_chapter_gate_names(chapter);
+    let chapter_set: BTreeSet<&str> = chapter_names.iter().map(String::as_str).collect();
+    let runner_set: BTreeSet<&str> = runner_names.iter().copied().collect();
+    let mut findings = Vec::new();
+    for name in runner_set.difference(&chapter_set) {
+        findings.push(format!(
+            "VERIFICATION CHAPTER: {VERIFICATION_CHAPTER_PATH}'s gate table has no row for \
+             `{name}`, which `cargo xtask check` runs"
+        ));
+    }
+    for name in chapter_set.difference(&runner_set) {
+        findings.push(format!(
+            "VERIFICATION CHAPTER: {VERIFICATION_CHAPTER_PATH}'s gate table names `{name}`, \
+             which `cargo xtask check` does not run"
+        ));
+    }
+    if findings.is_empty() {
+        let chapter_order: Vec<&str> = chapter_names.iter().map(String::as_str).collect();
+        if chapter_order != runner_names {
+            findings.push(format!(
+                "VERIFICATION CHAPTER: {VERIFICATION_CHAPTER_PATH}'s gate table names the same \
+                 {} gates `cargo xtask check` runs, but not in the runner's own order",
+                chapter_order.len()
+            ));
+        }
+    }
+    findings
 }
 
 /// RFC 066 §2.4: four shape-only assertions on the newest published version's
@@ -4187,7 +4284,7 @@ mod tests {
         NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL, NOT_POSITIVE_SEMIDEFINITE_DETAIL,
         NUMERICAL_DOMAIN_DETAIL, PRECONDITION_REFUSAL_DETAILS, REPRODUCIBILITY_WORKFLOW_IMAGE,
         REPRODUCIBILITY_WORKFLOW_PATH, REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION,
-        SUGAR_DERIVATION_OVERFLOW_DETAIL, ZERO_CONSTRAINT_ROW_DETAIL,
+        SUGAR_DERIVATION_OVERFLOW_DETAIL, VERIFICATION_CHAPTER_PATH, ZERO_CONSTRAINT_ROW_DETAIL,
         ZERO_PROJECTION_MAX_SWEEPS_DETAIL, ZERO_VARIABLES_DETAIL, changelog_marks_released,
         check_fenced_block_claim, citation_findings, current_before_historical,
         deferral_register_rows, deferral_rows_confirmed_for_cycle, door_config_ranges_findings,
@@ -4202,7 +4299,8 @@ mod tests {
         render_scope, reproducibility_workflow_pin_findings, retired_conditional_prose_in,
         roadmap_points_forward_findings, scope_document_named_row_ids, stale_phrases_in,
         stale_scope_directory_finding, suitability_claim_docs, suitability_claim_findings_in,
-        table_cell_findings_under, table_findings_in,
+        table_cell_findings_under, table_findings_in, verification_chapter_gate_names,
+        verification_chapter_gate_table_findings,
     };
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -6559,6 +6657,94 @@ mod tests {
         assert!(
             stale_scope_directory_finding("scope.md", "0.32.0", (0, 32, 0), &changelog).is_none()
         );
+    }
+
+    fn verification_chapter_fixture() -> String {
+        "# Verification & Evidence\n\n\
+         ## The gate set\n\n\
+         | Gate | Class | Asserts |\n\
+         |---|---|---|\n\
+         | `host-check` | Enforced | a |\n\
+         | `zero-bleed` | Enforced | b |\n\
+         | `no-std` | Enforced | c |\n\n\
+         ## Claims that are deliberately kept apart\n\n\
+         more text\n"
+            .to_owned()
+    }
+
+    #[test]
+    fn verification_chapter_gate_names_reads_the_gate_set_table_in_order() {
+        let names = verification_chapter_gate_names(&verification_chapter_fixture());
+        assert_eq!(names, vec!["host-check", "zero-bleed", "no-std"]);
+    }
+
+    #[test]
+    fn verification_chapter_gate_names_stops_at_the_next_heading() {
+        // The fixture's next section's prose is not a table row at all, so
+        // this also covers `table_row_cells` returning `None` for it --
+        // proof that the scan does not run past "## The gate set" by
+        // accident.
+        let names = verification_chapter_gate_names(&verification_chapter_fixture());
+        assert!(!names.iter().any(|n| n == "more"));
+    }
+
+    #[test]
+    fn verification_chapter_gate_table_findings_is_clean_when_names_and_order_agree() {
+        let findings = verification_chapter_gate_table_findings(
+            &verification_chapter_fixture(),
+            &["host-check", "zero-bleed", "no-std"],
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    /// 0.32.0 slice C, proof 7's first half: one row removed from the
+    /// chapter must fire as a membership defect, named by gate.
+    #[test]
+    fn verification_chapter_gate_table_findings_fires_when_a_row_is_removed() {
+        let chapter =
+            verification_chapter_fixture().replace("| `zero-bleed` | Enforced | b |\n", "");
+        assert!(
+            !chapter.contains("zero-bleed"),
+            "the mutation must remove the row"
+        );
+        let findings = verification_chapter_gate_table_findings(
+            &chapter,
+            &["host-check", "zero-bleed", "no-std"],
+        );
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("zero-bleed"), "{findings:?}");
+        assert!(findings[0].contains("no row"), "{findings:?}");
+    }
+
+    /// Proof 7's second half: the same two sets, transposed, must fire as
+    /// an order defect distinct from the membership check above -- proof
+    /// that order is asserted separately rather than folded into set
+    /// equality, which an equal-sets comparison alone would pass.
+    #[test]
+    fn verification_chapter_gate_table_findings_fires_when_two_rows_are_transposed() {
+        let chapter = verification_chapter_fixture();
+        assert!(chapter.contains("| `host-check` |") && chapter.contains("| `zero-bleed` |"));
+        let findings = verification_chapter_gate_table_findings(
+            &chapter,
+            // Transposed relative to the chapter's own order.
+            &["zero-bleed", "host-check", "no-std"],
+        );
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].contains("runner's own order"), "{findings:?}");
+    }
+
+    #[test]
+    fn verification_chapter_gate_table_findings_is_clean_on_the_real_chapter() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("xtask's manifest dir has a parent")
+            .to_path_buf();
+        let chapter = fs::read_to_string(root.join(VERIFICATION_CHAPTER_PATH))
+            .expect("docs/src/verification.md");
+        let runner_names = super::release_gate::gate_names();
+        let findings = verification_chapter_gate_table_findings(&chapter, &runner_names);
+        assert!(findings.is_empty(), "{findings:?}");
+        assert_eq!(runner_names.len(), 21, "{runner_names:?}");
     }
 
     #[test]
