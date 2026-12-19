@@ -1174,3 +1174,107 @@ fn rfc_072_amendment4_the_all_zero_objective_is_still_unsupported_structure_not_
         "{stderr}"
     );
 }
+
+#[test]
+fn c1_report_renders_an_in_band_value_plainly_not_in_scientific_notation() {
+    // `0.32.0` slice 1, closing architect review 186's B1: the §2/§3 door
+    // fixture is a *solved* run, so it never reaches the not-converged
+    // cause string (sites 2-4) and its `tolerance`/`projection_tolerance`
+    // default of `1e-10` renders identically under the old `{:e}`-always
+    // rule and the new magnitude rule (sites 5-6) -- review 186 proved both
+    // facts by reverting those four sites and watching the whole suite
+    // stay green. This file is infeasible by construction
+    // (`x0 + x1 <= -1` and `-x0 - x1 <= -1` on a `[0,1]^2` box has no
+    // solution, the same shape as `.git-exclude/door-probe/files/
+    // g-infeasible.toml`, review 186 §2.3's first suggested repair) and
+    // sets `tolerance`/`projection_tolerance` to `0.001`, a value `{:e}`
+    // would print as `1e-3` and the magnitude rule prints as `0.001` --
+    // chosen so sites 2, 4, 5 and 6 are distinguishable in one run, not
+    // only sites 1 and 3, which an in-band `max_constraint_violation`
+    // already distinguishes on its own.
+    let path = write_problem(
+        "c1-in-band-config-value",
+        r#"
+        [problem]
+        lower = [0.0, 0.0]
+        upper = [1.0, 1.0]
+        quadratic = [2.0, 0.0, 0.0, 2.0]
+        linear = [-1.0, -1.0]
+        constraint_matrix = [1.0, 1.0, -1.0, -1.0]
+        constraint_rhs = [-1.0, -1.0]
+
+        [config]
+        tolerance = 0.001
+        projection_tolerance = 0.001
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    // Site 5 and site 6: `print_settings`'s standalone lines.
+    assert!(stdout.contains("\ntolerance = 0.001\n"), "{stdout}");
+    assert!(!stdout.contains("tolerance = 1e-3"), "{stdout}");
+    assert!(
+        stdout.contains("\nprojection_tolerance = 0.001\n"),
+        "{stdout}"
+    );
+    // Site 1: already pinned by `door_chapter.rs`, reasserted here on a
+    // second, independent fixture.
+    assert!(
+        stdout.contains("max_constraint_violation = 2\n"),
+        "{stdout}"
+    );
+    assert!(
+        !stdout.contains("max_constraint_violation = 2e0"),
+        "{stdout}"
+    );
+    // Site 2 and site 3: the not-converged cause string.
+    assert!(
+        stdout.contains("`[config].tolerance` = 0.001 ("),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("the terminal violation 2 exceeds"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("the terminal violation 2e0"), "{stdout}");
+    // Site 4.
+    assert!(
+        stdout.contains("`[config].projection_tolerance` = 0.001"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("= 1e-3"), "{stdout}");
+}
+
+#[test]
+fn c1_report_renders_an_out_of_band_step_scale_in_scientific_notation() {
+    // `0.32.0` slice 1, closing architect review 186's B1, site 7:
+    // `step_scale` was printed with a bare `{}` before this slice, so any
+    // in-band value (the §2/§3 fixture's `0.25`, or `0.5` above) renders
+    // identically whether or not the magnitude rule is applied -- the one
+    // site review 186 could not pin by mutating it alone. `1e-7` is
+    // outside `1e-4 ..= 1e6`, so the old rule would print the full decimal
+    // `0.0000001` and the new one prints `1e-7`.
+    let path = write_problem(
+        "c1-out-of-band-step-scale",
+        r#"
+        [problem]
+        lower = [-10.0]
+        upper = [10.0]
+        quadratic = [2.0]
+        linear = [-2.0]
+
+        [config]
+        step_scale = 1e-7
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("step_scale = 1e-7 (from the file's `[config].step_scale`)"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("0.0000001"), "{stdout}");
+}

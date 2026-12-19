@@ -43,6 +43,14 @@ fn run_door(path: &Path) -> std::process::Output {
 
 #[test]
 fn the_fixture_problem_prints_the_fixture_stdout() {
+    // Architect review 186 N1: of this fixture's lines, only
+    // `max_constraint_violation = 0` discriminates `render_f64_by_magnitude`
+    // from the `{:e}`-always rule it replaced -- `tolerance`/
+    // `projection_tolerance`'s default `1e-10` and `step_scale`'s `0.25`
+    // render identically under both, so this byte-for-byte equality pins
+    // one of the seven sites `0.32.0` slice 1 repaired, not all seven.
+    // `exit_statuses.rs`'s `c1_report_renders_*` tests pin the rest, with
+    // values chosen so the two rules disagree.
     let problem_path = fixture_path("problem.toml");
     let expected = read_fixture("expected-stdout.txt");
 
