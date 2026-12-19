@@ -108,8 +108,8 @@ fn solve_file(path: &Path) -> i32 {
                     }) => eprintln!(
                         "loeres: refused: {detail}: `step_scale` = {}, `quadratic`'s largest \
                          diagonal entry = {}",
-                        render_f64_second_clause(step_scale),
-                        render_f64_second_clause(largest_diagonal)
+                        render_f64_by_magnitude(step_scale),
+                        render_f64_by_magnitude(largest_diagonal)
                     ),
                     Some(SecondClause::ZeroConstraintRow(index)) => eprintln!(
                         "loeres: refused: {detail}: `constraint_matrix` row {index} is all zero"
@@ -128,7 +128,7 @@ fn solve_file(path: &Path) -> i32 {
                     }
                     Some(SecondClause::SuggestedStepOverflow(curvature_bound)) => eprintln!(
                         "loeres: refused: {detail}: the curvature bound is {}",
-                        render_f64_second_clause(curvature_bound)
+                        render_f64_by_magnitude(curvature_bound)
                     ),
                     Some(SecondClause::ConstraintRowOverflow(index)) => {
                         eprintln!("loeres: refused: {detail}: `constraint_matrix` row {index}")
@@ -159,8 +159,8 @@ fn solve_file(path: &Path) -> i32 {
                 solved.step_scale_origin,
             );
             println!(
-                "max_constraint_violation = {:e}",
-                solved.record.max_constraint_violation
+                "max_constraint_violation = {}",
+                render_f64_by_magnitude(solved.record.max_constraint_violation)
             );
             println!("x = {}", render(&solved.x));
             println!(
@@ -180,9 +180,9 @@ fn solve_file(path: &Path) -> i32 {
                 if !converged {
                     causes.push(format!(
                         "the outer loop did not stabilize within `[config].max_iterations` \
-                         = {} and `[config].tolerance` = {:e} ({} iteration(s) executed)",
+                         = {} and `[config].tolerance` = {} ({} iteration(s) executed)",
                         config.max_iterations,
-                        config.tolerance,
+                        render_f64_by_magnitude(config.tolerance),
                         solved.record.report.iterations_executed()
                     ));
                 }
@@ -195,9 +195,10 @@ fn solve_file(path: &Path) -> i32 {
                 }
                 if solved.record.max_constraint_violation > config.projection_tolerance {
                     causes.push(format!(
-                        "the terminal violation {:e} exceeds `[config].projection_tolerance` \
-                         = {:e}",
-                        solved.record.max_constraint_violation, config.projection_tolerance
+                        "the terminal violation {} exceeds `[config].projection_tolerance` \
+                         = {}",
+                        render_f64_by_magnitude(solved.record.max_constraint_violation),
+                        render_f64_by_magnitude(config.projection_tolerance)
                     ));
                 }
                 let label = if converged {
@@ -218,11 +219,17 @@ fn print_settings(
     step_scale: f64,
     step_scale_origin: &str,
 ) {
-    println!("step_scale = {step_scale} (from {step_scale_origin})");
+    println!(
+        "step_scale = {} (from {step_scale_origin})",
+        render_f64_by_magnitude(step_scale)
+    );
     println!("max_iterations = {}", config.max_iterations);
-    println!("tolerance = {:e}", config.tolerance);
+    println!("tolerance = {}", render_f64_by_magnitude(config.tolerance));
     println!("projection_max_sweeps = {}", config.projection_max_sweeps);
-    println!("projection_tolerance = {:e}", config.projection_tolerance);
+    println!(
+        "projection_tolerance = {}",
+        render_f64_by_magnitude(config.projection_tolerance)
+    );
     println!(
         "initial = {} (from {})",
         render_slice(&problem.initial),
@@ -234,12 +241,15 @@ fn print_settings(
     );
 }
 
-/// RFC 072 §2.1, corrected at architect review 185: an `f64` second clause
-/// is rendered by magnitude, not by which field it is. `{}` for `0` and for
-/// any magnitude in `1e-4 ..= 1e6` -- a reader's own `2.0` comes back as
+/// RFC 072 §2.1, corrected at architect review 185 and generalized to the
+/// whole door at `0.32.0` slice 1: an `f64` is rendered by magnitude, not by
+/// which field it is or which part of the door prints it. `{}` for `0` and
+/// for any magnitude in `1e-4 ..= 1e6` -- a reader's own `2.0` comes back as
 /// `2`, not `2e0` -- and `{:e}` outside that range, where a subnormal like
-/// `1e-310` would otherwise run past 400 characters of zeros.
-fn render_f64_second_clause(value: f64) -> String {
+/// `1e-310` would otherwise run past 400 characters of zeros. Used by both
+/// a refusal's second clause and the report every successful run prints;
+/// there is one such function, not two (slice 1's P1).
+fn render_f64_by_magnitude(value: f64) -> String {
     if value == 0.0 || (1e-4..=1e6).contains(&value.abs()) {
         format!("{value}")
     } else {
