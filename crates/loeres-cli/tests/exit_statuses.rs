@@ -1367,3 +1367,59 @@ fn rfc034_amendment2_a_solved_run_prints_no_infeasibility_line() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(!stdout.contains("infeasib"), "{stdout}");
 }
+
+#[test]
+fn c11_a_closed_stdout_pipe_exits_inside_the_documented_set() {
+    // `0.32.0` slice 4b / scope-and-decision-points.md §3.7 (C11): before
+    // this slice, `println!` panicked when its write failed -- exit `101`,
+    // a status `docs/src/cli.md` §5 does not document, discovered through
+    // `loeres FILE | head`, about as ordinary a command as exists. The
+    // closing condition is that a repeated trial exits only inside the
+    // documented set, never `101`.
+    //
+    // Reading exactly one byte of stdout and then dropping the handle
+    // closes the pipe's read end while the multi-line `door/problem.toml`
+    // report is still being written -- unlike `head`, which buffers
+    // through libc stdio and sometimes reads the whole output before
+    // closing (measured: `head -1` only broke the pipe in roughly a fifth
+    // of 200 trials). This reproduces the failure far more reliably than
+    // the command line that found it.
+    use std::io::Read;
+    use std::process::Stdio;
+
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/door/problem.toml");
+    let mut saw_broken_pipe = false;
+    for _ in 0..50 {
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_loeres"))
+            .arg(&path)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("the real `loeres` binary must spawn");
+        {
+            let mut stdout = child.stdout.take().expect("stdout was piped");
+            let mut one_byte = [0u8; 1];
+            let _ = stdout.read(&mut one_byte);
+            // `stdout` drops here, closing our read end before the child
+            // has necessarily finished writing the other nine lines.
+        }
+        let status = child.wait().expect("the child must be waitable");
+        let code = status.code().expect(
+            "no signal: `SIGPIPE` is `SIG_IGN` by default in a Rust binary, so a failed write \
+             is an `io::Error`, never a termination signal",
+        );
+        assert!(
+            code == loeres_cli::contract::EXIT_SOLVED
+                || code == loeres_cli::contract::EXIT_OPERATIONAL,
+            "exit code {code} is outside the documented set {{0, 5}}"
+        );
+        if code == loeres_cli::contract::EXIT_OPERATIONAL {
+            saw_broken_pipe = true;
+        }
+    }
+    assert!(
+        saw_broken_pipe,
+        "the pipe was never actually broken in 50 trials -- this test proves nothing about \
+         the fix unless at least one trial reaches the broken-pipe path"
+    );
+}

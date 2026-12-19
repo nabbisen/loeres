@@ -264,6 +264,11 @@ A script that treats every nonzero status as failure will call a
 legitimate "no answer exists here" an error. Check for `1` specifically if
 you want to tell non-convergence apart from a refusal.
 
+Status `5` also covers a reader that stops listening: `loeres FILE | head`
+is ordinary, and if `head` closes the pipe before this door finishes
+writing, that is an operational condition, the same as any other failed
+write — not a crash, and not a seventh status.
+
 ## 6. What this door does not do
 
 - It does not add a status for infeasibility, and does not prove it either

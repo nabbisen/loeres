@@ -27,12 +27,13 @@ mod solve;
 mod tests;
 
 use std::fs;
+use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
 use loeres::{VectorAccess, error_code_to_str, refusal_vocabulary_case};
 
-use solve::{Outcome, SecondClause};
+use solve::{Outcome, Refusal, SecondClause, Solved};
 
 /// Run the door: parse `argv` via `cli::command`, read and solve the named
 /// file, print the answer and every setting used, and return the exit code
@@ -42,14 +43,24 @@ pub fn run() -> ExitCode {
     let path = matches
         .get_one::<String>(cli::FILE_ARG)
         .expect("required by `cli::command`");
-    ExitCode::from(solve_file(Path::new(path)) as u8)
+    // `0.32.0` C11: a reader piping into `head` closes stdout mid-write;
+    // `println!`/`eprintln!` panic on that (exit `101`, undocumented).
+    // `solve_file` writes explicitly and propagates the error instead, so a
+    // closed pipe is `EXIT_OPERATIONAL` -- the status this door already uses
+    // for every other environmental write/read failure, not a new one.
+    let status = solve_file(Path::new(path)).unwrap_or(solve::EXIT_OPERATIONAL);
+    ExitCode::from(status as u8)
 }
 
-fn solve_file(path: &Path) -> i32 {
+fn solve_file(path: &Path) -> io::Result<i32> {
     let source = match fs::read_to_string(path) {
         Ok(source) => source,
         Err(error) => {
-            eprintln!("loeres: cannot read {}: {error}", path.display());
+            writeln!(
+                io::stderr(),
+                "loeres: cannot read {}: {error}",
+                path.display()
+            )?;
             // RFC 064 §3.3's "decided by" column for status `2` names "the
             // argument parser"; its meaning column names "the command line
             // itself was wrong" -- a path that does not exist is exactly
@@ -57,11 +68,11 @@ fn solve_file(path: &Path) -> i32 {
             // be grouped with the tool's own faults (architect review 152
             // §8). Every other read error (permissions, I/O) is
             // environmental and stays `5`.
-            return if error.kind() == std::io::ErrorKind::NotFound {
+            return Ok(if error.kind() == std::io::ErrorKind::NotFound {
                 solve::EXIT_FILE_NOT_FOUND
             } else {
                 solve::EXIT_OPERATIONAL
-            };
+            });
         }
     };
 
@@ -71,157 +82,168 @@ fn solve_file(path: &Path) -> i32 {
             // `ReadError::detail` is never absent, so the class phrase would
             // only repeat what the detail already says more precisely
             // (architect review 153 §5, M1).
-            eprintln!("loeres: refused: {}", error.detail());
-            return solve::exit_status_for_error(error.as_solver_error());
+            writeln!(io::stderr(), "loeres: refused: {}", error.detail())?;
+            return Ok(solve::exit_status_for_error(error.as_solver_error()));
         }
     };
 
     match solve::solve(&problem, &config) {
         Outcome::Refused(refusal) => {
-            match refusal.detail {
-                // The door's own detail names the file's actual problem;
-                // the class phrase beside it can be true of the class while
-                // false of this file, as it was for an all-zero objective
-                // under `UnsupportedProblemStructure` (architect review 153
-                // §5, M1).
-                //
-                // RFC 071 §2.1 / RFC 072 §2.1: a runtime value is not part
-                // of `detail` -- a `&'static str` cannot hold one -- so it
-                // is appended here, as a second clause, only when
-                // `refusal.second_clause` is `Some`.
-                Some(detail) => match refusal.second_clause {
-                    Some(SecondClause::MismatchedPair(row, col)) => eprintln!(
-                        "loeres: refused: {detail}: `quadratic[{row}][{col}]` != \
-                         `quadratic[{col}][{row}]`"
-                    ),
-                    Some(SecondClause::BoundViolation {
-                        index,
-                        lower,
-                        upper,
-                    }) => eprintln!(
-                        "loeres: refused: {detail}: `lower[{index}]` = {lower} > \
-                         `upper[{index}]` = {upper}"
-                    ),
-                    Some(SecondClause::DivergentStepScale {
-                        step_scale,
-                        largest_diagonal,
-                    }) => eprintln!(
-                        "loeres: refused: {detail}: `step_scale` = {}, `quadratic`'s largest \
-                         diagonal entry = {}",
-                        render_f64_by_magnitude(step_scale),
-                        render_f64_by_magnitude(largest_diagonal)
-                    ),
-                    Some(SecondClause::ZeroConstraintRow(index)) => eprintln!(
-                        "loeres: refused: {detail}: `constraint_matrix` row {index} is all zero"
-                    ),
-                    Some(SecondClause::NonFiniteEntry {
-                        key,
-                        index: Some(i),
-                    }) => {
-                        eprintln!("loeres: refused: {detail}: `{key}[{i}]` is not a finite number")
-                    }
-                    Some(SecondClause::NonFiniteEntry { key, index: None }) => {
-                        eprintln!("loeres: refused: {detail}: `{key}` is not a finite number")
-                    }
-                    Some(SecondClause::CurvatureRowOverflow(index)) => {
-                        eprintln!("loeres: refused: {detail}: `quadratic` row {index}")
-                    }
-                    Some(SecondClause::SuggestedStepOverflow(curvature_bound)) => eprintln!(
-                        "loeres: refused: {detail}: the curvature bound is {}",
-                        render_f64_by_magnitude(curvature_bound)
-                    ),
-                    Some(SecondClause::ConstraintRowOverflow(index)) => {
-                        eprintln!("loeres: refused: {detail}: `constraint_matrix` row {index}")
-                    }
-                    None => eprintln!("loeres: refused: {detail}"),
-                },
-                // No door-side detail: name the error code rather than
-                // repeat the class phrase already in the parenthetical
-                // (architect review 152 §4, N2).
-                None => eprintln!(
-                    "loeres: refused ({}): {}",
-                    refusal_vocabulary_case(refusal.error),
-                    error_code_to_str(refusal.error)
-                ),
-            }
-            solve::exit_status_for_error(refusal.error)
+            print_refusal(&refusal)?;
+            Ok(solve::exit_status_for_error(refusal.error))
         }
-        Outcome::Solved(solved) => {
-            let converged = matches!(
-                solved.record.report.status(),
-                loeres::SolveStatus::Converged
-            );
-            let success = solve::reports_success(&solved.record, config.projection_tolerance);
-            print_settings(
-                &config,
-                &problem,
-                solved.step_scale,
-                solved.step_scale_origin,
-            );
-            println!(
-                "max_constraint_violation = {}",
-                render_f64_by_magnitude(solved.record.max_constraint_violation)
-            );
-            // RFC 034 Amendment 2 / `0.32.0` slice 2: `infeasibility_evidence`
-            // is a heuristic, wrong in both directions (`ConstrainedSolveRecord`'s
-            // own doc comment), never a proof and never a status -- `SolveStatus`
-            // has no `Infeasible` variant, by design, and this does not add one.
-            // Set means evidence; unset means nothing, so the line is printed
-            // only when set, never as its own negation.
-            if solved.record.infeasibility_evidence {
-                println!(
-                    "evidence of infeasibility: a heuristic sign, not a proof, that this \
-                     problem may have no feasible point"
-                );
+        Outcome::Solved(solved) => print_solved(&problem, &config, *solved),
+    }
+}
+
+fn print_refusal(refusal: &Refusal) -> io::Result<()> {
+    let mut stderr = io::stderr().lock();
+    match refusal.detail {
+        // The door's own detail names the file's actual problem; the class
+        // phrase beside it can be true of the class while false of this
+        // file, as it was for an all-zero objective under
+        // `UnsupportedProblemStructure` (architect review 153 §5, M1).
+        //
+        // RFC 071 §2.1 / RFC 072 §2.1: a runtime value is not part of
+        // `detail` -- a `&'static str` cannot hold one -- so it is appended
+        // here, as a second clause, only when `refusal.second_clause` is
+        // `Some`.
+        Some(detail) => match refusal.second_clause {
+            Some(SecondClause::MismatchedPair(row, col)) => writeln!(
+                stderr,
+                "loeres: refused: {detail}: `quadratic[{row}][{col}]` != \
+                 `quadratic[{col}][{row}]`"
+            ),
+            Some(SecondClause::BoundViolation {
+                index,
+                lower,
+                upper,
+            }) => writeln!(
+                stderr,
+                "loeres: refused: {detail}: `lower[{index}]` = {lower} > `upper[{index}]` = \
+                 {upper}"
+            ),
+            Some(SecondClause::DivergentStepScale {
+                step_scale,
+                largest_diagonal,
+            }) => writeln!(
+                stderr,
+                "loeres: refused: {detail}: `step_scale` = {}, `quadratic`'s largest diagonal \
+                 entry = {}",
+                render_f64_by_magnitude(step_scale),
+                render_f64_by_magnitude(largest_diagonal)
+            ),
+            Some(SecondClause::ZeroConstraintRow(index)) => writeln!(
+                stderr,
+                "loeres: refused: {detail}: `constraint_matrix` row {index} is all zero"
+            ),
+            Some(SecondClause::NonFiniteEntry {
+                key,
+                index: Some(i),
+            }) => writeln!(
+                stderr,
+                "loeres: refused: {detail}: `{key}[{i}]` is not a finite number"
+            ),
+            Some(SecondClause::NonFiniteEntry { key, index: None }) => writeln!(
+                stderr,
+                "loeres: refused: {detail}: `{key}` is not a finite number"
+            ),
+            Some(SecondClause::CurvatureRowOverflow(index)) => {
+                writeln!(stderr, "loeres: refused: {detail}: `quadratic` row {index}")
             }
-            println!("x = {}", render(&solved.x));
-            println!(
-                "iterations_executed = {}",
+            Some(SecondClause::SuggestedStepOverflow(curvature_bound)) => writeln!(
+                stderr,
+                "loeres: refused: {detail}: the curvature bound is {}",
+                render_f64_by_magnitude(curvature_bound)
+            ),
+            Some(SecondClause::ConstraintRowOverflow(index)) => writeln!(
+                stderr,
+                "loeres: refused: {detail}: `constraint_matrix` row {index}"
+            ),
+            None => writeln!(stderr, "loeres: refused: {detail}"),
+        },
+        // No door-side detail: name the error code rather than repeat the
+        // class phrase already in the parenthetical (architect review 152
+        // §4, N2).
+        None => writeln!(
+            stderr,
+            "loeres: refused ({}): {}",
+            refusal_vocabulary_case(refusal.error),
+            error_code_to_str(refusal.error)
+        ),
+    }
+}
+
+fn print_solved(problem: &read::Problem, config: &read::Config, solved: Solved) -> io::Result<i32> {
+    let converged = matches!(
+        solved.record.report.status(),
+        loeres::SolveStatus::Converged
+    );
+    let success = solve::reports_success(&solved.record, config.projection_tolerance);
+    print_settings(config, problem, solved.step_scale, solved.step_scale_origin)?;
+    let mut stdout = io::stdout().lock();
+    writeln!(
+        stdout,
+        "max_constraint_violation = {}",
+        render_f64_by_magnitude(solved.record.max_constraint_violation)
+    )?;
+    // RFC 034 Amendment 2 / `0.32.0` slice 2: `infeasibility_evidence` is a
+    // heuristic, wrong in both directions (`ConstrainedSolveRecord`'s own
+    // doc comment), never a proof and never a status -- `SolveStatus` has
+    // no `Infeasible` variant, by design, and this does not add one. Set
+    // means evidence; unset means nothing, so the line is printed only
+    // when set, never as its own negation.
+    if solved.record.infeasibility_evidence {
+        writeln!(
+            stdout,
+            "evidence of infeasibility: a heuristic sign, not a proof, that this problem may \
+             have no feasible point"
+        )?;
+    }
+    writeln!(stdout, "x = {}", render(&solved.x))?;
+    writeln!(
+        stdout,
+        "iterations_executed = {}",
+        solved.record.report.iterations_executed()
+    )?;
+    if success {
+        writeln!(stdout, "status = 0 (solved)")?;
+        Ok(solve::EXIT_SOLVED)
+    } else {
+        // A1.2 requires both numbers to be printed, but status `1` can be
+        // reached three distinct ways and each names a different pair of
+        // keys -- attributing it to a cause that did not happen leaves a
+        // stranger raising the wrong one (architect review 152 §3, N1).
+        let mut causes = Vec::new();
+        if !converged {
+            causes.push(format!(
+                "the outer loop did not stabilize within `[config].max_iterations` = {} and \
+                 `[config].tolerance` = {} ({} iteration(s) executed)",
+                config.max_iterations,
+                render_f64_by_magnitude(config.tolerance),
                 solved.record.report.iterations_executed()
-            );
-            if success {
-                println!("status = 0 (solved)");
-                solve::EXIT_SOLVED
-            } else {
-                // A1.2 requires both numbers to be printed, but status `1`
-                // can be reached three distinct ways and each names a
-                // different pair of keys -- attributing it to a cause that
-                // did not happen leaves a stranger raising the wrong one
-                // (architect review 152 §3, N1).
-                let mut causes = Vec::new();
-                if !converged {
-                    causes.push(format!(
-                        "the outer loop did not stabilize within `[config].max_iterations` \
-                         = {} and `[config].tolerance` = {} ({} iteration(s) executed)",
-                        config.max_iterations,
-                        render_f64_by_magnitude(config.tolerance),
-                        solved.record.report.iterations_executed()
-                    ));
-                }
-                if solved.record.projection_cap_hits > 0 {
-                    causes.push(format!(
-                        "`[config].projection_max_sweeps` = {} was reached on {} \
-                         projection step(s)",
-                        config.projection_max_sweeps, solved.record.projection_cap_hits
-                    ));
-                }
-                if solved.record.max_constraint_violation > config.projection_tolerance {
-                    causes.push(format!(
-                        "the terminal violation {} exceeds `[config].projection_tolerance` \
-                         = {}",
-                        render_f64_by_magnitude(solved.record.max_constraint_violation),
-                        render_f64_by_magnitude(config.projection_tolerance)
-                    ));
-                }
-                let label = if converged {
-                    "converged, but refused"
-                } else {
-                    "not converged"
-                };
-                println!("status = 1 ({label}): {}", causes.join("; "));
-                solve::EXIT_NOT_CONVERGED
-            }
+            ));
         }
+        if solved.record.projection_cap_hits > 0 {
+            causes.push(format!(
+                "`[config].projection_max_sweeps` = {} was reached on {} projection step(s)",
+                config.projection_max_sweeps, solved.record.projection_cap_hits
+            ));
+        }
+        if solved.record.max_constraint_violation > config.projection_tolerance {
+            causes.push(format!(
+                "the terminal violation {} exceeds `[config].projection_tolerance` = {}",
+                render_f64_by_magnitude(solved.record.max_constraint_violation),
+                render_f64_by_magnitude(config.projection_tolerance)
+            ));
+        }
+        let label = if converged {
+            "converged, but refused"
+        } else {
+            "not converged"
+        };
+        writeln!(stdout, "status = 1 ({label}): {}", causes.join("; "))?;
+        Ok(solve::EXIT_NOT_CONVERGED)
     }
 }
 
@@ -230,19 +252,31 @@ fn print_settings(
     problem: &read::Problem,
     step_scale: f64,
     step_scale_origin: &str,
-) {
-    println!(
+) -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    writeln!(
+        stdout,
         "step_scale = {} (from {step_scale_origin})",
         render_f64_by_magnitude(step_scale)
-    );
-    println!("max_iterations = {}", config.max_iterations);
-    println!("tolerance = {}", render_f64_by_magnitude(config.tolerance));
-    println!("projection_max_sweeps = {}", config.projection_max_sweeps);
-    println!(
+    )?;
+    writeln!(stdout, "max_iterations = {}", config.max_iterations)?;
+    writeln!(
+        stdout,
+        "tolerance = {}",
+        render_f64_by_magnitude(config.tolerance)
+    )?;
+    writeln!(
+        stdout,
+        "projection_max_sweeps = {}",
+        config.projection_max_sweeps
+    )?;
+    writeln!(
+        stdout,
         "projection_tolerance = {}",
         render_f64_by_magnitude(config.projection_tolerance)
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "initial = {} (from {})",
         render_slice(&problem.initial),
         if problem.initial_is_default {
@@ -250,7 +284,7 @@ fn print_settings(
         } else {
             "the file's `[problem].initial`"
         }
-    );
+    )
 }
 
 /// RFC 072 §2.1, corrected at architect review 185 and generalized to the
