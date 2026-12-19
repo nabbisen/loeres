@@ -1408,7 +1408,7 @@ fn check_deferral_register_confirmed_this_cycle(errors: &mut Vec<String>) {
             newest = Some((triple, name));
         }
     }
-    let Some((_, dir_name)) = newest else {
+    let Some((dir_triple, dir_name)) = newest else {
         errors.push(format!(
             "DEFERRAL: no `{HANDOFFS_DIR}/post-*-scope/` directory matches the version-sorted \
              naming convention; the deferral register's mechanism has nothing to confirm \
@@ -1416,12 +1416,24 @@ fn check_deferral_register_confirmed_this_cycle(errors: &mut Vec<String>) {
         ));
         return;
     };
-    let scope_path = format!("{HANDOFFS_DIR}/{dir_name}/scope-and-decision-points.md");
-    let cycle = dir_name
+    let dir_version = dir_name
         .strip_prefix("post-")
         .and_then(|rest| rest.strip_suffix("-scope"))
-        .map(|version| format!("post-`{version}`"))
-        .unwrap_or_default();
+        .unwrap_or(&dir_name)
+        .to_owned();
+    let scope_path = format!("{HANDOFFS_DIR}/{dir_name}/scope-and-decision-points.md");
+    let cycle = format!("post-`{dir_version}`");
+
+    // 0.32.0 slice A: the yardstick itself can be stale.
+    if let Some(changelog_source) = read_required(CHANGELOG_PATH, errors) {
+        errors.extend(stale_scope_directory_finding(
+            &scope_path,
+            &dir_version,
+            dir_triple,
+            &changelog_source,
+        ));
+    }
+
     let Some(scope_source) = read_required(&scope_path, errors) else {
         return;
     };
@@ -1436,6 +1448,31 @@ fn check_deferral_register_confirmed_this_cycle(errors: &mut Vec<String>) {
         &cycle,
         &scope_path,
     ));
+}
+
+/// Slice A's own comparison, pulled out from the directory scan for the
+/// same reason `deferral_rows_confirmed_for_cycle` below was: the three
+/// cases (older, equal, newer) must be pinned against a synthetic
+/// changelog without touching the filesystem. `dir_triple` is the newest
+/// `post-*-scope` directory's own version; `None` when `changelog` names
+/// no released version at all, which is not this function's finding to
+/// raise (an empty `CHANGELOG.md` is a different gate's problem).
+fn stale_scope_directory_finding(
+    scope_path: &str,
+    dir_version: &str,
+    dir_triple: (u32, u32, u32),
+    changelog: &str,
+) -> Option<String> {
+    let (released_triple, released_version) = newest_released_version(changelog)?;
+    if dir_triple < released_triple {
+        Some(format!(
+            "DEFERRAL: {scope_path} names `{dir_version}`, older than the newest released \
+             version `{released_version}` in {CHANGELOG_PATH} -- the deferral register's \
+             `Confirmed` column attests to a cycle that is not the current one"
+        ))
+    } else {
+        None
+    }
 }
 
 /// The comparison half of `check_deferral_register_confirmed_this_cycle`,
@@ -3046,6 +3083,31 @@ pub(crate) fn is_published(changelog: &str, version: &str) -> Result<bool, Strin
     }
 }
 
+/// The newest (by `parse_version_triple`) version `CHANGELOG.md` marks
+/// `released`, triple and string together so a caller can both compare
+/// and name it. **Not the helper to reach for when "published" is not
+/// the question.** `newest_published_version` below requires
+/// `is_published` as well as `released`, so a release that is distributed
+/// but not yet published — a normal, disclosed state (`CHANGELOG.md`'s
+/// own "Two words, two facts" paragraph; review 118 F3) — makes that
+/// function report an *older* version than this one. A caller asking
+/// "what is the newest version the project has released" (0.32.0 slice A
+/// / `post-0.31.0-scope/implementation-handoff.md` §2) must use this one:
+/// using `newest_published_version` there would reintroduce, one level
+/// down, the exact failure the caller exists to catch — an older
+/// yardstick standing in for the current one.
+fn newest_released_version(changelog: &str) -> Option<((u32, u32, u32), String)> {
+    changelog_heading_versions(changelog)
+        .into_iter()
+        .filter(|version| {
+            parse_changelog_release_status(changelog, version)
+                .map(|status| status == "released")
+                .unwrap_or(false)
+        })
+        .filter_map(|version| parse_version_triple(&version).map(|triple| (triple, version)))
+        .max()
+}
+
 /// The newest (by `parse_version_triple`) *released* version whose
 /// publication clause is `published to crates.io` — published and
 /// released are independent (review 118 F3): a release can be
@@ -4132,14 +4194,15 @@ mod tests {
         door_precondition_refusal_findings, governing_scoping_field, governing_scoping_findings,
         governing_scoping_phase_numerals, implemented_scope_at, import_model_findings,
         index_status_matches, is_under_rfcs_done, major_minor, newest_published_version,
-        normalize_whitespace, numbered_rfc_file, paragraph_states_newest_published,
-        parse_changelog_release_status, parse_d_id, parse_design_freeze, parse_destination_phases,
-        parse_ordinary_apex_currency, phase_numeral_sequence_findings, phase_reference_findings,
-        phase_rfc_findings, phase_state_findings, read_required, readme_requirement_findings,
-        release_table_findings, render_scope, reproducibility_workflow_pin_findings,
-        retired_conditional_prose_in, roadmap_points_forward_findings,
-        scope_document_named_row_ids, stale_phrases_in, suitability_claim_docs,
-        suitability_claim_findings_in, table_cell_findings_under, table_findings_in,
+        newest_released_version, normalize_whitespace, numbered_rfc_file,
+        paragraph_states_newest_published, parse_changelog_release_status, parse_d_id,
+        parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
+        phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
+        phase_state_findings, read_required, readme_requirement_findings, release_table_findings,
+        render_scope, reproducibility_workflow_pin_findings, retired_conditional_prose_in,
+        roadmap_points_forward_findings, scope_document_named_row_ids, stale_phrases_in,
+        stale_scope_directory_finding, suitability_claim_docs, suitability_claim_findings_in,
+        table_cell_findings_under, table_findings_in,
     };
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -6418,6 +6481,84 @@ mod tests {
         let findings =
             deferral_rows_confirmed_for_cycle(&named, &rows, "post-`0.30.1`", "scope.md");
         assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    /// A minimal synthetic changelog, released-only, for slice A's own
+    /// tests -- distinct from `release_table_valid_changelog` (which pins
+    /// a full release-table fixture with a published/not-published split
+    /// for `newest_published_version`'s own tests) because this function
+    /// must not be exercised through that helper (see its doc comment).
+    fn minimal_changelog_with_newest_released(version: &str) -> String {
+        format!(
+            "## [{version}] — 2026-12-19\n\n\
+             **Release status:** released (tagged 2026-12-19, distributed 2026-12-19); \
+             published to crates.io\n\n\
+             ## [0.30.0] — 2026-11-01\n\n\
+             **Release status:** released (tagged 2026-11-01, distributed 2026-11-01); \
+             published to crates.io\n"
+        )
+    }
+
+    #[test]
+    fn newest_released_version_ignores_unreleased_and_picks_the_newest_released() {
+        let changelog = format!(
+            "## [0.32.0] — unreleased\n\n**Release status:** unreleased\n\n{}",
+            minimal_changelog_with_newest_released("0.31.1")
+        );
+        let (triple, version) = newest_released_version(&changelog).expect("a released version");
+        assert_eq!(triple, (0, 31, 1));
+        assert_eq!(version, "0.31.1");
+    }
+
+    /// Review 119 F1's own case, restated for the released-only helper:
+    /// an unpublished `0.24.0` is still the newest *released* version, and
+    /// this function -- unlike `newest_published_version` -- must say so.
+    #[test]
+    fn newest_released_version_does_not_require_publication() {
+        let changelog = "## [0.24.0] — 2026-10-08\n\n\
+                          **Release status:** released (tagged 2026-10-08, distributed \
+                          2026-10-08); not published to crates.io\n";
+        let (triple, version) = newest_released_version(changelog).expect("a released version");
+        assert_eq!(triple, (0, 24, 0));
+        assert_eq!(version, "0.24.0");
+    }
+
+    /// 0.32.0 slice A, proof 1: a stale yardstick fires -- the directory
+    /// names `0.31.0`, strictly older than the `0.31.1` the synthetic
+    /// changelog marks released.
+    #[test]
+    fn stale_scope_directory_finding_fires_when_the_directory_names_an_older_version() {
+        let changelog = minimal_changelog_with_newest_released("0.31.1");
+        let finding = stale_scope_directory_finding(
+            "rfcs/handoffs/post-0.31.0-scope/x.md",
+            "0.31.0",
+            (0, 31, 0),
+            &changelog,
+        );
+        let finding = finding.expect("an older directory version must raise a finding");
+        assert!(finding.contains("0.31.0"), "{finding}");
+        assert!(finding.contains("0.31.1"), "{finding}");
+        assert!(finding.starts_with("DEFERRAL:"), "{finding}");
+    }
+
+    /// Proof 2's first half: equal is pass, not a finding.
+    #[test]
+    fn stale_scope_directory_finding_is_silent_when_equal() {
+        let changelog = minimal_changelog_with_newest_released("0.31.1");
+        assert!(
+            stale_scope_directory_finding("scope.md", "0.31.1", (0, 31, 1), &changelog).is_none()
+        );
+    }
+
+    /// Proof 2's second half: a directory naming a version *newer* than
+    /// the newest released one is the ordinary state between a scope
+    /// document and the release it precedes, and must also pass.
+    #[test]
+    fn stale_scope_directory_finding_is_silent_when_newer() {
+        let changelog = minimal_changelog_with_newest_released("0.31.1");
+        assert!(
+            stale_scope_directory_finding("scope.md", "0.32.0", (0, 32, 0), &changelog).is_none()
+        );
     }
 
     #[test]
