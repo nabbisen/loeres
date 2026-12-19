@@ -19,7 +19,11 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-None currently.
+Open for review. Implementation is **not** authorized.
+
+| RFC | Title | Status | Notes |
+|---:|---|---|---|
+| [073](proposed/073-one-report-and-the-promise-in-the-book.md) | One Report, And The Promise In The Book | Proposed | Separates the door's internal report (no new surface, closes C1's root cause, unblocks B3's honest test) from a second published output format (permanent, unwithdrawable, not in the destination sequence). Forwards one question in §7. |
 
 ## Accepted RFCs
 
