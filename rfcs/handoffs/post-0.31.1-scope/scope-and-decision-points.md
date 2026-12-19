@@ -456,6 +456,7 @@ in this document's first draft, which is the enumeration shortcut this project k
 | `D13` | holds at **2**, re-measured here |
 | `D14` | non-claim; no yank has been needed, and `0.31.1`'s six crates are `yanked=false` |
 | `D15` | non-claim; the verdict is `output.status.success()`, so no gate result depends on it |
+| `D16` | **opened 2026-12-20** by RFC 073 §6 item 4, on the owner's authorization: holds §4's machine-readable rendering, unshipped, under `D2`'s own `event:` form — a consumer asks, naming what they parse today |
  **All 14 `Confirmed` cells are set to ``post-`0.31.1` `` by this
 document**, which is what `check_deferral_register_confirmed_this_cycle` requires once this
 directory exists — and is itself the evidence for slice A's premise.
@@ -492,9 +493,15 @@ sentence, and a pass over the release table for the mis-numbering in §0.2 item 
 1. **Which schedule.** **Answered: `0.32.0` now**, per §6.4. The architect's §6.3 recommendation was
    overridden and its reasoning corrected; §0.2 records why the override was right and why the
    trade-off it rejected was never real.
-2. **C3's envelope.** Still open, and reached at slice 5. The RFC settles the version field, the
-   field set and the stability promise, and **comes back for authorization before any field is
-   printed**.
+2. **C3's envelope. Answered 2026-12-20** (*"Yes. Accepted."*). RFC 073 is Accepted at
+   `rfcs/accepted/073-one-report-and-the-promise-in-the-book.md`, which answers its own §7 in
+   favour of §6: **§3's internal report ships in `0.32.0`, §4's second output format does not,
+   `yet` goes from `docs/src/cli.md` §6, and `D16` opens to hold §4.** **No new printed field is
+   authorized** — the one irreversible option was (b), and it was not taken. The RFC's finding
+   was that C3 was two matters wearing one name, and §2's enumeration of the eleven printed
+   fields — three of which are not `key = value` pairs — is what made them separable.
 3. **C9 and C10's cycle**, and whether C10 is scoped as a gate with §6.4's three required findings.
 
-Slice 1 begins on this document. Slice 5's RFC does not become slice 6 without decision 2.
+Slice 1 begins on this document. **Decision 2 is answered, so slice 6 is authorized as
+RFC 073 §3 — the internal report only, with byte-for-byte identical output as its
+acceptance condition.**

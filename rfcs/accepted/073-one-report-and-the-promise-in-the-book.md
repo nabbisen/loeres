@@ -1,12 +1,19 @@
 # RFC 073 - One Report, And The Promise In The Book
 
-**Status.** Proposed
+**Status.** Accepted (design frozen 2026-12-20).
 
-**Design approval.** None yet. This RFC exists because
-`rfcs/handoffs/post-0.31.1-scope/scope-and-decision-points.md` §3.3 (C3) ruled that the candidate's
-*"first deliverable is an RFC, not code"*, and §6.4 placed that RFC as slice 5 of the `0.32.0`
-cycle. **It forwards exactly one question, in §7, and prints nothing until that question is
-answered.**
+**Design approval.** The project owner authorized this RFC on 2026-12-20 (*"Yes. Accepted."*),
+answering §7 in favour of §6: **§3 ships, §4 does not, `yet` goes, and the register row opens.**
+The RFC exists because `rfcs/handoffs/post-0.31.1-scope/scope-and-decision-points.md` §3.3 (C3)
+ruled that the candidate's *"first deliverable is an RFC, not code"*, and §6.4 placed that RFC as
+slice 5 of the `0.32.0` cycle.
+
+**What §7's answer does and does not authorize.** It authorizes §3's internal report, §5's removal
+of `yet`, and §6 item 4's register row. **It authorizes no new printed field.** §4 remains
+unshipped and its `event:` condition is what would reopen it; the architect reads §7's table
+option (a) as the answer, since accepting this RFC is accepting §6, which recommends against (b).
+**§3 is the prerequisite under either reading**, so no work is blocked on that reading being
+right.
 
 **Tracks.** `0.32.0` cycle slice 5; candidate C3. Register rows read but not amended: `D2`.
 
