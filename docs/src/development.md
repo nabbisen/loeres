@@ -508,7 +508,13 @@ scoping commit (`9a1ac07`) did two commits apart into one. The scope
 document's strategic content — enumeration passes, decisions, authorized
 slices — may still grow across later commits that edit this same file in
 place; what cannot wait past the bump is the row-by-row re-confirmation,
-since that is exactly what the gate reads.
+since that is exactly what the gate reads. **The document created at the
+bump must also name every `rfcs/deferral-register.md` row, per RFC 068
+S6** — advancing a row's `Confirmed` cell without naming it there satisfies
+slice A's yardstick and still fails S6's own check, row by row. Both gates
+are what the next post-release commit must satisfy; run `cargo xtask
+doc-currency` on it and read the real exit status, rather than assuming
+the paragraph above was followed correctly (architect review 192 §3).
 
 Every version bump takes **eight** lockfile updates, not one:
 
