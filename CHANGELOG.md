@@ -11,9 +11,51 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.32.0] — unreleased
+## [0.32.0] — unreleased — One report, and the promises the book stopped making
 
 **Release status:** unreleased
+
+**This door printed numbers seven different ways and promised an output format that was never
+planned.** Both are fixed, and the second is the more important: `docs/src/cli.md` said *"There is
+no machine-readable output yet."* That `yet` was a commitment with no date, no condition and no
+owner, in the document users actually read, while every other deferral this project carries is
+controlled from a register with a gate. The register now carries this one too, and the chapter
+says what is true instead of what might happen.
+
+- **One rule decides how every number in the report is printed.** Seven report sites each chose
+  their own format, so the same magnitude could appear as `0.001` in one line and `1e-3` in
+  another. The rule is now single: plain for `0` and for any magnitude in `1e-4 ..= 1e6`,
+  scientific outside it, whatever the field. Indices are unaffected. A script that read these
+  lines saw an inconsistency that depended on which line it was reading; it no longer does.
+- **An infeasible problem can now say so, without a status that claims to prove it.** The kernel
+  already computed a heuristic sign that a problem may have no feasible point, and the door threw
+  it away. The door now prints it — but only when the kernel finds something, never as its own
+  negation, because the signal is wrong in both directions: it misses most weakly infeasible
+  systems and can fire on a feasible one. There is still no `Infeasible` status and no proof of
+  infeasibility either way; `SolveStatus` is unchanged.
+- **The book no longer tells you to verify a download that does not exist.** `docs/src/
+  verification.md` told a reader to hash `loeres-vX.Y.Z.tar.gz`. No release attaches one — that
+  has been a deliberate anti-goal since `0.25.1`, because a channel without verifiable artifact
+  identity is worse than no channel. The chapter now gives the command that reproduces the
+  published anchor from the tag, and says plainly that no source archive is attached.
+- **The door survives a reader that stops listening.** `loeres FILE | head` closes the pipe
+  mid-write, and the door panicked, exiting `101` — a status outside its own documented set. It
+  now reports `5`, the operational status, for every outcome including a refusal whose message
+  cannot be delivered. The tests assert that the exit status stays inside the documented set, which
+  is what the panic broke; they deliberately do not assert which member, because that depends on a
+  race this project will not pretend to control.
+- **The chapter no longer promises a machine-readable rendering.** The format the door prints is
+  specified in the chapter and now asserted by a gate. A second format is not planned; the
+  condition that would reopen the question is recorded in the deferral register, and it is a user
+  asking for one and naming what they parse today.
+
+**Internal, with no change a user can observe.** The door now builds one structured report and
+renders it, instead of computing inside each `writeln!` — byte-for-byte identical output,
+asserted. Four governance gates were repaired: the deferral register's cycle key can no longer
+attest to a cycle that has ended, the RFC amendment check now covers `accepted/` RFCs as RFC 025's
+own title always implied, the gate table in the verification chapter is asserted against the
+runner rather than maintained by hand, and a failing `review-evidence` run now names what failed
+instead of reporting only a count of findings it had already called non-blocking.
 
 ## [0.31.1] — 2026-12-19 — A refusal that names what is wrong
 
