@@ -1368,58 +1368,80 @@ fn rfc034_amendment2_a_solved_run_prints_no_infeasibility_line() {
     assert!(!stdout.contains("infeasib"), "{stdout}");
 }
 
-#[test]
-fn c11_a_closed_stdout_pipe_exits_inside_the_documented_set() {
-    // `0.32.0` slice 4b / scope-and-decision-points.md §3.7 (C11): before
-    // this slice, `println!` panicked when its write failed -- exit `101`,
-    // a status `docs/src/cli.md` §5 does not document, discovered through
-    // `loeres FILE | head`, about as ordinary a command as exists. The
-    // closing condition is that a repeated trial exits only inside the
-    // documented set, never `101`.
-    //
-    // Reading exactly one byte of stdout and then dropping the handle
-    // closes the pipe's read end while the multi-line `door/problem.toml`
-    // report is still being written -- unlike `head`, which buffers
-    // through libc stdio and sometimes reads the whole output before
-    // closing (measured: `head -1` only broke the pipe in roughly a fifth
-    // of 200 trials). This reproduces the failure far more reliably than
-    // the command line that found it.
+// `0.32.0` slice 4b / scope-and-decision-points.md §3.7 (C11): before this
+// slice, `println!` panicked when its write failed -- exit `101`, a status
+// `docs/src/cli.md` §5 does not document, discovered through
+// `loeres FILE | head`, about as ordinary a command as exists. The closing
+// condition is that a repeated trial exits only inside the documented set,
+// never `101`.
+//
+// Spawns the real binary against the multi-line `door/problem.toml` report,
+// closes the read end of its stdout pipe, and returns the exit code. When
+// `read_one_byte_first` is `false` the read end closes before the child
+// writes anything, so its very first write fails -- deterministic (measured
+// at architect review 189 §4: 60 of 60 trials). When it is `true`, one byte
+// is read before closing, so the break lands mid-write and is a race with
+// the child's own scheduling (measured there at 54 of 60) -- unlike `head`,
+// which buffers through libc stdio and sometimes reads the whole output
+// before closing at all (measured: only roughly a fifth of 200 trials).
+fn c11_closed_pipe_exit_code(read_one_byte_first: bool) -> i32 {
     use std::io::Read;
     use std::process::Stdio;
 
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/door/problem.toml");
-    let mut saw_broken_pipe = false;
-    for _ in 0..50 {
-        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_loeres"))
-            .arg(&path)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("the real `loeres` binary must spawn");
-        {
-            let mut stdout = child.stdout.take().expect("stdout was piped");
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_loeres"))
+        .arg(&path)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the real `loeres` binary must spawn");
+    {
+        let mut stdout = child.stdout.take().expect("stdout was piped");
+        if read_one_byte_first {
             let mut one_byte = [0u8; 1];
             let _ = stdout.read(&mut one_byte);
-            // `stdout` drops here, closing our read end before the child
-            // has necessarily finished writing the other nine lines.
         }
-        let status = child.wait().expect("the child must be waitable");
-        let code = status.code().expect(
-            "no signal: `SIGPIPE` is `SIG_IGN` by default in a Rust binary, so a failed write \
-             is an `io::Error`, never a termination signal",
+        // `stdout` drops here, closing our read end.
+    }
+    let status = child.wait().expect("the child must be waitable");
+    status.code().expect(
+        "no signal: `SIGPIPE` is `SIG_IGN` by default in a Rust binary, so a failed write is \
+         an `io::Error`, never a termination signal",
+    )
+}
+
+#[test]
+fn c11_closing_the_pipe_before_any_write_deterministically_exits_operational() {
+    // Architect review 189 §4, N1: this arm's break is not a race -- the
+    // read end is already closed before the child writes its first line --
+    // so every trial must land on `EXIT_OPERATIONAL`, not merely in the
+    // documented set. A probabilistic assertion here would hide a real
+    // regression behind "it happened to still pass."
+    for _ in 0..10 {
+        let code = c11_closed_pipe_exit_code(false);
+        assert_eq!(
+            code,
+            loeres_cli::contract::EXIT_OPERATIONAL,
+            "a pipe closed before the first write must exit `EXIT_OPERATIONAL`, not {code}"
         );
+    }
+}
+
+#[test]
+fn c11_closing_the_pipe_mid_write_exits_inside_the_documented_set() {
+    // Architect review 189 §4, N1: reading one byte before closing lands
+    // the break mid-write, which is a real scheduler race (measured at
+    // review 189 §4: 54 of 60 trials there broke the pipe, not 60 of 60) --
+    // on different CI hardware the ratio can shift far enough that "at
+    // least one break in N trials" is no longer safe to assert. This arm
+    // only checks membership in the documented set; the deterministic arm
+    // above is what proves the fix actually engages.
+    for _ in 0..50 {
+        let code = c11_closed_pipe_exit_code(true);
         assert!(
             code == loeres_cli::contract::EXIT_SOLVED
                 || code == loeres_cli::contract::EXIT_OPERATIONAL,
             "exit code {code} is outside the documented set {{0, 5}}"
         );
-        if code == loeres_cli::contract::EXIT_OPERATIONAL {
-            saw_broken_pipe = true;
-        }
     }
-    assert!(
-        saw_broken_pipe,
-        "the pipe was never actually broken in 50 trials -- this test proves nothing about \
-         the fix unless at least one trial reaches the broken-pipe path"
-    );
 }
