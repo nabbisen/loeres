@@ -1378,12 +1378,19 @@ fn rfc034_amendment2_a_solved_run_prints_no_infeasibility_line() {
 // Spawns the real binary against the multi-line `door/problem.toml` report,
 // closes the read end of its stdout pipe, and returns the exit code. When
 // `read_one_byte_first` is `false` the read end closes before the child
-// writes anything, so its very first write fails -- deterministic (measured
-// at architect review 189 §4: 60 of 60 trials). When it is `true`, one byte
-// is read before closing, so the break lands mid-write and is a race with
-// the child's own scheduling (measured there at 54 of 60) -- unlike `head`,
-// which buffers through libc stdio and sometimes reads the whole output
-// before closing at all (measured: only roughly a fifth of 200 trials).
+// writes anything, so its very first write usually fails (measured at
+// architect review 189 §4: 60 of 60 trials in isolation) -- but review 191
+// §3 (B3) found that ordering is a race, not a guarantee: under the load of
+// a full `cargo test --workspace` run it failed 1 of 3 times, because the
+// child must `exec`, parse, and solve before its first write, and nothing
+// bounds how long that takes under load. When `read_one_byte_first` is
+// `true`, one byte is read before closing, so the break lands mid-write and
+// is a race with the child's own scheduling even in isolation (measured
+// there at 54 of 60) -- unlike `head`, which buffers through libc stdio and
+// sometimes reads the whole output before closing at all (measured: only
+// roughly a fifth of 200 trials). Both arms therefore assert only
+// membership in the documented set; a writer that fails on command, rather
+// than a pipe that might not have broken yet, is the real fix (slice 6).
 fn c11_closed_pipe_exit_code(read_one_byte_first: bool) -> i32 {
     use std::io::Read;
     use std::process::Stdio;
@@ -1411,18 +1418,20 @@ fn c11_closed_pipe_exit_code(read_one_byte_first: bool) -> i32 {
 }
 
 #[test]
-fn c11_closing_the_pipe_before_any_write_deterministically_exits_operational() {
-    // Architect review 189 §4, N1: this arm's break is not a race -- the
-    // read end is already closed before the child writes its first line --
-    // so every trial must land on `EXIT_OPERATIONAL`, not merely in the
-    // documented set. A probabilistic assertion here would hide a real
-    // regression behind "it happened to still pass."
+fn c11_closing_the_pipe_before_any_write_exits_inside_the_documented_set() {
+    // Architect review 189 §4, N1 called this arm's break deterministic and
+    // rated an `assert_eq!` here a nit at review 190 -- review 191 §3 (B3)
+    // retracted that: under a full-workspace run it failed 1 of 3 times
+    // (measured directly, not inferred), because the ordering this arm
+    // relies on is a race between the parent closing its read end and the
+    // child's `exec`/parse/solve, not a guarantee. Membership only, like
+    // the arm below, until slice 6's injected writer replaces both arms.
     for _ in 0..10 {
         let code = c11_closed_pipe_exit_code(false);
-        assert_eq!(
-            code,
-            loeres_cli::contract::EXIT_OPERATIONAL,
-            "a pipe closed before the first write must exit `EXIT_OPERATIONAL`, not {code}"
+        assert!(
+            code == loeres_cli::contract::EXIT_SOLVED
+                || code == loeres_cli::contract::EXIT_OPERATIONAL,
+            "exit code {code} is outside the documented set {{0, 5}}"
         );
     }
 }
@@ -1433,9 +1442,8 @@ fn c11_closing_the_pipe_mid_write_exits_inside_the_documented_set() {
     // the break mid-write, which is a real scheduler race (measured at
     // review 189 §4: 54 of 60 trials there broke the pipe, not 60 of 60) --
     // on different CI hardware the ratio can shift far enough that "at
-    // least one break in N trials" is no longer safe to assert. This arm
-    // only checks membership in the documented set; the deterministic arm
-    // above is what proves the fix actually engages.
+    // least one break in N trials" is no longer safe to assert. Membership
+    // only here too, for the same reason as the arm above.
     for _ in 0..50 {
         let code = c11_closed_pipe_exit_code(true);
         assert!(

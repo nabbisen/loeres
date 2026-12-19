@@ -493,6 +493,23 @@ finalization revision, which is what gets tagged; it is never edited into an
 already-tagged commit. See RFC 024 for the apex-currency mechanics this
 convention keeps green.
 
+**The scope directory cannot lag the bump.** Since `0.32.0` slice A,
+`check_deferral_register_confirmed_this_cycle`
+(`xtask/src/checks/doc_currency.rs`) also fails when the newest
+`rfcs/handoffs/post-*-scope/` directory names an older version than the
+newest version `CHANGELOG.md` marks released — otherwise the deferral
+register's `Confirmed` column would attest to a cycle that already ended.
+**The same post-release commit that bumps the version must also create
+`rfcs/handoffs/post-<new-version>-scope/scope-and-decision-points.md` and
+re-run every `rfcs/deferral-register.md` row's closure check, advancing
+each `Confirmed` cell to the new cycle** (architect review 191 §2) —
+folding what `0.31.1`'s post-release commit (`d91d425`) and its separate
+scoping commit (`9a1ac07`) did two commits apart into one. The scope
+document's strategic content — enumeration passes, decisions, authorized
+slices — may still grow across later commits that edit this same file in
+place; what cannot wait past the bump is the row-by-row re-confirmation,
+since that is exactly what the gate reads.
+
 Every version bump takes **eight** lockfile updates, not one:
 
 ```sh
