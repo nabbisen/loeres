@@ -2929,6 +2929,7 @@ fn release_table_findings(
         &rows,
         newest_published,
     ));
+    findings.extend(release_table_patch_test_paragraph(specifications));
     findings
 }
 
@@ -3463,6 +3464,45 @@ fn release_table_crates_io_paragraph(
             "RELEASE TABLE: the `What is on crates.io.` paragraph in {RELEASE_TABLE_PATH} must \
              state `RFCs {carries}`, matching `{newest_published}`'s own row"
         ));
+    }
+    findings
+}
+
+/// The `**What a version number meant before 2026-12-19.**` paragraph's
+/// text, up to the next blank line.
+fn patch_test_paragraph(source: &str) -> Option<&str> {
+    let (_, after) = source.split_once("**What a version number meant before 2026-12-19.**")?;
+    Some(match after.find("\n\n") {
+        Some(end) => &after[..end],
+        None => after,
+    })
+}
+
+/// Repair handoff S4: `docs/src/development.md`'s "What a patch means, and
+/// what this table got wrong until 2026-12-19" section corrects the test
+/// releases before that date were numbered under, but the correction was
+/// recorded only there -- maintainer-facing. Nothing a user reads said it,
+/// though a version number is the most-read signal this project emits.
+/// Gated beside clause 5 (`release_table_crates_io_paragraph`) because a
+/// paragraph of prose with no gate is the exact defect class RFC 047
+/// property **B** exists for, and this release is about checks that did
+/// not check what they claimed.
+fn release_table_patch_test_paragraph(specifications: &str) -> Vec<String> {
+    let mut findings = Vec::new();
+    let Some(paragraph) = patch_test_paragraph(specifications) else {
+        findings.push(format!(
+            "RELEASE TABLE: {RELEASE_TABLE_PATH} has no `What a version number meant before \
+             2026-12-19.` paragraph"
+        ));
+        return findings;
+    };
+    for needed in ["0.31.1", "0.21.1", "0.6.3", "2026-12-19"] {
+        if !paragraph.contains(needed) {
+            findings.push(format!(
+                "RELEASE TABLE: the `What a version number meant before 2026-12-19.` paragraph \
+                 in {RELEASE_TABLE_PATH} must name `{needed}`"
+            ));
+        }
     }
     findings
 }
@@ -5378,6 +5418,8 @@ mod tests {
          | `0.22.3` | 2026-10-07 | 001-040 |\n\
          | `0.23.0` | 2026-10-08 | 001-042 |\n\
          | `0.24.0` | 2026-10-08 | 001-044 |\n\n\
+         **What a version number meant before 2026-12-19.** Before 2026-12-19, `0.31.1`, \
+         `0.21.1` and `0.6.3` shipped as patches under a narrower test.\n\n\
          **What is on crates.io.** The newest published version of every Loeres crate is \
          `0.24.0`, published on 2026-10-08. It carries RFCs 001-044.\n\n\
          Historical notes follow.\n"
@@ -5785,6 +5827,50 @@ mod tests {
             findings
                 .iter()
                 .any(|f| f.contains("0.23.0") && f.contains("crates.io")),
+            "{findings:?}"
+        );
+    }
+
+    /// Repair handoff S4: proved against the live `CHANGELOG.md` and
+    /// `docs/src/specifications.md` before this test was written (both
+    /// failure branches), then pinned here as a fixture so the proof does
+    /// not depend on a real file on disk.
+    #[test]
+    fn release_table_patch_test_paragraph_reports_a_missing_version_number() {
+        let specifications = release_table_valid_specifications()
+            .replace("`0.21.1` and `0.6.3` shipped", "`0.21.1` shipped");
+        let findings = release_table_findings(
+            &specifications,
+            &release_table_valid_changelog(),
+            Some("0.24.0"),
+            Some("RFCs 001-044"),
+            Some("0.24.0"),
+        );
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.contains("0.6.3") && f.contains("must name")),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn release_table_patch_test_paragraph_reports_a_missing_paragraph() {
+        let specifications = release_table_valid_specifications().replace(
+            "**What a version number meant before 2026-12-19.**",
+            "**Some heading.**",
+        );
+        let findings = release_table_findings(
+            &specifications,
+            &release_table_valid_changelog(),
+            Some("0.24.0"),
+            Some("RFCs 001-044"),
+            Some("0.24.0"),
+        );
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.contains("has no") && f.contains("paragraph")),
             "{findings:?}"
         );
     }

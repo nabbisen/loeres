@@ -40,6 +40,12 @@ one: it names a version that was never tagged or published, and the line says so
   widened by measurement, not assumption: `0.20.1` is `withdrawn candidate` and *is* a local tag,
   yet its own GitHub release page 404s, so `git tag` alone does not decide whether a withdrawn
   candidate is linkable, and the check does not ask it to.
+- **`docs/src/specifications.md` now says what a version number meant before 2026-12-19.** The
+  correction to the patch test — recorded in `docs/src/development.md`, maintainer-facing — never
+  reached the one document a user actually reads the release table from. A new paragraph beneath
+  that table names `0.31.1`, `0.21.1` and `0.6.3` as the clearest cases, states plainly that
+  nothing is yanked or withdrawn, and is itself gated: the paragraph and its three version numbers
+  are now asserted, beside the crates.io paragraph's own clause.
 
 ## [0.32.1] — 2026-12-21 — The checks that did not check what they claimed
 

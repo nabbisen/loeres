@@ -58,6 +58,15 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 | `0.32.0` | 2026-12-20 | 001-046, 048-068, 071-072 |
 | `0.32.1` | 2026-12-21 | 001-046, 048-068, 071-072 |
 
+**What a version number meant before 2026-12-19.** Releases in the table above dated before
+that day were numbered under a narrower test, one that asked only whether a change added public
+surface or broke a caller, without counting printed output as part of that surface. `0.31.1`,
+`0.21.1` and `0.6.3` are the clearest cases: each added something a user could observe —
+respectively, fifteen new printed sentences, an entire problem class, and a published crate's
+rename — and each shipped as a patch under that test. Nothing is yanked and no release is
+withdrawn; the artifacts named above are correct, and what was wrong is the signal a patch
+number sends. The test was corrected on 2026-12-19 and applies from `0.32.0` forward.
+
 **What is on crates.io.** The newest published version of every Loeres crate is `0.32.1`,
 published on 2026-12-21, carrying RFCs 001-046, 048-068, 071-072. `0.32.1` moves nothing a user
 can type: no public API, no printed output and no exit status changes. It repairs four checks that
