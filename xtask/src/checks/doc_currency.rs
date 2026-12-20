@@ -2993,8 +2993,18 @@ fn changelog_heading_versions(source: &str) -> Vec<String> {
 
 /// Repair handoff S3: every `[<version>]:` link definition at the bottom of
 /// `CHANGELOG.md`.
-fn changelog_link_definitions(source: &str) -> BTreeMap<String, String> {
+///
+/// **Architect review 198 B1.** CommonMark keeps the *first* matching
+/// definition when a label repeats (spec 0.31.2, Example 204: `[foo]:
+/// first` / `[foo]: second` renders `href="first"`), and `mdbook` renders
+/// through pulldown-cmark, so that is the rule this repository's own book
+/// follows. The returned map holds each version's first definition, never
+/// overwritten by a later one, so the gate reads the same URL the renderer
+/// does; every version seen more than once is also returned, so a
+/// duplicate is reported rather than silently collapsed.
+fn changelog_link_definitions(source: &str) -> (BTreeMap<String, String>, BTreeSet<String>) {
     let mut definitions = BTreeMap::new();
+    let mut duplicates = BTreeSet::new();
     for line in source.lines() {
         let Some(rest) = line.strip_prefix('[') else {
             continue;
@@ -3002,11 +3012,16 @@ fn changelog_link_definitions(source: &str) -> BTreeMap<String, String> {
         let Some((version, url)) = rest.split_once("]: ") else {
             continue;
         };
-        if version.starts_with("0.") {
-            definitions.insert(version.to_owned(), url.trim().to_owned());
+        if !version.starts_with("0.") {
+            continue;
         }
+        if definitions.contains_key(version) {
+            duplicates.insert(version.to_owned());
+            continue;
+        }
+        definitions.insert(version.to_owned(), url.trim().to_owned());
     }
-    definitions
+    (definitions, duplicates)
 }
 
 /// Repair handoff S3: every heading is linkable, every definition is
@@ -3033,8 +3048,16 @@ fn changelog_version_link_findings(changelog: &str, tags: &BTreeSet<String>) -> 
     let mut findings = Vec::new();
 
     let headings: BTreeSet<String> = changelog_heading_versions(changelog).into_iter().collect();
-    let definitions = changelog_link_definitions(changelog);
+    let (definitions, duplicates) = changelog_link_definitions(changelog);
     let status = |version: &str| parse_changelog_release_status(changelog, version).ok();
+
+    for version in &duplicates {
+        findings.push(format!(
+            "CHANGELOG VERSION LINKS: `[{version}]:` is defined more than once — CommonMark \
+             keeps the first and ignores the rest, so a wrong first definition would render \
+             while a correct second one is silently unused"
+        ));
+    }
     let unlinkable = |version: &str| {
         matches!(
             status(version).as_deref(),
@@ -7869,6 +7892,47 @@ mod tests {
         assert_eq!(
             changelog_version_link_findings(&changelog, &tags),
             Vec::<String>::new()
+        );
+    }
+
+    /// Architect review 198 B1: a duplicate definition must not silently
+    /// collapse to whichever one the map happened to keep. `[0.3.0]:` is
+    /// defined wrong first and right second; CommonMark (and this
+    /// repository's own `mdbook`, via pulldown-cmark) renders the first, so
+    /// the gate must read `wrong`, not `right`, and fail on it.
+    #[test]
+    fn changelog_version_link_findings_reads_the_first_definition_not_the_last() {
+        let (changelog, tags) = version_links_fixture();
+        let mutated = changelog.replace(
+            "[0.3.0]: https://github.com/nabbisen/loeres/releases/tag/0.3.0",
+            "[0.3.0]: https://github.com/nabbisen/loeres/releases/tag/wrong\n\
+             [0.3.0]: https://github.com/nabbisen/loeres/releases/tag/0.3.0",
+        );
+        assert_ne!(mutated, changelog);
+        let findings = changelog_version_link_findings(&mutated, &tags);
+        assert!(
+            findings.iter().any(|f| f.contains("[0.3.0]:")
+                && f.contains("must read")
+                && f.contains("not `https://github.com/nabbisen/loeres/releases/tag/wrong`")),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn changelog_version_link_findings_reports_a_duplicate_definition() {
+        let (changelog, tags) = version_links_fixture();
+        let mutated = changelog.replace(
+            "[0.3.0]: https://github.com/nabbisen/loeres/releases/tag/0.3.0",
+            "[0.3.0]: https://github.com/nabbisen/loeres/releases/tag/0.3.0\n\
+             [0.3.0]: https://github.com/nabbisen/loeres/releases/tag/0.3.0",
+        );
+        assert_ne!(mutated, changelog);
+        let findings = changelog_version_link_findings(&mutated, &tags);
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.contains("[0.3.0]:") && f.contains("defined more than once")),
+            "{findings:?}"
         );
     }
 

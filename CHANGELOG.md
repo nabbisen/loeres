@@ -32,14 +32,17 @@ one: it names a version that was never tagged or published, and the line says so
   accepts.
 - **All 34 of the changelog's version links were dead, and a gate now holds them.** Every
   `[<version>]:` definition pointed at `releases/tag/v<version>`, and no tag in this repository
-  carries a `v` prefix, so every one 404'd. All 34 now point at the untagged form, and every
-  heading from `0.20.0` to `0.32.1` gained the definition it never had. The new check asserts the
-  three things that broke: every heading has exactly one definition and the reverse, every
-  definition's URL is exactly right, and every linked version is a real tag — except `unreleased`
-  and `withdrawn candidate` entries, neither of which may be linked at all. That exception was
-  widened by measurement, not assumption: `0.20.1` is `withdrawn candidate` and *is* a local tag,
-  yet its own GitHub release page 404s, so `git tag` alone does not decide whether a withdrawn
-  candidate is linkable, and the check does not ask it to.
+  carries a `v` prefix, so every one 404'd. All 34 now point at the un-prefixed form the tags
+  actually use, and every heading from `0.20.0` to `0.32.1` but `0.20.1` gained the definition it
+  never had. The new check asserts the three things that broke: every heading has exactly one
+  definition and the reverse, every definition's URL is exactly right, and every linked version
+  is a real tag — except `unreleased` and `withdrawn candidate` entries, neither of which may be
+  linked at all. That exception was widened by measurement, not assumption: `0.20.1` is
+  `withdrawn candidate` and *is* a local tag, yet its own GitHub release page 404s, so `git tag`
+  alone does not decide whether a withdrawn candidate is linkable, and the check does not ask it
+  to. A duplicate definition for one version used to collapse silently to the last one seen,
+  while `mdbook` (via CommonMark) renders the first; the check now reads the first and reports
+  the duplicate instead of hiding it.
 - **`docs/src/specifications.md` now says what a version number meant before 2026-12-19.** The
   correction to the patch test — recorded in `docs/src/development.md`, maintainer-facing — never
   reached the one document a user actually reads the release table from. A new paragraph beneath
