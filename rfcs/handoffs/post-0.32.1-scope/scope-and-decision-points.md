@@ -12,6 +12,23 @@ to be scoped, because a ranking produced before that request is a ranking nobody
 of, and this project has already paid once for re-ranking a settled question to no effect
 (`D1`'s retired `release:` trigger).
 
+## 0.1 Amendment 1 (2026-12-21) — the two carried decisions, tested
+
+Added when the owner asked for each carried decision to be reviewed against the philosophy. The
+test is `rfcs/handoffs/post-0.32.1-scope/philosophy-test.md`, and **it corrects this document in
+two places**, both the architect's own framing:
+
+- **§3.1's remedy is wrong.** RFC 056 §S3 fixes the page's substance as four items and the
+  compressed-archive digest is not among them, so removing it restores the page to its own
+  specification and needs **no RFC amendment** — the opposite of what §3.1 says.
+- **§3.1's and §4's ordering cost does not exist.** *"Release machinery must not change in the
+  release that uses it"* is RFC 056's own scheduling rationale, not a project convention — it
+  occurs **zero** times in `docs/src/development.md`, RFC 021 and RFC 000 — and `0.32.1` set it
+  aside anyway, when S1 changed `release-gate` and `0.32.1`'s own cut ran the change.
+
+**§3.1 and §4 below are corrected in place rather than left standing**, because this document is
+read as current state, not as a record.
+
 ## 1. The register, re-confirmed row by row
 
 **15 rows**, every one named bare below, because the gate requires it and a range names none of
@@ -69,11 +86,11 @@ measurement rather than with the measurement it was written against.
   download.
 
 So the two renderings of *"this build's compressed archive"* do not agree with each other, and
-neither describes anything reachable. **The remedy is an amendment to RFC 028 retiring §12's
-alternative on the record, not a template edit**, because what changes is a decision two accepted
-RFCs share. **RFC 056 §0's convention — release machinery does not change in the release that uses
-it — is what ranks it**, and the owner's decision on that ordering (cut plan §8 decision 2) is
-still open. **It ships again in every release until it is answered.**
+neither describes anything reachable. **The remedy is a template edit**: RFC 056 §S3's four
+required items do not include this digest, and RFC 028 §11 item 2 keeps it in `EVIDENCE.md`, where
+the file it names exists beside it. Nothing is dropped and no RFC is amended — see
+`philosophy-test.md` §1.2. **The ordering objection that held it three times does not exist**
+(§0.1). **It ships again in every release until it is answered.**
 
 ### 3.2 E6 — C9 and C10, triggered since `0.31.1`, now through a third cycle
 
@@ -113,12 +130,17 @@ reaches a maintainer editing a governance folder, never a user typing a command.
 ## 4. Decision points
 
 Three of the `0.32.1` cut plan's four decisions were answered by the cycle itself. **Two remain
-open and are carried here unchanged**, because neither was blocking and both are the owner's:
+open and both are the owner's.** Neither was blocking, and both have since been tested against the
+philosophy — which changed what each of them costs, so neither is carried here unchanged.
+**`philosophy-test.md` §4 supersedes the wording they were first given.** In short:
 
-1. **E1's ordering against RFC 056** — §3.1. **Cost of landing it in `0.32.2`:** the convention
-   *"release machinery must not change in the release that uses it"* breaks once, knowingly, on a
-   change that only deletes output. **Cost of holding it again:** one more release page ships a
-   digest matching nothing, and the count of instances goes from four to five.
-2. **E6 — C9 and C10** — §3.2. **Cost of waiting again:** a fourth cycle passes on a fired trigger.
-   **Cost of including them:** 4719 and 3066 lines of restructuring in a cycle whose other
-   candidates are small.
+1. **E1 — recommended for `0.32.2`.** **Cost of fixing:** one deletion in `render_release_notes`
+   and its unit test; no RFC amendment; no gate verdict changes. **Cost of holding:** 16 release
+   pages carry it today and every future one adds another, under the paragraph written to prevent
+   that exact confusion.
+2. **E6 — recommended split.** C9's completeness and link defects are user-reachable and
+   gate-shaped — **two published versions have no entry**, one entry names a version that was
+   never released, and **34 version links are dead**. The keepachangelog bucketing is a separate
+   question and **the architect now recommends against it**, on measurement. C10 is one required
+   finding, not three, and its size turns on a question `post-0.31.0-scope` §8.2 put to the owner
+   and never had answered.
