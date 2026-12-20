@@ -58,7 +58,7 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 | `0.32.0` | 2026-12-20 | 001-046, 048-068, 071-072 |
 
 **What is on crates.io.** The newest published version of every Loeres crate is `0.32.0`,
-published on 2026-12-19, carrying RFCs 001-046, 048-068, 071-072. In `0.31.1` every refusal the
+published on 2026-12-20, carrying RFCs 001-046, 048-068, 071-072. In `0.31.1` every refusal the
 command-line door can reach from a problem file names the condition that caused it rather than
 printing the class it belongs to — **fifteen** new sentences, eighteen in all, measured by counting
 the door's own detail constants at each tag (`0.31.0` carried three). Five codes printed bare

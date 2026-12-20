@@ -11,9 +11,46 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
-## [0.32.1] — unreleased
+## [0.32.1] — 2026-12-21 — The checks that did not check what they claimed
 
 **Release status:** unreleased
+
+**A check that reports on the wrong thing is worse than no check, because its silence is read as
+evidence.** Four of them are repaired here. Nothing a user can type behaves differently: no public
+API, no printed output and no exit status moves, which is what makes this a patch. What moves is
+what this project's own machinery can truthfully say about itself — and `0.32.0` is what the gap
+cost. It was tagged while its own `CHANGELOG.md` heading still read `unreleased`, and the release
+page is rendered from the tagged tree, so the page published that word as the title of a shipped
+release. **One tag in sixty-four.**
+
+- **The release gate now reads the heading's date, which nothing read before.** The only heading
+  assertion the gate had counted headings without reading what one said. It now also requires the
+  heading's date field to be shaped `YYYY-MM-DD` before a real tag is cut, so `unreleased`, `TBD`
+  and every other placeholder are refused alike, with no special case carved out for the one
+  spelling that has already gone out. It stays silent on a developer's dry run, where an entry
+  under development correctly says `unreleased`.
+- **The closed-pipe behaviour is pinned by a test that cannot pass by doing nothing.** Both tests
+  covering `loeres FILE | head` accepted exit `0` — the status of a solve whose pipe never broke —
+  so either could pass without the pipe having broken at all. A new unit test now drives the
+  report renderer against a writer that always fails and asserts that the error is propagated
+  rather than panicked on, which is the defect `0.32.0` fixed and no test was holding. Of the two
+  integration arms, the one whose premise was a race measured failing 1 run in 3 is gone; the one
+  that breaks a real OS pipe after a byte has already been read through keeps its place, because a
+  fabricated writer assumes what a real pipe proves.
+- **A deferral's closure check now reads the definition it is about.** `D6` cited a file that only
+  imports the constant deciding the behaviour, and its closure check counted references inside
+  that importer — so deleting the definition would have left the row reading exactly as before.
+  Both now name `crates/loeres-cli/src/contract.rs` and count the constant's own members. The
+  deferral itself is untouched and still open.
+- **`published-identity` names the version whose digests it compared.** Every failing branch of
+  the registry comparison already named it; the branch that succeeds did not, so a reader could
+  not tell a confirmation about this release from one about any other.
+
+**One date corrected.** `docs/src/specifications.md` said `0.32.0` was published on 2026-12-19. It
+was published on 2026-12-20 JST, 88 seconds after it was distributed, as that document's own
+release table and `CHANGELOG.md`'s identity block for the same release both already said. No gate
+reads that date; a gate that would is recorded as a candidate rather than written here, because
+new release machinery is not a patch-release change.
 
 ## [0.32.0] — 2026-12-20 — One report, and the promises the book stopped making
 
