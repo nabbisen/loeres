@@ -29,6 +29,12 @@ two places**, both the architect's own framing:
 **§3.1 and §4 below are corrected in place rather than left standing**, because this document is
 read as current state, not as a record.
 
+## 0.2 Amendment 2 (2026-12-21) — `0.33` scoped
+
+Added when the owner asked for `0.33` to be scoped against the philosophy. §5 is that scope.
+**Its answer is that there is no `0.33.0` to scope, and that is a measured finding rather than an
+absence of work.**
+
 ## 1. The register, re-confirmed row by row
 
 **15 rows**, every one named bare below, because the gate requires it and a range names none of
@@ -134,13 +140,117 @@ open and both are the owner's.** Neither was blocking, and both have since been 
 philosophy — which changed what each of them costs, so neither is carried here unchanged.
 **`philosophy-test.md` §4 supersedes the wording they were first given.** In short:
 
-1. **E1 — recommended for `0.32.2`.** **Cost of fixing:** one deletion in `render_release_notes`
-   and its unit test; no RFC amendment; no gate verdict changes. **Cost of holding:** 16 release
-   pages carry it today and every future one adds another, under the paragraph written to prevent
-   that exact confusion.
-2. **E6 — recommended split.** C9's completeness and link defects are user-reachable and
+1. **E1 — answered 2026-12-21: fix it, as S1 of the repair.** **Cost of fixing:** one deletion in
+   `render_release_notes` and its unit test; no RFC amendment; no gate verdict changes. **Cost of
+   holding:** 16 release pages carry it today and every future one adds another, under the
+   paragraph written to prevent that exact confusion. The fix lands on `main` and appears on the
+   next release's page, whichever release that is.
+2. **E6 — answered 2026-12-21: split, as S2-S4.** C9's completeness and link defects are
+   user-reachable and
    gate-shaped — **two published versions have no entry**, one entry names a version that was
    never released, and **34 version links are dead**. The keepachangelog bucketing is a separate
    question and **the architect now recommends against it**, on measurement. C10 is one required
    finding, not three, and its size turns on a question `post-0.31.0-scope` §8.2 put to the owner
    and never had answered.
+
+## 5. `0.33` — the scope, 2026-12-21
+
+**Asked for by the owner. Every figure below was measured at `8742db3`, and the five enumeration
+sources were run rather than recalled.**
+
+### 5.1 The direct answer
+
+**There is no `0.33.0`.** Not "none yet" and not "none that is ready": the project has no source of
+minor-version content that it can act on by itself. Three independent enumerations terminate, and
+they terminate in different documents, which is why this is reported as a position rather than as a
+gap.
+
+### 5.2 Source 1 — RFC 047's properties A-G
+
+Read at `rfcs/accepted/047-the-state-worth-aiming-at.md:237-243`, each tested:
+
+| | state 2026-12-21 |
+|---|---|
+| **A** | **holds, measured end to end today.** `cargo install loeres-cli --version 0.32.1 --locked` into an empty root, real exit **0**; a `[problem]` file copied from `docs/src/cli.md` solved by the installed binary — `x = [0.500000, 0.000000]`, `status = 0 (solved)`, real exit **0**. No clone, no Rust written. The printed numbers also obey the `0.32.0` rule in the shipped binary: `0` plain, `1e-10` scientific |
+| **B** | **breached, and only where the approved repair reaches.** 34 dead version links, two published versions with no entry, a release-page sentence no test asserts, and a crates.io paragraph whose date and narrative are ungated. S1-S4 are exactly these |
+| **C** | **holds.** Twelve digests for `0.32.1` measured at the tag and six compared against the index's own `cksum`, six matches, `yanked=false` |
+| **D** | **holds.** `0.31.0` and `0.31.1` made refusal first-class and `0.32.0` added the infeasibility evidence; `SolveStatus` is unchanged and the door's five refusal statuses are documented and gated |
+| **E** | **holds.** Unchanged since `0.29.0` narrowed the door |
+| **F** | **holds, empty.** `git diff --name-only` over the three crates returns nothing |
+| **G** | **breached by the same things as B.** `CHANGELOG.md` states *"All notable changes to Loeres are recorded here"* while two published versions are absent — a release list a current-facing document states and the workspace contradicts, asserted by nothing |
+
+**So the properties name the approved repair and nothing else.** After S0-S4 land, all seven hold.
+
+### 5.3 Source 2 — the destination sequence
+
+`rfcs/destination-sequence.md`: **Phases I, II, III and IV are `shipped`. Phases V and VI are
+`deferred`**, and the file ends at VI. Both deferrals are `event:` triggers — `D1` waits for a
+packager or consumer to ask for a prebuilt artifact, `D2` for an auditor to ask to run this
+project's gates against a published artifact. **Neither is an action this project can take.**
+
+### 5.4 Source 3 — the milestone specification
+
+`docs/specs/loeres-roadmap-milestones-v1.md:12-18`: Milestones 1 and 2 complete; Milestone 3's
+only stated shortfall is *"Cross-layer conformance is an enforced bounded smoke corpus, not broad
+numerical parity"* — which is **`D3`**, whose trigger has not fired. **`grep -c 'Milestone 4'`
+returns `0` in that file and in `ROADMAP.md`. There is no Milestone 4.**
+
+### 5.5 Sources 4 and 5 — the register, and what escaped it
+
+The register's **15** rows were re-run at `248fedb` (§1) and again confirmed here: **no trigger has
+fired.** And nothing live escaped it: of the files naming a deferred or forwarded item outside
+`rfcs/deferral-register.md`, the only current-facing hits are in `ROADMAP.md`, and **every one is a
+historical resolution** (*"Resolved — implemented (v0.11.0)"* and its siblings) except `:246`, whose
+deferral to RFC 008 was implemented at `v0.13.0`.
+
+### 5.6 The one thing that could make a minor, and why it is not scheduled
+
+`rfcs/accepted/` holds four RFCs: **047** (this destination document), **069** and **070** (Phase V,
+held by `D1`), and **073**, whose **§4** — a machine-readable rendering of the report — is held by
+**`D16`**. `rfcs/proposed/` is **empty**.
+
+`D16`'s trigger is *a script author or downstream consumer asks, **naming what they parse today***.
+Re-measured this morning with the other fourteen rows: unfired. Its reasoning is unchanged —
+permanent unwithdrawable surface on a door `0.29.0` narrowed on purpose, demand **unmeasured**, and
+a format's version field cannot be decided later than its first byte.
+
+### 5.7 The philosophy test
+
+- **P1 — decisive.** Inventing a `0.33.0` so that a `0.33.0` exists is the purest case of the thing
+  P1 forbids: surface carried without a live purpose. **"Nothing is owed next" is a legitimate
+  state**, and dressing it as a cycle would be the defect, not the remedy.
+- **P5 — decisive, by the number alone.** A minor tells every reader that new backward-compatible
+  functionality arrived. Publishing one with none misleads before a single line is read — the
+  `0.31.1` defect inverted, which this project corrected eight days ago.
+- **P4.** The mechanism for choosing what comes next is a **stated destination**, not a version
+  number. RFC 047's is reached. Picking work to fill a roadmap-shaped hole is the mechanism that
+  happens to pass.
+- **P2, P3.** Nothing at stake either way.
+
+### 5.8 What is actually next
+
+**The approved repair, S0-S4** (`rfcs/handoffs/post-0.32.1-scope/implementation-handoff.md`),
+landing on `main` with no tag and no publication. The `## [0.32.2] — unreleased` heading S0 creates
+is where it accumulates. **If `D1`'s or `D16`'s event fires mid-cycle the number becomes `0.33.0`
+and the cut plan renames that heading** — S0 records that the rename is a cut step, because a
+renamed placeholder inherits its body and that has cost a release page once.
+
+### 5.9 The decision this scope surfaces, which is the owner's
+
+**It is not "what goes in `0.33`". It is whether this project wants a destination beyond RFC 047's.**
+Three answers, with what each costs:
+
+1. **No new destination — maintenance.** Repair what measurement finds; wait for `D1` and `D16`.
+   **Cost:** feature work has no home, and candidates accumulate as repair items.
+   **Benefit:** every version number this project publishes keeps meaning what semver says it
+   means. **Recommended.**
+2. **Write an RFC 047 successor** naming what comes after Phase VI. **Cost:** design work with no
+   user asking for it, and the standing risk that a roadmap written to fill a hole becomes the
+   thing that justifies work rather than the other way round — P4's objection.
+   **Benefit:** feature work gets a stated test again.
+3. **Pull `D16`'s trigger deliberately** — ship RFC 073 §4 without waiting to be asked.
+   **Cost:** permanent unwithdrawable public surface on a door narrowed on purpose, with demand
+   still unmeasured; it is the single irreversible step in RFC 073, and a format's version field
+   cannot be decided after its first byte. **Benefit:** a real `0.33.0` with real content.
+   **Not recommended** — the reasoning that deferred it survived re-measurement this morning and
+   nothing about it has changed.

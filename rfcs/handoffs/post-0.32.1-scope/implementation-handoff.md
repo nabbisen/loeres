@@ -1,14 +1,57 @@
-# Implementation handoff — `0.32.2`
+# Implementation handoff — the repair after `0.32.1`
 
 **Architect, 2026-12-21.** Authorized by the owner after
 `rfcs/handoffs/post-0.32.1-scope/philosophy-test.md`. **Every value below was measured at
-`37170f5`, not recalled.** `0.32.2` is a **patch**: no public API, no printed output of the
-`loeres` binary, and no exit status moves. The release page is a document, not the door's output.
+`37170f5`, not recalled.**
 
-**Four slices, S1-S4.** S1 is independent. S2 and S3 share `CHANGELOG.md` and must land in that
-order, because S3's gate reads what S2 writes.
+**Five slices, S0-S4.** **S0 lands first** — it creates the heading the others write into. S1 is
+independent of the rest. S2 and S3 share `CHANGELOG.md` and must land in that order, because S3's
+gate reads what S2 writes.
 
-## 0. What this cycle is
+## 0.1 No tag, no publication, and the number is decided later
+
+**The first draft of this handoff called the work `0.32.2`. That was wrong, and the owner caught
+it.** The question is not patch-versus-minor. It is that **no slice here changes one byte of any
+published crate.**
+
+Measured at `37170f5`:
+
+| fact | value |
+|---|---|
+| `.md` files packaged, each of the six crates | **1** — `README.md`, and no slice touches it |
+| `CHANGELOG.md` packaged | **no** |
+| `docs/` packaged | **no** |
+| `xtask/`, which S1 and three gates live in | `publish = false` (`xtask/Cargo.toml:10`) |
+
+So publishing `0.32.2` would put six crates on crates.io whose content is **identical to
+`0.32.1`'s** apart from a version string and a lockfile. Semver's patch clause, quoted rather than
+recalled, is *"MUST be incremented if only backward compatible bug fixes are introduced. **A bug
+fix is defined as an internal change that fixes incorrect behavior.**"* **These are not internal
+changes to the software.** They fix incorrect statements in documents no package carries.
+
+**It would be the `0.31.1` defect inverted.** There a number understated what shipped; here it
+would announce a change to every reader and deliver none — a signal with no content, which P5
+rejects and P1 calls carried surface.
+
+**Where the work does reach readers, measured.** `CHANGELOG.md` and `docs/src/` are read from the
+repository — there is no Pages deployment, `mdbook` appears in `.github/workflows/release.yml` only
+as a build gate — so **S2, S3 and S4 are live the moment they are on `main`.** S1 changes a
+template that renders at a tag, so its effect appears on **the next release page**, whichever
+release that is.
+
+**Therefore, approved by the owner 2026-12-21: these four slices land on `main`, nothing is tagged
+and nothing is published, and the next release's number is decided when that release has content.**
+The apex `This tree: 0.32.2` stays what it already is — the label of the next release, not a
+promise to cut one.
+
+**Folding the work into a named `0.33` was considered and rejected on measurement.** Everything that
+could make a minor is held behind an **event** trigger nobody can schedule: `rfcs/accepted/` holds
+047 (the standing destination document), **069 and 070** — Phase V, held by `D1`'s *a packager or
+consumer asks* — and **073 §4**, held by `D16`'s *a script author asks, naming what they parse*.
+`rfcs/proposed/` is empty. Naming the repair `0.33` would put it behind a feature with no trigger,
+which is the carried-thing-that-justifies-nothing this project has paid for twice.
+
+## 0.2 What this work is
 
 Three carried defects and one carried finding, all of them things a reader can meet and no gate
 holds:
@@ -23,6 +66,33 @@ holds:
 **What this cycle is not.** The `CHANGELOG.md` restructure into Keep a Changelog's six categories
 is **declined on measurement**, not deferred — `philosophy-test.md` §2.2. S2 and S3 fix what is
 broken; nothing re-buckets an entry.
+
+## 0.3 S0 — first, the heading this work accumulates under
+
+**`main` has no heading for the version it says it is.** `grep -n '^## \[0\.32\.2\]'
+CHANGELOG.md` returns nothing, while all seven apex documents say `This tree: 0.32.2`. **The
+`0.32.0` post-release commit created its successor's placeholder — `d7223fd` added `## [0.32.1] —
+unreleased` — and the `0.32.1` post-release commit did not.** That omission is the architect's, and
+**no gate noticed**, which is why it is S0 rather than a footnote.
+
+Add, immediately beneath the preamble and above `## [0.32.1]`:
+
+```text
+    ## [0.32.2] — unreleased
+
+    **Release status:** unreleased
+```
+
+(indented by four spaces here only so that this handoff carries no bare changelog-heading line of
+its own; write it unindented.)
+
+`0.32.2` matches the apex `This tree`, which is the existing convention; **if the next release turns
+out to carry a feature and becomes `0.33.0`, renaming the heading is a cut step**, and the cut plan
+must carry it — a renamed placeholder inherits its body, which has cost this project a release page
+once already.
+
+**Then write each slice's bullets into that entry as the slice lands**, rather than at the end. An
+entry assembled at a cut is an entry nobody reviewed.
 
 ## 1. S1 — the page stops publishing a digest of a file nobody has
 
@@ -209,10 +279,12 @@ did not check what they claimed.
 - **Property F.** `git diff --name-only -- crates/loeres/ crates/loeres-backend-static/
   crates/loeres-device/` must be **empty** at every commit.
 - **`loeres-cli` has exactly two `pub` items.** `check-public-api` asserts it.
-- **No printed output of the `loeres` binary, no exit status, no public API.** If a slice seems to
-  need one, stop and say so — it would make this a minor and the cycle would be rescoped.
+- **No printed output of the `loeres` binary, no exit status, no public API, and no packaged
+  file.** If a slice seems to need one, **stop and say so** — it would mean the work belongs to a
+  release rather than to `main`, and §0.1's whole basis would have to be re-decided.
 - **The `0.32.1` entry and the identity block are finished.** Do not touch them.
-- **No tag, and nothing published.** Both are the architect's and the owner's.
+- **No tag, and nothing published** — not merely unauthorized here, but not wanted: §0.1. Both
+  remain the architect's and the owner's in any case.
 
 ## 6. Before you request review
 
