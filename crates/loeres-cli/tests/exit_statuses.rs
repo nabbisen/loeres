@@ -1446,37 +1446,34 @@ fn rfc034_amendment2_a_solved_run_prints_no_infeasibility_line() {
 // condition is that a repeated trial exits only inside the documented set,
 // never `101`.
 //
-// Spawns the real binary against the multi-line `door/problem.toml` report,
-// closes the read end of its stdout pipe, and returns the exit code. When
-// `read_one_byte_first` is `false` the read end closes before the child
-// writes anything, so its very first write usually fails (measured at
-// architect review 189 §4: 60 of 60 trials in isolation) -- but review 191
-// §3 (B3) found that ordering is a race, not a guarantee: under the load of
-// a full `cargo test --workspace` run it failed 1 of 3 times, because the
-// child must `exec`, parse, and solve before its first write, and nothing
-// bounds how long that takes under load. When `read_one_byte_first` is
-// `true`, one byte is read before closing, so the break lands mid-write and
-// is a race with the child's own scheduling even in isolation (measured
-// there at 54 of 60) -- unlike `head`, which buffers through libc stdio and
-// sometimes reads the whole output before closing at all (measured: only
-// roughly a fifth of 200 trials). Both arms therefore assert only
-// membership in the documented set.
+// `0.32.1` repair handoff S2 removed this file's other arm,
+// `c11_closing_the_pipe_before_any_write_exits_inside_the_documented_set`,
+// which closed the read end before the child wrote anything and asserted
+// the same membership this one does. Its premise -- that nothing is
+// written before the close -- is a race between the parent's `close` and
+// the child's `exec`/parse/solve that review 191 §3 (B3) measured failing
+// 1 of 3 times under a full-workspace run's load, at which point the write
+// it meant to break had already succeeded and the arm passed having tested
+// nothing. `loeres_cli::tests::print_solved_propagates_a_broken_pipe_
+// rather_than_panicking` (`crates/loeres-cli/src/lib.rs`) now covers that
+// arm's actual claim -- that a write failing before any output exists
+// propagates rather than panics -- deterministically, with a writer that
+// always fails rather than a pipe that might not have broken yet.
 //
-// The `false` arm also depends on `solve_file` emitting nothing to stdout
-// before its own `fs::read_to_string` call -- that read is the first thing
-// it does, so the read end is still closed when the first write happens to
-// be attempted. A future change that printed a banner or progress line
-// ahead of the read would move that first write earlier than this arm's
-// own close, and the arm would start asserting a different race than the
-// one its comment describes (owed since architect review 190).
-//
-// `0.32.0` slice 6 opened the seam this arm was waiting on: `print_solved`
-// now takes a `W: Write` instead of locking `io::stdout()` itself, so an
-// injected writer that fails on command is possible without a real pipe.
-// Rewriting these two arms to use it is deliberately not this slice (RFC
-// 073 §6.5 / the handoff §6.5): opening the seam and spending it are kept
-// separate so the seam itself gets reviewed before anything depends on it.
-fn c11_closed_pipe_exit_code(read_one_byte_first: bool) -> i32 {
+// This arm earns its place beside that unit test rather than being
+// subsumed by it: it still spawns the real binary, writes through a real
+// `io::stdout().lock()`, and breaks a real OS pipe, which the unit test's
+// fabricated `AlwaysBrokenPipe` writer assumes rather than proves. Reading
+// one byte first guarantees the child has already written successfully at
+// least once, so the break this arm measures lands on a *later* write in
+// the eleven-line report, not a race over whether any write happens before
+// the close -- measured at architect review 189 §4: 54 of 60 trials broke
+// the pipe mid-write even in isolation, and the remaining trials still
+// assert membership rather than nothing, because `head`-style buffering
+// (measured there: full output read through before closing, roughly a
+// fifth of 200 trials) is the only other way this arm's own close can
+// resolve.
+fn c11_closed_pipe_exit_code() -> i32 {
     use std::io::Read;
     use std::process::Stdio;
 
@@ -1489,10 +1486,8 @@ fn c11_closed_pipe_exit_code(read_one_byte_first: bool) -> i32 {
         .expect("the real `loeres` binary must spawn");
     {
         let mut stdout = child.stdout.take().expect("stdout was piped");
-        if read_one_byte_first {
-            let mut one_byte = [0u8; 1];
-            let _ = stdout.read(&mut one_byte);
-        }
+        let mut one_byte = [0u8; 1];
+        let _ = stdout.read(&mut one_byte);
         // `stdout` drops here, closing our read end.
     }
     let status = child.wait().expect("the child must be waitable");
@@ -1503,37 +1498,15 @@ fn c11_closed_pipe_exit_code(read_one_byte_first: bool) -> i32 {
 }
 
 #[test]
-fn c11_closing_the_pipe_before_any_write_exits_inside_the_documented_set() {
-    // Architect review 189 §4, N1 called this arm's break deterministic and
-    // rated an `assert_eq!` here a nit at review 190 -- review 191 §3 (B3)
-    // retracted that: under a full-workspace run it failed 1 of 3 times
-    // (measured directly, not inferred), because the ordering this arm
-    // relies on is a race between the parent closing its read end and the
-    // child's `exec`/parse/solve, not a guarantee. Membership only, like
-    // the arm below. `0.32.0` slice 6 opened the `W: Write` seam this arm
-    // is waiting on but deliberately left both arms as membership-only
-    // (RFC 073 §6.5): replacing them with an injected writer is a later
-    // round's work, reviewed on its own.
-    for _ in 0..10 {
-        let code = c11_closed_pipe_exit_code(false);
-        assert!(
-            code == loeres_cli::contract::EXIT_SOLVED
-                || code == loeres_cli::contract::EXIT_OPERATIONAL,
-            "exit code {code} is outside the documented set {{0, 5}}"
-        );
-    }
-}
-
-#[test]
 fn c11_closing_the_pipe_mid_write_exits_inside_the_documented_set() {
     // Architect review 189 §4, N1: reading one byte before closing lands
     // the break mid-write, which is a real scheduler race (measured at
     // review 189 §4: 54 of 60 trials there broke the pipe, not 60 of 60) --
     // on different CI hardware the ratio can shift far enough that "at
     // least one break in N trials" is no longer safe to assert. Membership
-    // only here too, for the same reason as the arm above.
+    // only, for the same reason the module comment above gives.
     for _ in 0..50 {
-        let code = c11_closed_pipe_exit_code(true);
+        let code = c11_closed_pipe_exit_code();
         assert!(
             code == loeres_cli::contract::EXIT_SOLVED
                 || code == loeres_cli::contract::EXIT_OPERATIONAL,

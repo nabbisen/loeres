@@ -271,6 +271,13 @@ fn release_preflight(mode: &ReleaseMode) -> Result<Candidate, String> {
         ReleaseMode::IntendedTag(tag) => validate_intended_tag(tag, &version),
     }
     .map_err(|error| format!("TAG: {error}"))?;
+    if matches!(
+        reference,
+        CandidateRef::IntendedTag(_) | CandidateRef::Tag(_)
+    ) {
+        require_changelog_heading_is_dated(&version)
+            .map_err(|error| format!("CHANGELOG: {error}"))?;
+    }
     if !git_success(&["diff", "--quiet"]) || !git_success(&["diff", "--cached", "--quiet"]) {
         return Err("CLEANLINESS: staged or unstaged tracked changes exist".to_owned());
     }
@@ -325,17 +332,23 @@ fn workspace_version() -> Result<String, String> {
     Ok(version.to_owned())
 }
 
+/// Whether `line` is the `## [{expected_version}]` heading itself, not just
+/// a line that starts with it -- `## [0.32.1]0` is not this heading, but
+/// `## [0.32.1] — unreleased` is, so the character after the prefix must be
+/// absent or whitespace.
+fn is_changelog_heading_line(line: &str, expected: &str) -> bool {
+    line.strip_prefix(expected)
+        .map(|suffix| suffix.is_empty() || suffix.starts_with(char::is_whitespace))
+        .unwrap_or(false)
+}
+
 fn require_single_changelog_heading(version: &str) -> Result<(), String> {
     let source = std::fs::read_to_string("CHANGELOG.md")
         .map_err(|error| format!("cannot read CHANGELOG.md: {error}"))?;
     let expected = format!("## [{version}]");
     let count = source
         .lines()
-        .filter(|line| {
-            line.strip_prefix(&expected)
-                .map(|suffix| suffix.is_empty() || suffix.starts_with(char::is_whitespace))
-                .unwrap_or(false)
-        })
+        .filter(|line| is_changelog_heading_line(line, &expected))
         .count();
     if count == 1 {
         Ok(())
@@ -343,6 +356,34 @@ fn require_single_changelog_heading(version: &str) -> Result<(), String> {
         Err(format!(
             "expected exactly one `{expected}` heading, found {count}"
         ))
+    }
+}
+
+/// `0.32.1` repair handoff S1 / E2's structural half: `0.32.0` was tagged
+/// while its own heading still read `unreleased` (measured: 1 of 64 tags),
+/// because the release page renders from the tagged tree and
+/// `require_single_changelog_heading` above only counts headings -- it
+/// never reads what one says. During a cycle the heading *correctly* says
+/// `unreleased`; an unreleased version's entry should say so. So this fires
+/// only once `reference` is known to name a real tag (`IntendedTag` or
+/// `Tag`), never for a `LocalDryRun` developer slice, which is why it is a
+/// separate call in `release_preflight` rather than added to the function
+/// above, whose call site runs before `reference` exists.
+fn require_changelog_heading_is_dated(version: &str) -> Result<(), String> {
+    let source = std::fs::read_to_string("CHANGELOG.md")
+        .map_err(|error| format!("cannot read CHANGELOG.md: {error}"))?;
+    let expected = format!("## [{version}]");
+    let heading = source
+        .lines()
+        .find(|line| is_changelog_heading_line(line, &expected))
+        .ok_or_else(|| format!("no `{expected}` heading found"))?;
+    if heading.contains("unreleased") {
+        Err(format!(
+            "`{expected}` heading still reads `unreleased`, which the release page would \
+             publish verbatim: {heading:?}"
+        ))
+    } else {
+        Ok(())
     }
 }
 

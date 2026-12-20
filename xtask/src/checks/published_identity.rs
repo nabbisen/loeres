@@ -666,7 +666,10 @@ fn run_against_registry() -> bool {
             }
         }
         if crate_ok {
-            eprintln!("  {name}: registry cksum matches recorded package digest, yanked=false");
+            eprintln!(
+                "  {name} {version}: registry cksum matches recorded package digest, \
+                 yanked=false"
+            );
         } else {
             ok = false;
         }

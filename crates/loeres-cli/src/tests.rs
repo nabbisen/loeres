@@ -1,5 +1,69 @@
 use super::*;
 
+fn trivial_problem() -> read::Problem {
+    read::Problem {
+        n: 1,
+        m: 0,
+        quadratic: vec![2.0],
+        linear: vec![-2.0],
+        lower: vec![-10.0],
+        upper: vec![10.0],
+        constraint_matrix: Vec::new(),
+        constraint_rhs: Vec::new(),
+        initial: vec![0.0],
+        initial_is_default: true,
+        sugar_objective: None,
+    }
+}
+
+fn trivial_config() -> read::Config {
+    read::Config {
+        max_iterations: 5_000,
+        tolerance: 1e-10,
+        step_scale: None,
+        projection_max_sweeps: 100_000,
+        projection_tolerance: 1e-10,
+    }
+}
+
+/// A writer whose every `write` fails exactly as a closed pipe's does
+/// (`0.32.1` repair handoff S2), without spawning a real process or racing
+/// a real scheduler to close it in time.
+struct AlwaysBrokenPipe;
+
+impl Write for AlwaysBrokenPipe {
+    fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+        Err(io::Error::from(io::ErrorKind::BrokenPipe))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// `0.32.1` repair handoff S2: `tests/exit_statuses.rs`'s two closed-pipe
+/// arms assert membership in `{0, 5}`, and `0` is `EXIT_SOLVED` -- the
+/// outcome in which the pipe never broke at all, so a run that happens to
+/// win the race proves nothing. `print_solved` is private, so the
+/// deterministic version of this test belongs here, where the `W: Write`
+/// seam `0.32.0` slice 6 opened is reachable without adding a third `pub`
+/// item to this crate (P1 inverted; the count is two and stays two).
+#[test]
+fn print_solved_propagates_a_broken_pipe_rather_than_panicking() {
+    let problem = trivial_problem();
+    let config = trivial_config();
+    let solved = match solve::solve(&problem, &config) {
+        Outcome::Solved(solved) => *solved,
+        Outcome::Refused(refusal) => {
+            panic!("expected a solve, got a refusal: {:?}", refusal.error)
+        }
+    };
+    let mut out = AlwaysBrokenPipe;
+    let error = print_solved(&problem, &config, solved, &mut out)
+        .expect_err("a writer that always fails must make print_solved return Err, not panic");
+    assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
+}
+
 /// Review 185 §3: "prove it at the boundary in both directions -- a value
 /// just inside and just outside -- not only at the extremes." Both bounds
 /// of `1e-4 ..= 1e6` are checked from each side; the extremes (a reader's
