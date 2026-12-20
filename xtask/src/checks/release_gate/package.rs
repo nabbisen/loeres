@@ -666,14 +666,11 @@ fn render_release_notes(
              **GitHub's own \"Source code (zip)\" and \"Source code (tar.gz)\" downloads on this\n\
              page are not that identity.** Gzip output is not byte-reproducible across\n\
              environments — two builds of identical content differ — which is why this\n\
-             project anchors the uncompressed tar instead. For the record, this build's\n\
-             compressed archive hashed `{archive}`, and that value is not expected to\n\
-             reproduce elsewhere.\n\n\
+             project anchors the uncompressed tar instead.\n\n\
              This page records distribution, not publication. Whether this version is on\n\
              crates.io is stated in `CHANGELOG.md`.",
             uncompressed = digests.uncompressed,
             version = candidate.version,
-            archive = digests.archive,
         ));
     }
     blocks.push(format!(
@@ -1120,8 +1117,33 @@ mod tests {
         assert!(notes.contains("Verifying this release"));
         assert!(notes.contains(&"d".repeat(64)));
         assert!(notes.contains("git archive --format=tar 0.20.1 | sha256sum"));
-        assert!(notes.contains(&format!("hashed `{}`", "c".repeat(64))));
         assert!(!notes.contains("Release status"), "{notes}");
+    }
+
+    /// Repair handoff S1: the page used to state a second digest, of the
+    /// gate's own compressed archive, that no reader could compare against
+    /// anything -- never attached, and reproducing a different value on
+    /// every machine that builds it. Deleted, with this guard so the
+    /// deletion does not come back silently (`release_notes_state_no_
+    /// unpublished_release_count`'s own doc comment names that failure
+    /// mode). The `"c".repeat(64)` fixture value above is `ArchiveDigests.
+    /// archive`, still used by `render_evidence` for `EVIDENCE.md` -- this
+    /// guard is about the release page only.
+    #[test]
+    fn release_notes_never_state_a_compressed_archive_digest() {
+        let source = "## [0.20.1] — note\n\n\
+             **Release status:** released (tagged 2026-01-01, distributed 2026-01-01); \
+             not published to crates.io\n\n\
+             Body.\n";
+        let notes = render_release_notes(
+            &candidate(CandidateRef::LocalDryRun),
+            source,
+            Some(&digests(&"c".repeat(64), &"d".repeat(64))),
+            &tools(),
+        )
+        .expect("notes render");
+        assert!(!notes.contains(&"c".repeat(64)), "{notes}");
+        assert!(notes.contains(&"d".repeat(64)), "{notes}");
     }
 
     /// RFC 063 S1: the "N releases ... were distributed and never

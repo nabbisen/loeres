@@ -11,6 +11,17 @@ authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7)
 two are independent: a release can be distributed and not published. Release-status lines
 from `0.20.2` onward say which of the two hold.
 
+## [0.32.2] — unreleased
+
+**Release status:** unreleased
+
+- **The release page stops publishing a digest of a file nobody has.** It used to also state the
+  SHA-256 of the gate's own compressed archive, which is never attached to the release and
+  reproduces a different value on every machine that builds it — measured on `0.32.1`'s own page
+  against a local rendering of the same tag, the two disagreed, and neither named anything a
+  reader could fetch. The uncompressed-tar anchor and the command that reproduces it, which RFC
+  056 §S3 actually requires, are unchanged.
+
 ## [0.32.1] — 2026-12-21 — The checks that did not check what they claimed
 
 **Release status:** released (tagged 2026-12-21, distributed 2026-12-21); published to crates.io
