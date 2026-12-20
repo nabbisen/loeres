@@ -9,7 +9,8 @@ sign-off (see RFC 000 and the requirements specification).
 authoritative remote and the tagged CI `release-gate` job succeeds (RFC 021 §7). It is
 **published** when its version is in the crates.io index for every publishable crate. The
 two are independent: a release can be distributed and not published. Release-status lines
-from `0.20.2` onward say which of the two hold.
+from `0.20.2` onward say which of the two hold. One earlier entry, `0.10.2`, also carries
+one: it names a version that was never tagged or published, and the line says so.
 
 ## [0.32.2] — unreleased
 
@@ -21,6 +22,14 @@ from `0.20.2` onward say which of the two hold.
   against a local rendering of the same tag, the two disagreed, and neither named anything a
   reader could fetch. The uncompressed-tar anchor and the command that reproduces it, which RFC
   056 §S3 actually requires, are unchanged.
+- **Two installable versions had no entry, and one entry named a version that never shipped.**
+  `0.7.2` and `0.8.0` are both on crates.io today, and this file's own first sentence says every
+  notable change is recorded here; it was false for both. Their content was not lost — it had
+  been filed under `0.9.0`'s entry by version instead of under its own — so the new `## [0.8.0]`
+  and `## [0.7.2]` headings are written where the file already had their prose, not re-described.
+  The mirror defect is `0.10.2`, an entry for a version that was never tagged or published; it now
+  carries `**Release status:** withdrawn candidate`, one of the three values the gate already
+  accepts.
 
 ## [0.32.1] — 2026-12-21 — The checks that did not check what they claimed
 
@@ -3775,6 +3784,8 @@ sequenced next, ahead of RFC 008/009. All server-side `std`; zero-bleed-clean
 
 ## [0.10.2] — 2026-06-29 — Apex `docs/specs` mirror resync (Milestone 2 currency)
 
+**Release status:** withdrawn candidate
+
 Documentation-only release. No code, API, or gate behavior changes.
 
 The in-repo apex specification mirrors under `docs/specs/` are resynced from the
@@ -3942,7 +3953,7 @@ kernel are deliberately left to RFC 006.
 - 95 tests pass (62 core + 22 static backend + 11 device); full release gate
   green (check / zero-bleed / no-std / check-rfcs).
 
-
+## [0.8.0] — 2026-06-29 — Static storage engine (RFC 004); Milestone 2 underway
 
 The first Milestone 2 contract. `loeres-backend-static` graduates from a
 documented skeleton to a working static storage engine implementing the RFC 002
@@ -3989,7 +4000,7 @@ runtime-`Result` fallback (RFC 004 §8.1).
 - 82 tests pass (62 core + 20 static backend); full release gate green
   (check / zero-bleed / no-std / check-rfcs).
 
-
+## [0.7.2] — 2026-06-27 — In-repo spec mirror caught up to v0.7.0 (docs only)
 
 A documentation-currency release that closes the apex-spec lag opened by v0.7.0.
 The in-repo `docs/specs/` mirrors were last synced at v0.6.3 (RFC 002 shown as
