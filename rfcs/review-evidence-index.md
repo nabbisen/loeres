@@ -270,7 +270,7 @@ separate, reviewed pass.
 | `186` | 2026-12-19 | release 0.32.0 slice1 report rendering architect review | `a08a3deb207e205fe1d9db63d14accf32f915a2890e725ceecd9e699aae16c54` | `architect` |  |
 | `187` | 2026-12-19 | release 0.32.0 review 186 followup architect review | `d468b8a1620ae44ab61c8ec4097a47261b20f55215cfcb12769c866143856e86` | `architect` |  |
 | `188` | 2026-12-19 | release 0.32.0 slice2 infeasibility evidence architect review | `d8a69bc4aa6f80775f526a12ee0a69487778fcf3ee1ea33b114c1e3232c686c5` | `architect` | ✓ |
-| `189` | 2026-12-19 | release 0.32.0 review 188 followup and slice4b architect review | `936c38d7c14fa319f2e4fed8f47f008b47d8a48033bc859b3d297bdcac5badbf` | `architect` |  |
+| `189` | 2026-12-19 | release 0.32.0 review 188 followup and slice4b architect review | `936c38d7c14fa319f2e4fed8f47f008b47d8a48033bc859b3d297bdcac5badbf` | `architect` |✓ |
 | `190` | 2026-12-19 | release 0.32.0 review 189 followup architect review | `a6a5ee831a30af2d4d44e1960f78801f5bf93f144fae4795d7e5beee8be09dff` | `architect` |✓ |
 | `191` | 2026-12-19 | release 0.32.0 slice4 C5-C8 architect review | `2dbd73abbf183b30d1b36139b1a34b08765b494c693c025e34f80799907ed4e3` | `architect` | ✓ |
 | `192` | 2026-12-19 | release 0.32.0 review 191 followup architect review | `381d420e8329cb88e1df6e6cd27212c021c16497c968dabb002eaf28ab68215c` | `architect` | ✓ |
