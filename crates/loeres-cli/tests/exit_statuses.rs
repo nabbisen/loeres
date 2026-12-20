@@ -1455,7 +1455,7 @@ fn rfc034_amendment2_a_solved_run_prints_no_infeasibility_line() {
 // 1 of 3 times under a full-workspace run's load, at which point the write
 // it meant to break had already succeeded and the arm passed having tested
 // nothing. `loeres_cli::tests::print_solved_propagates_a_broken_pipe_
-// rather_than_panicking` (`crates/loeres-cli/src/lib.rs`) now covers that
+// rather_than_panicking` (`crates/loeres-cli/src/tests.rs`) now covers that
 // arm's actual claim -- that a write failing before any output exists
 // propagates rather than panics -- deterministically, with a writer that
 // always fails rather than a pipe that might not have broken yet.

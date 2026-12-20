@@ -359,6 +359,41 @@ fn require_single_changelog_heading(version: &str) -> Result<(), String> {
     }
 }
 
+/// The heading's own date field: the text between the `## [{version}]`
+/// prefix's `— ` and the next ` — ` (or the line's end, for the
+/// still-unreleased shape with no third field) -- `## [V] — unreleased`
+/// and `## [V] — 2026-12-20 — Title` both parse to one field here,
+/// `"unreleased"` and `"2026-12-20"` respectively, so a *title* containing
+/// the word is never inspected (architect review 196 §3, B2).
+fn changelog_heading_date_field<'a>(heading: &'a str, expected: &str) -> Option<&'a str> {
+    let rest = heading.strip_prefix(expected)?.trim_start();
+    let rest = rest.strip_prefix('—')?.trim_start();
+    Some(match rest.split_once(" — ") {
+        Some((field, _title)) => field,
+        None => rest,
+    })
+}
+
+/// `YYYY-MM-DD`, digits and hyphens only in that shape -- the grammar every
+/// dated heading in `CHANGELOG.md` already uses (measured: 63 of 64
+/// headings, every one but the in-development entry). Not full calendar
+/// validation (no month/day range check): the shape is what the release
+/// page would otherwise publish verbatim in the date's place, and
+/// `unreleased`, `TBD`, `???` and `soon` all fail it alike, with no special
+/// case carved out for any one spelling (architect review 196 §2/§3,
+/// B1/B2 -- a check for the single word `unreleased` passed `TBD`, and a
+/// check for that word anywhere on the line refused a correctly dated
+/// heading whose title happened to use it).
+fn is_calendar_date_shaped(field: &str) -> bool {
+    let bytes = field.as_bytes();
+    bytes.len() == 10
+        && bytes[..4].iter().all(u8::is_ascii_digit)
+        && bytes[4] == b'-'
+        && bytes[5..7].iter().all(u8::is_ascii_digit)
+        && bytes[7] == b'-'
+        && bytes[8..10].iter().all(u8::is_ascii_digit)
+}
+
 /// `0.32.1` repair handoff S1 / E2's structural half: `0.32.0` was tagged
 /// while its own heading still read `unreleased` (measured: 1 of 64 tags),
 /// because the release page renders from the tagged tree and
@@ -377,13 +412,14 @@ fn require_changelog_heading_is_dated(version: &str) -> Result<(), String> {
         .lines()
         .find(|line| is_changelog_heading_line(line, &expected))
         .ok_or_else(|| format!("no `{expected}` heading found"))?;
-    if heading.contains("unreleased") {
-        Err(format!(
-            "`{expected}` heading still reads `unreleased`, which the release page would \
-             publish verbatim: {heading:?}"
-        ))
-    } else {
+    let dated =
+        changelog_heading_date_field(heading, &expected).is_some_and(is_calendar_date_shaped);
+    if dated {
         Ok(())
+    } else {
+        Err(format!(
+            "`{expected}` heading's date field is not `YYYY-MM-DD`: {heading:?}"
+        ))
     }
 }
 
@@ -686,7 +722,8 @@ impl GateKind {
 #[cfg(test)]
 mod tests {
     use super::{
-        ReleaseMode, classify_local_tag_status, mdbook_dest_dir, parse_release_mode,
+        ReleaseMode, changelog_heading_date_field, classify_local_tag_status,
+        is_calendar_date_shaped, is_changelog_heading_line, mdbook_dest_dir, parse_release_mode,
         parse_stable_version, parse_tracked_manifest, validate_archive_path,
         validate_intended_binding, validate_remote_push_urls, validate_remote_tag_listing,
     };
@@ -747,6 +784,105 @@ mod tests {
         assert_ne!(
             mdbook_dest_dir("source-tree"),
             mdbook_dest_dir("clean-extraction")
+        );
+    }
+
+    /// Architect review 196 §4 (B3): `is_changelog_heading_line`'s own doc
+    /// comment makes a falsifiable claim about `## [0.32.1]0` -- a doc
+    /// comment is a claim, not a measurement, so it is asserted here rather
+    /// than only read.
+    #[test]
+    fn changelog_heading_line_requires_the_character_after_the_bracket_to_be_absent_or_whitespace()
+    {
+        let expected = "## [0.32.1]";
+        assert!(is_changelog_heading_line(
+            "## [0.32.1] — unreleased",
+            expected
+        ));
+        assert!(is_changelog_heading_line("## [0.32.1]", expected));
+        assert!(
+            !is_changelog_heading_line("## [0.32.1]0", expected),
+            "the doc comment's own documented counter-example"
+        );
+        assert!(!is_changelog_heading_line(
+            "## [0.32.10] — unreleased",
+            expected
+        ));
+    }
+
+    /// Architect review 196 §3 (B2): the date field stops at the next
+    /// ` — `, so a title using the word `unreleased` is never inspected --
+    /// the heading from `0.32.1`'s own B2 reproduction is used verbatim.
+    #[test]
+    fn changelog_heading_date_field_stops_before_the_title_never_inside_it() {
+        let expected = "## [0.32.1]";
+        assert_eq!(
+            changelog_heading_date_field("## [0.32.1] — unreleased", expected),
+            Some("unreleased")
+        );
+        assert_eq!(
+            changelog_heading_date_field("## [0.32.1] — TBD", expected),
+            Some("TBD")
+        );
+        assert_eq!(
+            changelog_heading_date_field(
+                "## [0.32.1] — 2026-12-20 — One report, and the promises the book stopped \
+                 making",
+                expected
+            ),
+            Some("2026-12-20")
+        );
+        assert_eq!(
+            changelog_heading_date_field(
+                "## [0.32.1] — 2026-12-21 — Removing unreleased surface",
+                expected
+            ),
+            Some("2026-12-21"),
+            "the title's own use of the word must not reach the date field"
+        );
+    }
+
+    #[test]
+    fn is_calendar_date_shaped_requires_exactly_the_yyyy_mm_dd_grammar() {
+        assert!(is_calendar_date_shaped("2026-12-20"));
+        for not_a_date in [
+            "unreleased",
+            "TBD",
+            "???",
+            "soon",
+            "",
+            "2026-12-2",
+            "2026-1-20",
+            "26-12-20",
+            "2026/12/20",
+            "2026-12-20 ",
+            " 2026-12-20",
+        ] {
+            assert!(!is_calendar_date_shaped(not_a_date), "{not_a_date:?}");
+        }
+    }
+
+    /// Architect review 196 §8 item 2, the four required cases together:
+    /// the exact decision `require_changelog_heading_is_dated` makes, which
+    /// is this composition over whatever `changelog_heading_date_field`
+    /// returns.
+    #[test]
+    fn the_dated_heading_predicate_covers_b1_and_b2_together() {
+        let expected = "## [0.32.1]";
+        let dated = |heading: &str| {
+            changelog_heading_date_field(heading, expected).is_some_and(is_calendar_date_shaped)
+        };
+        assert!(!dated("## [0.32.1] — unreleased"), "B1's original defect");
+        assert!(
+            !dated("## [0.32.1] — TBD"),
+            "B1: a placeholder, not `unreleased` itself"
+        );
+        assert!(dated(
+            "## [0.32.1] — 2026-12-20 — A normal, correctly dated heading"
+        ));
+        assert!(
+            dated("## [0.32.1] — 2026-12-21 — Removing unreleased surface"),
+            "B2: a correctly dated heading whose title contains the word"
         );
     }
 
