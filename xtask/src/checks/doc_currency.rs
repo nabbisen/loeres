@@ -770,6 +770,7 @@ fn validate_repository() -> Vec<String> {
     check_roadmap_points_forward(&mut errors);
     check_deferral_register_confirmed_this_cycle(&mut errors);
     check_verification_chapter_gate_table(&mut errors);
+    check_changelog_version_links(&mut errors);
     errors
 }
 
@@ -2989,6 +2990,114 @@ fn changelog_heading_versions(source: &str) -> Vec<String> {
     versions
 }
 
+/// Repair handoff S3: every `[<version>]:` link definition at the bottom of
+/// `CHANGELOG.md`.
+fn changelog_link_definitions(source: &str) -> BTreeMap<String, String> {
+    let mut definitions = BTreeMap::new();
+    for line in source.lines() {
+        let Some(rest) = line.strip_prefix('[') else {
+            continue;
+        };
+        let Some((version, url)) = rest.split_once("]: ") else {
+            continue;
+        };
+        if version.starts_with("0.") {
+            definitions.insert(version.to_owned(), url.trim().to_owned());
+        }
+    }
+    definitions
+}
+
+/// Repair handoff S3: every heading is linkable, every definition is
+/// correct, and every link names something that exists. Pure function of
+/// the changelog text and the repository's own tag set, so tests drive
+/// every clause without a real git checkout.
+///
+/// **Measured correction to the handoff's own clause 3.** It read "except an
+/// entry whose status is `withdrawn candidate`, which must not be [a tag]" —
+/// written against `0.10.2`, the only such entry at the time, which is
+/// indeed untagged. But `0.20.1` (`## [0.20.1] — ... (candidate)`) is also
+/// `withdrawn candidate` and **is** a real local tag — `git tag` lists it —
+/// with no GitHub release page: `curl -o /dev/null -w '%{http_code}'
+/// https://github.com/nabbisen/loeres/releases/tag/0.20.1` returns `404`,
+/// against `200` for six spot-checked ordinary releases including the oldest
+/// (`0.1.0`) and the newest (`0.31.1`). `git tag` alone does not decide
+/// "has a release page" for a withdrawn candidate, so this check does not
+/// use it there: a `withdrawn candidate` heading is treated exactly like
+/// `unreleased` — no definition, in either direction, because neither names
+/// something a reader can reach. The "must not be a tag" framing is dropped
+/// as the specific case it was inferred from, not the general rule.
+fn changelog_version_link_findings(changelog: &str, tags: &BTreeSet<String>) -> Vec<String> {
+    const BASE: &str = "https://github.com/nabbisen/loeres/releases/tag/";
+    let mut findings = Vec::new();
+
+    let headings: BTreeSet<String> = changelog_heading_versions(changelog).into_iter().collect();
+    let definitions = changelog_link_definitions(changelog);
+    let status = |version: &str| parse_changelog_release_status(changelog, version).ok();
+    let unlinkable = |version: &str| {
+        matches!(
+            status(version).as_deref(),
+            Some("unreleased") | Some("withdrawn candidate")
+        )
+    };
+
+    for version in &headings {
+        let has_definition = definitions.contains_key(version);
+        if has_definition && unlinkable(version) {
+            findings.push(format!(
+                "CHANGELOG VERSION LINKS: `## [{version}]` is `{}` and must not have a \
+                 `[{version}]:` definition — it names no release page to link to",
+                status(version).unwrap_or_default()
+            ));
+        } else if !has_definition && !unlinkable(version) {
+            findings.push(format!(
+                "CHANGELOG VERSION LINKS: `## [{version}]` has no `[{version}]:` definition"
+            ));
+        }
+    }
+    for version in definitions.keys() {
+        if !headings.contains(version) {
+            findings.push(format!(
+                "CHANGELOG VERSION LINKS: `[{version}]:` has no `## [{version}]` heading"
+            ));
+        }
+    }
+    for (version, url) in &definitions {
+        if !headings.contains(version) || unlinkable(version) {
+            continue; // already reported above
+        }
+        let expected = format!("{BASE}{version}");
+        if url != &expected {
+            findings.push(format!(
+                "CHANGELOG VERSION LINKS: `[{version}]:` must read `{expected}` exactly, not \
+                 `{url}`"
+            ));
+        } else if !tags.contains(version) {
+            findings.push(format!(
+                "CHANGELOG VERSION LINKS: `[{version}]:` links `{version}`, which is not a tag \
+                 in this repository"
+            ));
+        }
+    }
+    findings
+}
+
+/// The repository's own tags — local, so this check never touches the
+/// network and never fails offline or in a clean checkout.
+fn local_git_tags() -> Result<BTreeSet<String>, String> {
+    release_gate::git_output(&["tag"]).map(|output| output.lines().map(str::to_owned).collect())
+}
+
+fn check_changelog_version_links(errors: &mut Vec<String>) {
+    let Some(changelog) = read_required(CHANGELOG_PATH, errors) else {
+        return;
+    };
+    match local_git_tags() {
+        Ok(tags) => errors.extend(changelog_version_link_findings(&changelog, &tags)),
+        Err(reason) => errors.push(format!("CHANGELOG VERSION LINKS: {reason}")),
+    }
+}
+
 /// Clause 1: the table's versions are exactly the versions `CHANGELOG.md`
 /// marks `released` — reusing `parse_changelog_release_status` per version
 /// rather than a second classifier.
@@ -4327,9 +4436,9 @@ mod tests {
         REPRODUCIBILITY_WORKFLOW_IMAGE, REPRODUCIBILITY_WORKFLOW_PATH,
         REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION, SUGAR_DERIVATION_OVERFLOW_DETAIL,
         VERIFICATION_CHAPTER_PATH, ZERO_CONSTRAINT_ROW_DETAIL, ZERO_PROJECTION_MAX_SWEEPS_DETAIL,
-        ZERO_VARIABLES_DETAIL, changelog_marks_released, check_fenced_block_claim,
-        citation_findings, current_before_historical, deferral_register_rows,
-        deferral_rows_confirmed_for_cycle, door_config_ranges_findings,
+        ZERO_VARIABLES_DETAIL, changelog_marks_released, changelog_version_link_findings,
+        check_fenced_block_claim, citation_findings, current_before_historical,
+        deferral_register_rows, deferral_rows_confirmed_for_cycle, door_config_ranges_findings,
         door_machine_readable_promise_findings, door_precondition_refusal_findings,
         governing_scoping_field, governing_scoping_findings, governing_scoping_phase_numerals,
         implemented_scope_at, import_model_findings, index_status_matches, is_under_rfcs_done,
@@ -7640,5 +7749,149 @@ mod tests {
         for (key, fragment) in CONFIG_RANGE_FRAGMENTS {
             assert_range_finding_fires_when_removed(key, fragment);
         }
+    }
+
+    /// Repair handoff S3. Three headings: an ordinary released/published
+    /// version linked correctly (`0.3.0`), a `withdrawn candidate` with no
+    /// tag and (correctly) no definition (`0.2.0`), and another ordinary
+    /// released version linked correctly (`0.1.0`). `tags` mirrors `0.2.0`
+    /// being absent from `git tag`, which is what makes it a candidate that
+    /// was never actually released as far as the repository's own history
+    /// is concerned.
+    fn version_links_fixture() -> (String, BTreeSet<String>) {
+        let changelog = "## [0.3.0] — 2026-01-03 — c\n\n\
+             **Release status:** released (tagged 2026-01-03, distributed 2026-01-03); \
+             published to crates.io\n\n\
+             Body.\n\n\
+             ## [0.2.0] — 2026-01-02 — b (candidate)\n\n\
+             **Release status:** withdrawn candidate\n\n\
+             Body.\n\n\
+             ## [0.1.0] — 2026-01-01 — a\n\n\
+             **Release status:** released (tagged 2026-01-01, distributed 2026-01-01); \
+             published to crates.io\n\n\
+             Body.\n\n\
+             [0.3.0]: https://github.com/nabbisen/loeres/releases/tag/0.3.0\n\
+             [0.1.0]: https://github.com/nabbisen/loeres/releases/tag/0.1.0\n"
+            .to_owned();
+        let tags = BTreeSet::from(["0.3.0".to_owned(), "0.1.0".to_owned()]);
+        (changelog, tags)
+    }
+
+    #[test]
+    fn changelog_version_link_findings_is_empty_on_the_correct_fixture() {
+        let (changelog, tags) = version_links_fixture();
+        assert_eq!(
+            changelog_version_link_findings(&changelog, &tags),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn changelog_version_link_findings_fires_when_a_definition_keeps_its_v() {
+        let (changelog, tags) = version_links_fixture();
+        let mutated = changelog.replace(
+            "[0.3.0]: https://github.com/nabbisen/loeres/releases/tag/0.3.0",
+            "[0.3.0]: https://github.com/nabbisen/loeres/releases/tag/v0.3.0",
+        );
+        assert_ne!(mutated, changelog);
+        let findings = changelog_version_link_findings(&mutated, &tags);
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.contains("[0.3.0]:") && f.contains("must read")),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn changelog_version_link_findings_fires_when_a_heading_has_no_definition() {
+        let (changelog, tags) = version_links_fixture();
+        let mutated = changelog.replace(
+            "[0.3.0]: https://github.com/nabbisen/loeres/releases/tag/0.3.0\n",
+            "",
+        );
+        assert_ne!(mutated, changelog);
+        let findings = changelog_version_link_findings(&mutated, &tags);
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.contains("## [0.3.0]") && f.contains("no `[0.3.0]:` definition")),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn changelog_version_link_findings_fires_when_a_definition_has_no_heading() {
+        let (changelog, tags) = version_links_fixture();
+        let mutated =
+            format!("{changelog}[0.9.9]: https://github.com/nabbisen/loeres/releases/tag/0.9.9\n");
+        assert_ne!(mutated, changelog);
+        let findings = changelog_version_link_findings(&mutated, &tags);
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.contains("[0.9.9]:") && f.contains("no `## [0.9.9]` heading")),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn changelog_version_link_findings_fires_when_a_linked_version_is_not_a_tag() {
+        let (changelog, tags) = version_links_fixture();
+        let mutated_tags = BTreeSet::from(["0.3.0".to_owned()]); // `0.1.0` dropped
+        assert_ne!(mutated_tags, tags);
+        let findings = changelog_version_link_findings(&changelog, &mutated_tags);
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.contains("[0.1.0]:") && f.contains("not a tag")),
+            "{findings:?}"
+        );
+    }
+
+    /// Clause 5 — but measured, not as the handoff first framed it (S3's own
+    /// doc comment above `changelog_version_link_findings` records why):
+    /// `0.10.2` fires this exact way on the real `CHANGELOG.md`, confirmed
+    /// by mutation on the live file before this test was written.
+    #[test]
+    fn changelog_version_link_findings_fires_when_a_withdrawn_candidate_is_linked() {
+        let (changelog, tags) = version_links_fixture();
+        let mutated =
+            format!("{changelog}[0.2.0]: https://github.com/nabbisen/loeres/releases/tag/0.2.0\n");
+        assert_ne!(mutated, changelog);
+        let findings = changelog_version_link_findings(&mutated, &tags);
+        assert!(
+            findings.iter().any(|f| f.contains("## [0.2.0]")
+                && f.contains("withdrawn candidate")
+                && f.contains("must not have")),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn changelog_version_link_findings_fires_when_an_unreleased_heading_is_linked() {
+        let (changelog, tags) = version_links_fixture();
+        let mutated = changelog.replace(
+            "## [0.2.0] — 2026-01-02 — b (candidate)\n\n\
+             **Release status:** withdrawn candidate\n\n\
+             Body.\n",
+            "## [0.2.0] — unreleased\n\n\
+             **Release status:** unreleased\n",
+        );
+        assert_ne!(mutated, changelog);
+        let with_link =
+            format!("{mutated}[0.2.0]: https://github.com/nabbisen/loeres/releases/tag/0.2.0\n");
+        let findings = changelog_version_link_findings(&with_link, &tags);
+        assert!(
+            findings.iter().any(|f| f.contains("## [0.2.0]")
+                && f.contains("unreleased")
+                && f.contains("must not have")),
+            "{findings:?}"
+        );
+        assert_eq!(
+            changelog_version_link_findings(&mutated, &tags),
+            Vec::<String>::new(),
+            "an unreleased heading with no definition is correct and must pass"
+        );
     }
 }

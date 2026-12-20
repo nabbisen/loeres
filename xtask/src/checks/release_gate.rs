@@ -691,7 +691,7 @@ fn git_success(args: &[&str]) -> bool {
         .unwrap_or(false)
 }
 
-fn git_output(args: &[&str]) -> Result<String, String> {
+pub(crate) fn git_output(args: &[&str]) -> Result<String, String> {
     let output = Command::new("git")
         .args(args)
         .output()
