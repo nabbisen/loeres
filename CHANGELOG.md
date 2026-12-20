@@ -13,7 +13,25 @@ from `0.20.2` onward say which of the two hold.
 
 ## [0.32.1] — 2026-12-21 — The checks that did not check what they claimed
 
-**Release status:** unreleased
+**Release status:** released (tagged 2026-12-21, distributed 2026-12-21); published to crates.io
+
+**Published artifact identity.** RFC 066 S1. Two SHA-256 digests per published crate, measured
+on 2026-12-21 from a detached worktree at this tag, packaged with cargo 1.100.1: the package
+digest (the `.crate` file a `cargo install` or registry download receives) and the content digest
+(the manifest of `sha256  path` lines over every extracted file, sorted bytewise by path, with
+the `<name>-<version>/` root prefix stripped). Each package digest below was also compared,
+before this block was written, against the sparse index's own `cksum` for the version it names —
+six comparisons, six matches, `yanked=false` on all six. A reader verifies these against a
+downloaded `.crate` with no clone and no tag, as `docs/src/verification.md` documents.
+
+| crate | package SHA-256 | content SHA-256 |
+| --- | --- | --- |
+| `loeres` | `e2df44b65a0aa9f586047b64fd6700eb40655d79d3b2b2b739291468ed1879f5` | `10a93ab00d1e6699252e4f5dd47bf95f7552b431a2cda9c7d55714b2381e8461` |
+| `loeres-backend-static` | `d5754a9acfc196d7961b2d7a0f188c1d2865ceea3d23f75c32bce47a519ed34d` | `e9848cc9073319fe3e455e2bac00356184b9da29b712aa881a2a7b9e1c861a1d` |
+| `loeres-backend-std` | `bf525a21d2c740c7d6b3040597d80419e28f937b663413c118072187bc091656` | `60aca3d152d56a357a8d142a2bfcbdae8cb955661cdd076b3645cdc2c01d4ce6` |
+| `loeres-device` | `26480bbc0b6ae48703d727a6d5c2f95c2fda5cde8388441be742ce717a02bfd5` | `8ab379616a54a3440081a552d80c3b64555a3d088f22d45249588bb8f49a2b52` |
+| `loeres-cluster` | `fba3d225b21eb720b5b35d213141661c094513c71c44abad6bec08701eaff71a` | `1f9edb355e860b9a972fc000383a227566b8288c071798e5adadda082c49319a` |
+| `loeres-cli` | `be053bdc03064c2197c2445c3feda8122ab730a1aeb3c190a417afab5334f381` | `98ba3e35340c7154df8cefae0a2f0ac238f8e879d1484084970e01adef20c1d6` |
 
 **A check that reports on the wrong thing is worse than no check, because its silence is read as
 evidence.** Four of them are repaired here. Nothing a user can type behaves differently: no public

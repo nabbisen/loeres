@@ -14,8 +14,8 @@ contributors edit those documents directly; readers can browse them here.
 This is the one home for release currency. The README links here (RFC 035 §3.3).
 
 > **Release currency metadata.**
-> This tree: **0.32.1**.
-> Last reconciled repository release: **0.32.0**.
+> This tree: **0.32.2**.
+> Last reconciled repository release: **0.32.1**.
 > Implemented scope: **RFCs 001-046, 048-068, 071-072**.
 >
 
@@ -56,9 +56,21 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 | `0.31.0` | 2026-12-15 | 001-046, 048-068, 071 |
 | `0.31.1` | 2026-12-19 | 001-046, 048-068, 071-072 |
 | `0.32.0` | 2026-12-20 | 001-046, 048-068, 071-072 |
+| `0.32.1` | 2026-12-21 | 001-046, 048-068, 071-072 |
 
-**What is on crates.io.** The newest published version of every Loeres crate is `0.32.0`,
-published on 2026-12-20, carrying RFCs 001-046, 048-068, 071-072. In `0.31.1` every refusal the
+**What is on crates.io.** The newest published version of every Loeres crate is `0.32.1`,
+published on 2026-12-21, carrying RFCs 001-046, 048-068, 071-072. `0.32.1` moves nothing a user
+can type: no public API, no printed output and no exit status changes. It repairs four checks that
+reported on something other than what they were named for, the most visible of which let `0.32.0`
+be tagged while its own changelog heading still read `unreleased`, so that release's page
+published the word as its title. `0.32.0` before it gives the report one rule for printing every
+number — plain for `0` and for any magnitude in `1e-4 ..= 1e6`, scientific outside it — where
+seven sites each chose their own, so a script reading those lines no longer meets a format that
+depends on which line it read. It also prints the kernel's heuristic sign that a problem may have
+no feasible point, but only when the kernel finds one and never as its own negation; there is
+still no `Infeasible` status and no proof of infeasibility either way. The book stopped promising
+a machine-readable rendering that was never planned, and the door survives a reader that stops
+listening instead of panicking outside its own documented status set. In `0.31.1` every refusal the
 command-line door can reach from a problem file names the condition that caused it rather than
 printing the class it belongs to — **fifteen** new sentences, eighteen in all, measured by counting
 the door's own detail constants at each tag (`0.31.0` carried three). Five codes printed bare
