@@ -33,10 +33,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # fetch-depth: 0, matching release.yml's own checkout: `doc-currency`'s
-      # changelog-version-link gate (RFC 073/S3) reads `git tag` to confirm a
-      # linked version was actually released. A shallow checkout makes that
-      # call succeed with nothing, and the gate condemns every link in
-      # CHANGELOG.md for a cause that is not true (ci-tag-availability-repair
+      # changelog-version-link gate (post-0.32.1-scope/implementation-handoff.md's
+      # own S3, unversioned repair work on main, not an RFC) reads `git tag` to
+      # confirm a linked version was actually released. A shallow checkout
+      # makes that call succeed with nothing, and the gate condemns every link
+      # in CHANGELOG.md for a cause that is not true (ci-tag-availability-repair
       # handoff). No other step in this job reads git state.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
