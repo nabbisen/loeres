@@ -35,6 +35,36 @@ Added when the owner asked for `0.33` to be scoped against the philosophy. §5 i
 **Its answer is that there is no `0.33.0` to scope, and that is a measured finding rather than an
 absence of work.**
 
+## 0.3 Amendment 3 (2026-12-21) — `D11` retired, and a correction to the architect's reading
+
+**`D11` is gone from `rfcs/deferral-register.md`.** §1 below records what was measured on
+2026-12-21 and stays as that record; the register now carries **14** rows, not 15.
+
+**Why retired rather than re-measured.** Two independent defects, both measured:
+
+- Its closure check pinned `awk 'NR==166' docs/src/development.md`. This cycle's own R3 edit
+  inserted ten lines at `@@ -72,6 +72,16 @@`, moving the 87-character line to **`:176`** with its
+  text unchanged. The recorded command now returns **0**, so it would read as closed.
+- Its premise cites an *"80-character prose convention"*. A repo-wide search for
+  `80-character|80 characters|80-col|eighty character` across `.md`, `.rs`, `.toml` and `.yml`
+  returns **one line — D11's own row**. The 100-character gate is cited in six other documents.
+  Meanwhile the same file carries **over 250** non-table prose lines above 80 characters, one at
+  **108** and one at **102**. The row named one line under a rule nothing states.
+
+Rule 6 deletes a retired row rather than striking it, and names the closing release in
+`CHANGELOG.md`; the `0.32.2` entry carries that line.
+
+**A correction the architect owes, in the same breath.** The retirement was proposed alongside a
+second change — dropping the register's release-named column — on the stated ground that it named
+a finished cycle and had no next value now that there is no `0.33`. **That ground was false, and
+the proposal is withdrawn.** The column is `Confirmed`, and rule 4 says it *"records the cycle that
+last did it"* — a past fact, not a due date. It is asserted by
+`check_deferral_register_confirmed_this_cycle`, which derives the cycle from the newest
+`rfcs/handoffs/post-*-scope/` directory and
+fails on any row that disagrees; ``post-`0.32.1` `` is therefore correct and stays correct until a
+new scope cycle begins. Rule 5's escalation is counted in cycles, not dates, so a project at rest
+cannot go stale. **The register's schema is right as it is and nothing about it changes.**
+
 ## 1. The register, re-confirmed row by row
 
 **15 rows**, every one named bare below, because the gate requires it and a range names none of
@@ -51,7 +81,7 @@ them. Measured 2026-12-21 at the post-release tree, after `0.32.1` was published
 | `D8` | **0** `#[test]` items in `device-size-reference` — re-run, matching |
 | `D9` | the generator still emits the `-v` suffix unconditionally, **1** — re-run, row stands |
 | `D10` | the fixed `not performed or authorized` string is still emitted, **1** — re-run, row stands |
-| `D11` | `docs/src/development.md:166` is **87** characters — re-run, matching |
+| `D11` | **Retired 2026-12-21 — see §0.3.** As measured that day: `docs/src/development.md:166` is **87** characters — re-run, matching |
 | `D12` | `CHANGELOG.md`'s >100-character non-table line count is **19** — re-run and matching. **`0.32.1`'s own entry inherited none**: its longest line is 98 |
 | `D13` | the `review-evidence` near-miss count is **2** — re-run and matching |
 | `D14` | `grep -c 'yanked in' CHANGELOG.md` returns **0** — re-run; no release entry records a yank |
