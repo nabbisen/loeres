@@ -38,6 +38,9 @@ them, with no return date. Three costs were measured rather than supposed:
    alone is what rule 5 forbids.
 6. **A retired row is deleted, not struck through**, with the release that closed it named in the
    `CHANGELOG.md` entry. A register of dead rows is the defect this file exists to prevent (P1).
+   **A deleted row's id is not reused**, because the `CHANGELOG.md` entry that named it stays and
+   a reused id makes that entry read as being about the wrong item. `D16` was reused once, before
+   this sentence was written, and §5.2 says so where a reader meets it.
 7. **A row born after the newest scope document froze is cited by a dated in-place amendment to
    that document**, naming the RFC or release that created it. It is not owed a new scope document,
    and it is never exempted: an exemption is prose asserting that a mechanism does not apply, which
@@ -80,6 +83,10 @@ None is a correctness defect and all are disclosed where a reader could meet the
 
 ## 5.2 Added by architect review 173
 
+**`D16`'s id was used once before.** The earlier row — the public-API symbol inventory — was
+retired on 2026-12-15 and deleted under rule 6, so `CHANGELOG.md`'s `0.31.0` entries creating and
+retiring `D16` are about that item, not this one. See §6, and rule 6's last sentence.
+
 | # | item | why deferred | trigger | closure check | Confirmed |
 |---|---|---|---|---|---|
 | D15 | **`doc-build`'s failure diagnostics are colour-fragile, though its verdict is not.** `xtask/src/checks/doc_build.rs:27` filters `stderr.lines()` on `starts_with("error")`, and `failing_crates` looks for `` could not document ` ``. Measured at architect review 173: `CARGO_TERM_COLOR=always cargo doc --workspace --all-features --no-deps` emits escapes on **13** lines, so in coloured CI a failing doc build reports *"cargo doc failed; no crate name was reported"* instead of naming the crate. **And CI is always coloured**: the pinned `dtolnay/rust-toolchain` action runs a step named *"enable colors in Cargo output"* that sets `CARGO_TERM_COLOR=always` when it is unset, observed in the `published-identity` run at the `0.30.2` post-release commit. So this is not a possibility but the standing condition — which is why the row exists rather than being dismissed. | The **verdict is `output.status.success()`**, so no gate result is wrong and nothing ships differently — only the message a developer reads in a failure that has not occurred. Fixing it now would be a second instance of N7's fix written for a path with no observed failure; N7 itself was worth fixing because it made a *correct* tree go red. Enumerated and measured rather than left unknown: `cargo tree` emits **0** escapes, so `supply-chain`'s parsing is safe, and `published-metadata` reads `cargo metadata`'s JSON. | **`condition:`** the first time `doc-build` actually fails, or the first slice that edits `xtask/src/checks/doc_build.rs`. Whichever comes first makes the diagnostic load-bearing. | `grep -c 'CARGO_TERM_COLOR' xtask/src/checks/doc_build.rs` is `0` ⇒ unpinned and the row stands; `1` ⇒ the row is retired. | post-`0.32.1` |
@@ -92,8 +99,12 @@ None is a correctness defect and all are disclosed where a reader could meet the
   (D), and the deletion of F23's stale note (E).
 - **Anything closed.** F23 is closed and its note is item E precisely so that no row is needed.
 - **Anything this project does not claim.** `check-public-api` keeps no symbol inventory, and
-  **D16 was retired on 2026-12-15 rather than scheduled** (`rfcs/handoffs/post-0.31.0-scope/
-  scope-and-decision-points.md` §8 decision 2, Option C). The mechanism that would hold the claim —
+  **the symbol-inventory row was retired on 2026-12-15 rather than scheduled**
+  (`rfcs/handoffs/post-0.31.0-scope/scope-and-decision-points.md` §8 decision 2, Option C). That
+  row carried the id `D16`, which architect review 173 later reused for an unrelated item — the
+  live row in §5.2. **The id is not the item**: a reader who meets `D16` in `CHANGELOG.md`'s
+  `0.31.0` entries, where it is created and then retired, is reading about the symbol inventory
+  and not about the door's report. The mechanism that would hold the claim —
   `rustdoc`'s JSON output or `cargo public-api` — needs a nightly channel beside the stable one this
   project pins: measured 2026-12-15, `cargo rustdoc -p loeres -- -Z unstable-options
   --output-format json` is real exit **101** on `rustc 1.100.1`. The cheap alternative is a
