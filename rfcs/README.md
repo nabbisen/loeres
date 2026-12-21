@@ -19,7 +19,11 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-None currently.
+Design under discussion. Implementation is not authorized.
+
+| RFC | Title | Status | Notes |
+|---:|---|---|---|
+| [074](proposed/074-the-citation-rule-asserted-rather-than-reviewed.md) | The Citation Rule, Asserted Rather Than Reviewed | Proposed | Proposes enforcing `docs/src/documentation-convention.md` §4's citation rule — a citation names a section or a symbol, not a line — in the documents a reader meets as current, which §5 of that same document records as **"Review only — not enforced"**. Not a gap: §1 records the decision, and the one citation gate that exists already omits line numbers on purpose. Drafted after `D11` was retired on 2026-12-21 for a closure check pinned to `awk 'NR==166'` that had begun returning `0`, which reads as **closed**, and after audits found `D1`, `D10` and `D14` **70**, **3** and **10** lines off, `ROADMAP.md` — an `APEX_DOC` — about **1039** lines off into an entry about a broken Markdown table, and two more in `docs/src/development.md`. §3 measures the population: **1323** citations across **274** tracked `.md` files, of which **1224** sit in records that must not be rewritten, leaving **99** addressable. §4 scopes the gate to current-facing documents and only the **unreleased** `CHANGELOG.md` entry, and proposes a registry of permitted citations — four legitimate uses exist today, each with a live instance — rather than rule shapes that would be four holes; it lives inside `doc-currency`, so the gate count stays **21**. §5 states what it cannot catch, including a wrong anchor that is not a line number and a line number written as prose. §8 forwards three questions: enforce or leave as review, whether `rfcs/accepted/**` belongs in scope, and whether the released/unreleased `CHANGELOG.md` split holds. |
 
 ## Accepted RFCs
 
