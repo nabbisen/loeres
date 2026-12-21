@@ -72,6 +72,16 @@ normative paths, and an explicit current-status stale-phrase ledger. It ignores
 the labeled historical root-roadmap suffix and does not attempt to infer
 arbitrary prose semantics; human architecture review remains required.
 
+**`cargo xtask check` needs a checkout with tags.** `doc-currency`'s
+changelog-version-link clause confirms every `CHANGELOG.md` version link names
+a real tag, by running `git tag` against the working checkout — a shallow or
+tagless clone (`git clone --no-tags --depth 1`, or CI's default
+`actions/checkout` with no `with:` block) makes that call succeed with
+*nothing*, and the gate fails with one finding naming the checkout rather than
+64 naming versions that are, in fact, tagged. Clone or check out with full
+history and tags (`fetch-depth: 0` for `actions/checkout`, matching
+`release.yml`'s own checkout) before running this aggregate.
+
 `release-gate` is not an everyday check alias. On a clean tracked revision it
 runs the ordered RFC 019 §11.3 source suite, creates a tracked-input root-layout
 `loeres-v<version>.tar.gz`, and validates its paths, types, exact tracked-file

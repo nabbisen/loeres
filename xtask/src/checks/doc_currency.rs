@@ -3024,6 +3024,28 @@ fn changelog_link_definitions(source: &str) -> (BTreeMap<String, String>, BTreeS
     (definitions, duplicates)
 }
 
+/// `ci-tag-availability-repair` handoff, R2: `git tag` succeeding with an
+/// empty set means this checkout has no tags, never that no version was
+/// ever tagged — a shallow `actions/checkout` produces exactly this, and
+/// `18f52e4`'s CI run condemned all 64 real links on it. Isolated in its
+/// own function (not only inside the `match` in
+/// `check_changelog_version_links`) so a unit test reaches the decision
+/// directly without going through `local_git_tags`'s own `git` process
+/// call.
+fn changelog_version_links_need_a_full_checkout(tags: &BTreeSet<String>) -> Option<String> {
+    if tags.is_empty() {
+        Some(
+            "CHANGELOG VERSION LINKS: `git tag` returned no tags in this checkout, which is \
+             not the same as no version ever having been tagged — `cargo xtask check` needs a \
+             checkout with tags; add `fetch-depth: 0` to `actions/checkout`, as release.yml's \
+             own checkout already does"
+                .to_owned(),
+        )
+    } else {
+        None
+    }
+}
+
 /// Repair handoff S3: every heading is linkable, every definition is
 /// correct, and every link names something that exists. Pure function of
 /// the changelog text and the repository's own tag set, so tests drive
@@ -3043,7 +3065,18 @@ fn changelog_link_definitions(source: &str) -> (BTreeMap<String, String>, BTreeS
 /// `unreleased` — no definition, in either direction, because neither names
 /// something a reader can reach. The "must not be a tag" framing is dropped
 /// as the specific case it was inferred from, not the general rule.
+///
+/// **`ci-tag-availability-repair` handoff, R2.** `tags` being empty means
+/// *this checkout* has no tags — `local_git_tags`'s `git tag` succeeds and
+/// returns nothing on a shallow `actions/checkout` with no `fetch-depth:
+/// 0` — not that every linked version in `CHANGELOG.md` was never tagged.
+/// `changelog_version_links_need_a_full_checkout`, below, is checked first
+/// and short-circuits to one finding naming the real cause; every clause
+/// after it assumes a non-empty, trustworthy tag set.
 fn changelog_version_link_findings(changelog: &str, tags: &BTreeSet<String>) -> Vec<String> {
+    if let Some(finding) = changelog_version_links_need_a_full_checkout(tags) {
+        return vec![finding];
+    }
     const BASE: &str = "https://github.com/nabbisen/loeres/releases/tag/";
     let mut findings = Vec::new();
 
@@ -4500,14 +4533,15 @@ mod tests {
         REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION, SUGAR_DERIVATION_OVERFLOW_DETAIL,
         VERIFICATION_CHAPTER_PATH, ZERO_CONSTRAINT_ROW_DETAIL, ZERO_PROJECTION_MAX_SWEEPS_DETAIL,
         ZERO_VARIABLES_DETAIL, changelog_marks_released, changelog_version_link_findings,
-        check_fenced_block_claim, citation_findings, current_before_historical,
-        deferral_register_rows, deferral_rows_confirmed_for_cycle, door_config_ranges_findings,
-        door_machine_readable_promise_findings, door_precondition_refusal_findings,
-        governing_scoping_field, governing_scoping_findings, governing_scoping_phase_numerals,
-        implemented_scope_at, import_model_findings, index_status_matches, is_under_rfcs_done,
-        major_minor, newest_published_version, newest_released_version, normalize_whitespace,
-        numbered_rfc_file, paragraph_states_newest_published, parse_changelog_release_status,
-        parse_d_id, parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
+        changelog_version_links_need_a_full_checkout, check_fenced_block_claim, citation_findings,
+        current_before_historical, deferral_register_rows, deferral_rows_confirmed_for_cycle,
+        door_config_ranges_findings, door_machine_readable_promise_findings,
+        door_precondition_refusal_findings, governing_scoping_field, governing_scoping_findings,
+        governing_scoping_phase_numerals, implemented_scope_at, import_model_findings,
+        index_status_matches, is_under_rfcs_done, major_minor, newest_published_version,
+        newest_released_version, normalize_whitespace, numbered_rfc_file,
+        paragraph_states_newest_published, parse_changelog_release_status, parse_d_id,
+        parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
         phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
         phase_state_findings, read_required, readme_requirement_findings, release_table_findings,
         render_scope, reproducibility_workflow_pin_findings, retired_conditional_prose_in,
@@ -7893,6 +7927,35 @@ mod tests {
             changelog_version_link_findings(&changelog, &tags),
             Vec::<String>::new()
         );
+    }
+
+    /// `ci-tag-availability-repair` handoff, R2/proof 3: an empty tag set
+    /// names the checkout, not 64 versions, and the per-version clauses do
+    /// not run. `version_links_fixture`'s own correct changelog is reused
+    /// with an empty `tags` set — on a real shallow checkout every one of
+    /// its (normally passing) links would otherwise be condemned.
+    #[test]
+    fn changelog_version_link_findings_reports_one_finding_on_an_empty_tag_set() {
+        let (changelog, _) = version_links_fixture();
+        let findings = changelog_version_link_findings(&changelog, &BTreeSet::new());
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("checkout") && findings[0].contains("fetch-depth"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn changelog_version_links_need_a_full_checkout_is_none_when_tags_exist() {
+        assert_eq!(
+            changelog_version_links_need_a_full_checkout(&BTreeSet::from(["0.1.0".to_owned()])),
+            None
+        );
+    }
+
+    #[test]
+    fn changelog_version_links_need_a_full_checkout_fires_on_an_empty_set() {
+        assert!(changelog_version_links_need_a_full_checkout(&BTreeSet::new()).is_some());
     }
 
     /// Architect review 198 B1: a duplicate definition must not silently
