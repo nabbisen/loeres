@@ -250,3 +250,114 @@ sweep — and the owner's answer to §2.4 is what decides that, not its line cou
    honest change is to state the current form, not to replace it. **(c)** C10 as a gate rather
    than a sweep, which needs the owner's answer to the question `post-0.31.0-scope` §8.2 asked and
    never received.
+
+## 5. Amendment 1 (2026-12-21) — the two remaining items, tested
+
+Added when the owner asked for each of the two items still open to be reviewed against the
+philosophy rather than restated. **Everything below was measured at `7506acc`.**
+
+### 5.1 Item A — the nine unpushed commits
+
+**This is not a two-sided decision, and measurement is what makes it one-sided.**
+
+| fact | value |
+|---|---|
+| authoritative remote's `main` | **`37170f5`** |
+| commits on the architect's disk and nowhere else | **9** |
+| `tag/v<version>` definitions in the remote's `CHANGELOG.md` | **34** — every one still 404 |
+| published versions with no entry, as a reader sees the file today | **2** (`0.7.2`, `0.8.0`) |
+| entries naming a version that never shipped | **1** (`0.10.2`) |
+| user-facing statement of what a version number meant before 2026-12-19 | **none** |
+
+**The entire cycle currently reaches nobody.** Every defect S0-S4 fixed is live for every reader
+of this repository at this moment, and has been for the whole day the repair took.
+
+- **P5, by reach — decisive.** Consequence 1 ranks by reach, and **a fix on one machine has a
+  reach of zero.** `CHANGELOG.md` still tells every reader *"All notable changes to Loeres are
+  recorded here"* while two installable versions are absent, and still serves 34 links that 404.
+  The repair's whole justification for needing no release was that readers get it from the
+  repository; unpushed, that justification is unmet rather than merely delayed.
+- **P1.** Nothing is carried that should be removed. Neutral.
+- **P3.** Nine commits held off the remote is the only state in which the architect's disk is the
+  single copy of a reviewed cycle. Mildly against holding.
+- **P2, P4.** Neutral. No tag, no publication, no packaged byte — pushing cannot reach crates.io
+  and cannot create a release page.
+
+**Cost of pushing:** none that measurement finds. CI runs `ci`, `msrv` and `no-std`;
+`published-identity` additionally, because `CHANGELOG.md` is touched. **Cost of holding:** the
+cycle's output stays at zero reach and the three user-facing falsehoods stay live.
+
+**A correction this item exposed, in the architect's own handoff.** Its §0.1 read *"S2, S3 and S4
+are live the moment they are on `main`."* **`main` has two meanings and only one of them reaches a
+reader.** The sentence now says *"on `main` at the authoritative remote … a commit on the
+architect's disk reaches nobody."* The error mattered: the whole case for not cutting a release
+rests on readers getting the fix from the repository, and for a day the work satisfied the
+architect's reading of that sentence and not a reader's.
+
+### 5.2 Item B — a destination beyond RFC 047's
+
+The scope's §5.9 put three answers with their costs. **Tested now rather than restated, and one
+hypothesis the architect held was measured and is false.**
+
+**The hypothesis: that the event triggers are unobservable, so the register's conditions could
+never be met.** `D1`, `D2` and `D16` all wait on a stranger acting — a packager asking for a
+binary, an auditor asking to run these gates, a script author asking for machine-readable output
+and naming what they parse. If this project had no channel for that stranger, the triggers would
+be conditions nobody could satisfy, and **building the channel would be the one thing the project
+could do for itself.**
+
+**Measured, and the hypothesis is false.** The channel exists and is complete: issues are enabled,
+and `.github/ISSUE_TEMPLATE/` carries `bug_report.yml`, `feature_request.yml`, `question.yml` and
+`config.yml`, beside `CONTRIBUTING.md`, `SECURITY.md` and `CODE_OF_CONDUCT.md`. **No work is owed
+there.** The absence claim was checked before it was written, which is the only reason it did not
+become a scope item.
+
+**What the measurement does show: the channel has never been used.** `gh issue list --state all`
+returns **0** — not one issue in the repository's history. And published download counts cannot
+settle what that means:
+
+| crate | total | recent |
+|---|---:|---:|
+| `loeres` | 1728 | 728 |
+| `loeres-backend-std` | 1163 | 355 |
+| `loeres-backend-static` | 1114 | 282 |
+| `loeres-cluster` | 864 | 198 |
+| `loeres-device` | 836 | 163 |
+| `loeres-cli` | **25** | **25** |
+
+**A download count is not an audience.** It cannot distinguish a person from `docs.rs`, a mirror or
+a crawler, and this project has published 48 versions, each of which draws automated traffic. By
+this project's own standard — a claim a user can read is asserted by a gate — **"there are N
+users" is a claim nothing here can assert**, in either direction. `loeres-cli`'s **25** is worth
+stating plainly all the same: the binary property **A** is about has been downloaded 25 times in
+its life, every one of them recently.
+
+**So `D16`'s *"demand is unmeasured"* is not a gap in its reasoning. It is a true description of a
+project whose audience is itself unmeasured, and which owns no mechanism that could measure it.**
+
+The test:
+
+- **P4 — decisive, and it argues against a new destination.** The mechanism for deciding what to do
+  next — properties A-G, the phase sequence, the register's triggers — **is working.** It returns
+  *"nothing is owed"*, and a mechanism that correctly returns nothing is functioning, not broken.
+  Replacing it because its answer is uncomfortable is the mechanism-that-happens-to-pass, chosen
+  for its output rather than its correctness.
+- **P1.** RFC 047's properties were **derived from observed defects** — **G** exists because
+  `docs/src/threat-model.md` opened with *"the implemented v0.20.0"* against a `0.24.1` workspace,
+  in the document a cautious integrator relies on. A successor written now would have no such
+  grounding, and a destination document that exists to give work a justification is carried
+  surface in the purest sense.
+- **P5, by reach.** A new destination reaches **maintainers only**, and users only through whatever
+  it eventually causes. Consequence 1 ranks that below anything a user meets by typing a command —
+  and today the highest-reach item on the board is item A, which is a `git push`.
+- **P2, P3.** Nothing at stake.
+
+**Recommendation, unchanged but now tested rather than asserted: maintenance.** And explicitly not
+option 3 — pulling `D16`'s trigger deliberately would be asserting a stranger's need on their
+behalf, which is the thing `D16`'s own text refuses in the owner's own words.
+
+**What the test adds to §5.9.** The question *"what should this project build next"* has no answer
+inside the repository, because every remaining trigger waits on someone finding the project. **The
+only lever that moves any of them is whether anyone does** — and that is not an engineering
+decision, so it is not the architect's to recommend. It is named here so that the absence of a
+`0.33` is understood as a fact about an audience, not as a shortage of ideas.

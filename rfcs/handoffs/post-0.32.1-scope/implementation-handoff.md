@@ -35,9 +35,10 @@ rejects and P1 calls carried surface.
 
 **Where the work does reach readers, measured.** `CHANGELOG.md` and `docs/src/` are read from the
 repository — there is no Pages deployment, `mdbook` appears in `.github/workflows/release.yml` only
-as a build gate — so **S2, S3 and S4 are live the moment they are on `main`.** S1 changes a
-template that renders at a tag, so its effect appears on **the next release page**, whichever
-release that is.
+as a build gate — so **S2, S3 and S4 are live the moment they are on `main` at the authoritative
+remote**, which is the only `main` a reader can see; a commit on the architect's disk reaches
+nobody. S1 changes a template that renders at a tag, so its effect appears on **the next release
+page**, whichever release that is.
 
 **Therefore, approved by the owner 2026-12-21: these four slices land on `main`, nothing is tagged
 and nothing is published, and the next release's number is decided when that release has content.**
