@@ -1,6 +1,28 @@
 # RFC 074 - The Citation Rule, Asserted Rather Than Reviewed
 
-**Status.** Proposed
+**Status.** Accepted (design frozen 2026-12-22)
+
+**Design approval.** The project owner accepted this RFC on 2026-12-22 (*"RFC 074 is accepted."*),
+answering §8 in favour of §7: **the rule is enforced, scoped as §4 states, with the registry rather
+than rule shapes.** Acceptance is of §4 as drafted, so §8's three questions are answered together:
+
+1. **Enforced**, not left as review.
+2. **`rfcs/accepted/**` is in scope.** §6 understated what that costs, and the consequence is
+   recorded here rather than discovered during implementation: `rfcs/accepted/070-…` carries two
+   citations in the forbidden form, and both are **correct today**, so the gate objects to the form
+   and not to a defect. Registering them would bless two citations inside a frozen document nobody
+   re-measures, which is the opposite of this RFC's purpose. **They are re-anchored instead**, under
+   RFC 000's in-place-amendment rule, as an Amendment 4 to RFC 070 — a citation-form change that
+   alters no claim: both already name their anchor in the same sentence
+   (`PUBLISHED_ARTIFACT_IDENTITY_MARKER`, and the workflow's `gh release edit` step).
+3. **The `CHANGELOG.md` split holds** — the unreleased entry is in scope, released entries are
+   records and are not.
+
+**What acceptance authorizes.** §4's predicate, its scope and its registry, inside `doc-currency`,
+with the gate count unchanged at 21. It authorizes the edits §6 names as costs: the four permitted
+uses registered, the register's §0 preamble re-anchored, and RFC 070's Amendment 4. **It authorizes
+no change to any record** — nothing under `rfcs/handoffs/`, `rfcs/done/`, `rfcs/archive/`, or any
+released `CHANGELOG.md` entry.
 
 **Why this RFC exists.** The project owner authorized drafting it on 2026-12-22, after an audit
 of the current-facing documents found three live citations wrong and found that the rule they
