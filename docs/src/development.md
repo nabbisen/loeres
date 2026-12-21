@@ -473,7 +473,8 @@ The bump touches four places, every one of them gated:
    with it or `published-metadata` fails closed;
 2. all eight lockfiles;
 3. the apex `This tree` field in **all seven** `APEX_DOCS`
-   (`xtask/src/checks/doc_currency.rs:31-39`), which `doc-currency` will otherwise demand with
+   (the `APEX_DOCS` constant in `xtask/src/checks/doc_currency.rs`), which `doc-currency` will
+   otherwise demand with
    seven `APEX RELEASE` findings — one per document. This said *"three"* until 2026-12-15 and was
    correct when written (2026-10-07, when `APEX_DOCS` held only the three `docs/specs/` files);
    RFC 048 added the four current-facing documents on 2026-10-29 and the figure went stale
@@ -607,7 +608,9 @@ path will own it.
 ### The local machine is part of the budget (architect review 134)
 
 `cargo xtask release-gate` runs its five-command suite **twice**: once on the source tree
-(`release_gate.rs:49`) and once on a clean extraction (`release_gate/package.rs:148`). The suite
+(`run_candidate_suite(.., "source-tree")` in `xtask/src/checks/release_gate.rs`) and once on a
+clean extraction (`run_candidate_suite(.., "clean-extraction")` in
+`xtask/src/checks/release_gate/package.rs`). The suite
 is `fmt`, `clippy --workspace --all-features --all-targets`, `test --workspace --all-features`,
 the MSRV `check`, and `cargo xtask check` — the whole 20-gate aggregate. On a 16-core machine
 cargo defaults to `-j 32`, and nothing here caps it.

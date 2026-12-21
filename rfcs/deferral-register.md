@@ -46,14 +46,19 @@ them, with no return date. Three costs were measured rather than supposed:
    and it is never exempted: an exemption is prose asserting that a mechanism does not apply, which
    is what this file exists to replace. Added by RFC 068 Amendment 2 after D14 — created by that
    RFC's own Amendment 1, mid-cycle — had no honest home and the mechanism correctly said so.
-8. **A row cites a file by a stable anchor, never by a line number.** A quoted phrase, a constant
-   or function name, or a section number survives an edit above it; a line number does not, and a
-   stale anchor can make a row read as closed — which is how `D11` died. Two exceptions, both
-   because the number is quoted rather than asserted: a closure check whose own output prints one
-   (`D13`), and a superseded citation reproduced as the record of a correction (`D6`, `D12`).
-   Added 2026-12-21, after an audit of all 14 rows found `D1`, `D10` and `D14` carrying anchors
-   **70**, **3** and **10** lines off — `D12` and `D6` having each already paid for the same class
-   once. Every closure check was string-based already; the rot was in the prose beside them.
+8. **A row cites a file by a stable anchor, never by a line number.** **This is not a new rule.**
+   `docs/src/documentation-convention.md` §4 already states it for every document in this project:
+   a prose citation names the section, a code citation names the symbol *"which `grep` finds and no
+   insertion moves"*, and a line number is acceptable *"only alongside the revision it was read at,
+   and only where no symbol exists."* Rule 8 is that rule applied to rows, with the two exceptions a
+   row needs, both because the number is quoted rather than asserted: a closure check whose own
+   output prints one (`D13`), and a superseded citation reproduced as the record of a correction
+   (`D6`, `D12`). **Stated here 2026-12-21**, after an audit of all 14 rows found `D1`, `D10` and
+   `D14` carrying anchors **70**, **3** and **10** lines off, and after `D11` was retired for the
+   same defect — a pinned line made its closure check read as **closed**. Every closure check was
+   string-based already; the rot was in the prose beside them. The convention's own sentence records
+   that this project *"has broken seven of them in two days"*, so the register was late to a rule it
+   should have been following rather than first to find one.
 
 ## 2. Deferred by a named authority
 

@@ -76,8 +76,9 @@ fixed table, and RFC 031's difficulty reporting measures deviation from the
 exact optimum. Wall-time throughput stays **unchecked**, by the chapter's own
 table, and can only ever be advisory; that limit is carried, not rounded off.
 T5's decision against a dedicated LP algorithm was taken on this evidence and is
-recorded at `CHANGELOG.md:1253-1254`. T6's three remaining items are the ones
-named above, still closed until a real consumer exists.
+recorded in `CHANGELOG.md`'s `0.22.3` entry, *"A linear objective, answered
+honestly"*. T6's three remaining items are the ones named above, still closed
+until a real consumer exists.
 
 **This paragraph claimed the question was still open, restated as current at
 `3a2f8ca` (2026-10-31) — 24 days after RFC 037 S5 shipped the chapter that
