@@ -3,6 +3,32 @@
 **Architect, 2026-12-19.** Prepared at `00d69c5`, with `0.31.1` released, published and verified
 from the registry.
 
+## 0.3 Correction — 2026-12-21, §0.2 item 3's sentence count was wrong
+
+**Found by architect review 198 §3 (N3), raised against the architect's own document, and
+corrected here on 2026-12-21 with the owner's authorization.**
+
+§0.2 item 3 read *"Seventeen new printed sentences and one genuine fix."* **The measured figure is
+fifteen**, and it is the figure the gated documents carry:
+
+- `docs/src/specifications.md:84-85` states the derivation — *"**fifteen** new sentences, eighteen
+  in all, measured by counting the door's own detail constants at each tag (`0.31.0` carried
+  three)"*. 18 − 3 = 15.
+- `cargo xtask doc-currency` measures the total today:
+  `docs/src/cli.md: 18 precondition-refusal detail string(s) agree with loeres_cli::contract
+  verbatim`.
+- `docs/src/specifications.md:65` says *fifteen* as well.
+
+**Nothing downstream moved.** The conclusion of item 3 — that `0.31.1` was mis-numbered and should
+have been a minor — does not depend on whether the count is fifteen or seventeen, and the
+version-convention table named in §0.2 was corrected on its own merits. The figure is the only
+wrong thing, and **`0.32.1`'s S4 paragraph used fifteen**, so no user-facing document ever carried
+the architect's number.
+
+**Why it is corrected rather than left as a record.** A closed cycle's reasoning is a record and
+stays; a measured quantity inside it is a claim, and this one was false. Leaving it would have left
+two tracked documents disagreeing about one measurement with no marker saying which is right.
+
 ## 0.2 Decision and second correction — 2026-12-19, by the owner
 
 **The owner authorized `0.32.0` to start now** — *"No. 0.31 lines have been too long. Start 0.32
@@ -30,7 +56,8 @@ Three consequences, in the order they matter:
    assumption that bundling fix-shaped slices pulls the number down. It does not. **The trade-off
    in §6.3 did not exist**, and the owner's instruction and the measurement do not conflict: one
    minor cycle carries all of it.
-3. **`0.31.1` was mis-numbered.** Seventeen new printed sentences and one genuine fix, released as
+3. **`0.31.1` was mis-numbered.** Fifteen new printed sentences (§0.3 corrects this figure,
+   which read *seventeen* until 2026-12-21) and one genuine fix, released as
    a patch; under the corrected test it was a minor and should have been `0.32.0`. Earlier release
    titles show the same shape — clearest are **`0.21.1` — *"Constrained quadratic programming"***
    and **`0.6.3` — *"`loeres-core` renamed to `loeres`"***, a published crate renamed under a patch.
