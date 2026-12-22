@@ -16,6 +16,13 @@ one: it names a version that was never tagged or published, and the line says so
 
 **Release status:** unreleased
 
+**No crate source changed in this version.** `crates/` is unchanged from `0.32.1`, every line of
+it. Nothing a user can call, type or link against is different, and no bug in the library or the
+binary is fixed here. Everything below is a correction to what this repository states about
+itself, or to a check that holds one of those statements — which is why the number is a patch, and
+why the release status line above is the place to read what actually happened to this version
+rather than inferring it from five bullets about documents and gates.
+
 - **The release page stops publishing a digest of a file nobody has.** It used to also state the
   SHA-256 of the gate's own compressed archive, which is never attached to the release and
   reproduces a different value on every machine that builds it — measured on `0.32.1`'s own page
