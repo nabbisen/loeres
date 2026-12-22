@@ -4,6 +4,60 @@
 §1 was re-run at this tree, and every figure in §3 and §4 was measured.** Written because the
 owner asked for `0.33` to be scoped against the project's fundamental philosophy; §5 is that test.
 
+## 0.1 Amendment 1 (2026-12-22) — what a version number describes, and when the next one is cut
+
+**Two defects, the second larger than the first and found by the owner.**
+
+**Defect 1 — no cut trigger was stated.** §4 said the next version is `0.32.3` and never said what
+causes it to be cut. **Second cycle running with the same hole**, and
+`rfcs/handoffs/release-0.32.2/cut-plan.md` §0 named it in the *previous* scope document before this
+one repeated it. Scheduling is the architect's role.
+
+**Defect 2 — `0.32.2`'s patch number describes nothing.** `docs/src/development.md`'s
+*"What each position means"* states semver correctly: **patch is for backward-compatible fixes**.
+`0.32.2` fixed nothing in any crate — `crates/` is unchanged from `0.32.1` line for line — so the
+patch position moved with nothing for it to describe. **The architect proposed that number**, and
+when the owner asked what a patch version means, answered that a documentation-only change is a
+patch. **That answer was wrong.** Semver versions a package's public API; a change that touches no
+package is not a patch, a minor or a major. It is not a version event at all.
+
+**The disclosure paragraph was the wrong remedy, by this project's own philosophy.** Writing *"no
+crate source changed in this version"* into the entry does not make a version number asserting a
+fix true. **Prose that says "this is not what it looks like" does not remove the surface** — the
+documentation analogue of `#[allow(dead_code)]`, which P1 refuses. The architect measured the zero
+and treated it as something to disclose rather than as the reason not to cut.
+
+**Measured cost, which is not new and not small.** **66** tags; **48** published versions of
+`loeres`; **18** tags no published crate carries — `0.1.0`-`0.7.1` from early development, then
+`0.21.0`-`0.22.0`, `0.27.1`, `0.27.2`, `0.30.2`, and now `0.32.2`. Four of the recent five are
+releases that changed the repository and not the package. **crates.io will never carry `0.32.2`**:
+the number is spent. A user comparing the repository to the registry sees two sequences that
+diverge further with every repository-only release.
+
+**T1 — the corrected trigger. The crate version moves only when `crates/` moves.**
+A change under `crates/` is a version event; **nothing else is**. Repository-only corrections land
+on `main`, accumulate in the unreleased entry, and wait — they already reach every reader from
+`main`, measured: no workflow builds or deploys the book, and `README.md` points a reader at
+`docs/src/` in the repository. **T2 collapses into T1:** if `crates/` changed, the release is
+published, because publishing is what a package version is for.
+
+**This makes `0.32.2` the last of its kind rather than a precedent.** The release-page digest fix,
+the one item that needed a real release to exercise, is exercised and verified on `0.32.2`'s page;
+nothing is owed there.
+
+**What this does not decide, and must not be decided by an amendment.** The repository's release
+machinery — `release.yml`'s tag filter, RFC 028's source anchor, RFC 066's identity, the evidence
+directories — is built on unprefixed semver tags, so *"tag a repository state without moving the
+crate version"* has no mechanism today. **One number currently serves two purposes**: the package's
+API version, which semver governs, and the repository's release identity, which it does not. That
+is a design question, it is now §7 decision 1, and it outranks §3's three items on reach — every
+user who compares crates.io to this repository meets it.
+
+**`0.32.3` remains a forced placeholder.** `check_apex_currency` rejects a tree whose `This tree` is
+not strictly greater than `Last reconciled`, so the manifest had to declare something above
+`0.32.2`. **A bumped manifest promises no release**, and under T1 there is no `0.32.3` until
+`crates/` changes.
+
 ## 0. Where this cycle starts
 
 `0.32.2` is **tagged and distributed, and deliberately not published to crates.io** — the owner's
@@ -77,8 +131,9 @@ measured both unfired.
 
 Everything in §3 is **patch-shaped**: no public API, no printed output, no exit status changes.
 `property F` is empty for this cycle so far. **The next version is `0.32.3`, which the tree already
-declares**, unless `D1`'s or `D16`'s event fires mid-cycle — in which case the heading is renamed
-at the cut, as `0.32.2`'s own plan recorded.
+declares** — a forced placeholder, not a plan, and **what causes it to be cut is §0.1's T1, which
+this section originally failed to state**. If `D1`'s or `D16`'s event fires mid-cycle the number
+becomes `0.33.0` and the heading is renamed at the cut, as `0.32.2`'s own plan recorded.
 
 ## 5. The philosophy test
 
@@ -123,7 +178,12 @@ was written to replace.
 
 ## 7. Decision points for the owner
 
-1. **Does §6's RFC proceed this cycle?** **Cost of yes:** a design-first RFC and a slice, for
+0. **What numbers a repository state, now that one number serves two purposes?** Raised by §0.1
+   defect 2 and ranked first on reach. **Cost of answering:** a design cycle on release identity,
+   touching machinery that works. **Cost of not answering:** every repository-only release spends a
+   package version on something semver does not describe, and the two sequences keep diverging —
+   18 tags already. **Recommended: an RFC, and it is the one to draft first.**
+1. **Does §6's RFC proceed this cycle?** Ranked second, below decision 0. **Cost of yes:** a design-first RFC and a slice, for
    bookkeeping gates rather than anything a user calls. **Cost of no:** §3's three stay held by
    review alone, and the register gains three rows whose trigger would have to be stated — because
    §5 refuses to carry them silently. **Recommended: yes**, scoped as §6 states.
