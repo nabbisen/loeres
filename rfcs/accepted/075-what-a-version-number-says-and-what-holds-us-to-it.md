@@ -1,6 +1,54 @@
 # RFC 075 - What A Version Number Says, And What Holds This Project To It
 
-**Status.** Proposed.
+**Status.** Accepted (design frozen 2026-12-22). Amendment 1 was made while Accepted, under
+RFC 000's in-place-amendment rule.
+
+**Design approval.** The project owner accepted this RFC on 2026-12-22 (*"RFC 075 ... Accepted."*),
+and separately authorized that **`0.32.2` stands** rather than being withdrawn.
+
+**What acceptance covers.** §4 as scoped, with §4.1 as the centerpiece and no override; §8's two
+architect decisions — that §4.1 does not ship in the release it governs, and that §4.5 stays as the
+labelled weak member; and §9's decision that the refusal is **absolute**, a repository state being
+identified by its commit hash, which this project already does. §8 and §9 were decided by the
+architect at the owner's direction to *"review it carefully with my fundamental philosophy and also
+your deep knowledge about mathematics and engineering"*, rather than returned as questions.
+
+**What acceptance does not cover.** §9.7's reversal is part of the record, not a pending action:
+nothing is deleted, and `0.32.2`'s residual exposure stands as §9.8 describes it. §5's limits are
+accepted as limits — in particular that **a gate cannot compare prose against prose**, so §4.4
+checks an ordinal and nothing more.
+
+## 0.1 Amendment 1 — §3.3 was enumerated and never mechanized (2026-12-22)
+
+**Defect.** §3 names three claims no gate holds. §4 gives mechanisms to §3.1 (as §4.4) and §3.2 (as
+§4.2) and **gives §3.3 — the RFC index's table placement — none at all**, while §4's own heading
+counts "five failures, four of them mechanizable". The miscount is not arithmetic: §4.1, §4.3 and
+§4.5 are failures §3 never listed, so §4 silently substituted three new items for one of §3's and
+nobody noticed that §3.3 fell out.
+
+**Found by the defect occurring during this RFC's own acceptance.** Moving RFC 075's index row from
+the proposed table to the accepted table put it in the **done** table instead. `check-rfcs` passed —
+it compares a row's link and lifecycle, never which table the row sits in — and `cargo xtask check`
+returned real exit `0`. It was caught by eye, which is the standard §3.3 exists to replace. **This
+is the second RFC in two days whose own drafting contained the defect class it was written about.**
+
+**Change — §4 gains a sixth item, and the heading's count is corrected to six items for five
+failures.**
+
+### 4.6 An index row's table
+
+**Failure:** a row whose link reads `accepted/…` sat in the done table and both gates passed.
+**Mechanism:** a row's **table must agree with its own link directory** — `proposed/` in the
+proposed table, `accepted/` in the accepted table, `done/` in the done table, `archive/` in the
+archived table. The link is already parsed by `check_readme_index`, and the headings are already
+the document's structure, so no new input is read.
+**Why it is not §4.4:** §4.4 compares an *ordinal claim* against an RFC's amendment headings. This
+compares a row's *position* against its own link. Different inputs, different failure, and folding
+them would have hidden one inside the other — which is how §3.3 was lost in the first place.
+
+**Reason.** Enumerating a defect and not mechanizing it is worse than not listing it: the list reads
+as coverage. §5's limits are deliberate and stated; this was an omission, and it had already bitten
+twice — once in the `0.32.2` cut, which depended on the convention, and once here.
 
 ## 0. The question
 
@@ -71,7 +119,7 @@ refuses exactly `0.32.2`.** Extended backwards it also refuses `0.30.2`, the onl
 zero `crates/` changes, and allows `0.27.1` and `0.27.2`, which changed 1 and 3 files. **It fires on
 the defect and on nothing else in this project's history.**
 
-## 4. Scope — five failures, four of them mechanizable
+## 4. Scope — five failures, six mechanisms (§4.6 added by Amendment 1)
 
 Each item names a failure this cycle actually produced, what it cost, and the mechanism. **All
 checks live inside existing gates**, as RFC 074's did, so the gate count stays at 21 and no public
