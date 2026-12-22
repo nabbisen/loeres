@@ -1,6 +1,6 @@
 # RFC 070 - Where A Binary Digest Lives, And What Asserts It
 
-**Status.** Accepted (design frozen 2026-12-14). Amendments 1 and 2 were made while Accepted,
+**Status.** Accepted (design frozen 2026-12-14). Amendments 1, 2 and 3 were made while Accepted,
 under RFC 000's in-place-amendment rule.
 
 **Design approval.** Project owner authorized this scope on 2026-12-14 ("Yes. Authorized."), on
@@ -92,6 +92,19 @@ reads as outstanding to every later reader, and the register's rule 1 would then
 prose. Recording the reason costs one section; leaving §6 asking would cost a row whose condition
 nobody could evaluate — which this project has twice recommended and twice been wrong about.
 
+## 0.3 Amendment 3 — two citations were a line number, re-anchored (2026-12-22)
+
+**Made while Accepted, under RFC 000's in-place-amendment rule, as RFC 074's implementation
+handoff S3.**
+
+**Both correct today; the gate objects to the form, not to a defect.** RFC 074 enforces
+`docs/src/documentation-convention.md` §4's rule that a citation into a prose document names the
+section or symbol, not the line, over `rfcs/accepted/**.md` among other current-facing documents.
+§1.2 and §2 below each named a line into `.github/workflows/release-page.yml` and
+`xtask/src/checks/published_identity.rs` respectively. Neither claim changes — §1.2 re-anchors to
+the workflow's `Create or update the GitHub Release` step (its `- name:` at the time of writing),
+and §2 re-anchors to `PUBLISHED_ARTIFACT_IDENTITY_MARKER`, which the same sentence already names.
+
 ## 0. What this RFC decides, and what it deliberately does not
 
 **Decides.** Where a recorded binary digest lives, and what a gate can and cannot assert about it.
@@ -152,8 +165,9 @@ source tarball to find the digest. That is a real cost, paid knowingly, and §5 
 having the Release page *point* at the entry.
 
 **The GitHub Release page body.** It is the most reader-findable place there is, and that is its
-only argument. It sits outside the anchor, and `.github/workflows/release-page.yml:101-104` *edits*
-an existing release's notes on a re-run, so the page is a mutable surface by design — which is
+only argument. It sits outside the anchor, and `.github/workflows/release-page.yml`'s `Create or
+update the GitHub Release` step *edits* an existing release's notes on a re-run, so the page is a
+mutable surface by design — which is
 correct for notes and wrong for an identity record. **Cost of rejecting it:** the single most
 discoverable location is not the record, so §5 obliges a pointer.
 
@@ -167,7 +181,7 @@ is listed third.
 
 **The mechanism has a precedent in this repository and this RFC uses it rather than inventing one.**
 RFC 066's identity block is parsed from one `pub(crate)` marker constant
-(`xtask/src/checks/published_identity.rs:41`) that both `published-identity`'s own `--check` and
+(`PUBLISHED_ARTIFACT_IDENTITY_MARKER`) that both `published-identity`'s own `--check` and
 `doc_currency`'s shape assertions read, *"rather than two independent ideas of what the block is
 drifting apart"* — that comment is the design, and RFC 070 adopts it unchanged.
 

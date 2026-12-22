@@ -147,8 +147,8 @@ that remains a review matter (§1).
 | Each example builds, runs, and is dependency-isolated | `examples` gate | `example_findings` |
 | Captured output in the book matches the run | `examples` gate, via the `example-output` marker | `captured_output_findings` |
 | Every registered captured example has a marked block | `examples` gate | `captured_blocks` |
+| A citation names a section or symbol, not a line, in a current-facing document | `doc-currency` | `citation_form_findings` |
 | An **unmarked** block that shows output | Review only — not enforced | — |
-| A citation names a section or symbol, not a line | Review only — not enforced | — |
 | The four criteria for an example | Review | — |
 | "Which problem and for whom" in an example | Review | — |
 | The workflow rule in §4 | Review | — |

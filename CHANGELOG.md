@@ -50,13 +50,13 @@ one: it names a version that was never tagged or published, and the line says so
   nothing is yanked or withdrawn, and is itself gated: the paragraph and its three version numbers
   are now asserted, beside the crates.io paragraph's own clause.
 
-- **`D11` is retired from the deferral register, not re-measured.** Its closure check pinned
-  `docs/src/development.md:166`, and this cycle's own edit to that file moved the line to `:176`,
-  text unchanged at 87 characters, so the command would have read as closed. The premise did not
-  survive either: the row called 87 characters a deviation from an *"80-character prose
-  convention"* that a repo-wide search finds nowhere but in the row itself, while the same file
-  carries over 250 prose lines above 80, one of them 108. Rule 6 deletes a retired row rather than
-  striking it and names the closing release here.
+- **`D11` is retired from the deferral register, not re-measured.** Its closure check,
+  `awk 'NR==166 {print length($0)}' docs/src/development.md`, pinned a line this cycle's own
+  edit moved to `:176`, text unchanged at 87 characters, so the command would have read as
+  closed. The premise did not survive either: the row called 87 characters a deviation from an
+  *"80-character prose convention"* that a repo-wide search finds nowhere but in the row itself,
+  while the same file carries over 250 prose lines above 80, one of them 108. Rule 6 deletes a
+  retired row rather than striking it and names the closing release here.
 
 ## [0.32.1] — 2026-12-21 — The checks that did not check what they claimed
 

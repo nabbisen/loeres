@@ -1,6 +1,7 @@
 # RFC 074 - The Citation Rule, Asserted Rather Than Reviewed
 
-**Status.** Accepted (design frozen 2026-12-22)
+**Status.** Accepted (design frozen 2026-12-22). Amendment 1 was made while Accepted, under
+RFC 000's in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-22 (*"RFC 074 is accepted."*),
 answering §8 in favour of §7: **the rule is enforced, scoped as §4 states, with the registry rather
@@ -12,15 +13,18 @@ than rule shapes.** Acceptance is of §4 as drafted, so §8's three questions ar
    citations in the forbidden form, and both are **correct today**, so the gate objects to the form
    and not to a defect. Registering them would bless two citations inside a frozen document nobody
    re-measures, which is the opposite of this RFC's purpose. **They are re-anchored instead**, under
-   RFC 000's in-place-amendment rule, as an Amendment 4 to RFC 070 — a citation-form change that
+   RFC 000's in-place-amendment rule, as an amendment to RFC 070 — a citation-form change that
    alters no claim: both already name their anchor in the same sentence
-   (`PUBLISHED_ARTIFACT_IDENTITY_MARKER`, and the workflow's `gh release edit` step).
+   (`PUBLISHED_ARTIFACT_IDENTITY_MARKER`, and the workflow's `gh release edit` step). **Corrected by
+   Amendment 1 below: RFC 070 carried Amendments 1 and 2, not 1 through 3, so the implemented
+   amendment is numbered 3, not 4.**
 3. **The `CHANGELOG.md` split holds** — the unreleased entry is in scope, released entries are
    records and are not.
 
 **What acceptance authorizes.** §4's predicate, its scope and its registry, inside `doc-currency`,
 with the gate count unchanged at 21. It authorizes the edits §6 names as costs: the four permitted
-uses registered, the register's §0 preamble re-anchored, and RFC 070's Amendment 4. **It authorizes
+uses registered, the register's §0 preamble re-anchored, and an amendment to RFC 070 (numbered 3,
+per the correction above). **It authorizes
 no change to any record** — nothing under `rfcs/handoffs/`, `rfcs/done/`, `rfcs/archive/`, or any
 released `CHANGELOG.md` entry.
 
@@ -30,6 +34,40 @@ broke was already written down. The audit itself came out of `D11`'s retirement 
 where a citation pinned to a line number made a closure check read as **closed**. This RFC
 proposes changing one recorded decision — that the rule is reviewed and not enforced — and
 nothing else.
+
+## 0.1 Amendment 1 — this RFC broke the rule it created (2026-12-22)
+
+**Made while Accepted, under RFC 000's in-place-amendment rule, found by running S1's gate — built
+exactly to §4's specification — against this document itself, before the implementation handoff's
+other sites were fixed.**
+
+**§4's own permitted-uses table reproduced the exact shape it forbids.** The table illustrated two
+categories by quoting, in full, the citations they describe: *"the rule's own counter-example"*
+named `docs/src/documentation-convention.md`'s own line-numbered citation into `development.md`,
+and *"a citation quoted as the defect under description"* named `CHANGELOG.md`'s line-numbered
+citation into `docs/src/development.md`, with the corrected line named beside it. Both table cells
+were themselves citations of the forbidden `path:line` shape, and `rfcs/accepted/**.md` — this
+document's own folder — is in scope under §4's own words. The predicate is syntactic; it cannot
+tell an example from an assertion, any more than `check_changelog_version_links` can tell a
+withdrawn candidate's tag from a released one without being told. **This RFC was drafted and
+accepted without running the check it specifies against its own text, and failed it.**
+
+**Nothing here changes a claim.** §4's categories, its scope, and the registry's four authorized
+rows are unchanged; the two table cells are reworded so they name the document and the citation's
+role without reproducing the `path:line` form:
+
+| permitted use | live instance |
+|---|---|
+| the rule's own counter-example | `docs/src/documentation-convention.md` §4's own illustration of the form it forbids |
+| a citation quoted as the defect under description, with the correct anchor in the same sentence | `CHANGELOG.md`'s `0.32.2` entry, which cites the line `D11`'s closure check pinned and names the corrected anchor beside it |
+
+**Why registering these two instead was refused.** This RFC's own Design approval paragraph
+refuses exactly this move for RFC 070's citations: *"Registering them would bless two citations
+inside a frozen document nobody re-measures, which is the opposite of this RFC's purpose."* The
+argument applies with more force here — RFC 070's citations at least pointed at something the RFC
+was reasoning about; these two are illustrative rather than load-bearing, and registering them
+would make the gate permanently permit the rot-prone form inside the very document that forbids
+it.
 
 ## 0. The question
 
@@ -119,10 +157,10 @@ has a live instance, so a bare list of rule shapes would be four holes:
 
 | permitted use | live instance |
 |---|---|
-| the rule's own counter-example | `docs/src/documentation-convention.md`'s `development.md:482` |
+| the rule's own counter-example | `docs/src/documentation-convention.md` §4's own illustration of the form it forbids |
 | a line number printed by a check's own output, quoted so the row matches the finding | `deferral-register.md` `D13` |
 | a superseded citation reproduced as the record of a correction | `deferral-register.md` `D6`, `D12` |
-| a citation quoted as the defect under description, with the correct anchor in the same sentence | `CHANGELOG.md`'s `0.32.2` entry, which cites `docs/src/development.md:166` and names `:176` beside it |
+| a citation quoted as the defect under description, with the correct anchor in the same sentence | `CHANGELOG.md`'s `0.32.2` entry, which cites the line `D11`'s closure check pinned and names the corrected anchor beside it |
 
 A registry of `(document, citation, reason)` makes each one a conscious decision and makes a new
 one an edit somebody has to justify — the pattern this project already uses for

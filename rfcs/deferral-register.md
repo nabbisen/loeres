@@ -8,16 +8,21 @@ condition."*
 **Why it exists.** Before this file, deferrals lived in prose in whatever document happened to make
 them, with no return date. Three costs were measured rather than supposed:
 
-- `rfcs/handoffs/release-0.28.0/cut-plan.md:534-539` deferred **F23** *"for a future slice"*. F23
-  was closed in `0.29.0` by `paragraph_states_newest_published`
-  (`xtask/src/checks/doc_currency.rs:2419-2425`), and the note outlived the item by three releases.
-  It then misled the `0.30.1` scope for one search before the code refuted it.
-- `rfcs/destination-sequence.md:105-111` says *"Recorded for a later scope"*. Two consecutive scope
-  documents were that later scope. The first omitted the item entirely and had to be corrected
-  after authorization; the second deferred it again.
+- `rfcs/handoffs/release-0.28.0/cut-plan.md` §7.1, *"The predecessor's step list is the wrong
+  template, and three steps prove it,"* deferred **F23** *"for a future slice"*. F23 was closed in
+  `0.29.0` by `paragraph_states_newest_published`, and the note outlived the item by three
+  releases. It then misled the `0.30.1` scope for one search before the code refuted it.
+- `rfcs/destination-sequence.md` ended a paragraph *"Recorded for a later scope"* when `0.30.0`
+  shipped it. The sentence is gone today — the same commit that wrote this register replaced it
+  with **D4**, itself retired 2026-12-14 as a known weakness, not a carried deferral. The
+  quotation survives in the two scope documents that were that later scope:
+  `rfcs/handoffs/post-0.30.0-scope/scope-and-decision-points.md` §0, which omitted the item
+  entirely and had to be corrected after authorization, and
+  `rfcs/handoffs/post-0.30.1-scope/scope-and-decision-points.md` §3.5, which deferred it again.
 - A deferral stated only as a reach ranking is never re-measured. `ROADMAP.md`'s `## Next` section
-  sat in the residual list at *"reach zero to one reader"* for two cycles while `README.md:114`
-  sent every reader to it. The rank was an assumption that no cycle re-took.
+  sat in the residual list at *"reach zero to one reader"* for two cycles while `README.md`'s
+  `Roadmap and status:` bullet sent every reader to it. The rank was an assumption that no cycle
+  re-took.
 
 ## 1. The rules
 

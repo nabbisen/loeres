@@ -478,6 +478,11 @@ const DOCUMENTATION_CONVENTION_CITATIONS: &[(&str, &str, &str)] = &[
         "examples.rs",
         "captured_blocks",
     ),
+    (
+        "A citation names a section or symbol, not a line, in a current-facing document",
+        "doc_currency.rs",
+        "citation_form_findings",
+    ),
 ];
 
 /// RFC 062 S6 proof: this is a **citation-resolves** check, not a
@@ -771,6 +776,7 @@ fn validate_repository() -> Vec<String> {
     check_deferral_register_confirmed_this_cycle(&mut errors);
     check_verification_chapter_gate_table(&mut errors);
     check_changelog_version_links(&mut errors);
+    check_citation_form(&mut errors);
     errors
 }
 
@@ -4208,6 +4214,202 @@ fn all_rfc_numbers(errors: &mut Vec<String>) -> Option<BTreeSet<u32>> {
     Some(numbers)
 }
 
+/// RFC 074 §4 / implementation-handoff S1: a citation of the form
+/// `<path>.{md,rs,toml,yml,lock}:<line>` (optionally `-<line>`) is a line
+/// number into a prose document — exactly the form
+/// `docs/src/documentation-convention.md` §4 says a citation must not take,
+/// and the shape `D11`'s retirement showed reading as closed after an edit
+/// moved the line it named. Four legitimate uses are known (RFC 074 §4's
+/// table) and each gets a registry row rather than a rule shape, so the
+/// next one is an edit somebody has to justify, not a silent exception.
+///
+/// The fifth row is `D12`'s, decided by measurement rather than carried
+/// from the RFC: `rfcs/deferral-register.md`'s `D12` row still reads
+/// *"Restated by count because the previous list named `CHANGELOG.md:26`
+/// at 103"* — the citation is reproduced as the record of why the check
+/// changed, the same shape as `D6`'s, so it is registered rather than
+/// deleted.
+const CITATION_FORM_REGISTRY: &[(&str, &str, &str)] = &[
+    (
+        "docs/src/documentation-convention.md",
+        "development.md:482",
+        "§4's own counter-example -- the form the rule forbids, quoted as what not to write",
+    ),
+    (
+        "rfcs/deferral-register.md",
+        "rfcs/handoffs/release-0.29.1/philosophy-test.md:134",
+        "`D13` reproduces the line number `review-evidence` prints, so the row matches the \
+         finding a reader sees",
+    ),
+    (
+        "rfcs/deferral-register.md",
+        "rfcs/handoffs/release-0.29.1/scope-and-decision-points.md:306",
+        "the second of the same pair",
+    ),
+    (
+        "rfcs/deferral-register.md",
+        "xtask/src/checks/doc_currency.rs:1110-1122",
+        "`D6`'s superseded citation, kept as the record of a correction",
+    ),
+    (
+        "rfcs/deferral-register.md",
+        "CHANGELOG.md:26",
+        "`D12`'s superseded citation, kept as the record of why the check changed from a line \
+         number to a count",
+    ),
+];
+
+const CITATION_FORM_EXTENSIONS: &[&str] = &[".md", ".rs", ".toml", ".yml", ".lock"];
+
+fn is_citation_path_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '-' | '_')
+}
+
+/// Every substring of `text` matching `<path>.{md,rs,toml,yml,lock}:<line>`
+/// (optionally `-<line>`), in order of appearance. A pure scanner rather than
+/// a regex -- this workspace carries no regex dependency, and the shape is a
+/// literal one: an extension immediately followed by `:` and a digit run,
+/// backtracked to the start of the contiguous path-character run that
+/// precedes it, so a leading backtick or parenthesis in the surrounding
+/// prose is never swallowed into the citation.
+fn line_citations_in(text: &str) -> Vec<String> {
+    let mut citations = Vec::new();
+    let mut search_from = 0;
+    while let Some(colon_offset) = text[search_from..].find(':') {
+        let colon = search_from + colon_offset;
+        let before = &text[..colon];
+        let Some(extension) = CITATION_FORM_EXTENSIONS
+            .iter()
+            .find(|extension| before.ends_with(*extension))
+        else {
+            search_from = colon + 1;
+            continue;
+        };
+        let after = &text[colon + 1..];
+        let first_run = after.bytes().take_while(u8::is_ascii_digit).count();
+        if first_run == 0 {
+            search_from = colon + 1;
+            continue;
+        }
+        let mut end = colon + 1 + first_run;
+        if text[end..].starts_with('-') {
+            let second_run = text[end + 1..]
+                .bytes()
+                .take_while(u8::is_ascii_digit)
+                .count();
+            if second_run > 0 {
+                end += 1 + second_run;
+            }
+        }
+        let path_start = before
+            .char_indices()
+            .rev()
+            .take_while(|&(_, c)| is_citation_path_char(c))
+            .last()
+            .map_or(colon - extension.len(), |(index, _)| index);
+        citations.push(text[path_start..end].to_owned());
+        search_from = end;
+    }
+    citations
+}
+
+/// RFC 074 §4's predicate, as a pure function of `(document, text,
+/// registry)` so every clause is unit-testable without touching the
+/// filesystem — the same reason `changelog_version_link_findings` is pure.
+fn citation_form_findings(
+    document: &str,
+    text: &str,
+    registry: &[(&str, &str, &str)],
+) -> Vec<String> {
+    line_citations_in(text)
+        .into_iter()
+        .filter(|citation| {
+            !registry
+                .iter()
+                .any(|(doc, cited, _)| *doc == document && cited == citation)
+        })
+        .map(|citation| {
+            format!(
+                "CITATION FORM: {document} cites `{citation}`, a line number into a prose \
+                 document rather than a section or symbol (documentation-convention.md §4), \
+                 and it is not in the citation-form registry"
+            )
+        })
+        .collect()
+}
+
+/// RFC 074, Design approval item 3: "the unreleased entry" is the text
+/// above the first dated `## [x.y.z] —` heading whose status line is not
+/// `unreleased` — released entries are records and out of scope, and that
+/// boundary moves at every release. Pure function of `source` so the
+/// boundary itself, the clause with no natural fixture, is directly
+/// testable.
+fn changelog_unreleased_entry(source: &str) -> &str {
+    let mut offset = 0usize;
+    for raw_line in source.split_inclusive('\n') {
+        let line = raw_line.trim_end_matches(['\n', '\r']);
+        if let Some(version) = line
+            .strip_prefix("## [")
+            .and_then(|rest| rest.split_once(']'))
+            .map(|(version, _)| version)
+        {
+            if let Ok(status) = parse_changelog_release_status(source, version) {
+                if status != "unreleased" {
+                    return &source[..offset];
+                }
+            }
+        }
+        offset += raw_line.len();
+    }
+    source
+}
+
+/// RFC 074 §4's scope, exactly: `docs/src/**.md`, `docs/specs/**.md`,
+/// `ROADMAP.md`, `README.md`, `rfcs/accepted/**.md`,
+/// `rfcs/deferral-register.md`, `rfcs/destination-sequence.md`, and only
+/// the unreleased entry of `CHANGELOG.md`. Everything under
+/// `rfcs/handoffs/`, `rfcs/done/`, `rfcs/archive/`, and every released
+/// `CHANGELOG.md` entry, is a record and stays out of scope — the gate does
+/// not even read them for this clause.
+fn check_citation_form(errors: &mut Vec<String>) {
+    let mut documents: Vec<PathBuf> = Vec::new();
+    for dir in ["docs/src", "docs/specs", "rfcs/accepted"] {
+        link_audit::collect_md(Path::new(dir), &mut documents);
+    }
+    documents.push(PathBuf::from(ROADMAP_PATH));
+    documents.push(PathBuf::from(README_PATH));
+    documents.push(PathBuf::from(DEFERRAL_REGISTER_PATH));
+    documents.push(PathBuf::from(DESTINATION_SEQUENCE_PATH));
+    documents.sort();
+
+    for path in &documents {
+        let Some(document) = path.to_str() else {
+            errors.push(format!(
+                "CITATION FORM: {} is not valid UTF-8",
+                path.display()
+            ));
+            continue;
+        };
+        let Some(text) = read_required(document, errors) else {
+            continue;
+        };
+        errors.extend(citation_form_findings(
+            document,
+            &text,
+            CITATION_FORM_REGISTRY,
+        ));
+    }
+
+    if let Some(changelog) = read_required(CHANGELOG_PATH, errors) {
+        let unreleased = changelog_unreleased_entry(&changelog);
+        errors.extend(citation_form_findings(
+            CHANGELOG_PATH,
+            unreleased,
+            CITATION_FORM_REGISTRY,
+        ));
+    }
+}
+
 fn check_phase_sequence(errors: &mut Vec<String>) {
     let Some(sequence_source) = read_required(DESTINATION_SEQUENCE_PATH, errors) else {
         return;
@@ -4532,14 +4734,15 @@ mod tests {
         REPRODUCIBILITY_WORKFLOW_IMAGE, REPRODUCIBILITY_WORKFLOW_PATH,
         REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION, SUGAR_DERIVATION_OVERFLOW_DETAIL,
         VERIFICATION_CHAPTER_PATH, ZERO_CONSTRAINT_ROW_DETAIL, ZERO_PROJECTION_MAX_SWEEPS_DETAIL,
-        ZERO_VARIABLES_DETAIL, changelog_marks_released, changelog_version_link_findings,
-        changelog_version_links_need_a_full_checkout, check_fenced_block_claim, citation_findings,
+        ZERO_VARIABLES_DETAIL, changelog_marks_released, changelog_unreleased_entry,
+        changelog_version_link_findings, changelog_version_links_need_a_full_checkout,
+        check_fenced_block_claim, citation_findings, citation_form_findings,
         current_before_historical, deferral_register_rows, deferral_rows_confirmed_for_cycle,
         door_config_ranges_findings, door_machine_readable_promise_findings,
         door_precondition_refusal_findings, governing_scoping_field, governing_scoping_findings,
         governing_scoping_phase_numerals, implemented_scope_at, import_model_findings,
-        index_status_matches, is_under_rfcs_done, major_minor, newest_published_version,
-        newest_released_version, normalize_whitespace, numbered_rfc_file,
+        index_status_matches, is_under_rfcs_done, line_citations_in, major_minor,
+        newest_published_version, newest_released_version, normalize_whitespace, numbered_rfc_file,
         paragraph_states_newest_published, parse_changelog_release_status, parse_d_id,
         parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
         phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
@@ -6527,13 +6730,14 @@ mod tests {
         assert!(findings[0].contains('M'), "{findings:?}");
     }
 
-    /// RFC 062 S6 proof: the claim table is a count of ten, and every
-    /// citation in it resolves against the real tree — re-measured here,
-    /// not trusted from the row text, the same discipline §5's own
-    /// "measured twice" note asks of the citation author.
+    /// RFC 062 S6 proof: the claim table is a count of eleven — ten plus
+    /// RFC 074 §4's citation-form row, now enforced — and every citation in
+    /// it resolves against the real tree — re-measured here, not trusted
+    /// from the row text, the same discipline §5's own "measured twice"
+    /// note asks of the citation author.
     #[test]
-    fn all_ten_documentation_convention_citations_resolve() {
-        assert_eq!(DOCUMENTATION_CONVENTION_CITATIONS.len(), 10);
+    fn all_eleven_documentation_convention_citations_resolve() {
+        assert_eq!(DOCUMENTATION_CONVENTION_CITATIONS.len(), 11);
         let findings = citation_findings(DOCUMENTATION_CONVENTION_CITATIONS);
         assert!(findings.is_empty(), "{findings:?}");
     }
@@ -7956,6 +8160,99 @@ mod tests {
     #[test]
     fn changelog_version_links_need_a_full_checkout_fires_on_an_empty_set() {
         assert!(changelog_version_links_need_a_full_checkout(&BTreeSet::new()).is_some());
+    }
+
+    /// RFC 074 §4 / S5 proof 4: each extension, and the optional range.
+    #[test]
+    fn line_citations_in_finds_every_registered_extension_and_the_optional_range() {
+        let text = "see `docs/src/development.md:166`, Cargo.lock:2, \
+                     xtask/src/checks/doc_currency.rs:2419-2425, a.toml:9, and ci.yml:35-40.";
+        assert_eq!(
+            line_citations_in(text),
+            vec![
+                "docs/src/development.md:166".to_owned(),
+                "Cargo.lock:2".to_owned(),
+                "xtask/src/checks/doc_currency.rs:2419-2425".to_owned(),
+                "a.toml:9".to_owned(),
+                "ci.yml:35-40".to_owned(),
+            ]
+        );
+    }
+
+    /// A bare `:NNN` with no extension immediately before it is not a
+    /// citation — the shape `rfcs/deferral-register.md`'s `D1`, `D10` and
+    /// `D14` rows already write it safely in, e.g. "it read `:235`".
+    #[test]
+    fn line_citations_in_ignores_a_bare_colon_number() {
+        assert_eq!(
+            line_citations_in("it read `:235`, which is wrong"),
+            Vec::<String>::new()
+        );
+    }
+
+    /// RFC 074 §4 / S5 proof 4: the predicate fires on an unregistered
+    /// citation, is silent once it is registered, and does not let a
+    /// registration for a *different* document silence it — a registry row
+    /// is `(document, citation, reason)`, not `citation` alone.
+    #[test]
+    fn citation_form_findings_fires_unless_the_exact_document_is_registered() {
+        let text = "cited at `docs/src/development.md:166`.";
+        let registry: &[(&str, &str, &str)] =
+            &[("CHANGELOG.md", "docs/src/development.md:166", "test reason")];
+
+        let findings = citation_form_findings("CHANGELOG.md", text, registry);
+        assert!(findings.is_empty(), "{findings:?}");
+
+        let findings = citation_form_findings("README.md", text, registry);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("docs/src/development.md:166"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn citation_form_findings_is_empty_on_text_with_no_citation() {
+        let findings = citation_form_findings("README.md", "nothing to see here", &[]);
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    /// RFC 074 Design approval item 3 / S5 proof 4: the clause with no
+    /// natural fixture. A released heading below an unreleased one must not
+    /// contribute its citation to "the unreleased entry".
+    #[test]
+    fn changelog_unreleased_entry_excludes_text_under_a_released_heading() {
+        let source = "## [0.20.3] — unreleased\n\
+                       **Release status:** unreleased\n\n\
+                       cites docs/src/development.md:1\n\n\
+                       ## [0.20.2] — 2026-07-22 — released\n\
+                       **Release status:** released (tagged 2026-07-22, distributed 2026-07-30)\n\n\
+                       cites docs/src/development.md:2\n";
+        let unreleased = changelog_unreleased_entry(source);
+        assert!(
+            unreleased.contains("docs/src/development.md:1"),
+            "{unreleased:?}"
+        );
+        assert!(
+            !unreleased.contains("docs/src/development.md:2"),
+            "{unreleased:?}"
+        );
+    }
+
+    /// When the first heading is already released — no cycle currently
+    /// unreleased — "the unreleased entry" is the empty prefix before it,
+    /// not the whole file.
+    #[test]
+    fn changelog_unreleased_entry_is_the_empty_prefix_when_nothing_is_unreleased() {
+        let source = "preamble text, no citation here\n\n\
+                       ## [0.20.2] — 2026-07-22 — released\n\
+                       **Release status:** released (tagged 2026-07-22, distributed 2026-07-30)\n\n\
+                       cites docs/src/development.md:2\n";
+        let unreleased = changelog_unreleased_entry(source);
+        assert!(
+            !unreleased.contains("docs/src/development.md:2"),
+            "{unreleased:?}"
+        );
     }
 
     /// Architect review 198 B1: a duplicate definition must not silently
