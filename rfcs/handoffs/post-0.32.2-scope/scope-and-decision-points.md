@@ -240,12 +240,17 @@ was written to replace.
 
 ## 7. Decision points for the owner
 
-0.2 **Does `0.32.2` stand, or is it withdrawn and re-cut as `0.33.0`?** Raised by §0.2. **Cost of
-   withdrawing:** a public release page and a signed tag are deleted, which is outward-facing and
-   visible to anyone who already saw them; the precedent is `0.10.2` and `0.20.1`, both carried as
-   `withdrawn candidate`. **Cost of letting it stand:** a spent number that describes nothing stays
-   in the history, explained by a paragraph rather than removed — the shape P1 refuses — and a
-   reader can open its page and find `cargo add loeres@0.32.2` fails. **Recommended: withdraw.**
+0.2 **`0.32.2` stands; it is not withdrawn. The next release is `0.33.0`.** Decided, then
+   **reversed** after the owner directed a wide view rather than a hasty way — the reasoning is
+   RFC 075 §9.7. Withdrawal failed on three counts: `withdrawn candidate` means *never reached
+   anyone* and `0.32.2` reached people, so the label would **overload a status value**, repeating
+   the defect RFC 075 removes; §4.1 refuses *candidates*, and a rule about future cuts is not
+   breached by the history that motivated it; and deleting a public page and a signed remote tag
+   would rewrite a record to protect a rule, which this project does not do, while recalling
+   nothing from anyone who already fetched it. **The residual** — that page keeps inviting
+   `cargo add loeres@0.32.2`, which fails — is recorded in RFC 075 §9.8 rather than papered over,
+   because it is the strongest argument for the mechanism. **No authorization is needed; nothing is
+   deleted.**
 0.1 **What numbers a repository state, now that one number serves two purposes?** Raised by §0.1
    defect 2 and ranked first on reach. **Cost of answering:** a design cycle on release identity,
    touching machinery that works. **Cost of not answering:** every repository-only release spends a

@@ -170,22 +170,105 @@ would leave the one failure that actually produced `0.32.2` — a definitional q
 memory — with no measure at all. Quoting the clauses where the reasoning happens is a small,
 honest instrument; claiming it is a gate on judgement would not be.
 
-## 9. The question that is the owner's
+## 9. The identifier question, reviewed and decided
 
-**Is §4.1's refusal absolute, or does a repository state deserve an identifier of its own?**
+**Reviewed at the owner's direction against the philosophy and against what the machinery actually
+does.** An earlier draft left this open and attributed two costs to the absolute option. **One of
+those costs is false**, and removing it settles the question.
 
-This is a direction question, not a mechanism one, which is why it is here and not in §8. The
-machinery — the release workflow's tag filter, RFC 028's source anchor, RFC 066's artifact
-identity, the evidence directories — is built on unprefixed semver tags, so *"tag a repository state
-without moving the crate version"* has **no mechanism today**.
+### 9.1 A repository state already has an exact identifier
 
-**Cost of absolute:** a repository state between crate changes has no verifiable anchor, and the
-release-page and evidence machinery sits unused until a crate changes. Corrections still reach every
-reader from `main`, measured: no workflow builds or deploys the book.
+**Git's commit hash, and this project already uses it as the primary key.** The evidence directory
+is named `<full 40-character SHA>-v<version>` — the hash first, the version a suffix, and `D9`
+already carries that suffix as a wart rather than a feature. A repository state is therefore
+identified today by a **content-addressed** name with a cryptographic uniqueness guarantee.
 
-**Cost of a second identifier:** new machinery, and two namespaces for every gate that reads a tag —
-18 of this project's 66 tags already carry no published crate, so the ambiguity being formalised is
-not hypothetical.
+A second sequential namespace would name the same objects with **strictly less information** at the
+cost of new machinery. That is not a trade-off between two designs; it is dominated by what exists.
 
-**Recommended: absolute, for now.** It is the smaller mechanism, it is reversible by a later RFC,
-and it makes `0.32.2` the last of its kind rather than the precedent for a second numbering scheme.
+### 9.2 The verification machinery's purpose is tied to distribution
+
+RFC 028's source anchor and RFC 066's artifact identity exist so that **a stranger can check what
+they received**. A repository state nobody received has no recipient and nothing to check. The
+machinery is not idle for want of a label; it is out of scope by its own charter.
+
+### 9.3 The cost this RFC claimed for the absolute option is false — retracted
+
+The earlier draft said *"the release-page and evidence machinery sits unused until a crate
+changes."* **Measured: it does not.** A candidate run — `release-gate --intended-tag` on a clean
+tree — produced `RELEASE_NOTES.md`, `EVIDENCE.md`, the tarball and the tracked-content manifest at
+`01c09eb`, with **no tag and no release**, and reading that rendered page is how a dangling
+cross-reference in `0.32.2`'s own entry was found **before** the tag was created. The machinery is
+exercised by the candidate run. **The only real residual cost of the absolute option was this one,
+and it does not hold.**
+
+### 9.4 Robustness argues for one shape
+
+The release workflow triggers on a **glob**, `[0-9]+.[0-9]+.[0-9]+`, and `parse_version_triple`
+strips an optional `v` and requires exactly three dot-separated integers. A second namespace means
+either a second glob that must never overlap the first, or every tag-reading site learning two
+shapes — in both cases widening the input handling on the path that **publishes a release page to
+the public**. P2 and P3 favour one shape.
+
+### 9.5 The invariant, stated formally
+
+Let `T` be this repository's tags and `P` the published versions. Today `P ⊊ T` — **18 of 66** — and
+**a label does not discriminate `T \ P` from `P`**, which is the whole defect: a reader applies
+package semantics to a repository object.
+
+- **Absolute** enforces, for every future tag, **`T_new = P_new`**: an **equality**, checked at a
+  single choke point, the cut.
+- **A second namespace** instead maintains a **partition** of `T` that every future gate, document
+  and reader must respect.
+
+An equality enforced at one place is strictly more robust than a partition maintained at many. **That
+is the P4 answer** — the right mechanism, not the one that happens to pass.
+
+### 9.6 Decision
+
+**Absolute.** Every new tag is a published version; a repository state is identified by its commit
+hash, which it already is. §4.1's refusal has no override, and T2's collapse into T1 follows: if
+`crates/` changed, the release is published, and if it did not, there is no tag to argue about.
+
+**This is reversible by a later RFC** if a packager or consumer ever needs a labelled repository
+state — which is `D1`'s own event, already carried with a trigger.
+
+### 9.7 What this decision does **not** force — a reversal, after a wider look
+
+**An earlier version of this section concluded that `0.32.2` must be withdrawn and re-cut.** The
+owner's direction to take a wide view of the future rather than a hasty way found three errors in
+that conclusion, and it is reversed: **`0.32.2` stands.**
+
+**9.7.1 — `withdrawn candidate` does not fit, and using it would repeat this RFC's own defect.**
+`0.10.2` was never tagged or published; `0.20.1`'s tag never reached the remote. The status means
+**never reached anyone**. `0.32.2` reached people: a public release page and a remote tag.
+Stretching the label to cover a genuinely-released version **overloads a status value** — the exact
+identifier-overloading defect this RFC exists to remove. The remedy would have carried the disease.
+
+**9.7.2 — the RFC 074 analogy was over-applied.** RFC 074's defect was its **own text** failing its
+**own predicate**: a live, mechanical contradiction a gate finds forever. §4.1 refuses **candidates**.
+`0.32.2` is not a candidate and never will be again. **A rule about future cuts is not breached by
+the history that motivated it** — every rule has a before, and `0.32.2` is this one's reason, not its
+first violation.
+
+**9.7.3 — deletion would rewrite a record to protect a rule.** This project does not rewrite
+records: not `rfcs/done/`, not released `CHANGELOG.md` entries, not handoffs. `0.32.2` happened, and
+the mistake and its reasoning are evidence. **P1 asks for unused surface to be removed; a historical
+record is not surface.** And deletion does not recall anything — anyone who already fetched the tag
+would hold a version the repository denies, which is a worse confusion than the one being fixed.
+
+### 9.8 The residual exposure, stated rather than hidden
+
+**`0.32.2`'s page will keep inviting a command that fails.** A reader who lands on it and types
+`cargo add loeres@0.32.2` gets nothing; `0.32.1` resolves.
+
+Two remedies were considered and both are refused. **Deleting the page** is §9.7. **Adding a sentence
+to the entry** would edit a released `CHANGELOG.md` entry, which this project forbids, and the page
+is generated from that entry, so the page cannot be corrected without breaking the record rule.
+What a reader does get is `docs/src/specifications.md`'s own *"What is on crates.io"* paragraph,
+which states that the newest published version of every crate is `0.32.1` — accurate, current, and
+gated.
+
+**This residual is the strongest argument for §4.1 and is left visible for that reason.** The only
+way not to have this problem is not to create such a release, which is what §4.1 enforces from here.
+A past instance that cannot be cleanly repaired is exactly what a mechanism is for.
