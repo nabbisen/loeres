@@ -49,6 +49,23 @@ one: it names a version that was never tagged or published, and the line says so
   that table names `0.31.1`, `0.21.1` and `0.6.3` as the clearest cases, states plainly that
   nothing is yanked or withdrawn, and is itself gated: the paragraph and its three version numbers
   are now asserted, beside the crates.io paragraph's own clause.
+- **A line number cited into a prose document now fails a gate.** §4 of
+  `docs/src/documentation-convention.md` has long required a citation to name a section or a
+  symbol, and the same document's claim table recorded the rule as review-only rather than
+  enforced — while this repository went on breaking it, including a deferral-register row pointing
+  seventy lines away from the decision it cited. RFC 074 makes it a check over the documents a
+  reader is actually pointed at: the book, the specifications beside it, the README, the roadmap,
+  the deferral register, the destination sequence, the accepted RFCs and the unreleased entry of
+  this file.
+  Records are deliberately out of scope — a handoff, a finished RFC or a released entry states
+  what was read when it was written, and editing one to keep a citation fresh would falsify the
+  record. Nine citations were re-anchored to sections and symbols; five uses that must keep a line
+  number — one counter-example, two that reproduce what a gate prints, two kept as the record of a
+  correction — are named in a registry with a written reason each, so a permitted line number is a
+  decision on the record rather than an oversight. One of the nine was never right rather than
+  merely stale: the register's own preamble quoted a sentence that the commit creating the
+  register deleted in that same commit. Two more were in RFC 074 itself, which was accepted before
+  anyone ran the check it specifies against its own text; its Amendment 1 says so.
 
 - **`D11` is retired from the deferral register, not re-measured.** Its closure check,
   `awk 'NR==166 {print length($0)}' docs/src/development.md`, pinned a line this cycle's own
