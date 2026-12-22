@@ -4,6 +4,34 @@
 §1 was re-run at this tree, and every figure in §3 and §4 was measured.** Written because the
 owner asked for `0.33` to be scoped against the project's fundamental philosophy; §5 is that test.
 
+## 0.3 Amendment 3 — `0.33.0`'s cut trigger, now enforced rather than written (2026-12-23)
+
+RFC 075 S1-S6 landed in `817ae2c` and the architect reviewed it as Go. One consequence is
+scheduling, which is the architect's to record.
+
+**T3 — `0.33.0` is cut when the first tracked change lands under `crates/`, and not before.**
+Measured at `817ae2c`: **zero** files under `crates/` have changed since `0.32.2`, against 26
+elsewhere — 7 `docs/`, 6 `examples/`, 5 `rfcs/`, 3 `xtask/`, and the manifest, lockfile, roadmap and
+changelog. §4.1 would therefore refuse a `0.33.0` candidate today, which is the mechanism working
+rather than a fault.
+
+**This is not a delay imposed on anything a user is waiting for.** The crates on crates.io are at
+`0.32.1` and their source is identical to what this tree carries; the work accumulated in this cycle
+is tooling and documentation, which a reader of the repository already has at `main`. Nothing is
+withheld by waiting, and under RFC 075 §9's absolute decision there is nothing to publish while the
+crate source has not moved.
+
+**What changed about this project's trigger discipline.** Two scope documents in a row omitted a cut
+trigger, the second after a cut plan had named the hole in writing. **T3 is the first trigger this
+project cannot forget**, because `release-gate` refuses the candidate rather than a reader noticing
+the omission — and §4.3 independently refuses a tree that carries an unreleased entry with no trigger
+stated. The architect verified §4.3 discriminates: with an unreleased entry present and this
+document's trigger intact it reports nothing, and with the trigger span removed it names this file.
+
+**The number does not move.** The additive change already accumulated claims the minor, so a bug fix
+arriving under `crates/` as the triggering change does not reduce `0.33.0` to a patch; it ships
+inside it.
+
 ## 0.2 Amendment 2 (2026-12-22) — `0.33.0` exists, and §4 was wrong to say otherwise
 
 **The owner ordered a `0.33` scope several times. This document answered *"there is no `0.33.0`"*

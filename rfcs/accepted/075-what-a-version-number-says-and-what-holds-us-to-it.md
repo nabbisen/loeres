@@ -1,7 +1,7 @@
 # RFC 075 - What A Version Number Says, And What Holds This Project To It
 
-**Status.** Accepted (design frozen 2026-12-22). Amendment 1 was made while Accepted, under
-RFC 000's in-place-amendment rule.
+**Status.** Accepted (design frozen 2026-12-22). Amendments 1 and 2 were made while Accepted,
+under RFC 000's in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-22 (*"RFC 075 ... Accepted."*),
 and separately authorized that **`0.32.2` stands** rather than being withdrawn.
@@ -17,6 +17,39 @@ your deep knowledge about mathematics and engineering"*, rather than returned as
 nothing is deleted, and `0.32.2`'s residual exposure stands as §9.8 describes it. §5's limits are
 accepted as limits — in particular that **a gate cannot compare prose against prose**, so §4.4
 checks an ordinal and nothing more.
+
+## 0.2 Amendment 2 — §5 omitted §4.1's own limit (2026-12-23)
+
+**Defect.** §4.1 tests **paths**, not behaviour: it asks whether the `crates/` diff against the
+previous tag is empty. **A change touching only a doc comment under `crates/` satisfies it while
+changing nothing a user could observe**, and would unlock a release. §5 is the section whose job is
+to record what these mechanisms cannot catch, and **it does not state this.**
+
+**Found during the architect's review of the implementation.** The predicate as built is correct and
+matches §4.1 as written — this is a defect in the RFC, not in the code.
+
+**Change — §5 gains this limit.**
+
+### 5.N §4.1 cannot tell a behavioural change from a textual one under `crates/`
+
+The predicate is satisfied by **any** tracked change under `crates/`, including a comment, a
+rustdoc line or whitespace. It therefore establishes that *something in the crate tree moved*, not
+that *what a user receives differs*.
+
+**This is deliberate and the stronger predicate is refused**, not deferred: deciding whether a source
+change alters observable behaviour is not mechanizable, and an approximation — excluding comment-only
+diffs, say — would be a judgement the gate is not entitled to make, and would fail the first time a
+doc comment carried a contract this project treats as normative, which `docs/src/development.md`'s
+own convention makes a live possibility rather than a hypothetical.
+
+**What holds the gap:** the release candidate is read by a person, and §4.2's publication claim must
+still agree with what was published. §4.1 narrows the failure from *a release that changed nothing*
+to *a release whose crate tree changed only cosmetically* — a strict improvement, not a closure.
+
+**Reason.** A limits section that omits a limit reads as coverage. This is the same mistake
+Amendment 1 corrected, where §3.3 was enumerated and never mechanized: **in both cases a reader would
+have concluded the mechanism was stronger than it is.** Amendment 1 should have prompted an audit of
+§5 at the same time, and did not.
 
 ## 0.1 Amendment 1 — §3.3 was enumerated and never mechanized (2026-12-22)
 
