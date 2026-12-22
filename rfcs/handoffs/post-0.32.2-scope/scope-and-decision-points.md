@@ -4,6 +4,52 @@
 §1 was re-run at this tree, and every figure in §3 and §4 was measured.** Written because the
 owner asked for `0.33` to be scoped against the project's fundamental philosophy; §5 is that test.
 
+## 0.2 Amendment 2 (2026-12-22) — `0.33.0` exists, and §4 was wrong to say otherwise
+
+**The owner ordered a `0.33` scope several times. This document answered *"there is no `0.33.0`"*
+and presented the refusal as a measured finding.** That answer was wrong, and §4 is corrected here
+rather than defended.
+
+**The error was a missing category.** §4 reasoned that nothing user-observable was added, therefore
+everything in sight was patch-shaped. That framework has two boxes — **a fix**, and **nothing** —
+and the work this cycle actually produced sits in neither. RFC 074's enforced citation rule, the
+changelog-link check, the claim table's disposition, the release page's changed output: none is a
+bug fix, and none is nothing. **It is additive change to what this project enforces and asserts,
+and semver puts additive change in the minor.** The same architect who wrote §4 cut `0.32.2` and
+then documented that its patch number described nothing — the contradiction was in one cycle's own
+output and went unnoticed until the owner named it.
+
+**Measured.** `0.32.1` → `0.32.2` touched **12** paths under `rfcs/`, **8** under `docs/`, **3**
+under `xtask/`, one workflow, one `ROADMAP.md`, and **zero** under `crates/`. Over the same span the
+documentation convention's claim table went from **6** enforced rows to **7**, and two checks began
+refusing input that previously passed. Nothing in any published package changed; what changed is
+what the project holds itself to.
+
+**Corrected rule, replacing §0.1's T1.** Three categories, not two:
+
+- **A change under `crates/`** — a version event, its position decided against the published API by
+  the rules `docs/src/development.md` already states.
+- **Additive change to what the project enforces or asserts** — a newly enforced rule, a new check
+  that refuses what used to pass, a changed release artifact. **A minor.** Not a patch, because no
+  incorrect behaviour was fixed; not nothing, because what the project guarantees moved.
+- **A correction to a false or stale statement** — not a version event on its own. It reaches every
+  reader from `main`, measured: no workflow builds or deploys the book.
+
+**`0.32.2` mixed the second and third categories, so it was a minor wearing a patch number.**
+
+**What `0.33.0` contains.** RFC 075's mechanisms and §3's three claims, all of which are the second
+category: each makes a gate refuse what it used to accept. **The tree should declare `0.33.0`, not
+`0.32.3`** — `check_apex_currency` is satisfied either way, since both strictly exceed `0.32.2`, so
+the choice is a statement about what comes next and not a constraint.
+
+**What this amendment does not decide, because it is outward-facing and the owner's.** `0.32.2` is
+tagged, its release page is public, and crates.io never received it. This project already has a
+mechanism for a version that should not stand — **`withdrawn candidate`**, carried today by `0.10.2`
+and `0.20.1` — so the number is recoverable in principle. §7 decision 0.2 states both options with
+their costs. **The architect's recommendation is to withdraw it**, because leaving a spent number
+explained by a disclosure paragraph is the documentation analogue of `#[allow(dead_code)]`, which
+P1 refuses, and because a reader can still open that page and watch `cargo add loeres@0.32.2` fail.
+
 ## 0.1 Amendment 1 (2026-12-22) — what a version number describes, and when the next one is cut
 
 **Two defects, the second larger than the first and found by the owner.**
@@ -194,7 +240,13 @@ was written to replace.
 
 ## 7. Decision points for the owner
 
-0. **What numbers a repository state, now that one number serves two purposes?** Raised by §0.1
+0.2 **Does `0.32.2` stand, or is it withdrawn and re-cut as `0.33.0`?** Raised by §0.2. **Cost of
+   withdrawing:** a public release page and a signed tag are deleted, which is outward-facing and
+   visible to anyone who already saw them; the precedent is `0.10.2` and `0.20.1`, both carried as
+   `withdrawn candidate`. **Cost of letting it stand:** a spent number that describes nothing stays
+   in the history, explained by a paragraph rather than removed — the shape P1 refuses — and a
+   reader can open its page and find `cargo add loeres@0.32.2` fails. **Recommended: withdraw.**
+0.1 **What numbers a repository state, now that one number serves two purposes?** Raised by §0.1
    defect 2 and ranked first on reach. **Cost of answering:** a design cycle on release identity,
    touching machinery that works. **Cost of not answering:** every repository-only release spends a
    package version on something semver does not describe, and the two sequences keep diverging —
