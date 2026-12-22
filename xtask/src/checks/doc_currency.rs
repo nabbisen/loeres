@@ -22,7 +22,10 @@ use loeres_cli::contract::{
     ZERO_VARIABLES_DETAIL,
 };
 
-use super::check_rfcs::{RFC_DIRS, mask_code_spans};
+use super::check_rfcs::{
+    RFC_DIRS, amendment_headings, amendment_ordinal, amendments_named_in_status,
+    collect_ordinal_list, is_amendment_heading, leading_u32, mask_code_spans,
+};
 use super::conformance;
 use super::link_audit;
 use super::published_identity;
@@ -777,6 +780,10 @@ fn validate_repository() -> Vec<String> {
     check_verification_chapter_gate_table(&mut errors);
     check_changelog_version_links(&mut errors);
     check_citation_form(&mut errors);
+    check_cut_trigger(&mut errors);
+    check_amendment_ordinal_citations(&mut errors);
+    check_readme_index_table(&mut errors);
+    check_semver_clauses_quoted(&mut errors);
     errors
 }
 
@@ -1483,15 +1490,17 @@ fn parse_d_id(token: &str) -> Option<u32> {
 /// **not** mechanized here or anywhere: that would need a gate that reads
 /// deferral language, which is a phrase blocklist, and property G exists to
 /// condemn one.
-fn check_deferral_register_confirmed_this_cycle(errors: &mut Vec<String>) {
-    const HANDOFFS_DIR: &str = "rfcs/handoffs";
-    let entries = match fs::read_dir(HANDOFFS_DIR) {
-        Ok(entries) => entries,
-        Err(error) => {
-            errors.push(format!("DEFERRAL: cannot read {HANDOFFS_DIR}: {error}"));
-            return;
-        }
-    };
+const HANDOFFS_DIR: &str = "rfcs/handoffs";
+
+/// RFC 068 S6's own derivation: the newest `rfcs/handoffs/post-*-scope/`
+/// directory, sorted as a semver triple. Reused unchanged by RFC 075 §4.3
+/// (S3's explicit instruction not to write a second one) -- the wording
+/// of "no such directory" is left to each caller, which has its own gate
+/// name to put in front of it; fails closed rather than walking zero
+/// files and passing, the defect RFC 063's implementer hit (RFC 068 §13).
+fn newest_post_scope_dir() -> Result<((u32, u32, u32), String), String> {
+    let entries = fs::read_dir(HANDOFFS_DIR)
+        .map_err(|error| format!("cannot read {HANDOFFS_DIR}: {error}"))?;
     let mut newest: Option<((u32, u32, u32), String)> = None;
     for entry in entries {
         let Ok(entry) = entry else { continue };
@@ -1512,13 +1521,22 @@ fn check_deferral_register_confirmed_this_cycle(errors: &mut Vec<String>) {
             newest = Some((triple, name));
         }
     }
-    let Some((dir_triple, dir_name)) = newest else {
-        errors.push(format!(
-            "DEFERRAL: no `{HANDOFFS_DIR}/post-*-scope/` directory matches the version-sorted \
-             naming convention; the deferral register's mechanism has nothing to confirm \
-             against (RFC 068 S6 / §13 -- fail closed rather than walk zero files and pass)"
-        ));
-        return;
+    newest.ok_or_else(|| {
+        format!(
+            "no `{HANDOFFS_DIR}/post-*-scope/` directory matches the version-sorted naming \
+             convention; the mechanism has nothing to confirm against (RFC 068 S6 / §13 -- fail \
+             closed rather than walk zero files and pass)"
+        )
+    })
+}
+
+fn check_deferral_register_confirmed_this_cycle(errors: &mut Vec<String>) {
+    let (dir_triple, dir_name) = match newest_post_scope_dir() {
+        Ok(found) => found,
+        Err(reason) => {
+            errors.push(format!("DEFERRAL: {reason}"));
+            return;
+        }
     };
     let dir_version = dir_name
         .strip_prefix("post-")
@@ -1552,6 +1570,99 @@ fn check_deferral_register_confirmed_this_cycle(errors: &mut Vec<String>) {
         &cycle,
         &scope_path,
     ));
+}
+
+/// RFC 075 §4.3 / S3: every bold span (`**...**`) in `scope`, paired with
+/// whether it counts as a stated cut trigger. A span counts only if it
+/// names "trigger" as something stated rather than something missing --
+/// `post-0.32.2-scope/scope-and-decision-points.md` carries both
+/// `"Defect 1 -- no cut trigger was stated."` and
+/// `"T1 -- the corrected trigger. The crate version moves only when
+/// `crates/` moves."` in the same document, and only the second is a
+/// trigger this check may accept. §5 bars comparing prose against prose,
+/// so this is deliberately narrow: it does not judge whether the stated
+/// condition is good, only whether one was stated and is not a clock --
+/// the owner's ruling that a `"daily"`-like datetime window is useless
+/// for this project.
+fn bold_spans(text: &str) -> Vec<&str> {
+    text.split("**").skip(1).step_by(2).collect()
+}
+
+const CUT_TRIGGER_CLOCK_WORDS: &[&str] = &[
+    "daily", "weekly", "monthly", "every", "schedule", "calendar", "interval",
+];
+
+/// A sliding scan for `YYYY-MM-DD`-shaped text, byte-only so it never
+/// risks slicing a `str` off a UTF-8 character boundary the way indexing
+/// `release_gate::is_calendar_date_shaped`'s exact-length input across an
+/// arbitrary window would.
+fn contains_calendar_date(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() >= 10
+        && (0..=bytes.len() - 10).any(|start| {
+            let window = &bytes[start..start + 10];
+            window[..4].iter().all(u8::is_ascii_digit)
+                && window[4] == b'-'
+                && window[5..7].iter().all(u8::is_ascii_digit)
+                && window[7] == b'-'
+                && window[8..10].iter().all(u8::is_ascii_digit)
+        })
+}
+
+fn is_cut_trigger_span(span: &str) -> bool {
+    let lower = span.to_lowercase();
+    if !lower.contains("trigger") {
+        return false;
+    }
+    if lower.contains("no cut trigger") || lower.contains("no trigger") {
+        return false;
+    }
+    if CUT_TRIGGER_CLOCK_WORDS
+        .iter()
+        .any(|word| lower.contains(word))
+    {
+        return false;
+    }
+    !contains_calendar_date(&lower)
+}
+
+fn scope_document_states_a_cut_trigger(text: &str) -> bool {
+    bold_spans(text)
+        .iter()
+        .any(|span| is_cut_trigger_span(span))
+}
+
+/// RFC 075 §4.3: while an unreleased `CHANGELOG.md` entry exists, the
+/// newest scope document must state a cut trigger. The two consecutive
+/// scope documents this cycle fixed are the failure: the second repeated
+/// the hole the first had already named in writing. Runs only while there
+/// is something unreleased to accumulate against -- a cycle that has
+/// already cut has nothing this check is for.
+fn check_cut_trigger(errors: &mut Vec<String>) {
+    let Some(changelog) = read_required(CHANGELOG_PATH, errors) else {
+        return;
+    };
+    if !changelog_unreleased_entry(&changelog).contains("## [") {
+        return;
+    }
+    let (_, dir_name) = match newest_post_scope_dir() {
+        Ok(found) => found,
+        Err(reason) => {
+            errors.push(format!("CUT TRIGGER: {reason}"));
+            return;
+        }
+    };
+    let scope_path = format!("{HANDOFFS_DIR}/{dir_name}/scope-and-decision-points.md");
+    let Some(scope_source) = read_required(&scope_path, errors) else {
+        return;
+    };
+    if !scope_document_states_a_cut_trigger(&scope_source) {
+        errors.push(format!(
+            "CUT TRIGGER: {scope_path} does not state a cut trigger as a condition, while an \
+             unreleased entry exists in {CHANGELOG_PATH} (RFC 075 §4.3) -- a date or interval is \
+             not an acceptable value"
+        ));
+    }
 }
 
 /// Slice A's own comparison, pulled out from the directory scan for the
@@ -1634,6 +1745,7 @@ const DOOR_EXPECTED_STDOUT_FIXTURE_PATH: &str = "crates/loeres-cli/tests/door/ex
 
 /// RFC 067 Amendment 1 A1.1: the reader's convenience command's own chapter.
 const VERIFICATION_CHAPTER_PATH: &str = "docs/src/verification.md";
+const DEVELOPMENT_PATH: &str = "docs/src/development.md";
 
 /// Every `SolverError` variant, for `door_exit_status_findings`'s split
 /// count. Duplicated from `crates/loeres/src/error/tests.rs`'s own
@@ -2688,6 +2800,9 @@ fn normalize_whitespace(source: &str) -> String {
 /// RFC 035 §3.2: the README stays inside the reference guideline's band, and its
 /// Quick Start example is the region marked in a gated example, byte-for-byte.
 const README_PATH: &str = "README.md";
+/// The RFC index, distinct from `README_PATH` above (the repository's root
+/// landing page) -- RFC 075 §4.6 / S5 reads this one.
+const RFC_INDEX_PATH: &str = "rfcs/README.md";
 const README_LINE_RANGE: (usize, usize) = (100, 200);
 const README_EXAMPLE_SOURCE: &str = "examples/device-mpc-step/src/main.rs";
 const README_EXAMPLE_BEGIN: &str = "// README-EXAMPLE-BEGIN";
@@ -4371,7 +4486,13 @@ fn changelog_unreleased_entry(source: &str) -> &str {
 /// `rfcs/handoffs/`, `rfcs/done/`, `rfcs/archive/`, and every released
 /// `CHANGELOG.md` entry, is a record and stays out of scope — the gate does
 /// not even read them for this clause.
-fn check_citation_form(errors: &mut Vec<String>) {
+/// RFC 074 §4's scope, the "current-facing" document set: every book and
+/// spec page, every Accepted RFC, and the four standalone live documents.
+/// Pulled out so RFC 075 §4.4's cross-document amendment-ordinal check
+/// can scan the identical set `check_citation_form` already scans,
+/// rather than a second, independently-maintained list that could drift
+/// from it.
+fn current_facing_documents() -> Vec<PathBuf> {
     let mut documents: Vec<PathBuf> = Vec::new();
     for dir in ["docs/src", "docs/specs", "rfcs/accepted"] {
         link_audit::collect_md(Path::new(dir), &mut documents);
@@ -4381,8 +4502,11 @@ fn check_citation_form(errors: &mut Vec<String>) {
     documents.push(PathBuf::from(DEFERRAL_REGISTER_PATH));
     documents.push(PathBuf::from(DESTINATION_SEQUENCE_PATH));
     documents.sort();
+    documents
+}
 
-    for path in &documents {
+fn check_citation_form(errors: &mut Vec<String>) {
+    for path in &current_facing_documents() {
         let Some(document) = path.to_str() else {
             errors.push(format!(
                 "CITATION FORM: {} is not valid UTF-8",
@@ -4407,6 +4531,274 @@ fn check_citation_form(errors: &mut Vec<String>) {
             unreleased,
             CITATION_FORM_REGISTRY,
         ));
+    }
+}
+
+/// Every RFC file's folder and file name, keyed by number -- built once
+/// for both RFC 075 §4.4 (the amendment-ordinal cross-check) and §4.6
+/// (the index-row-table check), which both resolve a cited number to a
+/// real file rather than trust a citation's own claim about it. `root`
+/// is `.` for every real caller; a parameter rather than a hardcoded
+/// `"rfcs"` so a test can point it at `cargo test`'s own working
+/// directory (`xtask/`, not the repository root `cargo xtask` runs from)
+/// resolved via `CARGO_MANIFEST_DIR`, the same need
+/// `governing_scoping_findings`'s own tests already have.
+fn rfc_files_by_number(root: &Path) -> BTreeMap<u32, (&'static str, String)> {
+    let mut found = BTreeMap::new();
+    for folder in RFC_DIRS {
+        let Ok(entries) = fs::read_dir(root.join("rfcs").join(folder)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            if let Some(number) = numbered_rfc_file(name) {
+                found.insert(number, (*folder, name.to_owned()));
+            }
+        }
+    }
+    found
+}
+
+const AMENDMENT_CITATION_WINDOW: usize = 40;
+
+/// The largest prefix length of `text` that is both `<= max_bytes` and a
+/// valid UTF-8 boundary -- a plain byte-length window risks slicing a
+/// multi-byte character (this tree's prose uses `—` throughout) in half,
+/// which would panic rather than merely mis-scan.
+fn safe_prefix_len(text: &str, max_bytes: usize) -> usize {
+    let max_bytes = max_bytes.min(text.len());
+    (0..=max_bytes)
+        .rev()
+        .find(|&index| text.is_char_boundary(index))
+        .unwrap_or(0)
+}
+
+/// RFC 075 §4.4 / S4: every `(cited RFC number, claimed ordinal set)` pair
+/// in `text`, read as `RFC <N> ... Amendment(s) <list>` -- the forward
+/// order every real instance in this tree uses (measured: `RFC 027
+/// Amendment 5`, `RFC 053's **Amendment 2**`, `RFC 069's Amendments 1 and
+/// 2`). **A stated limit, not an oversight**: the reversed phrasing
+/// `Amendment N of RFC M` (one real instance, RFC 070's own text citing
+/// RFC 069's Amendment 3) is not caught -- a bidirectional scanner risks
+/// misattributing an ordinal to whichever RFC happens to be nearest in
+/// either direction, and §5 already bars this check from pretending to
+/// full prose comparison. Self-referential headings (`## 0.N Amendment
+/// N`) are skipped: that agreement is
+/// `check_amendable_rfc_amendments_are_named_by_status`'s job already,
+/// inside the same file it is about.
+///
+/// **The window stops at the first `.` or `;`, not only at a byte count.**
+/// Measured against RFC 047's own Status line: *"...under RFC 000's
+/// in-place-amendment rule. Amendment 3 authorized..."* names RFC 047's
+/// *own* Amendment 3, not RFC 000's -- the sentence boundary is what
+/// separates the citation from the self-reference, and a fixed-width
+/// window alone attributed it to the wrong RFC in three places in this
+/// tree before the clause boundary was added.
+fn amendment_citation_claims(text: &str) -> Vec<(u32, BTreeSet<u32>)> {
+    let mut claims = Vec::new();
+    for line in text.lines() {
+        if is_amendment_heading(line) {
+            continue;
+        }
+        let mut rest = line;
+        while let Some(at) = rest.find("RFC ") {
+            let after_rfc = &rest[at + "RFC ".len()..];
+            let Some((rfc_number, after_digits)) = leading_u32(after_rfc) else {
+                rest = after_rfc;
+                continue;
+            };
+            let clause_end = after_digits.find(['.', ';']).unwrap_or(after_digits.len());
+            let window_len =
+                safe_prefix_len(after_digits, AMENDMENT_CITATION_WINDOW.min(clause_end));
+            if let Some(amend_at) = after_digits[..window_len].find("Amendment") {
+                let after_word = &after_digits[amend_at + "Amendment".len()..];
+                let after_word = after_word.strip_prefix('s').unwrap_or(after_word);
+                let mut ordinals = BTreeSet::new();
+                collect_ordinal_list(after_word.trim_start(), &mut ordinals);
+                if !ordinals.is_empty() {
+                    claims.push((rfc_number, ordinals));
+                }
+            }
+            rest = after_digits;
+        }
+    }
+    claims
+}
+
+/// The real amendment ordinals RFC `rfc_number` carries, from the union
+/// of its own headings and its Status line -- either is enough, since
+/// `check_amendable_rfc_amendments_are_named_by_status` already keeps the
+/// two in step for every `accepted/` or `done/` RFC. `None` when no file
+/// for that number exists at all, which is a different finding from "the
+/// ordinal is wrong."
+fn rfc_amendment_ordinals(
+    rfc_number: u32,
+    files: &BTreeMap<u32, (&'static str, String)>,
+    root: &Path,
+) -> Option<BTreeSet<u32>> {
+    let (folder, file_name) = files.get(&rfc_number)?;
+    let path = root.join("rfcs").join(folder).join(file_name);
+    let src = fs::read_to_string(&path).ok()?;
+    let mut ordinals: BTreeSet<u32> = amendment_headings(&src)
+        .iter()
+        .filter_map(|heading| amendment_ordinal(heading))
+        .collect();
+    if let Some(status) = src.lines().find(|line| line.starts_with("**Status.**")) {
+        ordinals.extend(amendments_named_in_status(status));
+    }
+    Some(ordinals)
+}
+
+fn amendment_citation_findings(document: &str, text: &str) -> Vec<String> {
+    amendment_citation_findings_under(document, text, Path::new("."))
+}
+
+fn amendment_citation_findings_under(document: &str, text: &str, root: &Path) -> Vec<String> {
+    let mut findings = Vec::new();
+    let files = rfc_files_by_number(root);
+    let mut cache: BTreeMap<u32, Option<BTreeSet<u32>>> = BTreeMap::new();
+    for (rfc_number, claimed) in amendment_citation_claims(text) {
+        let real = cache
+            .entry(rfc_number)
+            .or_insert_with(|| rfc_amendment_ordinals(rfc_number, &files, root));
+        match real {
+            None => findings.push(format!(
+                "AMENDMENT ORDINAL: {document} cites RFC {rfc_number:03}'s Amendment(s), but no \
+                 RFC {rfc_number:03} file exists under rfcs/{{proposed,accepted,done,archive}} \
+                 to check it against (RFC 075 §4.4)"
+            )),
+            Some(real_ordinals) => {
+                for ordinal in &claimed {
+                    if !real_ordinals.contains(ordinal) {
+                        findings.push(format!(
+                            "AMENDMENT ORDINAL: {document} claims RFC {rfc_number:03} \
+                             Amendment {ordinal}, but RFC {rfc_number:03}'s own file names no \
+                             such amendment in its headings or Status line (RFC 075 §4.4)"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    findings
+}
+
+fn check_amendment_ordinal_citations(errors: &mut Vec<String>) {
+    for path in &current_facing_documents() {
+        let Some(document) = path.to_str() else {
+            continue;
+        };
+        let Some(text) = read_required(document, errors) else {
+            continue;
+        };
+        errors.extend(amendment_citation_findings(document, &text));
+    }
+    if let Some(changelog) = read_required(CHANGELOG_PATH, errors) {
+        let unreleased = changelog_unreleased_entry(&changelog);
+        errors.extend(amendment_citation_findings(CHANGELOG_PATH, unreleased));
+    }
+}
+
+const README_INDEX_SECTIONS: &[(&str, &str)] = &[
+    ("proposed", "## Proposed RFCs"),
+    ("accepted", "## Accepted RFCs"),
+    ("done", "## Done RFCs"),
+    ("archive", "## Archived RFCs"),
+];
+
+/// Each section's `[start, end)` byte range in `rfcs/README.md`, `end`
+/// being the next heading's own start or the document's end. Built from
+/// the headings `check_readme_index` already trusts to exist, so RFC 075
+/// §4.6 reads no new input -- only how the existing link and the
+/// existing headings relate to each other.
+fn readme_index_sections(readme: &str) -> Vec<(&'static str, usize, usize)> {
+    let mut found: Vec<(&'static str, usize)> = README_INDEX_SECTIONS
+        .iter()
+        .filter_map(|(folder, heading)| readme.find(heading).map(|offset| (*folder, offset)))
+        .collect();
+    found.sort_by_key(|(_, offset)| *offset);
+    found
+        .iter()
+        .enumerate()
+        .map(|(index, &(folder, start))| {
+            let end = found.get(index + 1).map_or(readme.len(), |&(_, next)| next);
+            (folder, start, end)
+        })
+        .collect()
+}
+
+/// RFC 075 §4.6 / S5: a row's own link directory (`proposed/`,
+/// `accepted/`, `done/`, `archive/`) must agree with the table it sits
+/// in -- `check_readme_index` already asserts the link exists exactly
+/// once; this asserts *where*. Caught during RFC 075's own acceptance:
+/// its row moved into the done table carrying an `accepted/` link, and
+/// both `check-rfcs` and `cargo xtask check` passed at real exit 0.
+fn readme_index_table_findings(readme: &str) -> Vec<String> {
+    readme_index_table_findings_under(readme, Path::new("."))
+}
+
+fn readme_index_table_findings_under(readme: &str, root: &Path) -> Vec<String> {
+    let sections = readme_index_sections(readme);
+    let mut findings = Vec::new();
+    for (number, (folder, file_name)) in rfc_files_by_number(root) {
+        let link = format!("({folder}/{file_name})");
+        let Some(position) = readme.find(&link) else {
+            continue; // `check_readme_index` already reports a missing link.
+        };
+        let actual = sections
+            .iter()
+            .find(|&&(_, start, end)| position >= start && position < end)
+            .map(|&(folder, _, _)| folder);
+        if actual != Some(folder) {
+            findings.push(format!(
+                "README INDEX TABLE: RFC {number:03}'s link `{link}` sits in the {} table, not \
+                 the `{folder}` table its own link directory names (RFC 075 §4.6)",
+                actual.unwrap_or("no")
+            ));
+        }
+    }
+    findings
+}
+
+fn check_readme_index_table(errors: &mut Vec<String>) {
+    let Some(readme) = read_required(RFC_INDEX_PATH, errors) else {
+        return;
+    };
+    errors.extend(readme_index_table_findings(&readme));
+}
+
+const SEMVER_PATCH_CLAUSE: &str = "Patch version Z (x.y.Z | x > 0) MUST be incremented if only \
+     backward compatible bug fixes are introduced. A bug fix is defined as an internal change \
+     that fixes incorrect behavior.";
+const SEMVER_INITIAL_DEVELOPMENT_CLAUSE: &str =
+    "Major version zero (0.y.z) is for initial development. Anything MAY change at any time.";
+
+/// RFC 075 §4.5 / S6, named as the weak member it is: no gate can require
+/// that a person read something, so this only asserts the two Semantic
+/// Versioning 2.0.0 clauses are quoted verbatim, including the `x > 0`
+/// scoping that refutes treating this project's `0.y.z` as bound by §6's
+/// `MUST` -- the exact overstatement an earlier correction made. Putting
+/// the text where the reasoning happens converts a memory question into
+/// a reading question; it does not and cannot convert it into a judged
+/// one.
+fn check_semver_clauses_quoted(errors: &mut Vec<String>) {
+    let Some(development) = read_required(DEVELOPMENT_PATH, errors) else {
+        return;
+    };
+    let development = normalize_whitespace(&development);
+    for (label, clause) in [
+        ("§6", SEMVER_PATCH_CLAUSE),
+        ("§4", SEMVER_INITIAL_DEVELOPMENT_CLAUSE),
+    ] {
+        if !development.contains(clause) {
+            errors.push(format!(
+                "SEMVER CLAUSE: {DEVELOPMENT_PATH} does not quote Semantic Versioning 2.0.0 \
+                 {label} verbatim (RFC 075 §4.5) -- the scoping is the point, not decoration"
+            ));
+        }
     }
 }
 
@@ -4734,24 +5126,28 @@ mod tests {
         REPRODUCIBILITY_WORKFLOW_IMAGE, REPRODUCIBILITY_WORKFLOW_PATH,
         REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION, SUGAR_DERIVATION_OVERFLOW_DETAIL,
         VERIFICATION_CHAPTER_PATH, ZERO_CONSTRAINT_ROW_DETAIL, ZERO_PROJECTION_MAX_SWEEPS_DETAIL,
-        ZERO_VARIABLES_DETAIL, changelog_marks_released, changelog_unreleased_entry,
+        ZERO_VARIABLES_DETAIL, amendment_citation_claims, amendment_citation_findings_under,
+        bold_spans, changelog_marks_released, changelog_unreleased_entry,
         changelog_version_link_findings, changelog_version_links_need_a_full_checkout,
         check_fenced_block_claim, citation_findings, citation_form_findings,
-        current_before_historical, deferral_register_rows, deferral_rows_confirmed_for_cycle,
-        door_config_ranges_findings, door_machine_readable_promise_findings,
-        door_precondition_refusal_findings, governing_scoping_field, governing_scoping_findings,
-        governing_scoping_phase_numerals, implemented_scope_at, import_model_findings,
-        index_status_matches, is_under_rfcs_done, line_citations_in, major_minor,
-        newest_published_version, newest_released_version, normalize_whitespace, numbered_rfc_file,
+        contains_calendar_date, current_before_historical, deferral_register_rows,
+        deferral_rows_confirmed_for_cycle, door_config_ranges_findings,
+        door_machine_readable_promise_findings, door_precondition_refusal_findings,
+        governing_scoping_field, governing_scoping_findings, governing_scoping_phase_numerals,
+        implemented_scope_at, import_model_findings, index_status_matches, is_cut_trigger_span,
+        is_under_rfcs_done, line_citations_in, major_minor, newest_published_version,
+        newest_released_version, normalize_whitespace, numbered_rfc_file,
         paragraph_states_newest_published, parse_changelog_release_status, parse_d_id,
         parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
         phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
-        phase_state_findings, read_required, readme_requirement_findings, release_table_findings,
+        phase_state_findings, read_required, readme_index_sections,
+        readme_index_table_findings_under, readme_requirement_findings, release_table_findings,
         render_scope, reproducibility_workflow_pin_findings, retired_conditional_prose_in,
-        roadmap_points_forward_findings, scope_document_named_row_ids, stale_phrases_in,
-        stale_scope_directory_finding, suitability_claim_docs, suitability_claim_findings_in,
-        table_cell_findings_under, table_findings_in, verification_chapter_gate_names,
-        verification_chapter_gate_table_findings,
+        rfc_amendment_ordinals, rfc_files_by_number, roadmap_points_forward_findings,
+        safe_prefix_len, scope_document_named_row_ids, scope_document_states_a_cut_trigger,
+        stale_phrases_in, stale_scope_directory_finding, suitability_claim_docs,
+        suitability_claim_findings_in, table_cell_findings_under, table_findings_in,
+        verification_chapter_gate_names, verification_chapter_gate_table_findings,
     };
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -8403,5 +8799,238 @@ mod tests {
             Vec::<String>::new(),
             "an unreleased heading with no definition is correct and must pass"
         );
+    }
+
+    // RFC 075 §4.3 / S3 -- the cut trigger.
+
+    #[test]
+    fn bold_spans_finds_every_pair_and_ignores_unbolded_text() {
+        assert_eq!(
+            bold_spans("plain **one** middle **two** end"),
+            vec!["one", "two"]
+        );
+        assert_eq!(bold_spans("no bold here"), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn contains_calendar_date_requires_the_exact_shape_inside_longer_text() {
+        assert!(contains_calendar_date("set on 2026-12-25 for the cycle"));
+        // Shape only, like `release_gate::is_calendar_date_shaped` itself
+        // (not full calendar validation): a `13` month still matches the
+        // digit-hyphen-digit grammar a prose date would use.
+        assert!(contains_calendar_date(
+            "2026-13-99 is not a real calendar date, but still matches the shape"
+        ));
+        assert!(!contains_calendar_date("no date at all"));
+    }
+
+    #[test]
+    fn is_cut_trigger_span_accepts_a_real_condition_and_rejects_the_defect_shapes() {
+        assert!(is_cut_trigger_span(
+            "T1 -- the corrected trigger. The crate version moves only when `crates/` moves."
+        ));
+        assert!(
+            !is_cut_trigger_span("Defect 1 -- no cut trigger was stated."),
+            "an admission of absence must not count as a stated trigger"
+        );
+        assert!(
+            !is_cut_trigger_span("Cut trigger: 2026-12-25."),
+            "a bare calendar date is a clock, not a condition"
+        );
+        assert!(
+            !is_cut_trigger_span("Cut trigger: every Monday."),
+            "an interval word is a clock, not a condition"
+        );
+        assert!(!is_cut_trigger_span("no mention of the word at all"));
+    }
+
+    #[test]
+    fn scope_document_states_a_cut_trigger_matches_the_real_post_0_32_2_scope_text() {
+        // `cargo test`'s working directory is `xtask/`, not the repo root
+        // `cargo xtask` runs from (same note as
+        // `governing_scoping_findings_examines_exactly_six_rfcs_on_the_real_tree_and_is_clean`
+        // above).
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("xtask's manifest dir has a parent")
+            .to_path_buf();
+        let real = fs::read_to_string(
+            root.join("rfcs/handoffs/post-0.32.2-scope/scope-and-decision-points.md"),
+        )
+        .expect("post-0.32.2-scope/scope-and-decision-points.md must exist");
+        assert!(
+            scope_document_states_a_cut_trigger(&real),
+            "T1's own prose must satisfy the predicate it motivated"
+        );
+    }
+
+    #[test]
+    fn scope_document_states_a_cut_trigger_is_false_on_the_admission_alone() {
+        let text = "**Defect 1 -- no cut trigger was stated.** Nothing else in this document \
+                     names one.";
+        assert!(!scope_document_states_a_cut_trigger(text));
+    }
+
+    // RFC 075 §4.4 / S4 -- the amendment-ordinal citation.
+
+    #[test]
+    fn amendment_citation_claims_reads_the_forward_form_singular_and_plural() {
+        let text = "Recorded in RFC 069 Amendment 3, and kept in RFC 069's Amendments 1 and 2.";
+        assert_eq!(
+            amendment_citation_claims(text),
+            vec![(69, BTreeSet::from([3])), (69, BTreeSet::from([1, 2])),]
+        );
+    }
+
+    #[test]
+    fn amendment_citation_claims_skips_self_referential_headings() {
+        assert_eq!(
+            amendment_citation_claims("## 0.3 Amendment 3 -- RFC 069 is not named here"),
+            Vec::new()
+        );
+    }
+
+    #[test]
+    fn amendment_citation_claims_does_not_attribute_across_a_clause_boundary() {
+        // RFC 047's real Status line: "Amendment 3" is its own, not RFC
+        // 000's, and the sentence boundary is what tells them apart.
+        let text = "under RFC 000's in-place-amendment rule. Amendment 3 authorized a new \
+                     obligation, implemented by RFC 071 S1; Amendments 1, 2 and 4 are \
+                     corrections.";
+        assert_eq!(amendment_citation_claims(text), Vec::new());
+    }
+
+    #[test]
+    fn amendment_citation_claims_ignores_the_reversed_phrasing_as_a_stated_limit() {
+        let text = "Amendment 3 of RFC 069 records it.";
+        assert_eq!(amendment_citation_claims(text), Vec::new());
+    }
+
+    fn repo_root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("xtask's manifest dir has a parent")
+            .to_path_buf()
+    }
+
+    #[test]
+    fn rfc_amendment_ordinals_reads_the_real_rfc_070_file() {
+        let root = repo_root();
+        let files = rfc_files_by_number(&root);
+        let ordinals =
+            rfc_amendment_ordinals(70, &files, &root).expect("RFC 070 must resolve to a real file");
+        assert_eq!(ordinals, BTreeSet::from([1, 2, 3]));
+        assert_eq!(rfc_amendment_ordinals(999, &files, &root), None);
+    }
+
+    #[test]
+    fn amendment_citation_findings_fires_only_on_the_wrong_ordinal() {
+        let root = repo_root();
+        let correct =
+            amendment_citation_findings_under("test.md", "See RFC 070 Amendment 3.", &root);
+        assert_eq!(correct, Vec::<String>::new(), "{correct:?}");
+
+        let wrong = amendment_citation_findings_under("test.md", "See RFC 070 Amendment 4.", &root);
+        assert_eq!(wrong.len(), 1, "{wrong:?}");
+        assert!(wrong[0].contains("RFC 070 Amendment 4"), "{wrong:?}");
+
+        let no_such_rfc =
+            amendment_citation_findings_under("test.md", "See RFC 999 Amendment 1.", &root);
+        assert_eq!(no_such_rfc.len(), 1, "{no_such_rfc:?}");
+        assert!(
+            no_such_rfc[0].contains("no RFC 999 file exists"),
+            "{no_such_rfc:?}"
+        );
+    }
+
+    // RFC 075 §4.6 / S5 -- the index row's table.
+
+    #[test]
+    fn readme_index_sections_orders_the_four_real_tables_correctly() {
+        let readme = fs::read_to_string(repo_root().join("rfcs/README.md"))
+            .expect("rfcs/README.md must exist");
+        let sections = readme_index_sections(&readme);
+        assert_eq!(
+            sections
+                .iter()
+                .map(|&(folder, _, _)| folder)
+                .collect::<Vec<_>>(),
+            vec!["proposed", "accepted", "done", "archive"]
+        );
+        for window in sections.windows(2) {
+            assert!(window[0].2 <= window[1].1, "{sections:?}");
+        }
+    }
+
+    #[test]
+    fn readme_index_table_findings_fires_when_a_real_rfcs_link_sits_in_the_wrong_table() {
+        // RFC 070's real file lives under `accepted/`; this reproduces RFC
+        // 075's own acceptance-time defect (S5's named first mutation) by
+        // placing its link in the done table instead, via a synthetic
+        // README rather than touching the real one.
+        let readme = "\
+# Loeres RFC Index
+
+## Proposed RFCs
+
+## Accepted RFCs
+
+## Done RFCs
+
+(accepted/070-where-a-binary-digest-lives-and-what-asserts-it.md)
+
+## Archived RFCs
+";
+        let findings = readme_index_table_findings_under(readme, &repo_root());
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(
+            findings[0].contains("RFC 070") && findings[0].contains("done table"),
+            "{findings:?}"
+        );
+    }
+
+    #[test]
+    fn readme_index_table_findings_is_silent_when_every_real_link_sits_in_its_own_table() {
+        let readme = "\
+# Loeres RFC Index
+
+## Proposed RFCs
+
+## Accepted RFCs
+
+(accepted/070-where-a-binary-digest-lives-and-what-asserts-it.md)
+
+## Done RFCs
+
+## Archived RFCs
+";
+        assert_eq!(
+            readme_index_table_findings_under(readme, &repo_root()),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn readme_index_table_findings_is_silent_on_the_real_tree() {
+        let root = repo_root();
+        let readme =
+            fs::read_to_string(root.join("rfcs/README.md")).expect("rfcs/README.md must exist");
+        assert_eq!(
+            readme_index_table_findings_under(&readme, &root),
+            Vec::<String>::new()
+        );
+    }
+
+    // Shared helper.
+
+    #[test]
+    fn safe_prefix_len_never_lands_mid_character() {
+        let text = "a—b—c"; // `—` is three UTF-8 bytes.
+        for candidate in 0..=text.len() {
+            let len = safe_prefix_len(text, candidate);
+            assert!(text.is_char_boundary(len), "{candidate} -> {len}");
+            assert!(len <= candidate, "{candidate} -> {len}");
+        }
+        assert_eq!(safe_prefix_len("short", 100), 5);
     }
 }

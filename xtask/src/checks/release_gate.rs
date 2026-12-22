@@ -266,6 +266,8 @@ fn run_developer_named(name: &str) -> bool {
 fn release_preflight(mode: &ReleaseMode) -> Result<Candidate, String> {
     let version = workspace_version().map_err(|error| format!("VERSION: {error}"))?;
     require_single_changelog_heading(&version).map_err(|error| format!("CHANGELOG: {error}"))?;
+    require_crates_changed_since_previous_tag(&version)
+        .map_err(|error| format!("VERSION EVENT: {error}"))?;
     let reference = match mode {
         ReleaseMode::Normal => validate_ci_tag(&version),
         ReleaseMode::IntendedTag(tag) => validate_intended_tag(tag, &version),
@@ -297,6 +299,81 @@ fn release_preflight(mode: &ReleaseMode) -> Result<Candidate, String> {
         reference,
         entries,
     })
+}
+
+/// Git's own hash for the empty tree -- a constant of the object format,
+/// not this repository's. Diffing against it is `crates/`'s full content
+/// at `HEAD`, which `require_crates_changed_since_previous_tag` uses as
+/// the first tag's predecessor (RFC 075 handoff S1's named edge case): a
+/// first release has nothing to compare against, and treating that as a
+/// silent pass (`None` skipping the diff) would let the one case with no
+/// history at all escape the check it exists to run. Diffing the empty
+/// tree instead keeps the predicate uniform and asks the same question it
+/// always asks: is `crates/` empty right now, relative to its baseline.
+const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+/// RFC 075 §4.1 / S1's environment hazard, re-verified rather than
+/// re-derived: `git tag --list` succeeding with nothing means *this
+/// checkout* has no tags, not that no version was ever tagged -- a
+/// shallow `actions/checkout` produces exactly this, and
+/// `doc_currency::changelog_version_links_need_a_full_checkout` already
+/// exists for the identical failure in a different gate (`ci-tag-
+/// availability-repair`, R2). This repository has 66 tags measured at
+/// RFC 075's own drafting, so an empty listing here is the hazard, not a
+/// tagless history.
+fn release_gate_needs_a_full_checkout(tags: &str) -> Option<String> {
+    if tags.trim().is_empty() {
+        Some(
+            "`git tag --list` returned no tags in this checkout, which is not the same as no \
+             version ever having been tagged -- add `fetch-depth: 0` to `actions/checkout`, as \
+             `release.yml`'s own checkout already does"
+                .to_owned(),
+        )
+    } else {
+        None
+    }
+}
+
+/// The newest tag, by `parse_stable_version`'s ordering, strictly below
+/// `target` -- never equal, so a candidate's own tag (already pushed, in
+/// the CI tag-triggered path) is never mistaken for its own predecessor.
+/// Pure and unit-tested directly; `require_crates_changed_since_previous_tag`
+/// is the only caller that gives it a real `git tag --list` listing.
+fn newest_tag_below(tags: &str, target: (u64, u64, u64)) -> Option<String> {
+    tags.lines()
+        .filter_map(|line| {
+            let tag = line.trim();
+            parse_stable_version(tag)
+                .ok()
+                .map(|triple| (triple, tag.to_owned()))
+        })
+        .filter(|(triple, _)| *triple < target)
+        .max()
+        .map(|(_, tag)| tag)
+}
+
+/// RFC 075 §4.1, the centerpiece: a candidate tag is refused if `crates/`
+/// is byte-for-byte unchanged since its predecessor -- the mechanism
+/// behind T1 (`post-0.32.2-scope/scope-and-decision-points.md` Amendment
+/// 1: the crate version moves only when `crates/` moves). **No
+/// override**: under §9's absolute decision an escape hatch would exist
+/// only to permit the thing this RFC removes.
+fn require_crates_changed_since_previous_tag(version: &str) -> Result<(), String> {
+    let target = parse_stable_version(version)?;
+    let tags = git_output(&["tag", "--list"])?;
+    if let Some(reason) = release_gate_needs_a_full_checkout(&tags) {
+        return Err(reason);
+    }
+    let previous = newest_tag_below(&tags, target).unwrap_or_else(|| EMPTY_TREE.to_owned());
+    let range = format!("{previous}..HEAD");
+    let diff = git_output(&["diff", "--name-only", &range, "--", "crates/"])?;
+    if diff.trim().is_empty() {
+        return Err(format!(
+            "`crates/` is unchanged between `{previous}` and `HEAD`, so `{version}` would be a \
+             version event over nothing (RFC 075 §4.1 -- no override)"
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -722,10 +799,12 @@ impl GateKind {
 #[cfg(test)]
 mod tests {
     use super::{
-        ReleaseMode, changelog_heading_date_field, classify_local_tag_status,
-        is_calendar_date_shaped, is_changelog_heading_line, mdbook_dest_dir, parse_release_mode,
-        parse_stable_version, parse_tracked_manifest, validate_archive_path,
-        validate_intended_binding, validate_remote_push_urls, validate_remote_tag_listing,
+        EMPTY_TREE, ReleaseMode, changelog_heading_date_field, classify_local_tag_status,
+        git_output, is_calendar_date_shaped, is_changelog_heading_line, mdbook_dest_dir,
+        newest_tag_below, parse_release_mode, parse_stable_version, parse_tracked_manifest,
+        release_gate_needs_a_full_checkout, require_crates_changed_since_previous_tag,
+        validate_archive_path, validate_intended_binding, validate_remote_push_urls,
+        validate_remote_tag_listing,
     };
 
     /// The source of one file, up to (not including) its own `#[cfg(test)]`
@@ -768,6 +847,79 @@ mod tests {
             "workflow_files_are_required_inputs must be called from exactly two non-test \
              sites (check's path and release-gate's path), found {call_sites}"
         );
+    }
+
+    #[test]
+    fn newest_tag_below_skips_malformed_tags_and_everything_not_strictly_lower() {
+        let tags = "v0.1.0\nrelease\n0.30.2\n0.32.1\n0.32.2\n0.33.0\n";
+        assert_eq!(
+            newest_tag_below(tags, (0, 33, 0)),
+            Some("0.32.2".to_owned())
+        );
+    }
+
+    #[test]
+    fn newest_tag_below_never_returns_the_target_itself() {
+        let tags = "0.32.2\n0.33.0\n";
+        assert_eq!(
+            newest_tag_below(tags, (0, 33, 0)),
+            Some("0.32.2".to_owned())
+        );
+        assert_eq!(newest_tag_below(tags, (0, 32, 2)), None);
+    }
+
+    #[test]
+    fn newest_tag_below_is_none_for_the_first_tag_in_the_repository() {
+        // RFC 075 handoff S1's named edge case: no tag precedes the very
+        // first one. `require_crates_changed_since_previous_tag` falls
+        // back to `EMPTY_TREE` rather than skip the diff on `None`.
+        assert_eq!(newest_tag_below("0.1.0\n", (0, 1, 0)), None);
+    }
+
+    #[test]
+    fn empty_tree_is_gits_well_known_hash_not_a_placeholder() {
+        assert_eq!(EMPTY_TREE.len(), 40);
+        assert!(EMPTY_TREE.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn release_gate_needs_a_full_checkout_fires_only_on_an_empty_listing() {
+        assert!(release_gate_needs_a_full_checkout("").is_some());
+        assert!(release_gate_needs_a_full_checkout("   \n").is_some());
+        assert!(release_gate_needs_a_full_checkout("0.32.2\n").is_none());
+    }
+
+    /// RFC 075 handoff S7 item 3, against the real repository rather than
+    /// a synthetic one -- and derived dynamically, not pinned to today's
+    /// state, which this cycle's own work happens to leave `crates/`
+    /// unchanged since `0.32.2` (exactly the §8.1 case: §4.1 does not
+    /// govern the cut that ships it). A hardcoded "refuses" expectation
+    /// would start failing the moment any future commit touches
+    /// `crates/`; this instead recomputes the same fact by calling `git`
+    /// directly and asserts the real function agrees with that
+    /// independently-derived ground truth, whichever way it falls.
+    #[test]
+    fn require_crates_changed_since_previous_tag_agrees_with_a_real_git_diff_against_head() {
+        let version = "0.99999.0"; // above every real tag.
+        let tags = git_output(&["tag", "--list"]).expect("git tag --list");
+        let newest = newest_tag_below(&tags, parse_stable_version(version).unwrap())
+            .expect("this repository has at least one real tag below 0.99999.0");
+        let range = format!("{newest}..HEAD");
+        let diff = git_output(&["diff", "--name-only", &range, "--", "crates/"])
+            .expect("git diff against the real newest tag");
+        let result = require_crates_changed_since_previous_tag(version);
+        if diff.trim().is_empty() {
+            assert!(
+                result.is_err(),
+                "crates/ is unchanged against {newest}, so the real function must refuse"
+            );
+        } else {
+            assert!(
+                result.is_ok(),
+                "crates/ changed against {newest} ({diff:?}), so the real function must accept: \
+                 {result:?}"
+            );
+        }
     }
 
     #[test]

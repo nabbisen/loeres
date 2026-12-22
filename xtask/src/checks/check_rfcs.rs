@@ -258,7 +258,7 @@ fn unaccounted_amendments(src: &str) -> Vec<String> {
 /// (hyphen or en dash, inclusive), and comma- or `and`-separated lists such as
 /// `Amendments 1, 2 and 4`. Scanning is over the whole line, so the clause may
 /// sit anywhere after the version.
-fn amendments_named_in_status(status: &str) -> BTreeSet<u32> {
+pub(crate) fn amendments_named_in_status(status: &str) -> BTreeSet<u32> {
     let mut named = BTreeSet::new();
     let mut rest = status;
     while let Some(at) = rest.find("Amendment") {
@@ -271,7 +271,7 @@ fn amendments_named_in_status(status: &str) -> BTreeSet<u32> {
 
 /// Read a run of numbers, ranges, and separators, stopping at the first token
 /// that is neither. `1-3, 4 and 6` yields `{1, 2, 3, 4, 6}`.
-fn collect_ordinal_list(text: &str, out: &mut BTreeSet<u32>) {
+pub(crate) fn collect_ordinal_list(text: &str, out: &mut BTreeSet<u32>) {
     let mut rest = text.trim_start();
     loop {
         let (first, tail) = match leading_u32(rest) {
@@ -313,7 +313,7 @@ fn collect_ordinal_list(text: &str, out: &mut BTreeSet<u32>) {
     }
 }
 
-fn leading_u32(text: &str) -> Option<(u32, &str)> {
+pub(crate) fn leading_u32(text: &str) -> Option<(u32, &str)> {
     let digits = text
         .chars()
         .take_while(char::is_ascii_digit)
@@ -328,7 +328,7 @@ fn leading_u32(text: &str) -> Option<(u32, &str)> {
 }
 
 /// The `N` of an `Amendment N` heading.
-fn amendment_ordinal(heading: &str) -> Option<u32> {
+pub(crate) fn amendment_ordinal(heading: &str) -> Option<u32> {
     let at = heading.find("Amendment")?;
     leading_u32(heading[at + "Amendment".len()..].trim_start()).map(|(ordinal, _)| ordinal)
 }
@@ -340,7 +340,7 @@ fn amendment_ordinal(heading: &str) -> Option<u32> {
 /// the section number is optional because RFCs in this repository write a first
 /// amendment as `## 0. Amendment 1` and later ones as `## 0.K Amendment M` —
 /// requiring the digits would have let every first amendment escape entirely.
-fn amendment_headings(src: &str) -> Vec<String> {
+pub(crate) fn amendment_headings(src: &str) -> Vec<String> {
     src.lines()
         .map(str::trim_end)
         .filter(|line| is_amendment_heading(line))
@@ -348,7 +348,7 @@ fn amendment_headings(src: &str) -> Vec<String> {
         .collect()
 }
 
-fn is_amendment_heading(line: &str) -> bool {
+pub(crate) fn is_amendment_heading(line: &str) -> bool {
     let rest = line.trim_start_matches('#');
     if rest.len() == line.len() {
         return false;

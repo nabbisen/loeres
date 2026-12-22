@@ -372,6 +372,16 @@ Semantic Versioning 2.0.0: **major** for incompatible API changes, **minor** for
 functionality added in a backward-compatible way, **patch** for backward-compatible
 fixes. Semver §4 also says `0.y.z` is initial development, where anything may change.
 
+**Quoted verbatim rather than paraphrased** (RFC 075 §4.5), because an architect
+answered what a patch version means from memory three times and was wrong each time,
+and the third answer then overstated the correction as a rule this project had broken.
+Semver §6: *"Patch version Z (x.y.Z | x > 0) MUST be incremented if only backward
+compatible bug fixes are introduced. A bug fix is defined as an internal change that
+fixes incorrect behavior."* Semver §4: *"Major version zero (0.y.z) is for initial
+development. Anything MAY change at any time."* **This project is `0.y.z`, so `x = 0`
+and §6's `MUST` does not apply to it** — a change under `crates/` that fixes nothing
+is not a rule violation, it is a question of what the number should communicate.
+
 Cargo treats `0.x` differently from `1.x`: `^0.22.3` resolves to `>=0.22.3, <0.23.0`,
 so while this project is pre-`1.0` the **minor** is the compatibility unit. One
 consequence follows, and one does **not**.
