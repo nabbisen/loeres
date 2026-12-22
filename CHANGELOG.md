@@ -14,7 +14,7 @@ one: it names a version that was never tagged or published, and the line says so
 
 ## [0.32.2] — 2026-12-22 — The claims this repository made about itself
 
-**Release status:** unreleased
+**Release status:** released (tagged 2026-12-22, distributed 2026-12-22); not published to crates.io
 
 **No crate source changed in this version.** `crates/` is unchanged from `0.32.1`, every line of
 it. Nothing a user can call, type or link against is different, and no bug in the library or the
@@ -4811,6 +4811,7 @@ workflow once the remaining design rounds land.
   terminology, no milestone-style RFC numbering, and no folder-scheme drift
   outside RFC 014's explanatory prose.
 
+[0.32.2]: https://github.com/nabbisen/loeres/releases/tag/0.32.2
 [0.32.1]: https://github.com/nabbisen/loeres/releases/tag/0.32.1
 [0.32.0]: https://github.com/nabbisen/loeres/releases/tag/0.32.0
 [0.31.1]: https://github.com/nabbisen/loeres/releases/tag/0.31.1

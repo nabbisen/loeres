@@ -14,8 +14,8 @@ contributors edit those documents directly; readers can browse them here.
 This is the one home for release currency. The README links here (RFC 035 §3.3).
 
 > **Release currency metadata.**
-> This tree: **0.32.2**.
-> Last reconciled repository release: **0.32.1**.
+> This tree: **0.32.3**.
+> Last reconciled repository release: **0.32.2**.
 > Implemented scope: **RFCs 001-046, 048-068, 071-072, 074**.
 >
 
@@ -57,6 +57,7 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 | `0.31.1` | 2026-12-19 | 001-046, 048-068, 071-072 |
 | `0.32.0` | 2026-12-20 | 001-046, 048-068, 071-072 |
 | `0.32.1` | 2026-12-21 | 001-046, 048-068, 071-072 |
+| `0.32.2` | 2026-12-22 | 001-046, 048-068, 071-072, 074 |
 
 **What a version number meant before 2026-12-19.** Releases in the table above dated before
 that day were numbered under a narrower test, one that asked only whether a change added public

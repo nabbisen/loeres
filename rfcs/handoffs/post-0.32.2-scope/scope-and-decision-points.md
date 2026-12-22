@@ -1,0 +1,133 @@
+# Scope and decision points — post-`0.32.2`
+
+**Architect, 2026-12-22.** Derived at `01c09eb`, the `0.32.2` cut commit. **Every closure check in
+§1 was re-run at this tree, and every figure in §3 and §4 was measured.** Written because the
+owner asked for `0.33` to be scoped against the project's fundamental philosophy; §5 is that test.
+
+## 0. Where this cycle starts
+
+`0.32.2` is **tagged and distributed, and deliberately not published to crates.io** — the owner's
+decision, taken on the measurement that `crates/` is unchanged from `0.32.1` line for line. The
+tree now declares `0.32.3`. Maintenance was authorized as this project's direction after `0.32.1`
+and nothing since has changed it; §4 re-derives that rather than carrying it.
+
+## 1. The deferral register — all 14 rows re-read
+
+**Each row's own closure check, re-run at `01c09eb`. No trigger fired.** Rule 5's escalation clock
+therefore resets for all 14; rule 4's `Confirmed` cells become ``post-`0.32.2` `` in the
+post-release commit.
+
+| row | what its own closure check says | re-run result |
+|---|---|---|
+| **D1** | `event:` a packager or consumer asks for a prebuilt artifact | **not fired.** Zero issues ever opened; discussions are disabled, so no channel carries such a request |
+| **D2** | `event:` an auditor asks to run this project's gates against a published artifact | **not fired**, same measurement |
+| **D3** | `condition:` a fixture group is added outside `conformance/smoke/` | **not fired, and measured rather than assumed.** `conformance/adversarial` (31 fixtures) and `conformance/extended` (6) were both created **2026-07-03**, long before the row was set 2026-12-14, so neither is an addition under it; `smoke` still holds **28** |
+| **D5** | `grep -o 'loeres::[A-Za-z]*' docs/src/cli.md \| wc -l` returns `4` | **4** |
+| **D6** | the `DOOR_EXIT_TRAITS` members still number four | **4** |
+| **D7** | `cargo xtask published-metadata` real exit `0` | **real exit 0** |
+| **D8** | `device-size-reference` has no `#[test]` | **0** |
+| **D9** | the `-v<version>` suffix is still generated unconditionally | **1** |
+| **D10** | `EVIDENCE.md`'s publication line is still a fixed string | **1** |
+| **D12** | `CHANGELOG.md`'s long prose lines number 19 | **19**, longest **129** — re-measured after this cycle added a disclosure paragraph and a gate bullet, both wrapped to keep it |
+| **D13** | `cargo xtask check` reports exactly `2` citation-shaped near-misses | **2** |
+| **D14** | `event:` this project yanks a published version | **not fired.** The sparse index reports `yanked=false` for `loeres` and `loeres-cli`, the first and last of `PUBLISHED_CRATES` |
+| **D15** | `condition:` `doc-build` fails, or a slice edits `xtask/src/checks/doc_build.rs` | **not fired.** **0** commits have touched that file since the row was set |
+| **D16** | `event:` a consumer asks for machine-readable output, naming what they parse today | **not fired**, same measurement as D1 |
+
+## 2. What `0.32.2` contained
+
+Five corrections and one register retirement, **and no crate source change at all**. The entry says
+so in its own paragraph rather than leaving a reader to infer it. This is the project's second
+release with zero `crates/` changes and the second not published; `0.30.2` was the first, and the
+false claim that it *had* been published is corrected in `rfcs/handoffs/release-0.32.2/cut-plan.md`
+§0.4.
+
+## 3. Three claims no gate holds, all three exposed by this cycle
+
+Each is a claim a document already makes, with no check comparing it against the thing it describes.
+**None is a correctness defect in the library or the binary.**
+
+**3.1 — An RFC index row's prose is unchecked against the RFC it describes.** `rfcs/README.md`'s
+row for RFC 074 stated that RFC 070's citations were re-anchored *"by an Amendment 4"*. RFC 070
+carries two amendments, so the re-anchor is **Amendment 3**. The error was the architect's, was
+corrected in the RFC's body and in its Design-approval paragraph during implementation, **and
+survived in the index until it was read by eye.** `check-rfcs` cross-checks a row's link and
+lifecycle; it reads no prose. **Reach: a reader browsing the RFC index.**
+
+**3.2 — The publication date is ungated in both documents that state it.** Carried from
+`0.32.1`'s cut plan §7.1 and still true. `release_table_crates_io_paragraph` asserts the version
+and the RFC list and **reads the date not at all** — confirmed by reading the function. One wrong
+instance has already reached an apex document: `0.32.0`'s publication date was stated as
+2026-12-19 for an event 88 seconds after a distribution recorded as 2026-12-20. **Reach: a reader
+of the release table.**
+
+**3.3 — The RFC index's table placement is unchecked.** Measured this cycle: a row whose link
+reads `done/…` and whose status cell reads `Implemented`, left in the **accepted** table, passes
+`check-rfcs` and `doc-currency` both at real exit `0`. The `0.32.2` cut depended on a convention
+no mechanism holds. **Reach: a reader scanning the index for what is implemented.** Nothing has
+been shipped wrong by it yet.
+
+## 4. Is there a `0.33.0`?
+
+**No — re-derived, not carried from last cycle.** A minor version requires something a user can
+observe that was not there before. The two candidates that would qualify are both held by an
+unfired event: **`D16`** (RFC 073 §4's machine-readable door report, permanent public surface on a
+door `0.29.0` deliberately narrowed) and **`D1`** (RFC 047 Phase V's distribution channel). §1
+measured both unfired.
+
+Everything in §3 is **patch-shaped**: no public API, no printed output, no exit status changes.
+`property F` is empty for this cycle so far. **The next version is `0.32.3`, which the tree already
+declares**, unless `D1`'s or `D16`'s event fires mid-cycle — in which case the heading is renamed
+at the cut, as `0.32.2`'s own plan recorded.
+
+## 5. The philosophy test
+
+**P5 — users are not confused or misled, ranked by reach.** 3.1 and 3.2 both put a false statement
+in front of a reader; 3.3 has put nothing wrong in front of anyone yet. That ordering is the whole
+of the priority question, and it says 3.1 and 3.2 are worth a mechanism and 3.3 is worth one only
+because it is nearly free to add beside 3.1.
+
+**P1 — remove rather than suppress.** A gate is not a disclaimer, so none of these is answered by
+documenting the gap. But **three new gates for three claims would be gate-proliferation**, which is
+the suppression failure wearing a mechanism's clothes. RFC 074's precedent is the answer: its check
+lives **inside `doc-currency`**, so the gate count stayed at 21 and no public surface moved. All
+three of §3 belong in the same place.
+
+**P4 — the right mechanism, not the one that passes.** This is where 3.1 must be scoped honestly.
+**A gate cannot check prose against prose.** What is checkable is narrower and worth stating before
+any work begins: an ordinal claim of the form *"Amendment N"* about an RFC, which can be compared
+against that RFC's own amendment headings and Status line. A row's summary of an RFC's argument
+cannot be checked and must not be claimed to be. **An RFC that promises more than that would be
+promising what it cannot deliver** — the defect RFC 074 §5 exists to state rather than hide.
+
+**P2, P3 — safe, secure, robust.** Nothing at stake in any of the three. No input is parsed, no
+surface is added, no behaviour changes.
+
+**Deferral is not the conservative choice.** Each of §3's three either gets a mechanism this cycle
+or a register row with a named trigger. Carrying one silently is the outcome this test exists to
+refuse.
+
+## 6. The recommendation
+
+**One RFC, covering all three, implemented inside `doc-currency`.** The three are the same defect
+in three places — a document stating a fact about a release or an RFC with nothing comparing it
+against the source of truth — and splitting them across RFCs would cost three design cycles for one
+mechanism. Scope it to what is checkable, per §5's P4 test: amendment ordinals, not prose; the
+index row's table against its own link; the publication date against the entry that records it.
+
+**Cost:** one design cycle and one implementation slice in a cycle whose direction is maintenance,
+on defects that have cost two wrong statements in front of readers and no incorrect behaviour.
+**Cost of not doing it:** 3.2 is now two cycles old with one instance already shipped, and 3.1
+proved this cycle that review by eye is what catches these — which is exactly the standard RFC 074
+was written to replace.
+
+## 7. Decision points for the owner
+
+1. **Does §6's RFC proceed this cycle?** **Cost of yes:** a design-first RFC and a slice, for
+   bookkeeping gates rather than anything a user calls. **Cost of no:** §3's three stay held by
+   review alone, and the register gains three rows whose trigger would have to be stated — because
+   §5 refuses to carry them silently. **Recommended: yes**, scoped as §6 states.
+2. **Is maintenance still this project's direction?** §4 measures no `0.33.0` for the second cycle
+   running. **Cost of continuing:** feature work still has no home and candidates keep arriving as
+   repair items. **Cost of changing:** a destination beyond RFC 047's would have to be stated
+   first, and this project does not pick work to fill a version-shaped hole.
