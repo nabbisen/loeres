@@ -12,16 +12,16 @@ two are independent: a release can be distributed and not published. Release-sta
 from `0.20.2` onward say which of the two hold. One earlier entry, `0.10.2`, also carries
 one: it names a version that was never tagged or published, and the line says so.
 
-## [0.32.2] — unreleased
+## [0.32.2] — 2026-12-22 — The claims this repository made about itself
 
 **Release status:** unreleased
 
 **No crate source changed in this version.** `crates/` is unchanged from `0.32.1`, every line of
 it. Nothing a user can call, type or link against is different, and no bug in the library or the
 binary is fixed here. Everything below is a correction to what this repository states about
-itself, or to a check that holds one of those statements — which is why the number is a patch, and
-why the release status line above is the place to read what actually happened to this version
-rather than inferring it from five bullets about documents and gates.
+itself, or to a check that holds one of those statements — which is why the number is a patch.
+Whether this version was published to crates.io at all is recorded by this entry's release status
+line in `CHANGELOG.md`, which the generated release page deliberately does not carry.
 
 - **The release page stops publishing a digest of a file nobody has.** It used to also state the
   SHA-256 of the gate's own compressed archive, which is never attached to the release and

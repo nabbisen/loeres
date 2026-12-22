@@ -1,7 +1,7 @@
 # RFC 074 - The Citation Rule, Asserted Rather Than Reviewed
 
-**Status.** Accepted (design frozen 2026-12-22). Amendment 1 was made while Accepted, under
-RFC 000's in-place-amendment rule.
+**Status.** Implemented (v0.32.2). Design frozen 2026-12-22. Amendment 1 was made while Accepted,
+under RFC 000's in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-22 (*"RFC 074 is accepted."*),
 answering §8 in favour of §7: **the rule is enforced, scoped as §4 states, with the registry rather

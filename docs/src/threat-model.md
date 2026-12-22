@@ -17,7 +17,7 @@ conflict rule.
 > **Release currency metadata.**
 > This tree: **0.32.2**.
 > Last reconciled repository release: **0.32.1**.
-> Implemented scope: **RFCs 001-046, 048-068, 071-072**.
+> Implemented scope: **RFCs 001-046, 048-068, 071-072, 074**.
 >
 
 ## Trust boundaries
