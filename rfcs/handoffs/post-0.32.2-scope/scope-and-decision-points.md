@@ -18,8 +18,24 @@ one repeated it. Scheduling is the architect's role.
 `0.32.2` fixed nothing in any crate — `crates/` is unchanged from `0.32.1` line for line — so the
 patch position moved with nothing for it to describe. **The architect proposed that number**, and
 when the owner asked what a patch version means, answered that a documentation-only change is a
-patch. **That answer was wrong.** Semver versions a package's public API; a change that touches no
-package is not a patch, a minor or a major. It is not a version event at all.
+patch.
+
+**Read against the specification itself rather than from memory**, which is what the owner
+required. Semantic Versioning 2.0.0 §6 reads *"Patch version Z (x.y.Z | **x > 0**) MUST be
+incremented if only backward compatible bug fixes are introduced. A bug fix is defined as an
+internal change that fixes incorrect behavior."* §4 reads *"Major version zero (0.y.z) is for
+initial development. Anything MAY change at any time."* **This project is `0.32.x`, so `x = 0` and
+§6's `MUST` does not apply to it. No rule was broken, and an earlier draft of this amendment
+claiming otherwise was wrong.**
+
+**The defect is what the number communicates, not a rule it breaks.** §1 requires that software
+using this scheme *"MUST declare a public API"*, and every position is defined against that API —
+a bug fix is *"an internal change that fixes incorrect behavior"*. `0.32.2` changed no behaviour,
+incorrect or otherwise. **Nothing in the specification obliges a release to carry a version bump
+at all**, so numbering a repository-only state is a choice this project made, not a requirement it
+met. The architect's answer was wrong in substance — a documentation-only change is not what any
+position describes — while being defensible as a rule, and presenting it as a rule violation would
+have been a second error on top of the first.
 
 **The disclosure paragraph was the wrong remedy, by this project's own philosophy.** Writing *"no
 crate source changed in this version"* into the entry does not make a version number asserting a

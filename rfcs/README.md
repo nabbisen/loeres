@@ -19,7 +19,9 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-None currently.
+| RFC | Title | Status | Summary |
+|---:|---|---|---|
+| [075](proposed/075-what-a-version-number-says-and-what-holds-us-to-it.md) | What A Version Number Says, And What Holds This Project To It | Proposed | `0.32.2` spent a patch number on a release that changed no crate source, and the architect defended it as a patch when asked what a patch version means. §2 quotes Semantic Versioning 2.0.0 rather than paraphrasing it and finds that **§6's `MUST` is scoped `x > 0`, so no rule was broken** — the defect is what the number communicates, since a bug fix is defined as an internal change fixing incorrect behavior and nothing behaved differently. §3 measures the cost: **66** tags, **48** published versions of `loeres`, **18** tags no published crate carries. §4 names five failures this cycle produced and gives four of them mechanisms inside existing gates — a `release-gate` refusal of a candidate whose `crates/` diff is empty (tested retrospectively: it allows the last four releases and refuses exactly `0.32.2`), a publication claim checked against the clause `is_published` reads, a cut trigger required while an unreleased entry exists, and an amendment ordinal compared against the RFC's own headings. §4.5 is stated as the weak member: no gate can require that a person read a specification, so the clauses are quoted where the reasoning happens. §5 states what none of it catches, including prose and the architect's judgement. §8 decides what is the architect's -- §4.1 does not ship in the release it governs, and §4.5 stays - leaving §9 with the one question that is the owner's: whether the refusal is absolute, or a repository state deserves an identifier of its own. **Measured consequence:** a reader can open `0.32.2`'s release page and `cargo add loeres@0.32.2` fails, while `0.32.1` resolves. |
 
 ## Accepted RFCs
 
