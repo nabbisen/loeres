@@ -12,6 +12,40 @@ two are independent: a release can be distributed and not published. Release-sta
 from `0.20.2` onward say which of the two hold. One earlier entry, `0.10.2`, also carries
 one: it names a version that was never tagged or published, and the line says so.
 
+## [0.33.0] — unreleased
+
+**Release status:** unreleased
+
+**This version adds checks that refuse what this repository used to accept.** Every item below
+makes a gate reject a state that passed before it, which is why the number is a minor rather than
+a patch: nothing here fixes a bug, and nothing here changes what the library or the binary does.
+The immediate cause was `0.32.2`, a version that spent a number on a release in which no line
+under `crates/` changed, and which a reader can still open today while `cargo add loeres@0.32.2`
+fails.
+
+- **A release that changes no crate source is refused, with no override.** `release-gate` now
+  compares the candidate's `crates/` tree against the newest tag below it and refuses an empty
+  diff. Tested against this repository's own history: `0.31.0`, `0.31.1`, `0.32.0` and `0.32.1`
+  are allowed, with 6, 8, 5 and 2 files changed; `0.32.2` and `0.30.2` are refused, with none. The
+  predicate tests paths, not behaviour, so a comment-only change under `crates/` satisfies it — a
+  limit stated in RFC 075 §5 rather than left for a reader to discover.
+- **A tree carrying an unreleased entry must state what triggers its cut.** The condition has to
+  be a condition: a clock word or a calendar date is rejected, as is a sentence that only records
+  the absence of a trigger. Two scope documents in a row had omitted one, the second after a cut
+  plan had named the hole in writing.
+- **An `Amendment N` claim about another RFC is checked against that RFC's own headings.** A
+  handoff claimed a fourth amendment to an RFC carrying two, and the wrong figure reached the RFC
+  index and an accepted RFC's approval paragraph before a person caught it. The check reads
+  ordinals only; it cannot compare a summary against the argument it summarizes.
+- **An index row must sit in the table its own link names.** This defect occurred while RFC 075
+  was being accepted: its row moved out of the proposed table into the done table rather than the
+  accepted one, and every gate passed at exit 0.
+- **Semantic Versioning's own patch and initial-development clauses are quoted verbatim in
+  `docs/src/development.md`, scoping included.** §6's `MUST` applies to `x > 0`; this project is
+  `0.y.z`, so it was never binding here. That question was answered from memory three times and
+  wrong each time, and the first correction then overstated it as a rule violation. The quotation
+  exists so the next reader meets the scoping instead of recalling it.
+
 ## [0.32.2] — 2026-12-22 — The claims this repository made about itself
 
 **Release status:** released (tagged 2026-12-22, distributed 2026-12-22); not published to crates.io
