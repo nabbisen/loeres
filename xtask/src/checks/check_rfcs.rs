@@ -252,6 +252,13 @@ fn unaccounted_amendments(src: &str) -> Vec<String> {
     findings
 }
 
+// The six functions below are `pub(crate)` for one reason: `doc_currency.rs`'s
+// RFC 075 §4.4 amendment-ordinal-citation check reuses them rather than
+// parsing amendments a second way. That makes this module's self-consistency
+// check (an RFC's own Status line against its own amendment headings) and
+// `doc-currency`'s cross-document citation check share one parser — tightening
+// the parsing here silently changes a `doc-currency` finding too.
+
 /// Amendment ordinals a Status line accounts for.
 ///
 /// Accepts the natural phrasings a human writes: `Amendment 2`, `Amendments 1-3`
