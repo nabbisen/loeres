@@ -31,8 +31,8 @@ mod tests;
 #[cfg(feature = "owned-arrays")]
 mod owned {
     use loeres::{
-        AsCoreReport, ContiguousVectorAccess, DiagnosticSnapshot, FiniteScalar, MetricScalar,
-        SolveReport, SolveStatus, SolverError,
+        AccumulateScalar, AsCoreReport, ContiguousVectorAccess, DiagnosticSnapshot, FiniteScalar,
+        MetricScalar, Narrowed, SolveReport, SolveStatus, SolverError,
     };
     use loeres_backend_static::array::FixedVector;
 
@@ -147,14 +147,22 @@ mod owned {
     /// bound coordinates (B3); with finite `xi`, `gi`, `alpha`, and bounds the
     /// `clamp`-projected result and change are finite, so no result-overflow path
     /// is reachable.
+    ///
+    /// Over a bounded scalar a step past the range is also past the bound on that
+    /// side, so the bound is its exact projection (RFC 077 §4.2). The change is
+    /// a saturating subtraction, which can only overstate it.
     fn project_one<S>(xi: S, gi: S, loi: S, hii: S, alpha: S) -> Result<(S, S), SolverError>
     where
-        S: FiniteScalar + MetricScalar,
+        S: FiniteScalar + MetricScalar + AccumulateScalar,
     {
         if !gi.is_finite() || !loi.is_finite() || !hii.is_finite() {
             return Err(SolverError::NonFiniteInput);
         }
-        let projected = xi.sub(alpha.mul(gi)).clamp(loi, hii);
+        let projected = match S::narrow(S::wide_sub_product(xi.widen(), alpha, gi)) {
+            Narrowed::Within(step) => step.clamp(loi, hii),
+            Narrowed::Above => hii,
+            Narrowed::Below => loi,
+        };
         let change = projected.sub(xi).abs();
         Ok((projected, change))
     }
@@ -175,7 +183,7 @@ mod owned {
         alpha: S,
     ) -> Result<S, SolverError>
     where
-        S: FiniteScalar + MetricScalar,
+        S: FiniteScalar + MetricScalar + AccumulateScalar,
         B: ContiguousVectorAccess<Scalar = S>,
     {
         let n = x.len();
@@ -259,7 +267,7 @@ mod owned {
     ) -> Result<DeviceSolveReport, SolverError>
     where
         P: ProjectedFirstOrderProblem<S, N>,
-        S: FiniteScalar + MetricScalar,
+        S: FiniteScalar + MetricScalar + AccumulateScalar,
     {
         workspace.reset_for_entry();
         config.validate()?;

@@ -1,5 +1,7 @@
 //! Tests for the baseline projected first-order kernel (RFC 006).
 
+mod fixed_point;
+
 use super::{DeviceSolveReport, ProjectedFirstOrderWorkspace, solve_projected_first_order};
 use crate::config::TimingMode;
 use crate::problem::ProjectedFirstOrderProblem;

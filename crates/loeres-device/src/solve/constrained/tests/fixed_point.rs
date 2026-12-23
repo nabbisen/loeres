@@ -1,0 +1,362 @@
+//! RFC 077 §4.2 and §4.3: the constrained kernel over `Q32`.
+//!
+//! One test per refusing row of the §4.2 table. Each uses data that reaches its
+//! own site and no earlier one, so that removing that check is what fails it.
+//! `Q32<24>` ends at `±128`.
+
+use super::super::{
+    ConstrainedProjectedWorkspace, ConstrainedSolveConfig, ConstrainedSolveReport,
+    solve_constrained_projected_first_order,
+};
+use crate::config::TimingMode;
+use loeres::scalar::Q32;
+use loeres::{
+    BaseScalar, BoxBounds, LinearInequalities, QuadraticObjective, SolveStatus, SolverError,
+};
+use loeres_backend_static::array::{FixedMatrix, FixedVector};
+
+struct Program<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: usize> {
+    q: FixedMatrix<Q32<F>, N, N, NN>,
+    c: FixedVector<Q32<F>, N>,
+    lo: FixedVector<Q32<F>, N>,
+    hi: FixedVector<Q32<F>, N>,
+    a: FixedMatrix<Q32<F>, M, N, MN>,
+    b: FixedVector<Q32<F>, M>,
+}
+
+impl<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: usize>
+    QuadraticObjective<Q32<F>> for Program<F, N, M, NN, MN>
+{
+    type Hessian = FixedMatrix<Q32<F>, N, N, NN>;
+    type Linear = FixedVector<Q32<F>, N>;
+    fn hessian(&self) -> &Self::Hessian {
+        &self.q
+    }
+    fn linear_term(&self) -> &Self::Linear {
+        &self.c
+    }
+}
+
+impl<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: usize>
+    BoxBounds<Q32<F>> for Program<F, N, M, NN, MN>
+{
+    type Bound = FixedVector<Q32<F>, N>;
+    fn lower_bounds(&self) -> &Self::Bound {
+        &self.lo
+    }
+    fn upper_bounds(&self) -> &Self::Bound {
+        &self.hi
+    }
+}
+
+impl<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: usize>
+    LinearInequalities<Q32<F>> for Program<F, N, M, NN, MN>
+{
+    type Constraints = FixedMatrix<Q32<F>, M, N, MN>;
+    type Rhs = FixedVector<Q32<F>, M>;
+    fn constraint_matrix(&self) -> &Self::Constraints {
+        &self.a
+    }
+    fn constraint_rhs(&self) -> &Self::Rhs {
+        &self.b
+    }
+}
+
+fn q<const F: u32>(value: f64) -> Q32<F> {
+    Q32::<F>::from_f64(value)
+}
+
+/// The problem, and how to run it.
+#[derive(Clone, Copy)]
+struct Setup<const N: usize, const M: usize, const NN: usize, const MN: usize> {
+    q: [f64; NN],
+    c: [f64; N],
+    lo: f64,
+    hi: f64,
+    a: [f64; MN],
+    b: [f64; M],
+    step: f64,
+    x0: [f64; N],
+    sweeps: u32,
+    iterations: u32,
+}
+
+/// The result, and `x` afterwards.
+fn solve<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: usize>(
+    setup: Setup<N, M, NN, MN>,
+) -> (
+    Result<ConstrainedSolveReport<Q32<F>>, SolverError>,
+    [f64; N],
+) {
+    let problem = Program::<F, N, M, NN, MN> {
+        q: FixedMatrix::from_row_major_array(setup.q.map(q)),
+        c: FixedVector::from_array(setup.c.map(q)),
+        lo: FixedVector::from_array([q(setup.lo); N]),
+        hi: FixedVector::from_array([q(setup.hi); N]),
+        a: FixedMatrix::from_row_major_array(setup.a.map(q)),
+        b: FixedVector::from_array(setup.b.map(q)),
+    };
+    let mut workspace = ConstrainedProjectedWorkspace::<Q32<F>, N, M>::new(
+        FixedVector::from_array([Q32::zero(); N]),
+        FixedVector::from_array([Q32::zero(); N]),
+        FixedVector::from_array([Q32::zero(); N]),
+        FixedVector::from_array([Q32::zero(); M]),
+        FixedVector::from_array([Q32::zero(); M]),
+    );
+    let config = ConstrainedSolveConfig {
+        max_iterations: setup.iterations,
+        tolerance: Q32::from_raw(4),
+        timing_mode: TimingMode::EarlyExitAllowed,
+        projection_max_sweeps: setup.sweeps,
+        projection_tolerance: Q32::from_raw(4),
+    };
+    let mut x = FixedVector::from_array(setup.x0.map(q::<F>));
+    let result = solve_constrained_projected_first_order(
+        &problem,
+        q(setup.step),
+        &mut x,
+        &mut workspace,
+        &config,
+    );
+    let mut after = [0.0; N];
+    for (out, value) in after.iter_mut().zip(x.as_slice()) {
+        *out = value.to_f64();
+    }
+    (result, after)
+}
+
+/// One variable and one row, wide box, no objective: the base the cases change.
+const ONE: Setup<1, 1, 1, 1> = Setup {
+    q: [0.0],
+    c: [0.0],
+    lo: -128.0,
+    hi: 127.0,
+    a: [1.0],
+    b: [127.0],
+    step: 1.0,
+    x0: [0.0],
+    sweeps: 100,
+    iterations: 4,
+};
+
+fn error_of<const N: usize, const M: usize, const NN: usize, const MN: usize>(
+    setup: Setup<N, M, NN, MN>,
+) -> (Option<SolverError>, [f64; N]) {
+    let (result, x) = solve::<24, N, M, NN, MN>(setup);
+    (result.err(), x)
+}
+
+#[test]
+fn an_outer_candidate_that_does_not_fit_is_refused() {
+    let (error, x) = error_of(Setup {
+        c: [-100.0],
+        x0: [100.0],
+        ..ONE
+    });
+    assert_eq!((error, x), (Some(SolverError::Overflow), [100.0]));
+}
+
+#[test]
+fn a_row_norm_that_does_not_fit_is_refused() {
+    let (error, _) = error_of(Setup { a: [12.0], ..ONE });
+    assert_eq!(error, Some(SolverError::Overflow));
+}
+
+/// The candidate would overflow too, so only a refusal at the boundary gives
+/// `NumericalDomain`.
+#[test]
+fn a_row_whose_norm_rounds_to_zero_is_not_called_all_zero() {
+    let beyond = Setup {
+        a: [1e-4],
+        c: [-100.0],
+        x0: [100.0],
+        ..ONE
+    };
+    assert_eq!(error_of(beyond).0, Some(SolverError::NumericalDomain));
+    let all_zero = Setup { a: [0.0], ..beyond };
+    assert_eq!(error_of(all_zero).0, Some(SolverError::InvalidInput));
+}
+
+/// Two variables and one row `7x₀ + 7x₁ ≤ b`; its norm, `98`, fits.
+const TWO: Setup<2, 1, 4, 2> = Setup {
+    q: [0.0; 4],
+    c: [0.0; 2],
+    lo: -128.0,
+    hi: 127.0,
+    a: [7.0, 7.0],
+    b: [0.0],
+    step: 1.0,
+    x0: [0.0; 2],
+    sweeps: 100,
+    iterations: 4,
+};
+
+/// The candidate is `(20, 20)`, with residual `280`. `x` returns to the initial
+/// guess, not the candidate (RFC 077 §4.3).
+#[test]
+fn a_residual_that_does_not_fit_is_refused_and_x_is_restored() {
+    let (error, x) = error_of(Setup {
+        c: [1.0, 1.0],
+        x0: [21.0, 21.0],
+        ..TWO
+    });
+    assert_eq!((error, x), (Some(SolverError::Overflow), [21.0, 21.0]));
+}
+
+/// The same residual the other way, `-280`: the row is satisfied and its
+/// increment is zero, so it is skipped.
+#[test]
+fn a_row_satisfied_past_the_range_is_skipped() {
+    let (result, x) = solve::<24, 2, 1, 4, 2>(Setup {
+        x0: [-20.0, -20.0],
+        ..TWO
+    });
+    let report = result.expect("nothing to project");
+    assert_eq!(report.status(), SolveStatus::Converged);
+    assert_eq!(report.max_constraint_violation(), Q32::zero());
+    assert_eq!(x, [-20.0, -20.0]);
+}
+
+/// Two rows on one variable: `a₁x ≤ b₁`, `a₂x ≤ b₂`.
+const PAIR: Setup<1, 2, 1, 2> = Setup {
+    q: [0.0],
+    c: [0.0],
+    lo: -128.0,
+    hi: 127.0,
+    a: [1.0, 1.0],
+    b: [0.0, 0.0],
+    step: 1.0,
+    x0: [0.0],
+    sweeps: 10,
+    iterations: 4,
+};
+
+/// Row one takes a multiplier, row two then moves `x` to `-40`, where row one's
+/// residual is `-220`: below the range with an increment to undo.
+#[test]
+fn a_residual_below_the_range_with_a_multiplier_is_refused() {
+    let (error, x) = error_of(Setup {
+        a: [4.0, 1.0],
+        b: [60.0, -40.0],
+        x0: [40.0],
+        ..PAIR
+    });
+    assert_eq!((error, x), (Some(SolverError::Overflow), [40.0]));
+}
+
+/// `x ≤ -50` and `x ≥ 50`: the second multiplier is `100`, and the first then
+/// needs `150`.
+#[test]
+fn a_multiplier_that_does_not_fit_is_refused() {
+    let (error, _) = error_of(Setup {
+        a: [1.0, -1.0],
+        b: [-50.0, -50.0],
+        ..PAIR
+    });
+    assert_eq!(error, Some(SolverError::Overflow));
+}
+
+/// Projecting `(100, -100)` onto `x₀ + x₁ ≤ -60` moves `x₁` to `-130`.
+#[test]
+fn a_point_shift_that_does_not_fit_is_refused() {
+    let (error, x) = error_of(Setup {
+        a: [1.0, 1.0],
+        b: [-60.0],
+        x0: [100.0, -100.0],
+        ..TWO
+    });
+    assert_eq!((error, x), (Some(SolverError::Overflow), [100.0, -100.0]));
+}
+
+/// `x ≥ 10` against the box `[-1, 1]`: the box increment grows by `9` a sweep,
+/// while the multiplier grows by little more than `1`.
+#[test]
+fn a_box_target_that_does_not_fit_is_refused() {
+    let (error, _) = error_of(Setup {
+        a: [-8.0],
+        b: [-80.0],
+        lo: -1.0,
+        hi: 1.0,
+        sweeps: 30,
+        ..ONE
+    });
+    assert_eq!(error, Some(SolverError::Overflow));
+}
+
+/// The box `[-100, -90]` clamps `50` to `-90`: an increment of `140`.
+#[test]
+fn a_box_increment_that_does_not_fit_is_refused() {
+    let (error, x) = error_of(Setup {
+        b: [100.0],
+        lo: -100.0,
+        hi: -90.0,
+        x0: [50.0],
+        ..ONE
+    });
+    assert_eq!((error, x), (Some(SolverError::Overflow), [50.0]));
+}
+
+/// `7x ≤ -60` against `x ≥ 10`. The one sweep's residual is `60`; the box then
+/// returns `x = 10`, violating the row by `130`. One outer iteration, so that no
+/// later residual meets the same number first.
+#[test]
+fn a_violation_that_does_not_fit_is_refused() {
+    let (error, _) = error_of(Setup {
+        a: [7.0],
+        b: [-60.0],
+        lo: 10.0,
+        hi: 20.0,
+        sweeps: 1,
+        iterations: 1,
+        ..ONE
+    });
+    assert_eq!(error, Some(SolverError::Overflow));
+}
+
+/// `Q32<30>` ends just below `2`. `α·L` is `2.25`, then `2 − 2⁻³⁰`: only the
+/// first is at or above `2`.
+#[test]
+fn the_divergent_step_test_is_exact_where_two_does_not_fit() {
+    let base = Setup {
+        lo: -1.0,
+        hi: 1.0,
+        b: [1.0],
+        ..ONE
+    };
+    let (result, _) = solve::<30, 1, 1, 1, 1>(Setup {
+        q: [1.5],
+        step: 1.5,
+        ..base
+    });
+    assert_eq!(result.err(), Some(SolverError::InvalidInput));
+
+    let largest = Q32::<30>::from_raw(i32::MAX).to_f64();
+    let (result, _) = solve::<30, 1, 1, 1, 1>(Setup {
+        q: [largest],
+        step: 1.0,
+        ..base
+    });
+    assert!(result.is_ok(), "{:?}", result.err());
+}
+
+/// RFC 077 F1. `Q = 100·vvᵀ`, `v = (1,1,-1,-1)`: the start is optimal, with
+/// objective zero, and a clamped partial sum used to leave it for another point.
+#[test]
+fn f1_stays_at_the_optimum_it_starts_at() {
+    let v = [1.0, 1.0, -1.0, -1.0];
+    let hessian: [f64; 16] = core::array::from_fn(|k| 100.0 * v[k / 4] * v[k % 4]);
+    let (result, x) = solve::<24, 4, 1, 16, 4>(Setup {
+        q: hessian,
+        c: [0.0; 4],
+        lo: -1.0,
+        hi: 1.0,
+        a: [1.0, 0.0, 0.0, 0.0],
+        b: [2.0],
+        step: 1.0 / 512.0,
+        x0: [1.0; 4],
+        sweeps: 100,
+        iterations: 4,
+    });
+    assert_eq!(result.expect("solves").status(), SolveStatus::Converged);
+    assert_eq!(x, [1.0; 4]);
+}

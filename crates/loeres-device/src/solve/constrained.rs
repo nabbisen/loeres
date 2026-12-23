@@ -20,7 +20,8 @@
 
 use loeres::{
     AccumulateScalar, AsCoreReport, DivisibleScalar, FiniteScalar, MatrixAccess, MetricScalar,
-    QuadraticProgram, SolveReport, SolveStatus, SolverError, VectorAccess, VectorAccessMut,
+    Narrowed, QuadraticProgram, SolveReport, SolveStatus, SolverError, VectorAccess,
+    VectorAccessMut,
 };
 use loeres_backend_static::array::FixedVector;
 use loeres_backend_static::workspace::WorkspaceFootprint;
@@ -44,6 +45,15 @@ fn require_len(actual: usize, expected: usize) -> Result<(), SolverError> {
             lhs: dim_u32(actual)?,
             rhs: dim_u32(expected)?,
         })
+    }
+}
+
+/// The value, or [`SolverError::Overflow`] if it is outside the scalar's range.
+#[inline]
+fn within<S>(narrowed: Narrowed<S>) -> Result<S, SolverError> {
+    match narrowed {
+        Narrowed::Within(value) => Ok(value),
+        Narrowed::Above | Narrowed::Below => Err(SolverError::Overflow),
     }
 }
 
@@ -379,23 +389,33 @@ where
 
     let a = problem.constraint_matrix();
     for i in 0..M {
+        let mut accumulated = S::zero().widen();
         let mut sum_sq = S::zero();
+        let mut all_zero = true;
         for j in 0..N {
             let aij = a.get(i, j)?;
             if !aij.is_finite() {
                 return Err(SolverError::NonFiniteInput);
             }
-            sum_sq = sum_sq.add(aij.mul(aij));
+            all_zero &= aij.is_zero();
+            accumulated = S::wide_add_product(accumulated, aij, aij);
+            // A sum of squares only grows, so a partial sum past the range
+            // means the norm is past it too.
+            sum_sq = within(S::narrow(accumulated))?;
             if !sum_sq.is_finite() {
                 return Err(SolverError::Overflow);
             }
         }
-        // A sum of squares is never negative; `<= 0` therefore means exactly
-        // zero, the all-zero row §13/§0.2.6 requires to be `InvalidInput` — a
+        // The all-zero row §13/§0.2.6 requires to be `InvalidInput` — a
         // zero-*row matrix* (m = 0) is a different, valid case this kernel
         // never sees (M >= 1 is const-asserted).
-        if sum_sq <= S::zero() {
+        if all_zero {
             return Err(SolverError::InvalidInput);
+        }
+        // A row that is not zero, whose norm rounds to zero, cannot be
+        // projected onto (RFC 077 §4.2).
+        if sum_sq <= S::zero() {
+            return Err(SolverError::NumericalDomain);
         }
         workspace.row_norms_sq.set(i, sum_sq)?;
     }
@@ -411,7 +431,9 @@ where
 /// rejected: neither bound decides it, and refusing it would refuse usable steps.
 ///
 /// Written as `α·L ≥ 2`, which is the same test for `L > 0` without a division,
-/// and never fires for `L = 0` (no curvature). An `O(n)` diagonal scan. A
+/// and never fires for `L = 0` (no curvature). It is decided on the exact value,
+/// as `2 − α·L ≤ 0` rounded up, so neither the product nor the `2` has to fit
+/// the scalar. An `O(n)` diagonal scan. A
 /// non-finite diagonal entry is left for the hot loop's finiteness check, exactly
 /// as before this rule: it makes the comparison false rather than an error here.
 fn reject_provably_divergent_step<P, S>(
@@ -421,14 +443,20 @@ fn reject_provably_divergent_step<P, S>(
 ) -> Result<(), SolverError>
 where
     P: QuadraticProgram<S>,
-    S: FiniteScalar + MetricScalar,
+    S: FiniteScalar + MetricScalar + AccumulateScalar,
 {
     let hessian = problem.hessian();
     let mut largest_diagonal = S::zero();
     for j in 0..n {
         largest_diagonal = largest_diagonal.max(hessian.get(j, j)?);
     }
-    if step_scale.mul(largest_diagonal) >= S::one().add(S::one()) {
+    let two = S::wide_add(S::one().widen(), S::one());
+    let divergent = match S::narrow_up(S::wide_sub_product(two, step_scale, largest_diagonal)) {
+        Narrowed::Within(room) => room <= S::zero(),
+        Narrowed::Below => true,
+        Narrowed::Above => false,
+    };
+    if divergent {
         return Err(SolverError::InvalidInput);
     }
     Ok(())
@@ -649,28 +677,39 @@ where
         // --- one cyclic Hildreth pass over the halfspaces ---
         let mut lambda_change = S::zero();
         for i in 0..M {
-            let mut dot = S::zero();
+            let mut dot = S::zero().widen();
             for j in 0..N {
-                dot = dot.add(a.get(i, j)?.mul(x.get(j)?));
+                dot = S::wide_add_product(dot, a.get(i, j)?, x.get(j)?);
             }
             let bi = b.get(i)?;
             if !bi.is_finite() {
                 return Err(SolverError::NonFiniteInput);
             }
-            let residual = dot.sub(bi);
+            let old_lambda = workspace.multipliers.get(i)?;
+            let residual = match S::narrow(S::wide_sub(dot, bi)) {
+                Narrowed::Within(residual) => residual,
+                // Satisfied by more than the range holds, with no increment to
+                // undo: the projection onto this halfspace is the identity.
+                Narrowed::Below if old_lambda.is_zero() => continue,
+                Narrowed::Below | Narrowed::Above => return Err(SolverError::Overflow),
+            };
             let norm_sq = workspace.row_norms_sq.get(i)?;
             // RFC 027 §11.2: `x − aᵢ·max(0,(aᵢᵀx − bᵢ)/‖aᵢ‖²)` — the shift is
             // `+residual / norm_sq` (∂g/∂λᵢ = residual; the stationary shift
             // solves `residual − Δλᵢ·‖aᵢ‖² = 0`), not `−residual`.
             let step = residual.checked_div(norm_sq)?;
-            let old_lambda = workspace.multipliers.get(i)?;
-            let new_lambda = old_lambda.add(step).max(S::zero());
+            let new_lambda = match S::narrow(S::wide_add(old_lambda.widen(), step)) {
+                Narrowed::Within(sum) => sum.max(S::zero()),
+                Narrowed::Below => S::zero(),
+                Narrowed::Above => return Err(SolverError::Overflow),
+            };
+            // Both multipliers are non-negative, so their difference fits.
             let diff = new_lambda.sub(old_lambda);
             lambda_change = lambda_change.max(diff.abs());
             for j in 0..N {
                 let aij = a.get(i, j)?;
                 let xj = x.get(j)?;
-                let adjusted = xj.sub(diff.mul(aij));
+                let adjusted = within(S::narrow(S::wide_sub_product(xj.widen(), diff, aij)))?;
                 if !adjusted.is_finite() {
                     return Err(SolverError::Overflow);
                 }
@@ -692,9 +731,9 @@ where
             let loj = lo.get(j)?;
             let hij = hi.get(j)?;
             let old_box_increment = workspace.box_increment.get(j)?;
-            let target_j = x.get(j)?.add(old_box_increment);
+            let target_j = within(S::narrow(S::wide_add(x.get(j)?.widen(), old_box_increment)))?;
             let projected_j = target_j.clamp(loj, hij);
-            let new_box_increment = target_j.sub(projected_j);
+            let new_box_increment = within(S::narrow(S::wide_sub(target_j.widen(), projected_j)))?;
             workspace.box_increment.set(j, new_box_increment)?;
             x.set(j, projected_j)?;
 
@@ -734,13 +773,15 @@ where
 /// construction whenever at least one sweep ran (`M ≥ 1` guarantees the loop
 /// body executes at least once, so `dykstra_project` never returns without
 /// having run the box step).
+///
+/// Each row is rounded up, so a violation is never understated (RFC 077 §4.2).
 fn max_constraint_violation<P, S, const N: usize>(
     problem: &P,
     x: &FixedVector<S, N>,
 ) -> Result<S, SolverError>
 where
     P: QuadraticProgram<S>,
-    S: FiniteScalar + MetricScalar,
+    S: FiniteScalar + MetricScalar + AccumulateScalar,
 {
     // `M` does not appear in any parameter type, so it cannot be inferred at
     // the call site; the constraint count is read at runtime from `shape()`
@@ -750,14 +791,47 @@ where
     let b = problem.constraint_rhs();
     let mut worst = S::zero();
     for i in 0..m {
-        let mut dot = S::zero();
+        let mut dot = S::zero().widen();
         for j in 0..N {
-            dot = dot.add(a.get(i, j)?.mul(x.get(j)?));
+            dot = S::wide_add_product(dot, a.get(i, j)?, x.get(j)?);
         }
-        let violation = dot.sub(b.get(i)?);
-        worst = worst.max(violation);
+        match S::narrow_up(S::wide_sub(dot, b.get(i)?)) {
+            Narrowed::Within(violation) => worst = worst.max(violation),
+            // Satisfied by more than the range holds.
+            Narrowed::Below => {}
+            Narrowed::Above => return Err(SolverError::Overflow),
+        }
     }
     Ok(worst.max(S::zero()))
+}
+
+/// Replace `x` by the candidate `x − step_scale·∇f(x)`, coordinate by
+/// coordinate. A candidate that does not fit is refused, not clamped:
+/// projecting a clamped point gives a different projection (RFC 077 §4.2).
+fn form_candidate<S, const N: usize>(
+    x: &mut FixedVector<S, N>,
+    gradient: &FixedVector<S, N>,
+    step_scale: S,
+) -> Result<(), SolverError>
+where
+    S: FiniteScalar + AccumulateScalar,
+{
+    for j in 0..N {
+        let gj = gradient.get(j)?;
+        if !gj.is_finite() {
+            return Err(SolverError::NonFiniteInput);
+        }
+        let candidate_j = within(S::narrow(S::wide_sub_product(
+            x.get(j)?.widen(),
+            step_scale,
+            gj,
+        )))?;
+        if !candidate_j.is_finite() {
+            return Err(SolverError::Overflow);
+        }
+        x.set(j, candidate_j)?;
+    }
+    Ok(())
 }
 
 /// Run the box/linear-inequality constrained projected first-order device
@@ -791,6 +865,10 @@ where
 /// Non-convergence is an `Ok` outcome, never a [`SolverError`]; errors are
 /// reserved for invalid configuration, invalid bounds or constraints,
 /// dimension mismatch, and oracle/numerical failures.
+///
+/// A value that does not fit the scalar is [`SolverError::Overflow`], never a
+/// clamped number (RFC 077). After an error `x` holds the last completed outer
+/// iterate, or the initial guess, never a candidate awaiting projection.
 ///
 /// # What this does not claim (RFC 027 §11.6)
 ///
@@ -860,19 +938,15 @@ where
     while executed < max_iterations {
         copy_in_place(&mut workspace.outer_previous, x);
         problem.gradient_into(x, &mut workspace.gradient)?;
-        for j in 0..N {
-            let gj = workspace.gradient.get(j)?;
-            if !gj.is_finite() {
-                return Err(SolverError::NonFiniteInput);
+        let projection = form_candidate(x, &workspace.gradient, step_scale)
+            .and_then(|()| dykstra_project(problem, x, workspace, config));
+        last_projection = match projection {
+            Ok(projection) => projection,
+            Err(error) => {
+                copy_in_place(x, &workspace.outer_previous);
+                return Err(error);
             }
-            let candidate_j = x.get(j)?.sub(step_scale.mul(gj));
-            if !candidate_j.is_finite() {
-                return Err(SolverError::Overflow);
-            }
-            x.set(j, candidate_j)?;
-        }
-
-        last_projection = dykstra_project(problem, x, workspace, config)?;
+        };
         if last_projection.capped {
             projection_cap_hits += 1;
         }

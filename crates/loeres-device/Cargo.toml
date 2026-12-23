@@ -37,6 +37,9 @@ loeres-backend-static = { workspace = true, optional = true }  # only `owned-arr
 # the same choice RFC 030 §4.2/§5 made for differential testing and slice 2
 # of this release made for `published-identity`'s index reader.
 loeres-backend-static = { workspace = true, features = ["owned-arrays"] }
+# RFC 077: the kernels' overflow refusals are only reachable with a bounded
+# scalar, so this crate's tests run them over `Q32`.
+loeres = { workspace = true, features = ["fixed-point-hooks"] }
 
 [package.metadata.docs.rs]
 all-features = true

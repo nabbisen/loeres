@@ -1,5 +1,7 @@
 //! Tests for the RFC 027 constrained projected first-order device kernel.
 
+mod fixed_point;
+
 use super::{
     ConstrainedProjectedWorkspace, ConstrainedSolveConfig, ConstrainedSolveReport,
     solve_constrained_projected_first_order,
