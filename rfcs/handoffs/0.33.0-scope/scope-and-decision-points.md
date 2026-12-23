@@ -4,6 +4,23 @@
 §1 was re-run at this tree, and every figure in §3 and §4 was measured.** Written because the
 owner asked for `0.33` to be scoped against the project's fundamental philosophy; §5 is that test.
 
+## 0.5 Amendment 5 — `0.33.0` has a scope, and the owner authorized it (2026-12-23)
+
+`release-plan-proposal.md` beside this file is the scope of `0.33.0`: **`Converged`, `checked` and
+`solved` mean what they say.** §0.4.5 found no work queued under `crates/`. An audit of the code,
+which §0.4.5 did not make, found results claimed that are not so.
+
+**Authorized by the owner on 2026-12-23**, with all three decisions of that document's §6 as
+recommended: correctness in `0.33.0` and usability in `0.34.0`; `Q32::from_f64` returns a `Result`;
+the command line's printed number format changes.
+
+**Cut trigger — `0.33.0` is cut when slices S2 to S5 of the release plan are each reviewed Go, and
+the revision's `ci` runs and the release gate pass.**
+
+It replaces the condition of §0.3 and §0.4.6, the first tracked change under `crates/`, which would
+have fired at S2 and released part of the theme. RFC 075 §4.1 is unchanged: a candidate whose
+`crates/` tree has not moved is still refused.
+
 ## 0.4 Amendment 4 — `0.33.0` cannot be cut, and the reason is in this document (2026-12-23)
 
 **Measured at `2b0fe6f`, after RFC 076's last slice was reviewed.** The architect went looking for
@@ -111,10 +128,11 @@ question about direction, and the register's remaining rows each wait on a stran
 
 ### 0.4.6 Decision 0.4 — what `0.33.0`'s number rests on, which is the owner's
 
-**Cut trigger — `0.33.0` is cut when the first tracked change lands under `crates/`, and not
-before. T3 as set in §0.3 stands under each option below.** No option changes that, and no option delays
-anything a user is waiting for — the published crates are at `0.32.1` and their source is identical
-to this tree's. What is in question is only what the tree may **assert** in the meantime.
+When this was written, `0.33.0` was to be cut at the first tracked change under `crates/`, and not
+before. **T3 as set in §0.3 stands under each option below.** Amendment 5 has since replaced that
+condition. None of the options below changed T3, and none delayed anything a user was waiting for:
+the published crates were at `0.32.1`, with source identical to the tree's. What was in question was
+only what the tree might **assert** in the meantime.
 
 **Option A — the number is a placeholder; the claim that category-2 work earns it is withdrawn.**
 The manifest, the seven apex blocks and the eight lockfiles keep `0.33.0`. The changelog entry keeps
