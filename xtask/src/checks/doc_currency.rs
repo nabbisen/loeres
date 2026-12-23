@@ -2469,7 +2469,7 @@ fn extract_currency_block(source: &str, marker: &str) -> Result<String, String> 
 }
 
 fn check_rfc_index(errors: &mut Vec<String>) {
-    let index = match read_required("rfcs/README.md", errors) {
+    let index = match read_required(RFC_INDEX_PATH, errors) {
         Some(index) => index,
         None => return,
     };
