@@ -10,8 +10,8 @@
 
 use loeres::validation::ValidationScope;
 use loeres::{
-    ContiguousVectorAccess, ContiguousVectorAccessMut, FiniteScalar, MetricScalar, SolveReport,
-    SolverError, VectorAccess,
+    AccumulateScalar, ContiguousVectorAccess, ContiguousVectorAccessMut, FiniteScalar,
+    MetricScalar, Narrowed, SolveReport, SolverError, VectorAccess,
 };
 use loeres_backend_std::DenseVector;
 
@@ -37,6 +37,10 @@ fn dim_u32(n: usize) -> Result<u32, SolverError> {
 /// per-coordinate change `max_i |x_next[i] - x[i]|` (D8). In-loop non-finite
 /// gradient, bound, or candidate maps to [`SolverError::NumericalDomain`]
 /// (F4/C3) — never `Solved` over NaN/Inf, even under `TrustedByCaller`.
+///
+/// Over a bounded scalar a step past the range is also past the bound on that
+/// side, so the bound is its exact projection (RFC 077 §4.2). The change is a
+/// saturating subtraction, which can only overstate it.
 fn projected_step_dyn<S>(
     x: &mut DenseVector<S>,
     grad: &DenseVector<S>,
@@ -46,7 +50,7 @@ fn projected_step_dyn<S>(
     n: usize,
 ) -> Result<S, SolverError>
 where
-    S: FiniteScalar + MetricScalar,
+    S: FiniteScalar + MetricScalar + AccumulateScalar,
 {
     let grad_s = grad
         .as_contiguous()
@@ -69,7 +73,11 @@ where
         if !gi.is_finite() || !loi.is_finite() || !hii.is_finite() {
             return Err(SolverError::NumericalDomain);
         }
-        let projected = xi.sub(alpha.mul(gi)).clamp(loi, hii);
+        let projected = match S::narrow(S::wide_sub_product(xi.widen(), alpha, gi)) {
+            Narrowed::Within(step) => step.clamp(loi, hii),
+            Narrowed::Above => hii,
+            Narrowed::Below => loi,
+        };
         if !projected.is_finite() {
             return Err(SolverError::NumericalDomain);
         }
@@ -126,7 +134,7 @@ fn solve_projected_first_order_dyn_inner<P, S>(
 ) -> Result<ProjectedFirstOrderSolveRecord, SolverError>
 where
     P: ClusterProjectedFirstOrderProblem<S>,
-    S: FiniteScalar + MetricScalar,
+    S: FiniteScalar + MetricScalar + AccumulateScalar,
 {
     // D7: cheap cancellation exit before any scan.
     if ctx.is_cancelled() {
@@ -257,7 +265,7 @@ pub fn solve_projected_first_order_dyn<P, S>(
 ) -> Result<ProjectedFirstOrderSolveRecord, SolverError>
 where
     P: ClusterProjectedFirstOrderProblem<S>,
-    S: FiniteScalar + MetricScalar,
+    S: FiniteScalar + MetricScalar + AccumulateScalar,
 {
     solve_projected_first_order_dyn_inner(
         problem,
@@ -324,7 +332,7 @@ impl<P, S> ClusterProjectedFirstOrderJob<P, S> {
 impl<P, S> ClusterJob<S> for ClusterProjectedFirstOrderJob<P, S>
 where
     P: ClusterProjectedFirstOrderProblem<S> + Send + Sync + 'static,
-    S: FiniteScalar + MetricScalar + Send + Sync + 'static,
+    S: FiniteScalar + MetricScalar + AccumulateScalar + Send + Sync + 'static,
 {
     fn run_boxed(&self, ctx: &ClusterExecutionContext) -> BatchItemOutcome<S> {
         let mut x = self.initial.clone();

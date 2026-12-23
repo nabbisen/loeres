@@ -633,4 +633,5 @@ fn cached_evidence_does_not_suppress_hot_loop_numerical_domain() {
 }
 
 mod error_mapping;
+mod fixed_point;
 mod orchestration;

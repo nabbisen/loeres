@@ -38,6 +38,9 @@ loeres-backend-std = { workspace = true, features = ["sparse"] }
 # no new external crate to the graph, only a new edge to one already vetted.
 serde = { workspace = true }
 toml = { workspace = true }
+# RFC 077: the kernels' overflow refusals are only reachable with a bounded
+# scalar, so this crate's tests run them over `Q32`.
+loeres = { workspace = true, features = ["fixed-point-hooks"] }
 
 [package.metadata.docs.rs]
 all-features = true

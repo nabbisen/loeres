@@ -32,7 +32,8 @@
 use loeres::validation::ValidationScope;
 use loeres::{
     AccumulateScalar, ContiguousVectorAccessMut, DivisibleScalar, FiniteScalar, MatrixAccess,
-    MetricScalar, QuadraticProgram, SolveReport, SolverError, VectorAccess, VectorAccessMut,
+    MetricScalar, Narrowed, QuadraticProgram, SolveReport, SolverError, VectorAccess,
+    VectorAccessMut,
 };
 use loeres_backend_std::DenseVector;
 
@@ -43,6 +44,15 @@ use crate::solve::{ClusterExecutionContext, ClusterJob};
 
 fn dim_u32(n: usize) -> Result<u32, SolverError> {
     u32::try_from(n).map_err(|_| SolverError::InvalidDimension)
+}
+
+/// The value, or [`SolverError::Overflow`] if it is outside the scalar's range.
+#[inline]
+fn within<S>(narrowed: Narrowed<S>) -> Result<S, SolverError> {
+    match narrowed {
+        Narrowed::Within(value) => Ok(value),
+        Narrowed::Above | Narrowed::Below => Err(SolverError::Overflow),
+    }
 }
 
 fn require_len(actual: usize, expected: usize) -> Result<(), SolverError> {
@@ -275,7 +285,8 @@ fn poll_cancelled(ctx: &ClusterExecutionContext, index: u32) -> bool {
     (poll == 0 || index % poll == 0) && ctx.is_cancelled()
 }
 
-/// `max(0, maxᵢ(aᵢᵀx − bᵢ))`.
+/// `max(0, maxᵢ(aᵢᵀx − bᵢ))`, each row rounded up, so a violation is never
+/// understated (RFC 077 §4.2).
 fn max_constraint_violation<P, S>(
     problem: &P,
     x: &DenseVector<S>,
@@ -283,21 +294,27 @@ fn max_constraint_violation<P, S>(
 ) -> Result<S, SolverError>
 where
     P: QuadraticProgram<S>,
-    S: FiniteScalar + MetricScalar,
+    S: FiniteScalar + MetricScalar + AccumulateScalar,
 {
     let a = problem.constraint_matrix();
     let b = problem.constraint_rhs();
     let mut worst = S::zero();
     for i in 0..m {
-        let mut dot = S::zero();
+        let mut dot = S::zero().widen();
         for j in 0..x.len() {
-            dot = dot.add(a.get(i, j)?.mul(x.get(j)?));
+            dot = S::wide_add_product(dot, a.get(i, j)?, x.get(j)?);
         }
-        let violation = dot.sub(b.get(i)?);
-        if !violation.is_finite() {
-            return Err(SolverError::NumericalDomain);
+        match S::narrow_up(S::wide_sub(dot, b.get(i)?)) {
+            Narrowed::Within(violation) => {
+                if !violation.is_finite() {
+                    return Err(SolverError::NumericalDomain);
+                }
+                worst = worst.max(violation);
+            }
+            // Satisfied by more than the range holds.
+            Narrowed::Below => {}
+            Narrowed::Above => return Err(SolverError::Overflow),
         }
-        worst = worst.max(violation);
     }
     Ok(worst.max(S::zero()))
 }
@@ -352,22 +369,39 @@ where
         // One cyclic Hildreth pass over the halfspaces.
         let mut lambda_change = S::zero();
         for i in 0..m {
-            let mut dot = S::zero();
+            let mut dot = S::zero().widen();
             for j in 0..n {
-                dot = dot.add(a.get(i, j)?.mul(x.get(j)?));
+                dot = S::wide_add_product(dot, a.get(i, j)?, x.get(j)?);
             }
             let bi = b.get(i)?;
-            if !dot.is_finite() || !bi.is_finite() {
+            let dot_non_finite =
+                matches!(S::narrow(dot), Narrowed::Within(value) if !value.is_finite());
+            if dot_non_finite || !bi.is_finite() {
                 return Err(SolverError::NumericalDomain);
             }
-            let residual = dot.sub(bi);
-            let step = residual.checked_div(slot(&workspace.row_norms_sq, i)?)?;
             let old_lambda = slot(&workspace.multipliers, i)?;
-            let new_lambda = old_lambda.add(step).max(S::zero());
+            let residual = match S::narrow(S::wide_sub(dot, bi)) {
+                Narrowed::Within(residual) => residual,
+                // Satisfied by more than the range holds, with no increment to
+                // undo: the projection onto this halfspace is the identity.
+                Narrowed::Below if old_lambda.is_zero() => continue,
+                Narrowed::Below | Narrowed::Above => return Err(SolverError::Overflow),
+            };
+            let step = residual.checked_div(slot(&workspace.row_norms_sq, i)?)?;
+            let new_lambda = match S::narrow(S::wide_add(old_lambda.widen(), step)) {
+                Narrowed::Within(sum) => sum.max(S::zero()),
+                Narrowed::Below => S::zero(),
+                Narrowed::Above => return Err(SolverError::Overflow),
+            };
+            // Both multipliers are non-negative, so their difference fits.
             let diff = new_lambda.sub(old_lambda);
             lambda_change = lambda_change.max(diff.abs());
             for j in 0..n {
-                let adjusted = x.get(j)?.sub(diff.mul(a.get(i, j)?));
+                let adjusted = within(S::narrow(S::wide_sub_product(
+                    x.get(j)?.widen(),
+                    diff,
+                    a.get(i, j)?,
+                )))?;
                 if !adjusted.is_finite() {
                     return Err(SolverError::NumericalDomain);
                 }
@@ -390,12 +424,16 @@ where
             if !loj.is_finite() || !hij.is_finite() {
                 return Err(SolverError::NumericalDomain);
             }
-            let target = x.get(j)?.add(workspace.box_increment.get(j)?);
+            let target = within(S::narrow(S::wide_add(
+                x.get(j)?.widen(),
+                workspace.box_increment.get(j)?,
+            )))?;
             let projected = target.clamp(loj, hij);
             if !projected.is_finite() {
                 return Err(SolverError::NumericalDomain);
             }
-            workspace.box_increment.set(j, target.sub(projected))?;
+            let increment = within(S::narrow(S::wide_sub(target.widen(), projected)))?;
+            workspace.box_increment.set(j, increment)?;
             x.set(j, projected)?;
             change = change.max(projected.sub(workspace.gradient.get(j)?).abs());
         }
@@ -577,6 +615,67 @@ fn infeasibility_evidence_of(feasible: bool, last: Projection) -> bool {
     !feasible && last.capped && last.infeasibility_evidence
 }
 
+/// `m = 0`: replace `x` by the single exact box projection of the gradient step,
+/// with no sweep — the RFC 016 step (RFC 027 §0.2.3). A step past the range is
+/// past the bound on that side.
+fn box_step<P, S>(
+    problem: &P,
+    x: &mut DenseVector<S>,
+    gradient: &DenseVector<S>,
+    step_scale: S,
+) -> Result<(), SolverError>
+where
+    P: QuadraticProgram<S>,
+    S: FiniteScalar + MetricScalar + AccumulateScalar,
+{
+    let (lo, hi) = (problem.lower_bounds(), problem.upper_bounds());
+    for j in 0..x.len() {
+        let (gj, loj, hij) = (gradient.get(j)?, lo.get(j)?, hi.get(j)?);
+        if !gj.is_finite() || !loj.is_finite() || !hij.is_finite() {
+            return Err(SolverError::NumericalDomain);
+        }
+        let projected = match S::narrow(S::wide_sub_product(x.get(j)?.widen(), step_scale, gj)) {
+            Narrowed::Within(step) => step.clamp(loj, hij),
+            Narrowed::Above => hij,
+            Narrowed::Below => loj,
+        };
+        if !projected.is_finite() {
+            return Err(SolverError::NumericalDomain);
+        }
+        x.set(j, projected)?;
+    }
+    Ok(())
+}
+
+/// `m ≥ 1`: replace `x` by the candidate `x − step_scale·∇f(x)`. A candidate
+/// that does not fit is refused, not clamped: projecting a clamped point gives a
+/// different projection (RFC 077 §4.2).
+fn form_candidate<S>(
+    x: &mut DenseVector<S>,
+    gradient: &DenseVector<S>,
+    step_scale: S,
+) -> Result<(), SolverError>
+where
+    S: FiniteScalar + AccumulateScalar,
+{
+    for j in 0..x.len() {
+        let gj = gradient.get(j)?;
+        if !gj.is_finite() {
+            return Err(SolverError::NumericalDomain);
+        }
+        let candidate = within(S::narrow(S::wide_sub_product(
+            x.get(j)?.widen(),
+            step_scale,
+            gj,
+        )))?;
+        if !candidate.is_finite() {
+            return Err(SolverError::NumericalDomain);
+        }
+        x.set(j, candidate)?;
+    }
+    Ok(())
+}
+
 /// Solve a dynamic box/linear-inequality constrained projected first-order
 /// problem (RFC 027 §11.3).
 ///
@@ -597,6 +696,12 @@ fn infeasibility_evidence_of(feasible: bool, last: Projection) -> bool {
 /// [`SolverError::InvalidInput`] for an all-zero constraint row and
 /// [`SolverError::Overflow`] for a constraint row whose squared norm overflows;
 /// in-loop non-finite values map to [`SolverError::NumericalDomain`].
+///
+/// A value that does not fit the scalar is [`SolverError::Overflow`], never a
+/// clamped number (RFC 077), and a non-zero row whose squared norm rounds to
+/// zero is [`SolverError::NumericalDomain`]. After any error but cancellation
+/// `x` holds the last completed outer iterate, or the initial guess, never a
+/// candidate awaiting projection.
 ///
 /// # What this does not claim (RFC 027 §11.6)
 ///
@@ -682,16 +787,24 @@ where
 
     // RFC 032: a step at or above 2/L, with L = max diag(Q) <= lambda_max, is
     // provably divergent. The indeterminate band 2/U <= step < 2/L is NOT
-    // rejected. Written as `step * L >= 2` (the same test for L > 0, no division;
-    // never true for L = 0). An O(n) scan; a non-finite diagonal under trust makes
-    // the comparison false and is left to the hot loop, as before this rule.
+    // rejected. The test is `step * L >= 2` (the same test for L > 0, no division;
+    // never true for L = 0), decided on the exact value as `2 − step·L ≤ 0`
+    // rounded up, so neither the product nor the 2 has to fit the scalar. An O(n)
+    // scan; a NaN diagonal under trust makes the comparison false and is left to
+    // the hot loop, as before this rule.
     {
         let hessian = problem.hessian();
         let mut largest_diagonal = S::zero();
         for j in 0..n {
             largest_diagonal = largest_diagonal.max(hessian.get(j, j)?);
         }
-        if step_scale.mul(largest_diagonal) >= S::one().add(S::one()) {
+        let two = S::wide_add(S::one().widen(), S::one());
+        let divergent = match S::narrow_up(S::wide_sub_product(two, step_scale, largest_diagonal)) {
+            Narrowed::Within(room) => room <= S::zero(),
+            Narrowed::Below => true,
+            Narrowed::Above => false,
+        };
+        if divergent {
             return Err(SolverError::InvalidInput);
         }
     }
@@ -713,19 +826,27 @@ where
     {
         let a = problem.constraint_matrix();
         for i in 0..m {
-            let mut sum_sq = S::zero();
+            let mut accumulated = S::zero().widen();
+            let mut all_zero = true;
             for j in 0..n {
                 let aij = a.get(i, j)?;
-                sum_sq = sum_sq.add(aij.mul(aij));
+                all_zero &= aij.is_zero();
+                accumulated = S::wide_add_product(accumulated, aij, aij);
             }
+            let sum_sq = within(S::narrow(accumulated))?;
             if sum_sq.is_nan() {
                 return Err(SolverError::NumericalDomain);
             }
             if sum_sq.is_infinite() {
                 return Err(SolverError::Overflow);
             }
-            if sum_sq <= S::zero() {
+            if all_zero {
                 return Err(SolverError::InvalidInput);
+            }
+            // A row that is not zero, whose norm rounds to zero, cannot be
+            // projected onto (RFC 077 §4.2).
+            if sum_sq <= S::zero() {
+                return Err(SolverError::NumericalDomain);
             }
             set_slot(&mut workspace.row_norms_sq, i, sum_sq)?;
         }
@@ -755,34 +876,26 @@ where
             capped: false,
             infeasibility_evidence: false,
         };
-        if m == 0 {
-            // §0.2.3: the single exact box projection, no sweep — the RFC 016
-            // step, operation for operation.
-            let (lo, hi) = (problem.lower_bounds(), problem.upper_bounds());
-            for j in 0..n {
-                let (gj, loj, hij) = (workspace.gradient.get(j)?, lo.get(j)?, hi.get(j)?);
-                if !gj.is_finite() || !loj.is_finite() || !hij.is_finite() {
-                    return Err(SolverError::NumericalDomain);
-                }
-                let projected = x.get(j)?.sub(step_scale.mul(gj)).clamp(loj, hij);
-                if !projected.is_finite() {
-                    return Err(SolverError::NumericalDomain);
-                }
-                x.set(j, projected)?;
-            }
+        let stepped = if m == 0 {
+            box_step(problem, x, &workspace.gradient, step_scale)
         } else {
-            for j in 0..n {
-                let gj = workspace.gradient.get(j)?;
-                let candidate = x.get(j)?.sub(step_scale.mul(gj));
-                if !gj.is_finite() || !candidate.is_finite() {
-                    return Err(SolverError::NumericalDomain);
+            form_candidate(x, &workspace.gradient, step_scale)
+                .and_then(|()| dykstra_project(problem, x, workspace, config, ctx, m))
+                .map(|projection| {
+                    last_projection = projection;
+                    if projection.capped {
+                        projection_cap_hits += 1;
+                    }
+                })
+        };
+        if let Err(error) = stepped {
+            // RFC 077 §4.3. Cancellation is not covered by it.
+            if error != SolverError::Cancelled {
+                for j in 0..n {
+                    x.set(j, workspace.outer_previous.get(j)?)?;
                 }
-                x.set(j, candidate)?;
             }
-            last_projection = dykstra_project(problem, x, workspace, config, ctx, m)?;
-            if last_projection.capped {
-                projection_cap_hits += 1;
-            }
+            return Err(error);
         }
 
         executed += 1;
