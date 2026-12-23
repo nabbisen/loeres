@@ -1,7 +1,7 @@
 # Implementation handoff — RFC 077 (`0.33.0` slice S2)
 
-**Architect, 2026-12-23. Not in force until the owner accepts RFC 077** and it has moved to
-`rfcs/accepted/`. If it is still in `rfcs/proposed/`, stop.
+**Architect, 2026-12-23. In force:** the owner accepted RFC 077 on 2026-12-24, and it is at
+`rfcs/accepted/077-a-saturated-value-is-not-an-answer.md`.
 
 **Read first:** the RFC whole; RFC 041 §2; RFC 043 §3; the module documentation of
 `crates/loeres/src/scalar/fixed_point.rs`.

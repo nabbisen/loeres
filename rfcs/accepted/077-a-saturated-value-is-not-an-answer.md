@@ -1,6 +1,9 @@
 # RFC 077 — A Saturated Value Is Not An Answer
 
-**Status.** Proposed.
+**Status.** Accepted (design frozen 2026-12-24).
+
+**Design approval.** The project owner accepted this RFC on 2026-12-24 (*"Yes. Accepted."*), answering
+a question that named the three breaking changes of §6 beyond the already-authorized `from_f64` one.
 
 **Author.** Architect, 2026-12-23.
 
