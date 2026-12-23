@@ -106,12 +106,11 @@ Compared with earlier drafts, this version adds or strengthens the following poi
 
 ## 2. Target Users and Use Cases
 
-**Who this is for.** Loeres is for engineers writing Rust who already have a model and need it
-solved under constraints they can check. Using it means implementing this library's traits: there
-is no file format and no command-line entry point, so a user who does not write Rust cannot use it
-today.
+**Who this is for.** Loeres is for people who already have a model and need it solved under
+constraints they can check. From Rust, using it means implementing this library's traits. Without
+writing Rust, the `loeres` command (crate `loeres-cli`) reads one problem from a TOML file.
 
-Both paths solve exactly one class:
+The library and the command solve exactly one class:
 
 > Minimize `f(x) = ½xᵀQx + cᵀx` subject to `lo ≤ x ≤ hi` and `Ax ≤ b`, with all data finite and
 > `Q` symmetric positive semidefinite as an unverified caller precondition. There are no equality
@@ -249,6 +248,7 @@ loeres/
 │   ├── loeres/
 │   ├── loeres-backend-std/
 │   ├── loeres-backend-static/
+│   ├── loeres-cli/
 │   ├── loeres-cluster/
 │   └── loeres-device/
 ├── examples/
@@ -282,6 +282,7 @@ dependency graph is independent evidence of isolation (RFC 023 §11.1).
 | `loeres-backend-static` | 2 | `no_std`, no `alloc` | Fixed-size vectors/matrices, const-generic storage wrappers, bounded workspaces | `std`, `alloc`, async, logging, FFI |
 | `loeres-cluster` | 3 | `std` | Server solver engines, batching, parallelism, async integration, observability, service-facing APIs | Must not be a dependency of edge crates |
 | `loeres-device` | 3 | `no_std`, no `alloc` | Deterministic solver engines for fixed-size structured problems | `std`, `alloc`, async, logging, dynamic dispatch baseline, FFI |
+| `loeres-cli` | 4 | `std` | The `loeres` command: reads a problem file, solves it on the cluster path, reports | Must not be a dependency of any library crate |
 
 ### 4.3 Dependency Direction
 
@@ -295,8 +296,13 @@ graph TD
     Cluster[loeres-cluster\nserver solvers]
     Device[loeres-device\nedge solvers]
 
+    Cli[loeres-cli\ncommand line]
+
     BackendStd --> Core
     BackendStatic --> Core
+    Cli --> Cluster
+    Cli --> BackendStd
+    Cli --> Core
     Cluster --> BackendStd
     Cluster --> Core
     Device --> BackendStatic
@@ -316,6 +322,8 @@ Rules:
 5. `loeres-cluster` may depend on `loeres` and `loeres-backend-std`.
 6. No edge-facing crate may depend on a server-facing crate.
 7. No core-facing contract may require a server-facing type.
+8. `loeres-cli` may depend on `loeres`, `loeres-cluster`, `loeres-backend-std` and what it needs to
+   read arguments and files. No library crate depends on it.
 
 ### 4.4 Workspace Manifest Requirements
 
@@ -393,7 +401,7 @@ The scalar model must be stratified:
 | Division | Division must be explicit and checked where numerical domain violations matter. It must not be implicit in the base scalar contract unless justified by RFC. |
 | Square root | Square root must be an optional capability for algorithms that need it. |
 | Powers/transcendentals | These must be optional and solver-specific, not part of the base scalar requirement. |
-| Fixed-point | Fixed-point scalar support is a future design topic, not a current baseline. |
+| Fixed-point | Optional, never a default. `Q32<FRAC_BITS>`, a saturating `i32` scalar, ships behind `fixed-point-hooks` (RFC 041). |
 
 #### Vector and matrix base requirements
 
@@ -629,6 +637,26 @@ Edge solver scope must exclude by default:
 - Async runtime usage.
 
 **Implemented (v0.10.0; hardened v0.10.1).** RFC 006 satisfies the device baseline with a box/bound-constrained projected first-order kernel (a bounded first-order method within this scope): `ProjectedFirstOrderProblem` / `solve_projected_first_order` / `ProjectedFirstOrderWorkspace` / `DeviceSolveReport`. DEVICE-001..013 hold for the baseline — non-convergence is a status (DEVICE-006), the kernel avoids `unwrap` / `expect` / unchecked indexing (DEVICE-007, mechanically checked by the `panic-audit` gate), the caller-owned typed workspace is the primary model (DEVICE-008), and footprint / iteration / target assumptions are documented (DEVICE-009, RFC 006 §7.1; determinism is target-scoped per DEVICE-013). An optional constant-iteration mode is available behind `constant-iteration` (STEP-005). Small dense QP and broader structured families remain future RFCs.
+
+---
+
+## 5.6 `loeres-cli`
+
+### 5.6.1 Purpose
+
+`loeres-cli` lets a user who does not write Rust solve a problem of §2's class (RFC 064). Its
+binary is the whole public surface; its library target is not a supported API.
+
+### 5.6.2 Required Properties
+
+- It must check every precondition it can before solving, symmetry and positive semidefiniteness
+  included, and refuse what it cannot solve (RFC 071).
+- A refusal must name what is wrong (RFC 072).
+- It must report success only when the solve converged and the returned point satisfies the
+  constraints to the stated tolerance.
+- It must print each setting it used, defaults included, and each exit status must be documented.
+
+The file grammar, defaults and exit statuses are in `docs/src/cli.md`.
 
 ---
 
@@ -1238,7 +1266,7 @@ These questions must be resolved by RFC, not by ad-hoc implementation:
 | OQ-001 | **Resolved for the baseline (RFC 006).** The first device family is a bounded box projected-first-order method; broader QP/SOCP families remain future. RFC 027 (`0.21.1` release) extends it to linear inequalities by bounded Dykstra projection; interior-point, LP, and SOCP solving remain future. |
 | OQ-002 | **Resolved as a profile policy (RFC 011).** Evidence is classified as mandatory, advisory-installed, or documented-only. |
 | OQ-003 | **Resolved for mandatory evidence (RFC 011).** Hard-float `thumbv7em` is mandatory; soft-float remains advisory-installed, not universally required or supported. |
-| OQ-004 | **Deferred/open.** RFC 001 reserves fixed-point hooks but no fixed-point baseline ships. |
+| OQ-004 | **Resolved for a baseline (RFC 041).** RFC 001 reserved the hooks; `Q32<FRAC_BITS>` ships behind `fixed-point-hooks`, used with both kernel families (RFC 043). |
 | OQ-005 | Which scalar capabilities belong in the first accepted scalar RFC? **(Resolved — RFC 001, v0.6.0.)** The six-tier model, ordering split out of the base tier (ADR-017). |
 | OQ-006 | Which vector/matrix kernels are common enough to define as optional core extension traits? **(Resolved in design — RFC 002, v0.6.1.)** Optional contiguous fast-path traits (`ContiguousVectorAccess` / `ContiguousVectorAccessMut` / `ContiguousMatrixAccess`); heavy kernels stay backend/solver-owned. Implemented in RFC 002 (v0.7.0). |
 | OQ-007 | **Resolved for the baseline (RFC 005).** Typed, caller-owned, overwrite-on-entry workspace is primary; raw scratch remains optional/future. |

@@ -1125,6 +1125,19 @@ Assessment against the objective at approval time: clean, safe, secure, robust
 are achieved or one step away; **sophisticated is not** — one solver family is a
 well-governed skeleton. C.3 is the first step that changes that.
 
+## Section 8: After Section 7
+
+`rfcs/destination-sequence.md` governs the order since Section 7, and each release's scope is set in
+its own directory under `rfcs/handoffs/`. Two points this document did not carry:
+
+- **The command line.** `loeres-cli`, the sixth published crate, shipped in `0.28.0` (RFC 064), for
+  users who do not write Rust.
+- **`0.33.0` and `0.34.0`** (authorized 2026-12-23). `0.33.0` makes `Converged`, `checked` and
+  `solved` mean what they say; `0.34.0` takes convergence criteria and usability. See
+  [the release plan](../../rfcs/handoffs/0.33.0-scope/release-plan-proposal.md).
+
+---
+
 ## Appendix A: RFC Dependency Graph
 
 ```text

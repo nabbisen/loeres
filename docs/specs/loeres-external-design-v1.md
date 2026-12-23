@@ -150,6 +150,7 @@ loeres/
 │   ├── loeres/
 │   ├── loeres-backend-std/
 │   ├── loeres-backend-static/
+│   ├── loeres-cli/
 │   ├── loeres-cluster/
 │   └── loeres-device/
 ├── examples/
@@ -169,7 +170,7 @@ loeres/
     └── ISSUE_TEMPLATE/
 ```
 
-The `examples/` directory must be split by execution environment. A device example's resolved dependency graph must not reach `loeres-cluster`, `loeres-backend-std`, `tokio`, `rayon`, or `tracing`; the `examples` gate asserts this on the resolved graph. An example is a host program and may use `std` in its own binary — that does not weaken the edge crates' `no_std`/no-`alloc` guarantee, which the `no-std` gate proves separately (RFC 023 §11.2, reconciling the earlier wording that forbade `std`/`alloc` to the example itself). The example set is three: `cluster-batch-solve/`, `cluster-qp-constrained/` (RFC 027) and `device-box-pfo/` (requirements §4.1); a separate `device-static-workspace/` example was removed as redundant with `device-box-pfo/`, which already demonstrates caller-owned workspace reuse.
+The `examples/` directory must be split by execution environment. A device example's resolved dependency graph must not reach `loeres-cluster`, `loeres-backend-std`, `tokio`, `rayon`, or `tracing`; the `examples` gate asserts this on the resolved graph. An example is a host program and may use `std` in its own binary — that does not weaken the edge crates' `no_std`/no-`alloc` guarantee, which the `no-std` gate proves separately (RFC 023 §11.2, reconciling the earlier wording that forbade `std`/`alloc` to the example itself). Requirements §4.1 names `cluster-batch-solve/`, `cluster-qp-constrained/` (RFC 027) and `device-box-pfo/`; `cluster-capacity-dispatch/`, `cluster-counted-work/` and `device-mpc-step/` stand beside them. A separate `device-static-workspace/` example was removed as redundant with `device-box-pfo/`, which already demonstrates caller-owned workspace reuse.
 
 The `xtask/` crate may use `std` because it is a repository automation tool. It must never become a dependency of any library crate.
 
@@ -182,6 +183,7 @@ The `xtask/` crate may use `std` because it is a repository automation tool. It 
 | `loeres-backend-static` | 2 | `#![no_std]`, no `alloc` | Fixed-size owned storage, borrowed static views, dimension-bearing wrappers, typed workspace storage blocks | `std`, `alloc`, logging frameworks, async runtime types, server adapters, FFI handles |
 | `loeres-cluster` | 3 | `std` | Server-side solving interface, dynamic model construction, batch execution, cancellation, parallelism, observability, optional native gateways | Must not be depended on by edge-facing crates |
 | `loeres-device` | 3 | `#![no_std]`, no `alloc` | Deterministic edge-side solver entrypoints, bounded execution configuration, caller-owned typed workspace lifecycle | `std`, `alloc`, `dyn`-required baseline APIs, background threads, async runtimes, logging frameworks, FFI gateways |
+| `loeres-cli` | 4 | `std` | The `loeres` command (§3.9) | A supported library API; no library crate depends on it |
 
 ### 1.3 Dependency Direction
 
@@ -197,8 +199,13 @@ graph TD
     Cluster[loeres-cluster\nserver / std]
     Device[loeres-device\nedge / no_std / no_alloc]
 
+    Cli[loeres-cli\ncommand line]
+
     StdBackend --> Core
     StaticBackend --> Core
+    Cli --> Core
+    Cli --> StdBackend
+    Cli --> Cluster
     Cluster --> Core
     Cluster --> StdBackend
     Device --> Core
@@ -345,12 +352,12 @@ Feature flags must not collapse the server/edge boundary. In particular, no feat
 |---|---:|---|---|
 | _none_ | yes | Baseline `no_std` / no-`alloc` contract surface | Must compile on all supported device targets |
 | `libm` | no | Enables optional no-`std` implementations for advanced scalar capability adapters where needed | Must not enable `std` or `alloc` |
-| `fixed-point-hooks` | no | Exposes integration hooks for fixed-point scalar implementations | Must not select a concrete fixed-point crate by default |
+| `fixed-point-hooks` | no | Exposes `scalar::Q32<FRAC_BITS>`, a saturating `i32` fixed-point scalar (RFC 041) | No external fixed-point crate; `no_std`, no `alloc` |
 
 No `loeres` feature may change core error layout in a way that breaks device ABI expectations inside the same semver line.
 
-Current posture: `libm` and `fixed-point-hooks` are reserved/inert integration
-hooks; the shipped primitive scalar baseline does not depend on them.
+Current posture: `libm` is a reserved, inert hook. `fixed-point-hooks` ships `Q32` and keeps its
+earlier name; the primitive scalar baseline depends on neither.
 
 #### 1.6.2 `loeres-backend-static`
 
@@ -910,6 +917,13 @@ User dynamic data
 
 This flow is intentionally unlike the device flow. Cluster ergonomics may trade determinism for throughput and integration.
 
+### 3.9 Command-Line Interface
+
+`loeres <problem.toml>` reads a `[problem]` table and an optional `[config]` table, solves on the
+cluster path, and prints the answer with the settings used (RFC 064, 065, 071, 072). It declares no
+Cargo features. `docs/src/cli.md` states the grammar, the defaults and the exit statuses; they are
+public interface, and a change to them is a change to this design.
+
 ---
 
 ## 4. Device Developer Interface
@@ -1293,9 +1307,9 @@ Device must expose only compact data-oriented diagnostics.
 
 ## 6. External Design Decisions
 
-### ED-001: Five-Crate Workspace Is the Public Boundary
+### ED-001: The Crate Workspace Is the Public Boundary
 
-Decision: Loeres uses five public crates: `loeres`, `loeres-backend-std`, `loeres-backend-static`, `loeres-cluster`, and `loeres-device`.
+Decision: Loeres publishes five library crates, `loeres`, `loeres-backend-std`, `loeres-backend-static`, `loeres-cluster` and `loeres-device`, and one command-line crate, `loeres-cli` (RFC 064), which sits above them.
 
 Rationale: This makes environment separation visible to downstream developers and enforceable by Cargo dependency direction.
 
@@ -1459,7 +1473,7 @@ This external design is accepted only if the following are true:
 
 | Check | Status |
 |---|---|
-| Defines all five required public crates | Required |
+| Defines all six published crates | Required |
 | Defines dependency direction and forbidden edges | Required |
 | Defines feature matrices for all crates | Required |
 | Defines cluster and device target profiles | Required |
@@ -1492,7 +1506,7 @@ The following questions are intentionally left to RFCs:
 
 1. **(Resolved by RFC 001, v0.6.0.)** The six scalar traits and their method signatures are defined and implemented in `loeres::scalar` (with `f32`/`f64` baseline impls); `AdvancedNumericalScalar` is non-baseline for primitives.
 2. **(Resolved by RFC 001, v0.6.0.)** Ordering is split into a dedicated `OrderedScalar` tier: `BaseScalar` requires only `PartialEq` (not `PartialOrd`), and `min` / `max` / `clamp` live on `OrderedScalar` with a pinned NaN-propagating contract for floating-point types.
-3. Exact treatment of fixed-point scalar implementations.
+3. **(Resolved for a baseline by RFC 041.)** `Q32<FRAC_BITS>` ships behind `fixed-point-hooks`.
 4. Exact representation of static dimensions without relying on unstable generic const expressions.
 5. **(Resolved in design — RFC 002, v0.6.1; ED-015.)** Core owns simple contiguous row-major views plus an optional contiguous fast path; column-major / strided / sub-matrix views belong to `loeres-backend-static`'s `static-views` feature (RFC 004). Implemented in v0.7.0.
 6. **(Resolved by RFC 003, v0.4.0.)** `DiagnosticSnapshot { code, iteration, primary_index, secondary_index }` is fixed, `Copy`, and compile-time size-budgeted (≤ 16 bytes).
