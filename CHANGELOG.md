@@ -45,6 +45,14 @@ fails.
   `0.y.z`, so it was never binding here. That question was answered from memory three times and
   wrong each time, and the first correction then overstated it as a rule violation. The quotation
   exists so the next reader meets the scoping instead of recalling it.
+- **The adversarial conformance suite's five known failures are now part of `cargo xtask check`,
+  not left for someone to remember to run the suite by hand.** The suite fails at the five
+  smallest angles in a nearly-parallel constraint family, a conditioning limit of the geometry,
+  disclosed in the device user guide without a count. The gate now pins the exact set of
+  `(fixture, category)` pairs this produces and refuses either direction of drift — a new failure,
+  or one of the pinned pairs unexpectedly passing — printing `PASS (5 pinned expected failures)`
+  rather than a bare `PASS` that would read as "the adversarial geometry works." Nothing under
+  `crates/` changed: the kernels, the fixtures, and the tolerances are exactly as they were.
 
 ## [0.32.2] — 2026-12-22 — The claims this repository made about itself
 

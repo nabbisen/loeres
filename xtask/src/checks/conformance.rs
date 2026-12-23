@@ -40,6 +40,18 @@ pub fn run(args: &[String]) -> bool {
         Suite::Smoke => run_smoke(),
         Suite::Extended | Suite::Adversarial => run_constrained_suite(suite),
     };
+    // RFC 076 S1/S2: the adversarial suite's known failures, pinned and run
+    // inside this same gate on the default path -- the one `check` and a bare
+    // `cargo xtask conformance` both take -- rather than left reported-only.
+    // `--suite extended` and `--suite adversarial` are untouched.
+    let (adversarial_ok, adversarial_findings) = if suite == Suite::Smoke {
+        run_adversarial_pinned()
+    } else {
+        (true, Vec::new())
+    };
+    for finding in &adversarial_findings {
+        eprintln!("  ADVERSARIAL PIN: {finding}");
+    }
     // RFC 062 S3: the specification-vs-corpus key assertion, moved here from
     // `#[cfg(test)]`-only so `[conformance] PASS` covers it.
     let spec_findings = spec_keys::findings();
@@ -67,11 +79,17 @@ pub fn run(args: &[String]) -> bool {
         eprintln!("  DEVICE GUARD: {finding}");
     }
     let ok = fixtures_ok
+        && adversarial_ok
         && spec_findings.is_empty()
         && door_grammar_findings.is_empty()
         && symmetry_findings.is_empty()
         && device_guard_findings.is_empty();
-    eprintln!("[conformance] {}", if ok { "PASS" } else { "FAIL" });
+    let clean_pinned_fixture_count = (suite == Suite::Smoke && adversarial_findings.is_empty())
+        .then(adversarial_pinned_fixture_count);
+    eprintln!(
+        "[conformance] {}",
+        conformance_verdict_line(ok, clean_pinned_fixture_count)
+    );
     ok
 }
 
@@ -567,6 +585,111 @@ fn run_constrained_suite(suite: Suite) -> bool {
     ok
 }
 
+/// The three categories RFC 076 §2 measured, named once so the pin
+/// comparison below and `FixtureResult::print` cannot name one differently
+/// from the other. `objective_within_tolerance`, `residual_within_tolerance`,
+/// `expected_failure_match` and `m0_identity` are excluded -- RFC 013 §3.6's
+/// two honest placeholders among them -- because the real adversarial corpus
+/// reports every one of them `not_applicable` (hence `passed()`) today, so
+/// they can never appear in `ADVERSARIAL_PINNED_FAILURES` and including them
+/// here would only ever compare against an empty possibility.
+fn adversarial_pin_categories(result: &FixtureResult) -> [(&'static str, &CategoryResult); 3] {
+    [
+        ("status_match", &result.status_match),
+        (
+            "solution_within_tolerance",
+            &result.solution_within_tolerance,
+        ),
+        (
+            "feasibility_within_tolerance",
+            &result.feasibility_within_tolerance,
+        ),
+    ]
+}
+
+/// The distinct fixture ids `ADVERSARIAL_PINNED_FAILURES` names -- the
+/// figure the gate line reports (RFC 076 S2: `PASS (5 pinned expected
+/// failures)`), since a reader needs that, not the nine `(fixture,
+/// category)` pairs the pin actually holds.
+fn adversarial_pinned_fixture_count() -> usize {
+    ADVERSARIAL_PINNED_FAILURES
+        .iter()
+        .map(|(fixture_id, _)| *fixture_id)
+        .collect::<std::collections::BTreeSet<_>>()
+        .len()
+}
+
+/// RFC 076 S1/S2: runs the adversarial suite exactly once -- printing each
+/// fixture and the suite summary exactly as `run_constrained_suite` does --
+/// and folds `ADVERSARIAL_PINNED_FAILURES` into the result: a failure the pin
+/// does not name, or a pinned pair that now passes, both fail. Called only
+/// from the default (`Suite::Smoke`) path `run` takes below, so explicit
+/// `--suite adversarial` keeps calling `run_constrained_suite` and stays
+/// reported, not enforced, exactly as RFC 031 left it.
+fn run_adversarial_pinned() -> (bool, Vec<String>) {
+    let fixtures = match load_constrained_fixtures("adversarial") {
+        Ok(fixtures) => fixtures,
+        Err(e) => return (false, vec![format!("cannot load adversarial corpus: {e}")]),
+    };
+    let pinned: std::collections::BTreeSet<(&str, &str)> =
+        ADVERSARIAL_PINNED_FAILURES.iter().copied().collect();
+    let mut actual: std::collections::BTreeSet<(String, &'static str)> =
+        std::collections::BTreeSet::new();
+    let mut summary = Summary::default();
+    let mut load_ok = true;
+    for fixture in &fixtures {
+        eprintln!("  fixture: {}", fixture.fixture_id);
+        match run_constrained(fixture) {
+            Ok(result) => {
+                for (category, outcome) in adversarial_pin_categories(&result) {
+                    if !outcome.passed() {
+                        actual.insert((fixture.fixture_id.clone(), category));
+                    }
+                }
+                summary.record(&result);
+            }
+            Err(e) => {
+                eprintln!("    FAIL: {e}");
+                load_ok = false;
+                summary.fixtures_total += 1;
+                summary.fixtures_failed += 1;
+            }
+        }
+    }
+    summary.print();
+    let mut findings = Vec::new();
+    for (fixture_id, category) in &actual {
+        if !pinned.contains(&(fixture_id.as_str(), *category)) {
+            findings.push(format!(
+                "{fixture_id}/{category} fails and is not in the pinned set -- a new regression \
+                 (RFC 076 S1)"
+            ));
+        }
+    }
+    for &(fixture_id, category) in &pinned {
+        if !actual.contains(&(fixture_id.to_owned(), category)) {
+            findings.push(format!(
+                "{fixture_id}/{category} is pinned as an expected failure and now passes -- good \
+                 news: narrow the pinned set deliberately, under review (RFC 076 §4)"
+            ));
+        }
+    }
+    (load_ok && findings.is_empty(), findings)
+}
+
+/// The qualified-pass form this project already uses -- `review-evidence`
+/// prints `PASS (2 near-miss)` today (RFC 022 §11.4). `clean_pinned_count` is
+/// `Some` only when the adversarial pin ran on this invocation (the default
+/// path) and found no violation; a failing run never names the count, the
+/// same precedent `review-evidence`'s own `verdict_line` sets.
+fn conformance_verdict_line(ok: bool, clean_pinned_fixture_count: Option<usize>) -> String {
+    match (ok, clean_pinned_fixture_count) {
+        (true, Some(count)) if count > 0 => format!("PASS ({count} pinned expected failures)"),
+        (true, _) => "PASS".to_owned(),
+        (false, _) => "FAIL".to_owned(),
+    }
+}
+
 fn load_fixtures(suite: &str) -> Result<Vec<Fixture>, String> {
     let root = corpus_root().join(suite);
     let paths = fixture_paths(&root);
@@ -749,6 +872,57 @@ const REQUIRED_ADVERSARIAL: &[&str] = &[
     "qp-adv-parallel-angle-e0p05-001",
     "qp-adv-parallel-angle-e0p1-001",
     "qp-adv-parallel-angle-e0p5-001",
+];
+
+/// RFC 076 S1: the adversarial suite's known, mathematically expected
+/// failures, pinned per `(fixture, category)` rather than per fixture.
+/// `qp-adv-parallel-angle-e0p01-001` returns a solution within tolerance of
+/// the exact optimum while failing `feasibility_within_tolerance`, so
+/// pinning the fixture alone would leave that category free to drift
+/// unnoticed. Five fixtures -- the five smallest angles in the
+/// nearly-parallel family, a monotone threshold of the geometry's
+/// conditioning (RFC 076 §2) -- and nine pairs, because four of the five
+/// also fail `solution_within_tolerance`. A new failure outside this set,
+/// or one of these nine unexpectedly passing, both fail the check (RFC 076
+/// §4): a kernel improvement must narrow this set deliberately, under
+/// review, rather than let it drift.
+const ADVERSARIAL_PINNED_FAILURES: &[(&str, &str)] = &[
+    (
+        "qp-adv-parallel-angle-e0p001-001",
+        "solution_within_tolerance",
+    ),
+    (
+        "qp-adv-parallel-angle-e0p001-001",
+        "feasibility_within_tolerance",
+    ),
+    (
+        "qp-adv-parallel-angle-e0p002-001",
+        "solution_within_tolerance",
+    ),
+    (
+        "qp-adv-parallel-angle-e0p002-001",
+        "feasibility_within_tolerance",
+    ),
+    (
+        "qp-adv-parallel-angle-e0p004-001",
+        "solution_within_tolerance",
+    ),
+    (
+        "qp-adv-parallel-angle-e0p004-001",
+        "feasibility_within_tolerance",
+    ),
+    (
+        "qp-adv-parallel-angle-e0p005-001",
+        "solution_within_tolerance",
+    ),
+    (
+        "qp-adv-parallel-angle-e0p005-001",
+        "feasibility_within_tolerance",
+    ),
+    (
+        "qp-adv-parallel-angle-e0p01-001",
+        "feasibility_within_tolerance",
+    ),
 ];
 
 const REQUIRED_CONSTRAINED: &[&str] = &[
@@ -2365,6 +2539,60 @@ residual_abs = "not-applicable"
             let result = run_constrained(fixture);
             assert!(result.is_ok(), "{}: {result:?}", fixture.fixture_id);
         }
+    }
+
+    /// RFC 076 §2/S1: the pin names exactly nine `(fixture, category)` pairs
+    /// across exactly five fixtures -- the measured shape, frozen so an edit
+    /// to the constant that silently drops or duplicates a pair is caught
+    /// here rather than only by a `check` run against the real corpus.
+    #[test]
+    fn adversarial_pinned_failures_is_nine_pairs_across_five_fixtures() {
+        assert_eq!(ADVERSARIAL_PINNED_FAILURES.len(), 9);
+        let distinct_pairs: std::collections::BTreeSet<_> =
+            ADVERSARIAL_PINNED_FAILURES.iter().copied().collect();
+        assert_eq!(
+            distinct_pairs.len(),
+            9,
+            "a duplicate pair would under-report the true pinned count"
+        );
+        assert_eq!(adversarial_pinned_fixture_count(), 5);
+    }
+
+    /// Every pinned category is one `adversarial_pin_categories` actually
+    /// reports -- a pair naming a fourth category could never be matched by
+    /// either direction of `run_adversarial_pinned`'s comparison and would
+    /// silently stop discriminating.
+    #[test]
+    fn every_pinned_category_name_is_one_adversarial_pin_categories_reports() {
+        let reported: std::collections::BTreeSet<&str> = [
+            "status_match",
+            "solution_within_tolerance",
+            "feasibility_within_tolerance",
+        ]
+        .into_iter()
+        .collect();
+        for (fixture_id, category) in ADVERSARIAL_PINNED_FAILURES {
+            assert!(
+                reported.contains(category),
+                "{fixture_id}/{category} names a category the pin comparison never sees"
+            );
+        }
+    }
+
+    /// RFC 076 S2: the qualified-pass form, and the precedent it follows --
+    /// `review-evidence`'s own `verdict_line` never names its near-miss count
+    /// on a failing run either (`verdict_line_on_a_failure_with_a_near_miss_
+    /// still_names_only_the_blocking_findings`).
+    #[test]
+    fn conformance_verdict_line_names_the_count_only_on_a_clean_pass() {
+        assert_eq!(
+            conformance_verdict_line(true, Some(5)),
+            "PASS (5 pinned expected failures)"
+        );
+        assert_eq!(conformance_verdict_line(true, None), "PASS");
+        assert_eq!(conformance_verdict_line(true, Some(0)), "PASS");
+        assert_eq!(conformance_verdict_line(false, Some(5)), "FAIL");
+        assert_eq!(conformance_verdict_line(false, None), "FAIL");
     }
 
     /// RFC 031 §3.3: difficulty is reported beside a fixture and is never part of
