@@ -440,36 +440,20 @@ fn require_positive_semidefinite_refuses_a_zero_diagonal_with_a_nonzero_off_diag
     );
 }
 
-#[cfg(feature = "fixed-point-hooks")]
 #[test]
-fn require_positive_semidefinite_proof_3_is_instantiable_over_q32_not_advanced_numerical() {
-    // `Q32` implements `DivisibleScalar` and `MetricScalar` but not
-    // `AdvancedNumericalScalar` (scalar/fixed_point.rs's own tier-
-    // disposition table). This test compiling and passing at all is §3's
-    // central claim -- the bound is `DivisibleScalar + MetricScalar`, not
-    // `AdvancedNumericalScalar` -- asserted by the type system rather than
-    // believed.
-    use crate::scalar::{BaseScalar, Q32};
-    type Q = Q32<16>;
-
-    let q = [
-        Q::from_f64(1.0),
-        Q::from_f64(1.0),
-        Q::from_f64(1.0),
-        Q::from_f64(1.0),
-    ];
+fn require_positive_semidefinite_proof_3_is_instantiable_over_f32_not_advanced_numerical() {
+    // `f32` does not implement `AdvancedNumericalScalar`, so this compiling is
+    // RFC 061 §3's central claim asserted by the type system: the check needs
+    // no square root. The bound is `FloatScalar` since RFC 077 §4.4; `Q32` has
+    // `require_positive_semidefinite_fixed`, tested beside it.
+    let q = [1.0_f32, 1.0, 1.0, 1.0];
     let v = MatrixView::from_row_major(&q, 2, 2).unwrap();
-    let mut ws = [Q::zero(); 4];
+    let mut ws = [0.0_f32; 4];
     assert_eq!(require_positive_semidefinite(&v, &mut ws), Ok(()));
 
-    let qi = [
-        Q::from_f64(1.0),
-        Q::from_f64(2.0),
-        Q::from_f64(2.0),
-        Q::from_f64(1.0),
-    ];
+    let qi = [1.0_f32, 2.0, 2.0, 1.0];
     let vi = MatrixView::from_row_major(&qi, 2, 2).unwrap();
-    let mut wsi = [Q::zero(); 4];
+    let mut wsi = [0.0_f32; 4];
     assert_eq!(
         require_positive_semidefinite(&vi, &mut wsi),
         Err(SolverError::UnsupportedProblemStructure)

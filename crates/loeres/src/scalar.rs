@@ -13,6 +13,7 @@
 //! DivisibleScalar        : BaseScalar
 //! MetricScalar           : OrderedScalar
 //! AdvancedNumericalScalar: DivisibleScalar + MetricScalar
+//! FloatScalar            : DivisibleScalar + MetricScalar  (marker)
 //! ```
 //!
 //! These traits are for monomorphized, static-dispatch use; they must not be
@@ -170,3 +171,12 @@ pub trait AdvancedNumericalScalar: DivisibleScalar + MetricScalar {
     /// `exp(self)`, or [`SolverError::Overflow`] on overflow.
     fn checked_exp(self) -> Result<Self, SolverError>;
 }
+
+/// A marker for binary floating-point scalars: a step between neighbouring
+/// values is relative to their magnitude, so `epsilon` scales with it (RFC 077
+/// §4.4).
+///
+/// It bounds an operation whose error analysis assumes that. A fixed-point
+/// step is absolute, so no fixed-point type implements it. Implemented here for
+/// `f32` and `f64`.
+pub trait FloatScalar: DivisibleScalar + MetricScalar {}

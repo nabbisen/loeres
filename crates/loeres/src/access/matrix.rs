@@ -7,10 +7,15 @@
 //! sub-matrix views are deferred to the backends (RFC 004 / 007). RFC 002 §3.4,
 //! §3.6, §3.8.
 
+#[cfg(feature = "fixed-point-hooks")]
+mod psd_fixed;
+#[cfg(feature = "fixed-point-hooks")]
+pub use psd_fixed::require_positive_semidefinite_fixed;
+
 use super::dim_u32;
 use crate::dimension::{Dim2, DimensionKind};
 use crate::error::SolverError;
-use crate::scalar::{BaseScalar, DivisibleScalar, MetricScalar};
+use crate::scalar::{BaseScalar, FloatScalar};
 
 /// Read access to a two-dimensional array of scalars, independent of layout.
 ///
@@ -213,6 +218,29 @@ fn flat_set<S: BaseScalar>(
 /// Opt-in: nothing calls this automatically, and it never runs inside a
 /// solve loop, exactly as [`require_symmetric`] does not.
 ///
+/// **It takes a floating-point scalar only** (RFC 077 §4.4). The tolerance
+/// scales `epsilon` by the matrix's magnitude, and a fixed-point step does not
+/// scale. For `Q32` use `require_positive_semidefinite_fixed`, behind the
+/// `fixed-point-hooks` feature.
+#[cfg_attr(
+    feature = "fixed-point-hooks",
+    doc = r"
+```
+use loeres::{MatrixView, require_positive_semidefinite_fixed, scalar::Q32};
+let q = [Q32::<16>::from_raw(1 << 16)];
+let q = MatrixView::from_row_major(&q, 1, 1).unwrap();
+assert_eq!(require_positive_semidefinite_fixed(&q, &mut [0.0; 1]), Ok(()));
+```
+
+```compile_fail
+use loeres::{MatrixView, require_positive_semidefinite, scalar::Q32};
+let q = [Q32::<16>::from_raw(1 << 16)];
+let q = MatrixView::from_row_major(&q, 1, 1).unwrap();
+let mut workspace = [Q32::<16>::from_raw(0); 1];
+let _ = require_positive_semidefinite(&q, &mut workspace);
+```"
+)]
+///
 /// # Errors
 /// [`SolverError::InvalidDimension`] if `m` is not square.
 /// [`SolverError::WorkspaceTooSmall`] if `workspace.len() < n*n`.
@@ -223,13 +251,13 @@ fn flat_set<S: BaseScalar>(
 /// this checks for" (RFC 058 §4.3's convention: prefer an existing variant
 /// over a new one).
 /// [`SolverError::Overflow`] if a pivot division overflows, propagated
-/// unchanged from [`DivisibleScalar::checked_div`] — the only remaining way
+/// unchanged from [`DivisibleScalar::checked_div`](crate::scalar::DivisibleScalar::checked_div) — the only remaining way
 /// it can fail, since every division here divides by a pivot already proven
 /// safely nonzero.
 pub fn require_positive_semidefinite<M, S>(m: &M, workspace: &mut [S]) -> Result<(), SolverError>
 where
     M: MatrixAccess<Scalar = S>,
-    S: DivisibleScalar + MetricScalar,
+    S: FloatScalar,
 {
     let dims = m.dims();
     let (rows, cols) = (dims.rows, dims.cols);

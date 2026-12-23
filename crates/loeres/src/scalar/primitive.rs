@@ -11,8 +11,8 @@
 //! `f64::min`, which ignore NaN.
 
 use super::{
-    AccumulateScalar, BaseScalar, DivisibleScalar, FiniteScalar, MetricScalar, Narrowed,
-    OrderedScalar,
+    AccumulateScalar, BaseScalar, DivisibleScalar, FiniteScalar, FloatScalar, MetricScalar,
+    Narrowed, OrderedScalar,
 };
 use crate::error::SolverError;
 
@@ -142,6 +142,8 @@ macro_rules! impl_float_scalar {
                 Ok(q)
             }
         }
+
+        impl FloatScalar for $t {}
 
         impl MetricScalar for $t {
             #[inline]

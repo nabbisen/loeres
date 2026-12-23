@@ -25,6 +25,8 @@ mod vector;
 #[cfg(test)]
 mod tests;
 
+#[cfg(feature = "fixed-point-hooks")]
+pub use matrix::require_positive_semidefinite_fixed;
 pub use matrix::{
     ContiguousMatrixAccess, MatrixAccess, MatrixAccessMut, MatrixView, MatrixViewMut,
     require_positive_semidefinite, require_symmetric,

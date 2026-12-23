@@ -27,6 +27,8 @@ pub mod scalar;
 pub mod solver;
 pub mod validation;
 
+#[cfg(feature = "fixed-point-hooks")]
+pub use access::require_positive_semidefinite_fixed;
 pub use access::{
     ContiguousMatrixAccess, ContiguousVectorAccess, ContiguousVectorAccessMut, MatrixAccess,
     MatrixAccessMut, MatrixView, MatrixViewMut, VectorAccess, VectorAccessMut, VectorView,
@@ -43,7 +45,7 @@ pub use problem::{
 };
 pub use scalar::{
     AccumulateScalar, AdvancedNumericalScalar, BaseScalar, DivisibleScalar, FiniteScalar,
-    MetricScalar, Narrowed, OrderedScalar,
+    FloatScalar, MetricScalar, Narrowed, OrderedScalar,
 };
 pub use solver::{
     AsCoreReport, IterationReport, SolveReport, SolveStatus, StepOutcome, TerminationReason,
