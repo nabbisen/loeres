@@ -65,6 +65,47 @@ them, with no return date. Three costs were measured rather than supposed:
    that this project *"has broken seven of them in two days"*, so the register was late to a rule it
    should have been following rather than first to find one.
 
+## 1.1 What `Confirmed` asserts, and what actually re-runs the checks
+
+**`Confirmed` says a person re-ran that row's closure check in the named cycle. No gate re-runs
+it.** `check_deferral_register_confirmed_this_cycle` asserts that every row's `Confirmed` cell names
+the current cycle, and that the cycle directory it is compared against is not itself stale. **It
+executes no closure check.** The column's value therefore rests entirely on whoever wrote it, and a
+cell ticked without the command being run is indistinguishable from one earned by running it.
+
+**Re-run in full, post-`0.32.2`, by the architect. Every one returned the value its row states** --
+Phase V and Phase VI each still `deferred`; `68` files under `conformance`; `4` prefixed door traits
+and `4` `DOOR_EXIT_TRAITS` members; `published-metadata` at real exit `0`; `0` `#[test]` items in
+`device-size-reference`; the `-v<version>` suffix generator and `EVIDENCE.md`'s publication line
+generator each still `1`; `19` over-long non-table lines in `CHANGELOG.md`; `2` near-miss citation
+formats; `0` for a release entry recording a yank, for `CARGO_TERM_COLOR` in `doc_build.rs`, and for
+the retired machine-readable promise. **No row's trigger has fired**, and the corpus figure is
+unchanged by the adversarial-pin work, which added no fixture.
+
+**That list is prose rather than a table for a measured reason.** Written as a table keyed by row id,
+it **fails this project's own gate**: `deferral_rows_confirmed_for_cycle` identifies a row by its
+leading id cell and reads the last cell as `Confirmed`, so a summary table keyed `D1`, `D2`, … was
+read as fourteen register rows whose `Confirmed` values were `1`, `68`, `4` and so on, and
+`cargo xtask check` reported fourteen `DEFERRAL` findings at real exit `1`. **This register cannot
+restate its own rows in the shape of rows** -- the same constraint RFC 075 §4.3.1 carries, where
+quoting the cut-trigger marker trips its `exactly one`. Recorded so the next person meets it as a
+convention rather than as a gate failure.
+
+**Why this section exists rather than being left as practice.** This document's own opening records
+that *"a deferral stated only as a reach ranking is never re-measured"*, and that such a rank *"was
+an assumption that no cycle re-took"*. **The same hazard applies to the register itself.** `D11` was
+retired after a pinned line number made its closure check read as **closed**, and an audit of all
+fourteen rows found `D1`, `D10` and `D14` carrying anchors **70**, **3** and **10** lines off. A
+`Confirmed` cell ticked without the command being run reproduces that failure one level up, where
+nothing is left to catch it.
+
+**Mechanizing the checks was weighed and is not proposed here.** Each row's check is a shell command
+with an expected value. A gate would have to either execute shell, a capability no check in this
+repository takes on, or re-express each check in Rust -- where the gate's version and the command the
+row prints can drift apart, which is the defect rule 3 exists to prevent. The cost is real in both
+directions, the failure it would catch has occurred once and was caught by audit, and **this is
+recorded as a visible gap rather than an implied one; whether it is worth closing is the owner's.**
+
 ## 2. Deferred by a named authority
 
 | # | item | why deferred | trigger | closure check | Confirmed |
