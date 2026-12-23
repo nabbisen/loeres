@@ -23,6 +23,12 @@ would answer here, only the mechanization.** If you find one — anything where 
 not already determined by a row or by rule 3 — **stop and return it to the architect** rather than
 decide it in code.
 
+## 1.1 Do this slice second
+
+**`followup-handoff-cycle-directory-naming.md` edits this same register and must land first.** It
+rewrites the `Confirmed` column when the cycle directory is renamed; this slice reads the rows'
+stated values. Taken in the other order, this slice is written against cells that one then rewrites.
+
 ## 2. Scope — twelve rows, and why the other two are excluded
 
 **In scope:** `D1`, `D2`, `D3`, `D5`, `D6`, `D8`, `D9`, `D10`, `D12`, `D14`, `D15`, `D16`. Each is a
