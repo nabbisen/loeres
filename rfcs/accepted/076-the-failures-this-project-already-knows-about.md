@@ -1,7 +1,7 @@
 # RFC 076 — The Failures This Project Already Knows About
 
-**Status.** Accepted (design frozen 2026-12-23). Amendment 1 was made while Accepted, under
-RFC 000's in-place-amendment rule.
+**Status.** Accepted (design frozen 2026-12-23). Amendments 1 and 2 were made while Accepted,
+under RFC 000's in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-23 (*"Accepted."*) and directed
 that it be verified against their fundamental philosophy. **That verification failed one part of this
@@ -9,6 +9,40 @@ RFC and Amendment 1 corrects it** — the philosophy test is
 `rfcs/handoffs/076-the-failures-this-project-already-knows-about/philosophy-test.md`.
 
 **Author.** Architect, 2026-12-23.
+
+## 0.2 Amendment 2 — §4 and Amendment 1 disagreed about where the pin applies (2026-12-23)
+
+**Defect, and it is the architect's.** §4 says *"the suite asserts that the set of failing fixture
+ids is exactly the known five"*. Amendment 1 says *"`cargo xtask check` runs the adversarial suite"*.
+**These are not the same scope**, and the implementation reasonably followed the narrower one: run
+directly, `cargo xtask conformance --suite adversarial` still prints a bare `FAIL` and says nothing
+about five of those failures being pinned and expected.
+
+**Found in review 205 (N2).** The person most likely to run the suite directly is the architect — the
+corpus README instructs exactly that — and so is the person who currently gets the least context,
+while `cargo xtask check` reports `PASS` for the same tree. **Two commands disagree and neither
+explains the other.**
+
+**Change — the verdict and the information are separated.**
+
+### 4.M The suite's own command keeps its raw verdict and names the pinned pairs
+
+`cargo xtask conformance --suite adversarial` **continues to exit non-zero and print `FAIL`.** Its
+verdict is not softened, because the corpus README forbids softening a failure in terms and the raw
+suite's charter is to report what the kernels actually did.
+
+**What it gains is identification, not absolution:** its output names which of the failing pairs are
+pinned expected failures and which are not. A reader then sees the same two facts the gate line
+carries, without the verdict changing.
+
+**The pin's verdict effect stays scoped to `cargo xtask check`**, as Amendment 1 set it. §4's "the
+suite asserts" is corrected to mean: the *comparison* runs in both places; only `check` lets a pinned
+pair pass.
+
+**Reason.** A raw instrument that hides context and a gate that hides the gap are the same defect
+facing opposite directions. Amendment 1 fixed the second; this fixes the first. **Neither required
+changing a verdict** — both were satisfied by printing what is true, which is the cheapest correct
+answer and the one this project keeps arriving at.
 
 ## 0.1 Amendment 1 — §9's recommendation was wrong, and §4 was scoped too narrowly (2026-12-23)
 
