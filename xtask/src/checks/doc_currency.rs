@@ -1492,23 +1492,31 @@ fn parse_d_id(token: &str) -> Option<u32> {
 /// condemn one.
 const HANDOFFS_DIR: &str = "rfcs/handoffs";
 
-/// RFC 068 S6's own derivation: the newest `rfcs/handoffs/post-*-scope/`
+/// RFC 068 S6's own derivation: the newest `rfcs/handoffs/<version>-scope/`
 /// directory, sorted as a semver triple. Reused unchanged by RFC 075 §4.3
 /// (S3's explicit instruction not to write a second one) -- the wording
 /// of "no such directory" is left to each caller, which has its own gate
 /// name to put in front of it; fails closed rather than walking zero
 /// files and passing, the defect RFC 063's implementer hit (RFC 068 §13).
-fn newest_post_scope_dir() -> Result<((u32, u32, u32), String), String> {
+///
+/// Renamed from `newest_post_scope_dir` (RFC handoff
+/// `0.33.0-scope/followup-handoff-cycle-directory-naming.md` S1): the
+/// directory used to read `post-<released-version>-scope`, naming the
+/// release that had just shipped while the cycle it scopes develops the
+/// *next* version, so every handoff pointed a reader at the wrong number.
+/// The naming convention dropped the `post-` prefix and this function's own
+/// name, which stated it, had to drop it too. The eight historical
+/// `post-*-scope` directories this scan no longer matches are not renamed
+/// (out of scope, per that handoff) and are correctly invisible to a scan
+/// for the newest *current* one.
+fn newest_scope_dir() -> Result<((u32, u32, u32), String), String> {
     let entries = fs::read_dir(HANDOFFS_DIR)
         .map_err(|error| format!("cannot read {HANDOFFS_DIR}: {error}"))?;
     let mut newest: Option<((u32, u32, u32), String)> = None;
     for entry in entries {
         let Ok(entry) = entry else { continue };
         let name = entry.file_name().to_string_lossy().into_owned();
-        let Some(version_str) = name
-            .strip_prefix("post-")
-            .and_then(|rest| rest.strip_suffix("-scope"))
-        else {
+        let Some(version_str) = name.strip_suffix("-scope") else {
             continue;
         };
         let Some(triple) = parse_version_triple(version_str) else {
@@ -1523,7 +1531,7 @@ fn newest_post_scope_dir() -> Result<((u32, u32, u32), String), String> {
     }
     newest.ok_or_else(|| {
         format!(
-            "no `{HANDOFFS_DIR}/post-*-scope/` directory matches the version-sorted naming \
+            "no `{HANDOFFS_DIR}/<version>-scope/` directory matches the version-sorted naming \
              convention; the mechanism has nothing to confirm against (RFC 068 S6 / §13 -- fail \
              closed rather than walk zero files and pass)"
         )
@@ -1531,7 +1539,7 @@ fn newest_post_scope_dir() -> Result<((u32, u32, u32), String), String> {
 }
 
 fn check_deferral_register_confirmed_this_cycle(errors: &mut Vec<String>) {
-    let (dir_triple, dir_name) = match newest_post_scope_dir() {
+    let (dir_triple, dir_name) = match newest_scope_dir() {
         Ok(found) => found,
         Err(reason) => {
             errors.push(format!("DEFERRAL: {reason}"));
@@ -1539,12 +1547,17 @@ fn check_deferral_register_confirmed_this_cycle(errors: &mut Vec<String>) {
         }
     };
     let dir_version = dir_name
-        .strip_prefix("post-")
-        .and_then(|rest| rest.strip_suffix("-scope"))
+        .strip_suffix("-scope")
         .unwrap_or(&dir_name)
         .to_owned();
     let scope_path = format!("{HANDOFFS_DIR}/{dir_name}/scope-and-decision-points.md");
-    let cycle = format!("post-`{dir_version}`");
+    // The cycle identifier is the directory's own version, bare -- it used
+    // to carry a `post-` prefix (RFC handoff
+    // `0.33.0-scope/followup-handoff-cycle-directory-naming.md` S1),
+    // which would now read as *after* a version that has not shipped. The
+    // directory naming invariant below (strictly greater than the newest
+    // released version) is what keeps this string unambiguous without one.
+    let cycle = format!("`{dir_version}`");
 
     // 0.32.0 slice A: the yardstick itself can be stale.
     if let Some(changelog_source) = read_required(CHANGELOG_PATH, errors) {
@@ -1680,7 +1693,7 @@ fn check_cut_trigger(errors: &mut Vec<String>) {
     if !changelog_unreleased_entry(&changelog).contains("## [") {
         return;
     }
-    let (_, dir_name) = match newest_post_scope_dir() {
+    let (_, dir_name) = match newest_scope_dir() {
         Ok(found) => found,
         Err(reason) => {
             errors.push(format!("CUT TRIGGER: {reason}"));
@@ -1703,9 +1716,22 @@ fn check_cut_trigger(errors: &mut Vec<String>) {
 /// same reason `deferral_rows_confirmed_for_cycle` below was: the three
 /// cases (older, equal, newer) must be pinned against a synthetic
 /// changelog without touching the filesystem. `dir_triple` is the newest
-/// `post-*-scope` directory's own version; `None` when `changelog` names
+/// `<version>-scope` directory's own version; `None` when `changelog` names
 /// no released version at all, which is not this function's finding to
 /// raise (an empty `CHANGELOG.md` is a different gate's problem).
+///
+/// The comparison is `<=`, not `<` (RFC handoff
+/// `0.33.0-scope/followup-handoff-cycle-directory-naming.md` S1): the
+/// directory now names the version *being developed*, which must be
+/// strictly greater than the newest released version the same way
+/// `release_gate::validate_intended_binding` already requires a release
+/// candidate's own tag to advance past the last one -- so a directory merely
+/// equal to the newest release is just as stale as one older. (The
+/// handoff's own justification cited `check_apex_currency` for this
+/// comparison; that function checks the apex blocks agree with each other
+/// and with the workspace version, not against `CHANGELOG.md`'s newest
+/// released version, so the citation above points at the real precedent
+/// instead.)
 fn stale_scope_directory_finding(
     scope_path: &str,
     dir_version: &str,
@@ -1713,11 +1739,12 @@ fn stale_scope_directory_finding(
     changelog: &str,
 ) -> Option<String> {
     let (released_triple, released_version) = newest_released_version(changelog)?;
-    if dir_triple < released_triple {
+    if dir_triple <= released_triple {
         Some(format!(
-            "DEFERRAL: {scope_path} names `{dir_version}`, older than the newest released \
-             version `{released_version}` in {CHANGELOG_PATH} -- the deferral register's \
-             `Confirmed` column attests to a cycle that is not the current one"
+            "DEFERRAL: {scope_path} names `{dir_version}`, which must be strictly greater than \
+             the newest released version `{released_version}` in {CHANGELOG_PATH} -- the \
+             deferral register's `Confirmed` column attests to a cycle that is not the current \
+             one"
         ))
     } else {
         None
@@ -7557,7 +7584,7 @@ mod tests {
     fn stale_scope_directory_finding_fires_when_the_directory_names_an_older_version() {
         let changelog = minimal_changelog_with_newest_released("0.31.1");
         let finding = stale_scope_directory_finding(
-            "rfcs/handoffs/post-0.31.0-scope/x.md",
+            "rfcs/handoffs/0.31.0-scope/x.md",
             "0.31.0",
             (0, 31, 0),
             &changelog,
@@ -7568,18 +7595,24 @@ mod tests {
         assert!(finding.starts_with("DEFERRAL:"), "{finding}");
     }
 
-    /// Proof 2's first half: equal is pass, not a finding.
+    /// RFC handoff `0.33.0-scope/followup-handoff-cycle-directory-naming.md`
+    /// S1: the comparison moved from `<` to `<=`, since the directory now
+    /// names the version being developed. Equal used to pass; it is now the
+    /// exact case the flip exists to catch -- the case the `<` comparison
+    /// would have passed and the old `post-<released>-scope` convention's own
+    /// name for a cycle that already ended.
     #[test]
-    fn stale_scope_directory_finding_is_silent_when_equal() {
+    fn stale_scope_directory_finding_fires_when_equal() {
         let changelog = minimal_changelog_with_newest_released("0.31.1");
-        assert!(
-            stale_scope_directory_finding("scope.md", "0.31.1", (0, 31, 1), &changelog).is_none()
-        );
+        let finding = stale_scope_directory_finding("scope.md", "0.31.1", (0, 31, 1), &changelog);
+        let finding =
+            finding.expect("a directory equal to the newest release must raise a finding");
+        assert!(finding.contains("strictly greater"), "{finding}");
     }
 
-    /// Proof 2's second half: a directory naming a version *newer* than
-    /// the newest released one is the ordinary state between a scope
-    /// document and the release it precedes, and must also pass.
+    /// A directory naming a version *newer* than the newest released one is
+    /// the ordinary state between a scope document and the release it
+    /// precedes, and must still pass.
     #[test]
     fn stale_scope_directory_finding_is_silent_when_newer() {
         let changelog = minimal_changelog_with_newest_released("0.31.1");
@@ -8907,7 +8940,7 @@ mod tests {
     }
 
     #[test]
-    fn cut_trigger_finding_matches_the_real_post_0_32_2_scope_text() {
+    fn cut_trigger_finding_matches_the_real_0_33_0_scope_text() {
         // `cargo test`'s working directory is `xtask/`, not the repo root
         // `cargo xtask` runs from (same note as
         // `governing_scoping_findings_examines_exactly_six_rfcs_on_the_real_tree_and_is_clean`
@@ -8917,9 +8950,9 @@ mod tests {
             .expect("xtask's manifest dir has a parent")
             .to_path_buf();
         let real = fs::read_to_string(
-            root.join("rfcs/handoffs/post-0.32.2-scope/scope-and-decision-points.md"),
+            root.join("rfcs/handoffs/0.33.0-scope/scope-and-decision-points.md"),
         )
-        .expect("post-0.32.2-scope/scope-and-decision-points.md must exist");
+        .expect("0.33.0-scope/scope-and-decision-points.md must exist");
         assert_eq!(
             cut_trigger_finding(&real),
             None,

@@ -358,7 +358,7 @@ fn newest_tag_below(tags: &str, target: (u64, u64, u64)) -> Option<String> {
 
 /// RFC 075 §4.1, the centerpiece: a candidate tag is refused if `crates/`
 /// is byte-for-byte unchanged since its predecessor -- the mechanism
-/// behind T1 (`post-0.32.2-scope/scope-and-decision-points.md` Amendment
+/// behind T1 (`0.33.0-scope/scope-and-decision-points.md` Amendment
 /// 1: the crate version moves only when `crates/` moves). **No
 /// override**: under §9's absolute decision an escape hatch would exist
 /// only to permit the thing this RFC removes.

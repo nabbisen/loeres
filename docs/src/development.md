@@ -516,12 +516,21 @@ convention keeps green.
 
 **The scope directory cannot lag the bump.** Since `0.32.0` slice A,
 `check_deferral_register_confirmed_this_cycle`
-(`xtask/src/checks/doc_currency.rs`) also fails when the newest
-`rfcs/handoffs/post-*-scope/` directory names an older version than the
-newest version `CHANGELOG.md` marks released — otherwise the deferral
-register's `Confirmed` column would attest to a cycle that already ended.
-**The same post-release commit that bumps the version must also create
-`rfcs/handoffs/post-<new-version>-scope/scope-and-decision-points.md` and
+(`xtask/src/checks/doc_currency.rs`) also fails unless the newest
+`rfcs/handoffs/<version>-scope/` directory names a version strictly
+greater than the newest version `CHANGELOG.md` marks released —
+otherwise the deferral register's `Confirmed` column would attest to a
+cycle that already ended. **The directory's naming form changed
+2026-12-23**: it used to read `post-<released-version>-scope`, naming
+the release that had just shipped rather than the version being
+developed; `rfcs/handoffs/post-0.32.2-scope/` is the last directory in
+that form and was renamed to `rfcs/handoffs/0.33.0-scope/` rather than
+left to be the exception, so every directory from that one forward
+names the version it develops. A citation into an older cycle's
+directory, written before the rename, still reads `post-<X>-scope` and
+is not rewritten — that was the name of the thing at the time. **The
+same post-release commit that bumps the version must also create
+`rfcs/handoffs/<new-version>-scope/scope-and-decision-points.md` and
 re-run every `rfcs/deferral-register.md` row's closure check, advancing
 each `Confirmed` cell to the new cycle** (architect review 191 §2) —
 folding what `0.31.1`'s post-release commit (`d91d425`) and its separate
