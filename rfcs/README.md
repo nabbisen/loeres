@@ -19,7 +19,9 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-None currently.
+| RFC | Title | Status | Notes |
+|---:|---|---|---|
+| [076](proposed/076-the-failures-this-project-already-knows-about.md) | The Failures This Project Already Knows About | Proposed | `cargo xtask check` passes while the adversarial conformance suite exits 1 on five fixtures. The failures are real, reproducible, mathematically expected and disclosed to users; what no live document or gate holds is the **figure**. The guide says these fixtures fail without a count, the corpus README makes it *"a finding for the architect"* with no mechanism behind it, and RFC 031 deferred enforcement with no condition, trigger or register row. A regression from five to nine would contradict nothing. |
 
 ## Accepted RFCs
 
