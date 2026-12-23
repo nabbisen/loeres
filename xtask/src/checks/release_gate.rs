@@ -906,6 +906,12 @@ mod tests {
     fn require_crates_changed_since_previous_tag_agrees_with_a_real_git_diff_against_head() {
         let version = "0.99999.0"; // above every real tag.
         let tags = git_output(&["tag", "--list"]).expect("git tag --list");
+        // A tagless checkout is a fault of the checkout, not of the
+        // repository: fail on it by name, before anything that would blame
+        // the latter. A failure, never a skip.
+        if let Some(reason) = release_gate_needs_a_full_checkout(&tags) {
+            panic!("{reason}");
+        }
         let newest = newest_tag_below(&tags, parse_stable_version(version).unwrap())
             .expect("this repository has at least one real tag below 0.99999.0");
         let range = format!("{newest}..HEAD");

@@ -751,18 +751,22 @@ depends on remembering performs.
 2. **Watch the runs after pushing, all of them.** The hook deliberately compiles nothing, so
    clippy, the test suite, `no-std`, `feature-matrix`, `size-budget`, `examples`, `conformance`,
    `differential`, `doc-build` and `published-metadata` are **not** covered by it. A push to
-   `main` triggers three separate workflows (`ci`, `msrv`, `no-std`), so those are covered within
-   minutes — by runs somebody has to read. The second failing push sat red on `main` while the
+   `main` triggers `ci`, `msrv` and `no-std`, and `published-identity` too when it changes
+   `CHANGELOG.md`, so those are covered within minutes — by runs somebody has to read. The second failing push sat red on `main` while the
    next batch was committed on top of it, and `ci` had already said so.
 
    ```sh
    cargo xtask watch-runs "$(git rev-parse HEAD)"
    ```
 
-   This waits for every workflow that triggers on a push to `main` — derived from the workflow
-   files themselves, not a fixed count — and fails if any of them never registers or does not
-   conclude `success`. Pass the full 40-character SHA; a short one matches no runs at all in `gh
-   run list --commit`, which reads as nothing having failed.
+   This waits for the runs a push to `main` owes the commit — derived from the workflow files
+   themselves, not a fixed count — prints each conclusion, and fails if a required workflow never
+   registers or any watched run does not conclude `success`. A workflow with a `paths` filter is
+   required when the commit itself changes a listed path; otherwise it is watched only if a run
+   registers, and the output says which applied. It cannot detect a push of several commits in
+   which only an earlier one matched the filter and no run was created. Pass the full
+   40-character SHA; a short one matches no runs at all in `gh run list --commit`, which reads as
+   nothing having failed.
 
    **If a run is missing, ask for it.** On 2026-11-30 a push to `main` produced `no-std` and
    `msrv` runs and **no `ci` run at all**, with all three workflows active and their triggers
@@ -771,8 +775,8 @@ depends on remembering performs.
    which this push would have made `ci`'s — the old
    `gh run watch "$(gh run list --branch main --limit 1 ...)"` approach would have watched
    whichever of `no-std`/`msrv` was newest and exited zero, reading the missing `ci` run as a
-   pass. All three workflows carry `workflow_dispatch:`, so a missing run can be requested rather
-   than coaxed out by pushing another commit:
+   pass. All four push-triggered workflows carry `workflow_dispatch:`, so a missing run can be
+   requested rather than coaxed out by pushing another commit:
 
    ```sh
    gh workflow run ci --ref main
