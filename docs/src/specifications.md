@@ -122,8 +122,9 @@ exactly two items, `RefusalClass` and `refusal_class`, so a dependent upgrading 
 semidefiniteness is checkable**: `require_positive_semidefinite` joins `require_symmetric`, and a
 `Q` with no minimum is refused with `UnsupportedProblemStructure` rather than answered. It is an
 `LDLᵗ` test with symmetric pivoting, bounded `DivisibleScalar + MetricScalar` so the fixed-point
-`Q32` path gets the same verdict as `f64`, and it is **opt-in and never runs inside a solve
-loop** — a caller who does not ask for it sees no behavioural change. Its one documented limit:
+`Q32` path would get the same verdict as `f64` (RFC 077 later found that it did not, and from
+`0.33.0` the check takes only `f32` and `f64`, `Q32` having its own). It is **opt-in and never
+runs inside a solve loop** — a caller who does not ask for it sees no behavioural change. Its one documented limit:
 the near-zero-pivot row bound admits indefiniteness of order `√(n·ε)·maxᵢ|Qᵢᵢ|` when two or more
 diagonals vanish together, which RFC 047 §2.2's mandatory box keeps from producing unbounded
 descent. `0.26.0` before it is the first release whose declarative problem format can state a

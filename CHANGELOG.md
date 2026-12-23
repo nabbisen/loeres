@@ -16,14 +16,55 @@ one: it names a version that was never tagged or published, and the line says so
 
 **Release status:** unreleased
 
-**This version adds checks that refuse what this repository used to accept.** Every item below
-makes a gate reject a state that passed before it. **None of them is a version event**: nothing
-here fixes a bug, and nothing here changes what the library or the binary does. So this list does
-not earn the number's position. That is settled at the cut, against the change under `crates/`
-without which RFC 075 §4.1 refuses the release at all; until then this heading carries the tree's
-declared version and, being unreleased, stays editable. The immediate cause was `0.32.2`, a
-version that spent a number on a release in which no line under `crates/` changed, and which a
-reader can still open today while `cargo add loeres@0.32.2` fails.
+**A `Q32` solve no longer returns an answer computed from a clamped value.** `Q32`, behind the
+`fixed-point-hooks` feature, clamps what does not fit its range, and the library built results
+from the clamped numbers without saying so: one constrained solve left an optimal start for a
+worse point and reported `Converged`. Sums of products are now accumulated exactly and rounded
+once, and a result that does not fit is `Err(SolverError::Overflow)`. The one clamp left is the
+projection onto the box (RFC 077). `f32` and `f64` iterates are unchanged, bit for bit, over the
+conformance corpus.
+
+### Breaking changes
+
+1. **`Q32::from_f64` returns a `Result`.** NaN and infinities are `NonFiniteInput` and a value
+   outside the range is `Overflow`; before, NaN built zero and `1e9` built the largest value.
+   *Remedy:* handle the result.
+2. **The kernels, `gradient_into`, `curvature_bounds` and `suggested_step_scale` require the new
+   `AccumulateScalar` tier.** `f32`, `f64` and `Q32` implement it. *Remedy:* a scalar type of your
+   own implements it. It has no default implementation, because a default over the clamping
+   operations would report nothing.
+3. **`require_positive_semidefinite` requires the new `FloatScalar` marker, so it no longer
+   accepts `Q32`.** Over `Q32<16>` it passed two indefinite matrices. *Remedy:*
+   `require_positive_semidefinite_fixed`, behind `fixed-point-hooks`.
+4. **`Q32` results change in the last bits, and some solves that returned a report now return
+   `Overflow`.** In this repository's harness, of 9,634 `Q32` solves that returned a report
+   before, 381 are now refused, 227 of which had said `Converged`; all are at `FRAC_BITS` 21 or
+   more. In the other direction, 170 solves at `FRAC_BITS` 6 or fewer that were refused as
+   `InvalidInput` now solve: each square in a row norm had rounded to zero separately.
+   *Remedy:* fewer fraction bits, or smaller rows.
+
+### Behaviour that also changes over `f32` and `f64`
+
+- After any error but cancellation, a constrained kernel leaves `x` at the last completed outer
+  iterate or the initial guess. It could leave a candidate that had not been projected.
+- A constraint row that is not zero, but whose squared norm rounds to zero, is
+  `NumericalDomain`. It was reported as `InvalidInput`, the answer for an all-zero row.
+
+### What `Converged` means over `Q32`
+
+Every box bound holds exactly, no linear constraint is exceeded by more than
+`projection_tolerance` measured exactly and rounded up, the last outer step moved no coordinate by
+more than `tolerance`, and nothing the library computed was clamped except by the box. It does not
+claim closeness to the optimum, which the criterion never measured; anything about a gradient
+oracle you write; or full accuracy for constraint rows much smaller than one.
+
+### Checks on this repository
+
+**This version also adds checks that refuse what this repository used to accept.** Every item
+below makes a gate reject a state that passed before it, and none of them changes what the library
+or the binary does. The immediate cause was `0.32.2`, a version that spent a number on a release
+in which no line under `crates/` changed, and which a reader can still open today while
+`cargo add loeres@0.32.2` fails.
 
 - **A release that changes no crate source is refused, with no override.** `release-gate` now
   compares the candidate's `crates/` tree against the newest tag below it and refuses an empty

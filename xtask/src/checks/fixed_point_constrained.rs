@@ -41,13 +41,17 @@
 //! `max/100`) makes that bound informative. It is not the operand itself,
 //! and this module does not claim it is.
 //!
-//! **`Err(SolverError::Overflow)` is an outcome class, not a panic.** At the
-//! coarser precisions this harness deliberately sweeps into, `checked_div`
-//! inside the kernel's own Dykstra step can legitimately overflow — that is
-//! the type's documented failure channel working, exactly the thing RFC 043
-//! §3.2 depends on. A measurement harness records it and moves on; it does
-//! not treat it as a bug in itself. Any *other* error is still a hard
-//! failure of this harness, since nothing else is expected.
+//! **`Err(SolverError::Overflow)` is an outcome class, not a panic.** A value
+//! that does not fit `Q32<F>` is refused, whether it is a problem datum being
+//! built or anything the kernel computes (RFC 077). A measurement harness
+//! records it and moves on; it does not treat it as a bug in itself.
+//! `InvalidInput` and `NumericalDomain` from rows that quantize away are
+//! recorded too. Any *other* error is still a hard failure of this harness.
+//!
+//! **RFC 077 §8.5 classes every case** as agrees, refused or disagrees, against
+//! `f64`, and `assert_claims_hold` fails the test if any `Q32` `Converged`
+//! point breaks a bound or exceeds a row by more than the projection
+//! tolerance, in exact arithmetic on the data the kernel was given.
 //!
 //! **A2 (review 098 / RFC 043 Amendment 3): five measurement-hygiene
 //! corrections to A1, alongside S2, not blocking it.** The sweep now covers
@@ -399,7 +403,8 @@ fn quantization_step<const F: u32>() -> f64 {
 /// that is ordinary quantization is `274` steps (the adversarial feasible
 /// sliver's instance `7` at `FRAC_BITS = 20`), and the smallest deviation this
 /// harness considers genuinely wrong is `~1.5e9` steps (`FRAC_BITS = 30`'s
-/// random corpus) — six orders of magnitude of headroom either side of
+/// random corpus before RFC 077, which now refuses those solves) — six orders
+/// of magnitude of headroom either side of
 /// `1000`, so this is a conservative cut point, not a tight fit to the data.
 const CONVERGED_BUT_WRONG_STEP_THRESHOLD: f64 = 1_000.0;
 
@@ -432,6 +437,67 @@ struct BatchStats {
     no_exact_reference: usize,
     q32_violations: Vec<f64>,
     f64_violations: Vec<f64>,
+    /// RFC 077 §8.5's three classes. A case is `refused` when the `Q32` solve
+    /// returns an error, building its data included.
+    classes: Classes,
+    /// The worst `a·x − b` of a `Q32` `Converged` point against the instance's
+    /// un-quantized data. Reported, not claimed: §5 speaks of the data the
+    /// kernel was given.
+    worst_unquantized_violation: f64,
+}
+
+/// How each case of a batch came out, `f64` being the comparison.
+#[derive(Clone, Copy, Default)]
+struct Classes {
+    agrees: usize,
+    refused: usize,
+    disagrees: usize,
+    /// Why, for the `disagrees` cases; one case may count under several.
+    status_differs: usize,
+    evidence_differs: usize,
+    wrong_answer: usize,
+}
+
+impl core::ops::AddAssign for Classes {
+    fn add_assign(&mut self, other: Self) {
+        self.agrees += other.agrees;
+        self.refused += other.refused;
+        self.disagrees += other.disagrees;
+        self.status_differs += other.status_differs;
+        self.evidence_differs += other.evidence_differs;
+        self.wrong_answer += other.wrong_answer;
+    }
+}
+
+/// RFC 077 §5 for a `Converged` point, exactly, on the data the kernel was
+/// given: every bound holds, and no row is exceeded by more than the projection
+/// tolerance. Each value is a whole count of `2^-F`, so the sums are exact in
+/// `i128`. **A failure here blocks the slice (§8.5).**
+fn assert_claims_hold<const F: u32>(
+    instance: &Instance,
+    x: &[f64],
+    tolerance: Q32<F>,
+    case: usize,
+) {
+    let raw = |value: f64| {
+        let built = Q32::<F>::from_f64(value).expect("the solve built this value");
+        i128::from(built.to_raw())
+    };
+    for (j, &xj) in x.iter().enumerate() {
+        assert!(
+            raw(instance.lower[j]) <= raw(xj) && raw(xj) <= raw(instance.upper[j]),
+            "case {case} at FRAC_BITS={F}: coordinate {j} of a Converged point is outside its box"
+        );
+    }
+    for i in 0..instance.m {
+        let dot: i128 = (0..N).map(|j| raw(instance.a[i * N + j]) * raw(x[j])).sum();
+        let excess = dot - (raw(instance.b[i]) << F);
+        assert!(
+            excess <= i128::from(tolerance.to_raw()) << F,
+            "case {case} at FRAC_BITS={F}: a Converged point exceeds row {i} by {} steps",
+            excess >> F
+        );
+    }
 }
 
 /// Runs `cases` through both `Q32<F>` and `f64`, at the declared step scale,
@@ -488,14 +554,17 @@ fn measure_cases_at<const F: u32>(
             Ok(o) => o,
             Err(SolverError::Overflow) => {
                 s.q32_overflow += 1;
+                s.classes.refused += 1;
                 continue;
             }
             Err(SolverError::InvalidInput) => {
                 s.q32_invalid_input += 1;
+                s.classes.refused += 1;
                 continue;
             }
             Err(SolverError::NumericalDomain) => {
                 s.q32_numerical_domain += 1;
+                s.classes.refused += 1;
                 continue;
             }
             Err(e) => panic!("case {i} at FRAC_BITS={F}: Q32 solve failed unexpectedly: {e:?}"),
@@ -522,6 +591,19 @@ fn measure_cases_at<const F: u32>(
         let f_conv = matches!(f_outcome.status, SolveStatus::Converged);
         if q_conv != f_conv {
             s.converged_mismatches += 1;
+        }
+
+        let mut wrong = false;
+        if q_conv {
+            assert_claims_hold::<F>(&case.instance, &q_outcome.iterate, tolerance, i);
+            let instance = &case.instance;
+            for r in 0..instance.m {
+                let dot: f64 = (0..N)
+                    .map(|j| instance.a[r * N + j] * q_outcome.iterate[j])
+                    .sum();
+                s.worst_unquantized_violation =
+                    s.worst_unquantized_violation.max(dot - instance.b[r]);
+            }
         }
 
         match (
@@ -552,13 +634,38 @@ fn measure_cases_at<const F: u32>(
                 if relative > 50.0 && deviation_steps > CONVERGED_BUT_WRONG_STEP_THRESHOLD {
                     s.converged_but_wrong
                         .push((i, q_deviation, f_deviation, deviation_steps));
+                    wrong = true;
                 }
             } else {
                 s.no_exact_reference += 1;
             }
         }
+
+        let status_differs = q_conv != f_conv;
+        let evidence_differs = q_outcome.infeasibility_evidence != f_outcome.infeasibility_evidence;
+        s.classes.status_differs += usize::from(status_differs);
+        s.classes.evidence_differs += usize::from(evidence_differs);
+        s.classes.wrong_answer += usize::from(wrong);
+        if status_differs || evidence_differs || wrong {
+            s.classes.disagrees += 1;
+        } else {
+            s.classes.agrees += 1;
+        }
     }
     s
+}
+
+/// The blocking check is only worth running if it can fail: one row `x₀ ≤ 1`,
+/// tolerance four steps, and a point five steps past it.
+#[test]
+#[should_panic(expected = "exceeds row 0 by 5 steps")]
+fn the_claims_check_fails_a_point_past_the_tolerance() {
+    let instance = adversarial_feasible_instance(1e-2);
+    let step = quantization_step::<16>();
+    let inside = [1.0 + 4.0 * step, 0.0, 0.0, 0.0];
+    assert_claims_hold::<16>(&instance, &inside, Q32::from_raw(4), 0);
+    let past = [1.0 + 5.0 * step, 0.0, 0.0, 0.0];
+    assert_claims_hold::<16>(&instance, &past, Q32::from_raw(4), 0);
 }
 
 /// `(scalar_from(19)/scalar_from(10), scalar_from(99)/scalar_from(100))` at
@@ -572,6 +679,14 @@ fn effective_factors<const F: u32>() -> (f64, f64) {
 
 fn report_batch(label: &str, frac_bits: u32, stats: &BatchStats) {
     eprintln!("  [{label}] FRAC_BITS={frac_bits}: {} cases", stats.total);
+    eprintln!(
+        "    agrees {}, refused {}, disagrees {}; worst violation of a Converged point against \
+         the un-quantized data {:.3e}  [measured]",
+        stats.classes.agrees,
+        stats.classes.refused,
+        stats.classes.disagrees,
+        stats.worst_unquantized_violation
+    );
     eprintln!(
         "    overflow (outcome class, not a panic): Q32 {}, f64 {}  [measured]",
         stats.q32_overflow, stats.f64_overflow
@@ -661,26 +776,29 @@ fn a1_frac_bits_sweep_over_the_existing_corpus_and_adversarial_batch() {
     // runtime loop — the same shape bench.rs's device_instances! macro
     // exists to avoid for a *table* of sizes; thirty fixed values once is
     // plainer written out than macro-generated, and costs a few seconds.
+    let mut rows: Vec<(u32, Classes, f64)> = Vec::new();
+
     macro_rules! sweep_one {
         ($frac_bits:literal) => {{
             let (factor_3, factor_4) = effective_factors::<$frac_bits>();
             eprintln!("  {:>9} | {factor_3:.4} | {factor_4:.4}", $frac_bits);
             let tolerance = Q32::<$frac_bits>::from_raw(4);
-            report_batch(
-                "random corpus",
-                $frac_bits,
-                &measure_cases_at::<$frac_bits>(&random, step_scale, tolerance),
-            );
-            report_batch(
-                "adversarial (feasible thin sliver)",
-                $frac_bits,
-                &measure_cases_at::<$frac_bits>(&adversarial_feasible, step_scale, tolerance),
-            );
-            report_batch(
-                "adversarial (genuinely infeasible)",
-                $frac_bits,
-                &measure_cases_at::<$frac_bits>(&adversarial_infeasible, step_scale, tolerance),
-            );
+            let mut classes = Classes::default();
+            let mut worst = 0.0_f64;
+            for (label, cases) in [
+                ("random corpus", &random),
+                ("adversarial (feasible thin sliver)", &adversarial_feasible),
+                (
+                    "adversarial (genuinely infeasible)",
+                    &adversarial_infeasible,
+                ),
+            ] {
+                let stats = measure_cases_at::<$frac_bits>(cases, step_scale, tolerance);
+                report_batch(label, $frac_bits, &stats);
+                classes += stats.classes;
+                worst = worst.max(stats.worst_unquantized_violation);
+            }
+            rows.push(($frac_bits, classes, worst));
         }};
     }
 
@@ -714,6 +832,18 @@ fn a1_frac_bits_sweep_over_the_existing_corpus_and_adversarial_batch() {
     sweep_one!(28);
     sweep_one!(29);
     sweep_one!(30);
+
+    eprintln!("RFC 077 §8.5 — every case at every FRAC_BITS, classed against f64:");
+    eprintln!(
+        "  FRAC_BITS | agrees | refused | disagrees (status, evidence, wrong answer) | worst \
+         violation of a Converged point, un-quantized data"
+    );
+    for (frac_bits, c, worst) in rows {
+        eprintln!(
+            "  CLASSES {frac_bits:>2} | {:>3} | {:>3} | {:>3} ({}, {}, {}) | {worst:.3e}  [measured]",
+            c.agrees, c.refused, c.disagrees, c.status_differs, c.evidence_differs, c.wrong_answer
+        );
+    }
 }
 
 /// RFC 043 Amendment 3 / handoff §1.2 item 2: A1 swept `FRAC_BITS` and
@@ -734,9 +864,9 @@ fn a1_frac_bits_sweep_over_the_existing_corpus_and_adversarial_batch() {
 /// not the convergence/cap-hit logic), is the **feasible thin-sliver**
 /// batch's converged-status mismatches, which A1 reported as varying with
 /// `FRAC_BITS` under the coupled regime (`11/16` below 12, `8/16` at
-/// 12–14, `4/16` at 15–17, `0/16` at 18–28, `16/16`-adjacent again at 29–30
-/// — see the full sweep above). Reproduced here under a **fixed** `1e-3`
-/// tolerance instead.
+/// 12–14, `4/16` at 15–17, `0/16` at 18–27 — see the full sweep above; at
+/// 28–30 this batch's box does not fit and every case is refused).
+/// Reproduced here under a **fixed** `1e-3` tolerance instead.
 #[test]
 fn a2_tolerance_coupling_is_isolated_from_frac_bits() {
     let adversarial_feasible = adversarial_feasible_cases();
@@ -745,7 +875,7 @@ fn a2_tolerance_coupling_is_isolated_from_frac_bits() {
 
     eprintln!("RFC 043 A2 item 2 — isolating FRAC_BITS from Q32's tolerance:");
     eprintln!(
-        "  FRAC_BITS | feasible-sliver converged-status mismatches: coupled (from_raw(4)) vs fixed (1e-3) | infeasible-batch evidence Q32-only: coupled vs fixed"
+        "  FRAC_BITS | feasible-sliver converged-status mismatches (refused): coupled (from_raw(4)) vs fixed (1e-3) | infeasible-batch evidence Q32-only: coupled vs fixed"
     );
 
     macro_rules! compare_one {
@@ -771,10 +901,12 @@ fn a2_tolerance_coupling_is_isolated_from_frac_bits() {
                 Q32::<$frac_bits>::from_f64(1e-3).expect("in range"),
             );
             eprintln!(
-                "  {:>9} | {} vs {} | {:?} vs {:?}  [measured]",
+                "  {:>9} | {} ({}) vs {} ({}) | {:?} vs {:?}  [measured]",
                 $frac_bits,
                 coupled_feasible.converged_mismatches,
+                coupled_feasible.classes.refused,
                 fixed_feasible.converged_mismatches,
+                fixed_feasible.classes.refused,
                 coupled_infeasible.evidence_q32_only,
                 fixed_infeasible.evidence_q32_only,
             );
@@ -816,10 +948,11 @@ fn s6_missed_evidence_onset_grouped_by_sweep_cap() {
         "RFC 043 S6 item 2 / G1 item 3 — missed evidence (f64-only count), grouped by sweep cap, FRAC_BITS 18..=24:"
     );
     eprintln!(
-        "  FRAC_BITS | cap 65 | cap 100 | cap 300 | cap 1000  (each out of 4, one per angle)"
+        "  FRAC_BITS | cap 65 | cap 100 | cap 300 | cap 1000  (missed+refused, out of 4, one per angle)"
     );
 
     let mut counts = [[0usize; 4]; RANGE.len()];
+    let mut refused = [[0usize; 4]; RANGE.len()];
 
     macro_rules! group_one {
         ($frac_bits:literal, $row:expr) => {{
@@ -833,14 +966,18 @@ fn s6_missed_evidence_onset_grouped_by_sweep_cap() {
                         cap: case.cap,
                     })
                     .collect();
-                counts[$row][cap_idx] =
-                    measure_cases_at::<$frac_bits>(&group, step_scale, tolerance)
-                        .evidence_f64_only
-                        .len();
+                let stats = measure_cases_at::<$frac_bits>(&group, step_scale, tolerance);
+                counts[$row][cap_idx] = stats.evidence_f64_only.len();
+                refused[$row][cap_idx] = stats.classes.refused;
             }
+            let cell = |cap: usize| format!("{}+{}", counts[$row][cap], refused[$row][cap]);
             eprintln!(
                 "  {:>9} | {:>6} | {:>7} | {:>7} | {:>8}  [measured]",
-                $frac_bits, counts[$row][0], counts[$row][1], counts[$row][2], counts[$row][3]
+                $frac_bits,
+                cell(0),
+                cell(1),
+                cell(2),
+                cell(3)
             );
         }};
     }
@@ -853,38 +990,16 @@ fn s6_missed_evidence_onset_grouped_by_sweep_cap() {
     group_one!(23, 5);
     group_one!(24, 6);
 
-    eprintln!(
-        "RFC 043 S6 item 2 / G1 item 3 — per-cap bracket, IF (named assumption, not established) the \
-         onset is max|lambda| crossing Q32's representable bound at a fixed FRAC_BITS:"
-    );
+    // The bracket, for where a cap first stops detecting: a miss or a refusal.
     for (cap_idx, &cap) in ADVERSARIAL_CAPS.iter().enumerate() {
-        match (0..RANGE.len()).find(|&row| counts[row][cap_idx] > 0) {
-            Some(0) => {
-                eprintln!(
-                    "  cap {cap:>4}: already misses at FRAC_BITS={} (max {}) — no clean precision \
-                     in 18..=24 to bracket against  [measured]",
-                    RANGE[0],
-                    representable(RANGE[0])
-                );
-            }
-            Some(row) => {
-                let clean_frac_bits = RANGE[row - 1];
-                let miss_frac_bits = RANGE[row];
-                let clean_bound = representable(clean_frac_bits);
-                let miss_bound = representable(miss_frac_bits);
-                eprintln!(
-                    "  cap {cap:>4}: clean at FRAC_BITS={clean_frac_bits} (max {clean_bound}), first \
-                     misses at FRAC_BITS={miss_frac_bits} (max {miss_bound}) => IF the assumption \
-                     holds, max|lambda| for this cap is in ({miss_bound}, {clean_bound}]  [measured]"
-                );
-            }
-            None => {
-                eprintln!(
-                    "  cap {cap:>4}: clean throughout FRAC_BITS 18..=24 (max >= {}) — one-sided \
-                     bound only, no bracket in this range  [measured]",
-                    representable(*RANGE.last().expect("RANGE is non-empty"))
-                );
-            }
+        let lost = |row: usize| counts[row][cap_idx] + refused[row][cap_idx] > 0;
+        match (0..RANGE.len()).find(|&row| lost(row)) {
+            Some(row) => eprintln!(
+                "  cap {cap:>4}: first misses or refuses at FRAC_BITS={} (representable {})  [measured]",
+                RANGE[row],
+                representable(RANGE[row])
+            ),
+            None => eprintln!("  cap {cap:>4}: neither, in FRAC_BITS 18..=24  [measured]"),
         }
     }
 }

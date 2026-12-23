@@ -88,37 +88,52 @@
 //! **shift**, not the product: see its own doc comment for why the `i64`
 //! intermediate product can never be what overflows.
 //!
-//! **A narrower, measured claim: the constrained kernel's usable band is
-//! `7..=20`, not the type's full `1..=30` (RFC 043 S6).** This is a
-//! *different kind of claim* from the compile-time-enforced range above —
-//! `1..=30` is an algebraic invariant of `Q32` itself, true for every
-//! instantiation and every kernel; `7..=20` is a **measurement of one
-//! corpus against the constrained kernel specifically** (`n = 4`,
-//! `m ∈ {1, 2, 3}`, `O(1)` data; `xtask/src/checks/fixed_point_constrained.rs`),
-//! not a theorem, and RFC 044 deliberately declines to assert it for exactly
-//! that reason — a box-kernel solve at `FRAC_BITS = 24` is sound (RFC 041
-//! S2), so the narrower band is a property of this one kernel's
-//! Dykstra-projection arithmetic over this one corpus, not of `Q32`. Outside
-//! `7..=20` on that corpus, the constrained kernel's `infeasibility_evidence`
-//! disagrees with an `f64` solve of the same problem:
+//! **What was measured for the constrained kernel** (RFC 077 §8.5;
+//! `xtask/src/checks/fixed_point_constrained.rs`). This is a measurement of one
+//! corpus against one kernel, not a property of `Q32`: 332 problems with
+//! `n = 4`, `m` in `{1, 2, 3}` and data of order one (300 random, 16 feasible
+//! nearly-parallel slivers, 16 infeasible nearly-parallel pairs), each solved
+//! at every `FRAC_BITS` with both tolerances at `4·2^-FRAC_BITS`, and over
+//! `f64` with `1e-10`.
 //!
-//! | `FRAC_BITS` | what disagrees |
-//! |---|---|
-//! | `1..=3` | missed evidence only — for some instances at the coarse end, constraint rows quantize to all-zero and the solve reports `InvalidInput` instead of a comparison at all |
-//! | `4, 5` | fabricated evidence only — one instance each |
-//! | `6` | missed evidence only |
-//! | `7..=20` | **neither direction (the usable band)** |
-//! | `21..=23` | missed evidence only, `4 → 7 → 7` of `16` |
-//! | `24..=30` | missed evidence, `15` of `16` |
+//! Every `Converged` point over `Q32` kept its box and was within the
+//! projection tolerance of every row, in exact arithmetic on the quantized
+//! data. **Refused** is an error in place of a report. The last two columns
+//! compare the solves that did return one with `f64`.
 //!
-//! No single precision in `1..=6` disagrees in both directions — the region as a whole
-//! touches both, but `1..=3` and `6` only ever miss, and `4, 5` only ever fabricate.
+//! | `FRAC_BITS` | refused | `Converged` where `f64` is not | `infeasibility_evidence` |
+//! |---|---|---|---|
+//! | `1` | 5 | 27 | missed 15 |
+//! | `2` | 1 | 11 | missed 15 |
+//! | `3` | 4 | 11 | missed 15 |
+//! | `4, 5` | 0 | 11 | 1 that `f64` does not report |
+//! | `6` | 0 | 11 | missed 2 |
+//! | `7` | 0 | 11 | agrees |
+//! | `8` | 0 | 11 | missed 1 |
+//! | `9, 10` | 0 | 11 | agrees |
+//! | `11..=13` | 0 | 8 | agrees |
+//! | `14..=17` | 0 | 4 | agrees |
+//! | `18..=20` | 0 | 0 | agrees |
+//! | `21` | 4 | 0 | agrees |
+//! | `22, 23` | 8 | 0 | agrees |
+//! | `24, 25` | 16 | 0 | agrees |
+//! | `26` | 18 | 0 | agrees |
+//! | `27` | 21 | 0 | agrees |
+//! | `28` | 43 | 0 | agrees |
+//! | `29` | 61 | 0 | agrees |
+//! | `30` | 332 | 0 | (nothing returned) |
 //!
-//! A caller who picks `FRAC_BITS = 24` — well inside the type's documented
-//! range, and a reasonable choice for data in `[-1, 1]` — silently loses
-//! infeasibility detection on 15 of 16 genuinely infeasible problems on this
-//! corpus, and nothing in the public API tells them. The `[0.23.1]`
-//! `CHANGELOG.md` entry for RFC 043 S2 carries the full before/after table.
+//! - **`Converged` where `f64` is not** follows the tolerance: `4·2^-FRAC_BITS`
+//!   is coarse at few fraction bits, and such a point is that close to every row
+//!   and no closer. These are the slivers, and at `FRAC_BITS = 1`, where the
+//!   tolerance is `2`, the infeasible pairs too.
+//! - **Refusals** at `1..=3` are rows that quantize away. From `21` the
+//!   infeasible pairs' multipliers leave the range. From `28` the data itself
+//!   does not fit (bounds of `±10` against a range of `±8`), and at `30`
+//!   (`±2`) nothing does.
+//!
+//! Infeasibility evidence is a heuristic in `f64` as well (RFC 034); it is
+//! never a status.
 //!
 //! [`AccumulateScalar`]: crate::scalar::AccumulateScalar
 //! [`FloatScalar`]: crate::scalar::FloatScalar
