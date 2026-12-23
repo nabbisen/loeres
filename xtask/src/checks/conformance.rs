@@ -44,7 +44,14 @@ pub fn run(args: &[String]) -> bool {
     // inside this same gate on the default path -- the one `check` and a bare
     // `cargo xtask conformance` both take -- rather than left reported-only.
     // `--suite extended` and `--suite adversarial` are untouched.
+    //
+    // Review 205 N1: the smoke block above is announced by the top
+    // `[conformance] suite: smoke` line; without a line of its own here, a
+    // reader meets smoke's full closing summary and then 31 more fixtures
+    // with no announcement of what they are. One header, symmetric with the
+    // one above, closes it -- not the gate line, which Amendment 1 fixes.
     let (adversarial_ok, adversarial_findings) = if suite == Suite::Smoke {
+        eprintln!("[conformance] suite: adversarial (pinned)");
         run_adversarial_pinned()
     } else {
         (true, Vec::new())
@@ -570,6 +577,16 @@ fn run_constrained_suite(suite: Suite) -> bool {
         eprintln!("  fixture: {}", fixture.fixture_id);
         match run_constrained(fixture) {
             Ok(result) => {
+                // RFC 076 Amendment 2 / R2: identification only, never the
+                // verdict -- `--suite adversarial` keeps reporting what the
+                // kernels actually did. `ok` below is still computed solely
+                // from `result.fixture_passed()`, exactly as `--suite
+                // extended` computes it; this suite is the only one that
+                // ever calls it, since `ADVERSARIAL_PINNED_FAILURES` has
+                // nothing to say about `extended`'s fixtures.
+                if suite == Suite::Adversarial {
+                    print_adversarial_pin_identification(&fixture.fixture_id, &result);
+                }
                 ok &= result.fixture_passed();
                 summary.record(&result);
             }
@@ -605,6 +622,42 @@ fn adversarial_pin_categories(result: &FixtureResult) -> [(&'static str, &Catego
             &result.feasibility_within_tolerance,
         ),
     ]
+}
+
+/// RFC 076 Amendment 2 / R2: after `run_constrained(fixture)` has already
+/// printed the fixture's own per-category result, name whether each
+/// *failing* category is one of `ADVERSARIAL_PINNED_FAILURES` -- identifying
+/// the gap `cargo xtask check`'s gate line states, without touching
+/// `run_constrained_suite`'s verdict. A passing category has nothing to
+/// identify: "pinned" or not is moot for a category that did not fail.
+fn print_adversarial_pin_identification(fixture_id: &str, result: &FixtureResult) {
+    for line in adversarial_pin_identification_lines(fixture_id, result) {
+        eprintln!("    {line}");
+    }
+}
+
+/// The logic `print_adversarial_pin_identification` prints, separated out so
+/// it is testable without capturing `eprintln!` output -- the same split
+/// `conformance_verdict_line` uses for the gate line.
+fn adversarial_pin_identification_lines(fixture_id: &str, result: &FixtureResult) -> Vec<String> {
+    let pinned: std::collections::BTreeSet<(&str, &str)> =
+        ADVERSARIAL_PINNED_FAILURES.iter().copied().collect();
+    let mut lines = Vec::new();
+    for (category, outcome) in adversarial_pin_categories(result) {
+        if outcome.passed() {
+            continue;
+        }
+        if pinned.contains(&(fixture_id, category)) {
+            lines.push(format!(
+                "{category}: pinned expected failure (RFC 076 §4.M)"
+            ));
+        } else {
+            lines.push(format!(
+                "{category}: NOT pinned -- a new regression (RFC 076 §4.M)"
+            ));
+        }
+    }
+    lines
 }
 
 /// The distinct fixture ids `ADVERSARIAL_PINNED_FAILURES` names -- the
@@ -2593,6 +2646,57 @@ residual_abs = "not-applicable"
         assert_eq!(conformance_verdict_line(true, Some(0)), "PASS");
         assert_eq!(conformance_verdict_line(false, Some(5)), "FAIL");
         assert_eq!(conformance_verdict_line(false, None), "FAIL");
+    }
+
+    /// RFC 076 Amendment 2 / R2: `--suite adversarial` names a failing pinned
+    /// category as pinned, in the order `adversarial_pin_categories` reports
+    /// it (`status_match`, `solution_within_tolerance`,
+    /// `feasibility_within_tolerance`) -- `status_match` passes on every real
+    /// pinned fixture, so this exercises the other two.
+    #[test]
+    fn adversarial_pin_identification_lines_names_pinned_failures() {
+        let mut result = FixtureResult::new("qp-adv-parallel-angle-e0p001-001".to_owned());
+        result.status_match = CategoryResult::Pass;
+        result.solution_within_tolerance = CategoryResult::Fail("x".to_owned());
+        result.feasibility_within_tolerance = CategoryResult::Fail("y".to_owned());
+        assert_eq!(
+            adversarial_pin_identification_lines("qp-adv-parallel-angle-e0p001-001", &result),
+            vec![
+                "solution_within_tolerance: pinned expected failure (RFC 076 §4.M)".to_owned(),
+                "feasibility_within_tolerance: pinned expected failure (RFC 076 §4.M)".to_owned(),
+            ]
+        );
+    }
+
+    /// A failure outside the pinned set is named as a new regression, not as
+    /// pinned -- the direction S3's proof 2 exercises against the real
+    /// command by removing a pair from the constant.
+    #[test]
+    fn adversarial_pin_identification_lines_names_an_unpinned_failure_as_a_new_regression() {
+        let mut result = FixtureResult::new("qp-adv-parallel-angle-e0p02-001".to_owned());
+        result.solution_within_tolerance = CategoryResult::Fail("x".to_owned());
+        assert_eq!(
+            adversarial_pin_identification_lines("qp-adv-parallel-angle-e0p02-001", &result),
+            vec![
+                "solution_within_tolerance: NOT pinned -- a new regression (RFC 076 §4.M)"
+                    .to_owned()
+            ]
+        );
+    }
+
+    /// A passing or not-applicable category has nothing to identify, pinned
+    /// or not, and is silent -- so a clean fixture's successful run (most of
+    /// the 26 non-pinned adversarial fixtures) prints nothing extra at all.
+    #[test]
+    fn adversarial_pin_identification_lines_is_silent_on_a_passing_category() {
+        let mut result = FixtureResult::new("qp-adv-ill-conditioned-k10-001".to_owned());
+        result.status_match = CategoryResult::Pass;
+        result.solution_within_tolerance = CategoryResult::Pass;
+        result.feasibility_within_tolerance = CategoryResult::NotApplicable;
+        assert_eq!(
+            adversarial_pin_identification_lines("qp-adv-ill-conditioned-k10-001", &result),
+            Vec::<String>::new()
+        );
     }
 
     /// RFC 031 §3.3: difficulty is reported beside a fixture and is never part of

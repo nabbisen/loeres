@@ -53,6 +53,9 @@ fails.
   or one of the pinned pairs unexpectedly passing — printing `PASS (5 pinned expected failures)`
   rather than a bare `PASS` that would read as "the adversarial geometry works." Nothing under
   `crates/` changed: the kernels, the fixtures, and the tolerances are exactly as they were.
+  `cargo xtask conformance --suite adversarial`, which the corpus README already instructs the
+  architect to run directly, still exits non-zero on exactly the same failures and now names which
+  of them are these five pinned expected ones and which are not — its verdict is unchanged.
 
 ## [0.32.2] — 2026-12-22 — The claims this repository made about itself
 
