@@ -42,7 +42,8 @@ pub use problem::{
     QuadraticProgram,
 };
 pub use scalar::{
-    AdvancedNumericalScalar, BaseScalar, DivisibleScalar, FiniteScalar, MetricScalar, OrderedScalar,
+    AccumulateScalar, AdvancedNumericalScalar, BaseScalar, DivisibleScalar, FiniteScalar,
+    MetricScalar, Narrowed, OrderedScalar,
 };
 pub use solver::{
     AsCoreReport, IterationReport, SolveReport, SolveStatus, StepOutcome, TerminationReason,

@@ -361,5 +361,7 @@ impl<const FRAC_BITS: u32> MetricScalar for Q32<FRAC_BITS> {
     }
 }
 
+mod accumulate;
+
 #[cfg(test)]
 mod tests;

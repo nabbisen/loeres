@@ -7,7 +7,10 @@
 //! primitives; NaN behavior is checked on concrete `f32`/`f64`.
 
 use crate::error::SolverError;
-use crate::scalar::{BaseScalar, DivisibleScalar, FiniteScalar, MetricScalar, OrderedScalar};
+use crate::scalar::{
+    AccumulateScalar, BaseScalar, DivisibleScalar, FiniteScalar, MetricScalar, Narrowed,
+    OrderedScalar,
+};
 
 // ---------------------------------------------------------------- base algebra
 
@@ -191,4 +194,31 @@ fn lte_tolerance_uses_magnitude() {
 fn epsilon_is_positive() {
     assert!(<f64 as MetricScalar>::epsilon() > 0.0);
     assert!(<f32 as MetricScalar>::epsilon() > 0.0);
+}
+
+// ------------------------------------------------------------- accumulation
+
+/// RFC 077 §4.1: a float accumulator is the float itself, so each operation is
+/// the plain one, bit for bit.
+#[test]
+fn float_accumulation_is_the_plain_operations() {
+    let (acc, a, b) = (0.1_f64, 0.7_f64, -3.3_f64);
+    let cases = [
+        (f64::wide_add(acc, a), acc + a),
+        (f64::wide_sub(acc, a), acc - a),
+        (f64::wide_add_product(acc, a, b), acc + a * b),
+        (f64::wide_sub_product(acc, a, b), acc - a * b),
+        (a.widen(), a),
+    ];
+    for (wide, plain) in cases {
+        assert_eq!(f64::narrow(wide), Narrowed::Within(plain));
+        assert_eq!(f64::narrow_up(wide), Narrowed::Within(plain));
+    }
+}
+
+/// `Within` says nothing about finiteness; the kernels test that themselves.
+#[test]
+fn a_float_that_overflowed_is_still_within() {
+    let wide = f32::wide_add_product(0.0_f32.widen(), f32::MAX, 2.0);
+    assert_eq!(f32::narrow(wide), Narrowed::Within(f32::INFINITY));
 }

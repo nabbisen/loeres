@@ -10,7 +10,10 @@
 //! honor the NaN-propagating contract — they must not delegate to `f32::min` /
 //! `f64::min`, which ignore NaN.
 
-use super::{BaseScalar, DivisibleScalar, FiniteScalar, MetricScalar, OrderedScalar};
+use super::{
+    AccumulateScalar, BaseScalar, DivisibleScalar, FiniteScalar, MetricScalar, Narrowed,
+    OrderedScalar,
+};
 use crate::error::SolverError;
 
 macro_rules! impl_float_scalar {
@@ -39,6 +42,44 @@ macro_rules! impl_float_scalar {
             #[inline]
             fn neg(self) -> Self {
                 -self
+            }
+        }
+
+        /// A float has its own failure channel, `inf` and `NaN`, which the
+        /// kernels test for. So the accumulator is the float itself, the
+        /// operations are the plain ones in the order written, with no fused
+        /// multiply-add, and narrowing is always `Within`. That says nothing
+        /// about finiteness.
+        impl AccumulateScalar for $t {
+            type Wide = $t;
+
+            #[inline]
+            fn widen(self) -> $t {
+                self
+            }
+            #[inline]
+            fn wide_add(acc: $t, value: Self) -> $t {
+                acc + value
+            }
+            #[inline]
+            fn wide_sub(acc: $t, value: Self) -> $t {
+                acc - value
+            }
+            #[inline]
+            fn wide_add_product(acc: $t, a: Self, b: Self) -> $t {
+                acc + a * b
+            }
+            #[inline]
+            fn wide_sub_product(acc: $t, a: Self, b: Self) -> $t {
+                acc - a * b
+            }
+            #[inline]
+            fn narrow(acc: $t) -> Narrowed<Self> {
+                Narrowed::Within(acc)
+            }
+            #[inline]
+            fn narrow_up(acc: $t) -> Narrowed<Self> {
+                Narrowed::Within(acc)
             }
         }
 

@@ -19,36 +19,25 @@
 //! used behind `dyn` in core or device kernels. No tier references `f32`/`f64`,
 //! `std`, `alloc`, formatting, or any backend type.
 //!
-//! **Whether a checked-arithmetic tier is warranted, deferred by RFC 041 S3 and answered here
-//! by RFC 043 S3.** No tier between [`BaseScalar`] and [`AdvancedNumericalScalar`] can report
-//! whether a result was clamped, in general: `BaseScalar`'s arithmetic is defined to have no
-//! failure channel at all (RFC 001), so adding one would mean every existing implementor —
-//! including both primitive floats — suddenly owes an answer to a question its own contract
-//! never asked.
+//! **Overflow detection is its own tier, [`AccumulateScalar`] (RFC 077).** RFC 001 gives
+//! [`BaseScalar`]'s arithmetic no failure channel, so over a bounded scalar it clamps, and no
+//! tier between [`BaseScalar`] and [`AdvancedNumericalScalar`] can say that it did. RFC 043 S3
+//! left open whether such a tier was warranted and named the evidence that would settle it: a
+//! kernel whose correctness needs an overflow signal for a construction that is not monotonic.
+//! The gradient is one. Its partial sums can pass the end of a bounded range and come back, and
+//! a clamped partial sum is not visible in the result.
 //!
-//! **That is false, though, for a construction known to be monotonic**, which is the only case
-//! a bounded-scalar kernel has actually needed so far. The constrained kernel over `Q32`
-//! (RFC 043 §3.2) builds a constant by repeated addition of `one()` and detects whether that
-//! accumulation clamped by checking `next <= acc` after each step — ordering alone, via the
-//! `PartialOrd` every [`OrderedScalar`] already carries, with no new trait method and no new
-//! tier. "Detect saturation and withhold a claim" is therefore not necessarily a tier in
-//! disguise: it can be a property of the *specific construction* a caller already controls and
-//! can prove once, rather than a capability the scalar type itself must expose to everyone.
-//!
-//! RFC 043 S2 removes the need for an overflow signal **at that one site** — the predicate's
-//! own upward-built constant is checked by monotonicity instead of asking `Q32` to report a
-//! clamp directly — and it does **not** settle the general question either way. What would
-//! settle it: a kernel whose correctness needs an overflow signal for a construction that is
-//! **not** monotonic, so the ordering trick above cannot apply, and no reformulation through an
-//! existing tier ([`DivisibleScalar`], [`MetricScalar`]) avoids the need either. Until a kernel
-//! like that exists, the next bounded-scalar kernel inherits this decision rather than
-//! rediscovering it.
+//! The kernels build whatever they report with [`AccumulateScalar`]. [`BaseScalar`] stays
+//! saturating, and stays the bound for code that only stores or compares values.
 
 use crate::error::SolverError;
 
+mod accumulate;
 #[cfg(feature = "fixed-point-hooks")]
 mod fixed_point;
 mod primitive;
+
+pub use accumulate::{AccumulateScalar, Narrowed};
 
 #[cfg(feature = "fixed-point-hooks")]
 pub use fixed_point::Q32;

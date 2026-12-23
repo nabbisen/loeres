@@ -1,0 +1,60 @@
+//! The exact-accumulation tier (RFC 077 §4.1).
+//!
+//! [`BaseScalar`] arithmetic has no failure channel (RFC 001), so over a bounded
+//! scalar it clamps, and a clamped number is indistinguishable from a computed
+//! one. RFC 001 reserves overflow detection for a separate tier; this is it.
+//!
+//! **The rule the kernels follow (RFC 077):** a value may be clamped only where
+//! clamping is the mathematics — projection onto the box, `max(0, ·)`. Anywhere
+//! else, a result that does not fit is [`SolverError::Overflow`](crate::SolverError::Overflow).
+//! Sums of products are accumulated in [`AccumulateScalar::Wide`] and narrowed
+//! once, so a sum that fits is not refused because a partial sum did not.
+
+use super::BaseScalar;
+
+/// Where a wide value lies relative to the scalar's range.
+#[must_use]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Narrowed<S> {
+    /// The value fits, rounded as the narrowing method says.
+    Within(S),
+    /// The value is above the largest representable one.
+    Above,
+    /// The value is below the smallest representable one.
+    Below,
+}
+
+/// Sums of products in which no intermediate value is lost.
+///
+/// There is **no default implementation**: a bounded scalar must say how it
+/// detects overflow. An implementation reports [`Narrowed::Above`] or
+/// [`Narrowed::Below`] for a value outside its range and never clamps.
+///
+/// Subtraction has its own methods so that no caller has to negate a value
+/// first; a two's-complement minimum has no negation.
+pub trait AccumulateScalar: BaseScalar {
+    /// The accumulator.
+    type Wide: Copy;
+
+    /// `self`, as an accumulator.
+    fn widen(self) -> Self::Wide;
+
+    /// `acc + value`.
+    fn wide_add(acc: Self::Wide, value: Self) -> Self::Wide;
+
+    /// `acc - value`.
+    fn wide_sub(acc: Self::Wide, value: Self) -> Self::Wide;
+
+    /// `acc + a·b`.
+    fn wide_add_product(acc: Self::Wide, a: Self, b: Self) -> Self::Wide;
+
+    /// `acc - a·b`.
+    fn wide_sub_product(acc: Self::Wide, a: Self, b: Self) -> Self::Wide;
+
+    /// Round to the nearest representable value.
+    fn narrow(acc: Self::Wide) -> Narrowed<Self>;
+
+    /// Round toward positive infinity, for a quantity that must not be
+    /// understated.
+    fn narrow_up(acc: Self::Wide) -> Narrowed<Self>;
+}
