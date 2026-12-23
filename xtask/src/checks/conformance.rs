@@ -30,35 +30,13 @@ mod spec_keys;
 
 const CORPUS: &str = "conformance";
 
-pub fn run(args: &[String]) -> bool {
-    let Some(suite) = parse_suite(args) else {
-        usage();
-        return false;
-    };
-    eprintln!("[conformance] suite: {}", suite.as_str());
-    let fixtures_ok = match suite {
-        Suite::Smoke => run_smoke(),
-        Suite::Extended | Suite::Adversarial => run_constrained_suite(suite),
-    };
-    // RFC 076 S1/S2: the adversarial suite's known failures, pinned and run
-    // inside this same gate on the default path -- the one `check` and a bare
-    // `cargo xtask conformance` both take -- rather than left reported-only.
-    // `--suite extended` and `--suite adversarial` are untouched.
-    //
-    // Review 205 N1: the smoke block above is announced by the top
-    // `[conformance] suite: smoke` line; without a line of its own here, a
-    // reader meets smoke's full closing summary and then 31 more fixtures
-    // with no announcement of what they are. One header, symmetric with the
-    // one above, closes it -- not the gate line, which Amendment 1 fixes.
-    let (adversarial_ok, adversarial_findings) = if suite == Suite::Smoke {
-        eprintln!("[conformance] suite: adversarial (pinned)");
-        run_adversarial_pinned()
-    } else {
-        (true, Vec::new())
-    };
-    for finding in &adversarial_findings {
-        eprintln!("  ADVERSARIAL PIN: {finding}");
-    }
+/// RFC 062/063/064/166's checks, which fold into every suite invocation
+/// regardless of which suite ran and predate RFC 076 entirely -- shared
+/// between the CLI's plain suite selection (`run`) and `check`'s own
+/// composition (`run_check_composition`) so neither can drift from the
+/// other's set of checks, and so RFC 076's work never has to touch what
+/// these assert.
+fn extra_findings_ok() -> bool {
     // RFC 062 S3: the specification-vs-corpus key assertion, moved here from
     // `#[cfg(test)]`-only so `[conformance] PASS` covers it.
     let spec_findings = spec_keys::findings();
@@ -85,18 +63,63 @@ pub fn run(args: &[String]) -> bool {
     for finding in &device_guard_findings {
         eprintln!("  DEVICE GUARD: {finding}");
     }
-    let ok = fixtures_ok
-        && adversarial_ok
-        && spec_findings.is_empty()
+    spec_findings.is_empty()
         && door_grammar_findings.is_empty()
         && symmetry_findings.is_empty()
-        && device_guard_findings.is_empty();
-    let clean_pinned_fixture_count = (suite == Suite::Smoke && adversarial_findings.is_empty())
+        && device_guard_findings.is_empty()
+}
+
+/// `cargo xtask check`'s own composition: the smoke suite, then the
+/// adversarial pin, under the two headers R1 added, ending in the qualified
+/// verdict Amendment 1 requires. **Not reachable through `--suite`** (RFC
+/// 076 R3 / review 206 N1): `--suite smoke` used to run this exact
+/// composition too, because `parse_suite` mapped it onto the same path the
+/// pin ran on, so there was no way to run the smoke suite alone despite the
+/// usage line advertising one. `release_gate::conformance_check` calls this
+/// directly instead of going through `run`'s suite parsing.
+pub fn run_check_composition() -> bool {
+    eprintln!("[conformance] suite: smoke");
+    let smoke_ok = run_smoke();
+    // Review 205 N1: the smoke block above is announced by the line just
+    // printed; without a line of its own here, a reader meets smoke's full
+    // closing summary and then 31 more fixtures with no announcement of what
+    // they are. One header, symmetric with the one above, closes it -- not
+    // the gate line, which Amendment 1 fixes.
+    eprintln!("[conformance] suite: adversarial (pinned)");
+    let (adversarial_ok, adversarial_findings) = run_adversarial_pinned();
+    for finding in &adversarial_findings {
+        eprintln!("  ADVERSARIAL PIN: {finding}");
+    }
+    let ok = smoke_ok && adversarial_ok && extra_findings_ok();
+    let clean_pinned_fixture_count = adversarial_findings
+        .is_empty()
         .then(adversarial_pinned_fixture_count);
     eprintln!(
         "[conformance] {}",
         conformance_verdict_line(ok, clean_pinned_fixture_count)
     );
+    ok
+}
+
+/// The CLI entry point: selects and runs exactly one suite, named by
+/// `--suite` (or `smoke` by default, matching the usage line's own
+/// ordering) -- never the adversarial pin, which only `check`'s own
+/// composition (`run_check_composition`, above) runs. A bare `cargo xtask
+/// conformance` is therefore the same run as `--suite smoke`: the flag
+/// chosen when none is given should not run more than the same flag spelled
+/// out would (RFC 076 R3).
+pub fn run(args: &[String]) -> bool {
+    let Some(suite) = parse_suite(args) else {
+        usage();
+        return false;
+    };
+    eprintln!("[conformance] suite: {}", suite.as_str());
+    let fixtures_ok = match suite {
+        Suite::Smoke => run_smoke(),
+        Suite::Extended | Suite::Adversarial => run_constrained_suite(suite),
+    };
+    let ok = fixtures_ok && extra_findings_ok();
+    eprintln!("[conformance] {}", conformance_verdict_line(ok, None));
     ok
 }
 

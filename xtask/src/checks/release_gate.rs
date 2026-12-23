@@ -184,11 +184,15 @@ fn workflow_files_check() -> bool {
     }
 }
 
-/// `conformance::run` takes the raw CLI args this aggregate never has; the
-/// aggregate gate table needs a plain `fn() -> bool` for every row, so this
-/// wraps it rather than special-casing one row's call shape.
+/// RFC 076 R3: this aggregate's own composition -- the smoke suite, then
+/// the adversarial pin -- is `conformance::run_check_composition`, not
+/// `conformance::run(&[])`. `run`'s suite parsing used to make `[]` and
+/// `--suite smoke` both reach the same composed path, which was how
+/// `--suite smoke` stopped running only the smoke suite (review 206 N1);
+/// calling the composition directly keeps this row's behaviour exactly
+/// what it was while letting `run` go back to selecting one suite.
 fn conformance_check() -> bool {
-    conformance::run(&[])
+    conformance::run_check_composition()
 }
 
 /// The aggregate's gate table: the one place this project's list of
