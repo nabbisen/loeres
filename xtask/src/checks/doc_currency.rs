@@ -777,6 +777,7 @@ fn validate_repository() -> Vec<String> {
     check_reproducibility_workflow_pins(&mut errors);
     check_roadmap_points_forward(&mut errors);
     check_deferral_register_confirmed_this_cycle(&mut errors);
+    check_deferral_register_closure_checks(&mut errors);
     check_verification_chapter_gate_table(&mut errors);
     check_changelog_version_links(&mut errors);
     check_citation_form(&mut errors);
@@ -1783,6 +1784,225 @@ fn deferral_rows_confirmed_for_cycle(
         }
     }
     errors
+}
+
+// ---------------------------------------------------------------------------
+// Handoff `0.33.0-scope/followup-handoff-register-closure-checks.md` S1: a
+// gate that re-runs twelve of the register's fourteen closure checks, so a
+// `Confirmed` cell ticked without the command having run is no longer
+// indistinguishable from one earned by running it (`rfcs/deferral-register.md`
+// §1.1). `D7` is excluded because its closure check is already an enforced
+// gate row (`cargo xtask published-metadata`); `D13` is excluded on cost,
+// since its figure is `review-evidence`'s own near-miss count and
+// re-deriving it here would duplicate that scanner.
+//
+// No RFC covers this on the owner's authorization: the design is fixed by
+// documents already under change control (rule 3's "the command whose
+// result decides", and each row's own stated command and value), so this
+// is mechanization rather than a design question.
+// ---------------------------------------------------------------------------
+
+/// Counts matching **lines**, mirroring `grep -c PATTERN FILE` -- a line
+/// count, not an occurrence count, which is a different number whenever a
+/// pattern can repeat on one line. Shared by the five rows (`D9`, `D10`,
+/// `D14`, `D15`, `D16`) whose own closure check is exactly that shell
+/// command over one file.
+fn count_matching_lines(content: &str, needle: &str) -> usize {
+    content.lines().filter(|line| line.contains(needle)).count()
+}
+
+/// `D1`/`D2`'s own closure check: `grep -A 2 '^## Phase <roman> —'
+/// rfcs/destination-sequence.md | grep -c 'deferred'` -- the heading line
+/// plus the next two, filtered for a line containing `deferred`. The em
+/// dash in `heading_prefix` is load-bearing and is the row's own
+/// measurement: an unanchored `"## Phase V"` also matches `"## Phase VI"`.
+fn count_deferred_within_phase_heading(content: &str, heading_prefix: &str) -> usize {
+    let lines: Vec<&str> = content.lines().collect();
+    let Some(start) = lines
+        .iter()
+        .position(|line| line.starts_with(heading_prefix))
+    else {
+        return 0;
+    };
+    let end = (start + 3).min(lines.len());
+    lines[start..end]
+        .iter()
+        .filter(|line| line.contains("deferred"))
+        .count()
+}
+
+/// `D5`'s own closure check: `grep -o 'loeres::[A-Za-z]*' docs/src/cli.md |
+/// wc -l` -- every occurrence of the literal `loeres::`, not every line
+/// that contains one (the row's own stated trap: the four names this
+/// counts sit on three lines, so a line-based count returns `3` and would
+/// open the row falsely). `[A-Za-z]*` can match zero letters, but `::`
+/// never recurs inside a run of letters, so `-o`'s match count and a bare
+/// count of `loeres::` occurrences agree.
+fn count_loeres_prefixed_tokens(content: &str) -> usize {
+    content.match_indices("loeres::").count()
+}
+
+/// `D6`'s own closure check reads `DOOR_EXIT_TRAITS`' definition in
+/// `crates/loeres-cli/src/contract.rs` (`grep -A 5 'pub const
+/// DOOR_EXIT_TRAITS' … | grep -c '^    "'`) rather than an importer, which
+/// is the exact correction its own row records having needed once already.
+/// This module already imports `loeres_cli::contract::DOOR_EXIT_TRAITS`
+/// (used elsewhere for the door contract check), so reading
+/// `DOOR_EXIT_TRAITS.len()` directly *is* reading the definition -- more
+/// faithfully than re-parsing the source text, and with no risk of
+/// repeating the importer-vs-definition class of bug by accident in a
+/// hand-rolled scanner. Stated as a judgement call in the review request
+/// rather than assumed silently.
+fn count_door_exit_traits_members() -> usize {
+    DOOR_EXIT_TRAITS.len()
+}
+
+/// `D12`'s own closure check: `awk '!/^\|/ && length($0)>100' CHANGELOG.md |
+/// wc -l` -- non-table lines over 100 **characters**, not bytes. `awk` on
+/// the host this was measured on is locale-aware; counting bytes instead
+/// returns `64` on the real file because it is full of multi-byte em
+/// dashes, which is the row's own named trap and this cycle's second
+/// instance of a false figure from that exact confusion.
+fn count_non_table_lines_over_100_chars(content: &str) -> usize {
+    content
+        .lines()
+        .filter(|line| !line.starts_with('|') && line.chars().count() > 100)
+        .count()
+}
+
+/// `D8`'s own closure check counts `#[test]` **lines**, mirroring `grep -c
+/// '#\[test\]'` applied to each file `find … -name '*.rs'` returns (today,
+/// exactly one file, so the aggregate and the single-file count coincide).
+fn count_test_attribute_lines(content: &str) -> usize {
+    content
+        .lines()
+        .filter(|line| line.contains("#[test]"))
+        .count()
+}
+
+/// Every regular file under `root`, recursively -- `D3`'s own closure
+/// check is `find conformance -type f | wc -l`, which this mirrors for any
+/// root rather than hard-coding `conformance/`, so `D8`'s directory walk
+/// (`device-size-reference`) can share it.
+fn list_files_recursive(root: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(list_files_recursive(&path)?);
+        } else {
+            found.push(path);
+        }
+    }
+    Ok(found)
+}
+
+const RELEASE_GATE_PACKAGE_PATH: &str = "xtask/src/checks/release_gate/package.rs";
+const DOC_BUILD_SOURCE_PATH: &str = "xtask/src/checks/doc_build.rs";
+const CONFORMANCE_CORPUS_DIR: &str = "conformance";
+const DEVICE_SIZE_REFERENCE_DIR: &str = "device-size-reference";
+
+fn measure_deferral_closure(id: &str) -> Result<usize, String> {
+    let read = |path: &str| {
+        fs::read_to_string(path).map_err(|error| format!("cannot read {path}: {error}"))
+    };
+    match id {
+        "D1" => Ok(count_deferred_within_phase_heading(
+            &read(DESTINATION_SEQUENCE_PATH)?,
+            "## Phase V —",
+        )),
+        "D2" => Ok(count_deferred_within_phase_heading(
+            &read(DESTINATION_SEQUENCE_PATH)?,
+            "## Phase VI —",
+        )),
+        "D3" => list_files_recursive(Path::new(CONFORMANCE_CORPUS_DIR))
+            .map(|files| files.len())
+            .map_err(|error| format!("cannot read {CONFORMANCE_CORPUS_DIR}: {error}")),
+        "D5" => Ok(count_loeres_prefixed_tokens(&read(DOOR_CHAPTER_PATH)?)),
+        "D6" => Ok(count_door_exit_traits_members()),
+        "D8" => {
+            let files = list_files_recursive(Path::new(DEVICE_SIZE_REFERENCE_DIR))
+                .map_err(|error| format!("cannot read {DEVICE_SIZE_REFERENCE_DIR}: {error}"))?;
+            let mut total = 0;
+            for path in files {
+                if path.extension().and_then(|ext| ext.to_str()) == Some("rs") {
+                    let content = fs::read_to_string(&path)
+                        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+                    total += count_test_attribute_lines(&content);
+                }
+            }
+            Ok(total)
+        }
+        "D9" => Ok(count_matching_lines(
+            &read(RELEASE_GATE_PACKAGE_PATH)?,
+            "release-evidence/{}-v{}",
+        )),
+        "D10" => Ok(count_matching_lines(
+            &read(RELEASE_GATE_PACKAGE_PATH)?,
+            "not performed or authorized",
+        )),
+        "D12" => Ok(count_non_table_lines_over_100_chars(&read(CHANGELOG_PATH)?)),
+        "D14" => Ok(count_matching_lines(&read(CHANGELOG_PATH)?, "yanked in")),
+        "D15" => Ok(count_matching_lines(
+            &read(DOC_BUILD_SOURCE_PATH)?,
+            "CARGO_TERM_COLOR",
+        )),
+        "D16" => Ok(count_matching_lines(
+            &read(DOOR_CHAPTER_PATH)?,
+            "no machine-readable output",
+        )),
+        other => Err(format!(
+            "no closure-check measurement is defined for `{other}`"
+        )),
+    }
+}
+
+/// The twelve rows in scope (handoff §2) and the value each one's own
+/// cell states today. **Deliberately literal, not read from the register
+/// at runtime**: §7's judgement call was whether to additionally assert
+/// that the row's own prose *contains* this number as a token, and that
+/// partial tie is left out here -- seven of the twelve values are `0` or
+/// `1`, and a token that short is close to certain to appear somewhere in
+/// a multi-hundred-word row for reasons unrelated to this check (an id, a
+/// section number, a date), so the tie would read as coverage for those
+/// seven rows that it does not actually have, which is the defect class
+/// this cycle has been spent on. Left out; say if that argument does not
+/// persuade.
+const DEFERRAL_CLOSURE_CHECKS: &[(&str, usize)] = &[
+    ("D1", 1),
+    ("D2", 1),
+    ("D3", 68),
+    ("D5", 4),
+    ("D6", 4),
+    ("D8", 0),
+    ("D9", 1),
+    ("D10", 1),
+    ("D12", 19),
+    ("D14", 0),
+    ("D15", 0),
+    ("D16", 0),
+];
+
+/// Re-runs each of `DEFERRAL_CLOSURE_CHECKS`' own closure check and
+/// compares it against the value its cell states, naming the row, the
+/// stated value and the measured value in that order (handoff §5) so a
+/// reader can see which moved. Silent on a clean tree -- a check that is
+/// silently skipped looks identical to one that passes, so its having run
+/// is stated in the review request rather than left to be inferred from a
+/// gate with nothing to say.
+fn check_deferral_register_closure_checks(errors: &mut Vec<String>) {
+    for &(id, expected) in DEFERRAL_CLOSURE_CHECKS {
+        match measure_deferral_closure(id) {
+            Ok(measured) if measured == expected => {}
+            Ok(measured) => errors.push(format!(
+                "DEFERRAL CLOSURE: {DEFERRAL_REGISTER_PATH} row `{id}` states `{expected}`, \
+                 measured `{measured}` -- re-run that row's own closure check and correct \
+                 whichever is wrong"
+            )),
+            Err(reason) => errors.push(format!("DEFERRAL CLOSURE: row `{id}`: {reason}")),
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -5178,11 +5398,11 @@ mod tests {
     use super::published_identity;
     use super::{
         ALL_ZERO_OBJECTIVE_DETAIL, ASYMMETRIC_QUADRATIC_DETAIL, BTreeSet, CONFIG_RANGE_FRAGMENTS,
-        CROSSED_BOUNDS_DETAIL, DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL,
+        CROSSED_BOUNDS_DETAIL, DEFERRAL_CLOSURE_CHECKS, DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL,
         DERIVED_CURVATURE_OVERFLOW_DETAIL, DERIVED_STEP_OVERFLOW_DETAIL,
         DIVERGENT_STEP_SCALE_DETAIL, DOCUMENTATION_CONVENTION_CITATIONS, DOOR_CHAPTER_PATH,
-        DOOR_NO_MACHINE_READABLE_PROMISE, DOOR_NOT_PLANNED_SENTENCE, DeferralRow, DestinationPhase,
-        NON_FINITE_ENTRY_DETAIL, NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL,
+        DOOR_EXIT_TRAITS, DOOR_NO_MACHINE_READABLE_PROMISE, DOOR_NOT_PLANNED_SENTENCE, DeferralRow,
+        DestinationPhase, NON_FINITE_ENTRY_DETAIL, NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL,
         NOT_POSITIVE_SEMIDEFINITE_DETAIL, NUMERICAL_DOMAIN_DETAIL, PRECONDITION_REFUSAL_DETAILS,
         REPRODUCIBILITY_WORKFLOW_IMAGE, REPRODUCIBILITY_WORKFLOW_PATH,
         REPRODUCIBILITY_WORKFLOW_RUSTC_VERSION, SUGAR_DERIVATION_OVERFLOW_DETAIL,
@@ -5191,16 +5411,18 @@ mod tests {
         bold_spans, changelog_marks_released, changelog_unreleased_entry,
         changelog_version_link_findings, changelog_version_links_need_a_full_checkout,
         check_fenced_block_claim, citation_findings, citation_form_findings,
-        contains_calendar_date, current_before_historical, cut_trigger_finding,
-        cut_trigger_span_is_a_real_condition, deferral_register_rows,
-        deferral_rows_confirmed_for_cycle, door_config_ranges_findings,
+        contains_calendar_date, count_deferred_within_phase_heading,
+        count_door_exit_traits_members, count_loeres_prefixed_tokens, count_matching_lines,
+        count_non_table_lines_over_100_chars, count_test_attribute_lines,
+        current_before_historical, cut_trigger_finding, cut_trigger_span_is_a_real_condition,
+        deferral_register_rows, deferral_rows_confirmed_for_cycle, door_config_ranges_findings,
         door_machine_readable_promise_findings, door_precondition_refusal_findings,
         governing_scoping_field, governing_scoping_findings, governing_scoping_phase_numerals,
         implemented_scope_at, import_model_findings, index_status_matches,
-        is_cut_trigger_marker_span, is_under_rfcs_done, line_citations_in, major_minor,
-        newest_published_version, newest_released_version, normalize_whitespace, numbered_rfc_file,
-        paragraph_states_newest_published, parse_changelog_release_status, parse_d_id,
-        parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
+        is_cut_trigger_marker_span, is_under_rfcs_done, line_citations_in, list_files_recursive,
+        major_minor, newest_published_version, newest_released_version, normalize_whitespace,
+        numbered_rfc_file, paragraph_states_newest_published, parse_changelog_release_status,
+        parse_d_id, parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
         phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
         phase_state_findings, read_required, readme_index_sections,
         readme_index_table_findings_under, readme_requirement_findings, release_table_findings,
@@ -7619,6 +7841,194 @@ mod tests {
         assert!(
             stale_scope_directory_finding("scope.md", "0.32.0", (0, 32, 0), &changelog).is_none()
         );
+    }
+
+    // Handoff `0.33.0-scope/followup-handoff-register-closure-checks.md` S1
+    // -- the deferral register's closure checks, re-run by a gate.
+
+    #[test]
+    fn deferral_closure_checks_covers_exactly_the_twelve_rows_in_scope() {
+        let ids: Vec<&str> = DEFERRAL_CLOSURE_CHECKS.iter().map(|&(id, _)| id).collect();
+        assert_eq!(
+            ids,
+            vec![
+                "D1", "D2", "D3", "D5", "D6", "D8", "D9", "D10", "D12", "D14", "D15", "D16"
+            ],
+            "D7 (already an enforced gate row) and D13 (review-evidence's own figure) stay out"
+        );
+    }
+
+    #[test]
+    fn count_matching_lines_counts_lines_not_occurrences() {
+        // D9/D10/D14/D15/D16's own shape: `grep -c` counts matching
+        // *lines*, so two occurrences on one line must count once, not
+        // twice -- the opposite trap from D5's (which counts occurrences).
+        assert_eq!(count_matching_lines("needle needle\nother\n", "needle"), 1);
+        assert_eq!(count_matching_lines("needle\nneedle\n", "needle"), 2);
+        assert_eq!(count_matching_lines("nothing here\n", "needle"), 0);
+    }
+
+    #[test]
+    fn count_matching_lines_fires_on_drift_for_each_of_the_five_grep_c_rows() {
+        // D9: the evidence-directory suffix generator's format string.
+        let present = "    \".git-exclude/release-evidence/{}-v{}\",\n";
+        assert_eq!(count_matching_lines(present, "release-evidence/{}-v{}"), 1);
+        assert_eq!(
+            count_matching_lines("retired\n", "release-evidence/{}-v{}"),
+            0
+        );
+        // D10: the publication-line generator.
+        let present = "**Publication:** not performed or authorized\n";
+        assert_eq!(
+            count_matching_lines(present, "not performed or authorized"),
+            1
+        );
+        assert_eq!(
+            count_matching_lines(
+                "**Publication:** published\n",
+                "not performed or authorized"
+            ),
+            0
+        );
+        // D14: no release entry records a yank.
+        assert_eq!(count_matching_lines("## [0.30.0]\n", "yanked in"), 0);
+        assert_eq!(count_matching_lines("yanked in 0.30.0\n", "yanked in"), 1);
+        // D15: the colour-fragile diagnostic is unpinned.
+        assert_eq!(
+            count_matching_lines("stderr.lines()\n", "CARGO_TERM_COLOR"),
+            0
+        );
+        assert_eq!(
+            count_matching_lines(
+                "std::env::set_var(\"CARGO_TERM_COLOR\", \"never\");\n",
+                "CARGO_TERM_COLOR"
+            ),
+            1
+        );
+        // D16: the door's machine-readable promise stays retired.
+        assert_eq!(
+            count_matching_lines("one format only\n", "no machine-readable output"),
+            0
+        );
+        assert_eq!(
+            count_matching_lines(
+                "there is no machine-readable output\n",
+                "no machine-readable output"
+            ),
+            1
+        );
+    }
+
+    #[test]
+    fn count_deferred_within_phase_heading_reads_the_heading_and_the_next_two_lines_only() {
+        // D1/D2's own shape: `grep -A 2 '^## Phase <roman> —' … | grep -c
+        // 'deferred'`. The em dash anchor is load-bearing -- passing the
+        // unanchored prefix would also match "## Phase VI" from "## Phase
+        // V", which is the row's own recorded trap; this function is
+        // given the exact anchor rather than discovering it, so the test
+        // instead shows the *window* is bounded to the heading plus two
+        // lines, not the rest of the document.
+        let content = "## Phase V — the channel.\n\
+                        deferred\n\
+                        still deferred\n\
+                        this line is outside the window and says deferred too\n";
+        assert_eq!(
+            count_deferred_within_phase_heading(content, "## Phase V —"),
+            2
+        );
+        // Drift: Phase VI's status window no longer says `deferred` at all.
+        let drifted = "## Phase VI — the gates half.\n\
+                        shipped\n\
+                        nothing to see\n";
+        assert_eq!(
+            count_deferred_within_phase_heading(drifted, "## Phase VI —"),
+            0
+        );
+        // No matching heading at all.
+        assert_eq!(
+            count_deferred_within_phase_heading("no headings here\n", "## Phase V —"),
+            0
+        );
+    }
+
+    #[test]
+    fn count_loeres_prefixed_tokens_counts_occurrences_not_lines() {
+        // D5's own recorded trap: four names on three lines, so a
+        // line-based count must not equal the occurrence-based one.
+        let content = "loeres::Foo loeres::Bar\nloeres::Baz\nloeres::Qux\n";
+        assert_eq!(count_loeres_prefixed_tokens(content), 4);
+        assert_eq!(
+            content.lines().filter(|l| l.contains("loeres::")).count(),
+            3
+        );
+        // Drift: one name loses its prefix, becoming invisible to the scan.
+        let drifted = "loeres::Foo Bar\nloeres::Baz\nloeres::Qux\n";
+        assert_eq!(count_loeres_prefixed_tokens(drifted), 3);
+    }
+
+    #[test]
+    fn count_door_exit_traits_members_matches_the_real_constant() {
+        // D6 reads the live imported constant rather than re-parsing its
+        // source declaration (review request states this judgement call).
+        assert_eq!(count_door_exit_traits_members(), DOOR_EXIT_TRAITS.len());
+        assert_eq!(count_door_exit_traits_members(), 4);
+    }
+
+    #[test]
+    fn count_non_table_lines_over_100_chars_counts_characters_not_bytes() {
+        // D12's own recorded trap: `awk`'s `length()` is locale-aware and
+        // counts characters. An em dash is three bytes but one character,
+        // so a line of 90 ASCII characters plus 10 em dashes is 100
+        // characters (not over 100, must not fire) but 120 bytes (over
+        // 100, which a byte-based port would wrongly fire on).
+        let ninety_ascii = "a".repeat(90);
+        let ten_em_dashes = "—".repeat(10);
+        assert_eq!((ninety_ascii.clone() + &ten_em_dashes).chars().count(), 100);
+        assert_eq!((ninety_ascii.clone() + &ten_em_dashes).len(), 120);
+        let content = format!("{ninety_ascii}{ten_em_dashes}\nshort line\n");
+        assert_eq!(
+            count_non_table_lines_over_100_chars(&content),
+            0,
+            "exactly 100 characters must not count as over 100"
+        );
+        // One more character tips it over.
+        let over = format!("a{ninety_ascii}{ten_em_dashes}\n");
+        assert_eq!(count_non_table_lines_over_100_chars(&over), 1);
+        // A table row long enough to trip the naive length check must not
+        // count: `!/^\|/` excludes it.
+        let table_row = format!("|{}|\n", "x".repeat(105));
+        assert_eq!(count_non_table_lines_over_100_chars(&table_row), 0);
+    }
+
+    #[test]
+    fn count_test_attribute_lines_counts_test_lines_not_files() {
+        // D8's own shape: `grep -c '#\[test\]'` per `.rs` file, summed
+        // across the files `find … -name '*.rs'` returns.
+        assert_eq!(count_test_attribute_lines("fn x() {}\n"), 0);
+        assert_eq!(
+            count_test_attribute_lines("#[test]\nfn a() {}\n#[test]\nfn b() {}\n"),
+            2
+        );
+    }
+
+    /// D3's and D8's shared primitive: a recursive file count / walk,
+    /// against a scratch directory tree rather than the real one, so the
+    /// count is pinned independent of what `conformance/` or
+    /// `device-size-reference/` happen to hold today.
+    #[test]
+    fn list_files_recursive_counts_every_file_at_every_depth() {
+        let root = std::env::temp_dir().join(format!(
+            "doc-currency-list-files-recursive-test-{}",
+            std::process::id()
+        ));
+        let nested = root.join("nested");
+        fs::create_dir_all(&nested).expect("create scratch directory tree");
+        fs::write(root.join("a.txt"), "a").expect("write a.txt");
+        fs::write(root.join("b.toml"), "b").expect("write b.toml");
+        fs::write(nested.join("c.rs"), "c").expect("write c.rs");
+        let found = list_files_recursive(&root).expect("walk the scratch tree");
+        assert_eq!(found.len(), 3, "{found:?}");
+        fs::remove_dir_all(&root).expect("clean up the scratch directory tree");
     }
 
     fn verification_chapter_fixture() -> String {
