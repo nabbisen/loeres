@@ -1572,18 +1572,7 @@ fn check_deferral_register_confirmed_this_cycle(errors: &mut Vec<String>) {
     ));
 }
 
-/// RFC 075 §4.3 / S3: every bold span (`**...**`) in `scope`, paired with
-/// whether it counts as a stated cut trigger. A span counts only if it
-/// names "trigger" as something stated rather than something missing --
-/// `post-0.32.2-scope/scope-and-decision-points.md` carries both
-/// `"Defect 1 -- no cut trigger was stated."` and
-/// `"T1 -- the corrected trigger. The crate version moves only when
-/// `crates/` moves."` in the same document, and only the second is a
-/// trigger this check may accept. §5 bars comparing prose against prose,
-/// so this is deliberately narrow: it does not judge whether the stated
-/// condition is good, only whether one was stated and is not a clock --
-/// the owner's ruling that a `"daily"`-like datetime window is useless
-/// for this project.
+/// Every bold span (`**...**`) in `text`, in order.
 fn bold_spans(text: &str) -> Vec<&str> {
     text.split("**").skip(1).step_by(2).collect()
 }
@@ -1609,11 +1598,36 @@ fn contains_calendar_date(text: &str) -> bool {
         })
 }
 
-fn is_cut_trigger_span(span: &str) -> bool {
-    let lower = span.to_lowercase();
-    if !lower.contains("trigger") {
+/// RFC 075 §4.3.1: the literal marker a scope document's cut trigger must
+/// begin with -- a declaration, not a subject. The predicate this replaced
+/// accepted any bold span merely naming "trigger", so a section label
+/// (`"What changed about this project's trigger discipline."`) and a claim
+/// *about* the trigger (`"T3 is the first trigger this project cannot
+/// forget"`) both satisfied it while the live trigger's own sentence, which
+/// never uses the word, satisfied it not at all. Matching this literal
+/// marker instead means prose *about* triggers cannot pass by accident.
+const CUT_TRIGGER_MARKER: &str = "Cut trigger";
+
+/// Whether a bold span, trimmed of leading whitespace (RFC 075 handoff §4
+/// judgement call: the architect's assumption, pinned here rather than left
+/// implicit), begins with `CUT_TRIGGER_MARKER` followed by a word boundary --
+/// so `"Cut triggers"` (plural) and `"Cut triggering"` (participle) do not
+/// qualify. Judgement call, the architect's own lean taken: a span nobody
+/// intends as the marker should not pass it by the accident of a plural,
+/// and the check costs one `char` lookup, the same idiom `phase_references`
+/// above already uses.
+fn is_cut_trigger_marker_span(span: &str) -> bool {
+    let Some(rest) = span.trim_start().strip_prefix(CUT_TRIGGER_MARKER) else {
         return false;
-    }
+    };
+    rest.chars().next().is_none_or(|c| !c.is_alphanumeric())
+}
+
+/// §4.3's retained filters -- unchanged from the retired predicate, and
+/// correct, per the handoff -- now applied to a *marked* span rather than to
+/// any span merely naming the topic.
+fn cut_trigger_span_is_a_real_condition(span: &str) -> bool {
+    let lower = span.to_lowercase();
     if lower.contains("no cut trigger") || lower.contains("no trigger") {
         return false;
     }
@@ -1626,13 +1640,34 @@ fn is_cut_trigger_span(span: &str) -> bool {
     !contains_calendar_date(&lower)
 }
 
-fn scope_document_states_a_cut_trigger(text: &str) -> bool {
-    bold_spans(text)
-        .iter()
-        .any(|span| is_cut_trigger_span(span))
+/// RFC 075 §4.3.1: exactly one bold span in `text` must carry
+/// `CUT_TRIGGER_MARKER`, and that span must pass the retained filters.
+/// `None` means the document states exactly one real cut trigger; `Some`
+/// names which of the three failure shapes applied -- none declared, more
+/// than one declared, or the one declared is not a condition -- rather
+/// than the single, case-blind message the retired predicate reported
+/// regardless of which was true.
+fn cut_trigger_finding(text: &str) -> Option<String> {
+    let marked: Vec<&str> = bold_spans(text)
+        .into_iter()
+        .filter(|span| is_cut_trigger_marker_span(span))
+        .collect();
+    match marked.as_slice() {
+        [] => Some("declares no cut trigger -- no bold span begins with `Cut trigger`".to_owned()),
+        [only] => (!cut_trigger_span_is_a_real_condition(only)).then(|| {
+            format!(
+                "declares a cut trigger that is not a condition -- negated, a date or an \
+                 interval is not an acceptable value: {only:?}"
+            )
+        }),
+        many => Some(format!(
+            "declares {} cut triggers, not exactly one",
+            many.len()
+        )),
+    }
 }
 
-/// RFC 075 §4.3: while an unreleased `CHANGELOG.md` entry exists, the
+/// RFC 075 §4.3/§4.3.1: while an unreleased `CHANGELOG.md` entry exists, the
 /// newest scope document must state a cut trigger. The two consecutive
 /// scope documents this cycle fixed are the failure: the second repeated
 /// the hole the first had already named in writing. Runs only while there
@@ -1656,11 +1691,10 @@ fn check_cut_trigger(errors: &mut Vec<String>) {
     let Some(scope_source) = read_required(&scope_path, errors) else {
         return;
     };
-    if !scope_document_states_a_cut_trigger(&scope_source) {
+    if let Some(reason) = cut_trigger_finding(&scope_source) {
         errors.push(format!(
-            "CUT TRIGGER: {scope_path} does not state a cut trigger as a condition, while an \
-             unreleased entry exists in {CHANGELOG_PATH} (RFC 075 §4.3) -- a date or interval is \
-             not an acceptable value"
+            "CUT TRIGGER: {scope_path} {reason}, while an unreleased entry exists in \
+             {CHANGELOG_PATH} (RFC 075 §4.3.1)"
         ));
     }
 }
@@ -5130,13 +5164,14 @@ mod tests {
         bold_spans, changelog_marks_released, changelog_unreleased_entry,
         changelog_version_link_findings, changelog_version_links_need_a_full_checkout,
         check_fenced_block_claim, citation_findings, citation_form_findings,
-        contains_calendar_date, current_before_historical, deferral_register_rows,
+        contains_calendar_date, current_before_historical, cut_trigger_finding,
+        cut_trigger_span_is_a_real_condition, deferral_register_rows,
         deferral_rows_confirmed_for_cycle, door_config_ranges_findings,
         door_machine_readable_promise_findings, door_precondition_refusal_findings,
         governing_scoping_field, governing_scoping_findings, governing_scoping_phase_numerals,
-        implemented_scope_at, import_model_findings, index_status_matches, is_cut_trigger_span,
-        is_under_rfcs_done, line_citations_in, major_minor, newest_published_version,
-        newest_released_version, normalize_whitespace, numbered_rfc_file,
+        implemented_scope_at, import_model_findings, index_status_matches,
+        is_cut_trigger_marker_span, is_under_rfcs_done, line_citations_in, major_minor,
+        newest_published_version, newest_released_version, normalize_whitespace, numbered_rfc_file,
         paragraph_states_newest_published, parse_changelog_release_status, parse_d_id,
         parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
         phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
@@ -5144,10 +5179,10 @@ mod tests {
         readme_index_table_findings_under, readme_requirement_findings, release_table_findings,
         render_scope, reproducibility_workflow_pin_findings, retired_conditional_prose_in,
         rfc_amendment_ordinals, rfc_files_by_number, roadmap_points_forward_findings,
-        safe_prefix_len, scope_document_named_row_ids, scope_document_states_a_cut_trigger,
-        stale_phrases_in, stale_scope_directory_finding, suitability_claim_docs,
-        suitability_claim_findings_in, table_cell_findings_under, table_findings_in,
-        verification_chapter_gate_names, verification_chapter_gate_table_findings,
+        safe_prefix_len, scope_document_named_row_ids, stale_phrases_in,
+        stale_scope_directory_finding, suitability_claim_docs, suitability_claim_findings_in,
+        table_cell_findings_under, table_findings_in, verification_chapter_gate_names,
+        verification_chapter_gate_table_findings,
     };
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -8825,27 +8860,54 @@ mod tests {
     }
 
     #[test]
-    fn is_cut_trigger_span_accepts_a_real_condition_and_rejects_the_defect_shapes() {
-        assert!(is_cut_trigger_span(
-            "T1 -- the corrected trigger. The crate version moves only when `crates/` moves."
+    fn is_cut_trigger_marker_span_requires_the_literal_prefix_and_a_word_boundary() {
+        assert!(is_cut_trigger_marker_span(
+            "Cut trigger -- `0.33.0` is cut when the first tracked change lands under `crates/`."
         ));
         assert!(
-            !is_cut_trigger_span("Defect 1 -- no cut trigger was stated."),
-            "an admission of absence must not count as a stated trigger"
+            is_cut_trigger_marker_span("  Cut trigger: leading whitespace is trimmed."),
+            "RFC 075 handoff §4 judgement call: a marker is still a marker past leading whitespace"
         );
         assert!(
-            !is_cut_trigger_span("Cut trigger: 2026-12-25."),
-            "a bare calendar date is a clock, not a condition"
+            !is_cut_trigger_marker_span("Cut triggers -- plural, not the marker."),
+            "a word boundary after the literal prefix excludes the plural"
         );
         assert!(
-            !is_cut_trigger_span("Cut trigger: every Monday."),
-            "an interval word is a clock, not a condition"
+            !is_cut_trigger_marker_span("Cut triggering -- a participle, not the marker."),
+            "a word boundary after the literal prefix excludes the participle"
         );
-        assert!(!is_cut_trigger_span("no mention of the word at all"));
+        assert!(!is_cut_trigger_marker_span(
+            "T1 -- the corrected trigger. The crate version moves only when `crates/` moves."
+        ));
+        assert!(!is_cut_trigger_marker_span(
+            "What changed about this project's trigger discipline."
+        ));
+        assert!(!is_cut_trigger_marker_span(
+            "T3 is the first trigger this project cannot forget"
+        ));
     }
 
     #[test]
-    fn scope_document_states_a_cut_trigger_matches_the_real_post_0_32_2_scope_text() {
+    fn cut_trigger_span_is_a_real_condition_rejects_the_defect_shapes() {
+        assert!(cut_trigger_span_is_a_real_condition(
+            "Cut trigger -- `0.33.0` is cut when the first tracked change lands under `crates/`."
+        ));
+        assert!(
+            !cut_trigger_span_is_a_real_condition("Cut trigger -- no trigger is stated."),
+            "negation through the marker must still be refused"
+        );
+        assert!(
+            !cut_trigger_span_is_a_real_condition("Cut trigger: 2026-12-25."),
+            "a bare calendar date is a clock, not a condition"
+        );
+        assert!(
+            !cut_trigger_span_is_a_real_condition("Cut trigger: every Monday."),
+            "an interval word is a clock, not a condition"
+        );
+    }
+
+    #[test]
+    fn cut_trigger_finding_matches_the_real_post_0_32_2_scope_text() {
         // `cargo test`'s working directory is `xtask/`, not the repo root
         // `cargo xtask` runs from (same note as
         // `governing_scoping_findings_examines_exactly_six_rfcs_on_the_real_tree_and_is_clean`
@@ -8858,17 +8920,43 @@ mod tests {
             root.join("rfcs/handoffs/post-0.32.2-scope/scope-and-decision-points.md"),
         )
         .expect("post-0.32.2-scope/scope-and-decision-points.md must exist");
-        assert!(
-            scope_document_states_a_cut_trigger(&real),
-            "T1's own prose must satisfy the predicate it motivated"
+        assert_eq!(
+            cut_trigger_finding(&real),
+            None,
+            "the marker §4.3.1 requires is the one span this document's own amendment added"
         );
     }
 
     #[test]
-    fn scope_document_states_a_cut_trigger_is_false_on_the_admission_alone() {
+    fn cut_trigger_finding_names_none_declared_when_no_span_carries_the_marker() {
         let text = "**Defect 1 -- no cut trigger was stated.** Nothing else in this document \
-                     names one.";
-        assert!(!scope_document_states_a_cut_trigger(text));
+                     names one, and prose about triggers does not count: **T3 is the first \
+                     trigger this project cannot forget.**";
+        let finding = cut_trigger_finding(text).expect("no span carries the literal marker");
+        assert!(finding.contains("no cut trigger"), "{finding}");
+    }
+
+    #[test]
+    fn cut_trigger_finding_names_more_than_one_when_two_spans_carry_the_marker() {
+        let text = "**Cut trigger -- the first.** Some prose in between. \
+                     **Cut trigger -- a second, conflicting declaration.**";
+        let finding = cut_trigger_finding(text).expect("two spans carry the literal marker");
+        assert!(finding.contains("2 cut triggers"), "{finding}");
+    }
+
+    #[test]
+    fn cut_trigger_finding_names_the_marked_span_as_not_a_condition() {
+        let text = "**Cut trigger -- no trigger is stated.**";
+        let finding = cut_trigger_finding(text).expect("the one marked span is not a condition");
+        assert!(finding.contains("not a condition"), "{finding}");
+    }
+
+    #[test]
+    fn cut_trigger_finding_is_blind_to_a_plural_or_participle_near_miss() {
+        let text = "**Cut triggers -- several, described loosely.** **Cut triggering -- a \
+                     participle near miss.**";
+        let finding = cut_trigger_finding(text).expect("neither span carries the exact marker");
+        assert!(finding.contains("no cut trigger"), "{finding}");
     }
 
     // RFC 075 §4.4 / S4 -- the amendment-ordinal citation.
