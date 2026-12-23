@@ -19,7 +19,11 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-None currently.
+Drafted and awaiting the owner's acceptance. Implementation is not authorized.
+
+| RFC | Title | Status | Notes |
+|---:|---|---|---|
+| [077](proposed/077-a-saturated-value-is-not-an-answer.md) | A Saturated Value Is Not An Answer | Proposed | `0.33.0` slice S2. A fixed-point value is clamped only by box projection; anywhere else a result that does not fit is an error. |
 
 ## Accepted RFCs
 
