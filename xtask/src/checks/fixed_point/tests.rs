@@ -106,7 +106,7 @@ fn quantization_step<const F: u32>() -> f64 {
 }
 
 fn solve_q<const F: u32>(instance: &Instance) -> (SolveStatus, [f64; N]) {
-    let build = |v: f64| Q32::<F>::from_f64(v);
+    let build = |v: f64| Q32::<F>::from_f64(v).expect("the box corpus is in range");
     let problem = BoxQuadratic {
         lower: FixedVector::from_array(instance.lower.map(build)),
         upper: FixedVector::from_array(instance.upper.map(build)),

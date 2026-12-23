@@ -74,8 +74,8 @@
 
 use loeres::scalar::Q32;
 use loeres::{
-    BaseScalar, BoxBounds, DivisibleScalar, FiniteScalar, LinearInequalities, MetricScalar,
-    QuadraticObjective, SolveStatus, SolverError, VectorAccess,
+    AccumulateScalar, BaseScalar, BoxBounds, DivisibleScalar, FiniteScalar, LinearInequalities,
+    MetricScalar, QuadraticObjective, SolveStatus, SolverError, VectorAccess,
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
@@ -284,26 +284,25 @@ impl<S: BaseScalar> LinearInequalities<S> for ClusterProgram<S> {
     }
 }
 
+/// Every value of the instance as an `S`, or the first refusal to build one.
 fn build_cluster_program<S: BaseScalar>(
     instance: &Instance,
-    build: impl Fn(f64) -> S,
-) -> ClusterProgram<S> {
-    ClusterProgram {
-        q: DenseMatrix::from_row_major_vec(N, N, instance.q.iter().map(|&v| build(v)).collect())
-            .expect("well-formed"),
-        c: DenseVector::from_vec(instance.c.iter().map(|&v| build(v)).collect()).expect("ok"),
-        lower: DenseVector::from_vec(instance.lower.iter().map(|&v| build(v)).collect())
-            .expect("ok"),
-        upper: DenseVector::from_vec(instance.upper.iter().map(|&v| build(v)).collect())
-            .expect("ok"),
-        a: DenseMatrix::from_row_major_vec(
-            instance.m,
-            N,
-            instance.a.iter().map(|&v| build(v)).collect(),
-        )
-        .expect("well-formed"),
-        b: DenseVector::from_vec(instance.b.iter().map(|&v| build(v)).collect()).expect("ok"),
-    }
+    build: impl Fn(f64) -> Result<S, SolverError>,
+) -> Result<ClusterProgram<S>, SolverError> {
+    let all = |values: &[f64]| {
+        values
+            .iter()
+            .map(|&v| build(v))
+            .collect::<Result<Vec<S>, _>>()
+    };
+    Ok(ClusterProgram {
+        q: DenseMatrix::from_row_major_vec(N, N, all(&instance.q)?).expect("well-formed"),
+        c: DenseVector::from_vec(all(&instance.c)?).expect("ok"),
+        lower: DenseVector::from_vec(all(&instance.lower)?).expect("ok"),
+        upper: DenseVector::from_vec(all(&instance.upper)?).expect("ok"),
+        a: DenseMatrix::from_row_major_vec(instance.m, N, all(&instance.a)?).expect("well-formed"),
+        b: DenseVector::from_vec(all(&instance.b)?).expect("ok"),
+    })
 }
 
 /// One solve's outcome: status, `infeasibility_evidence`, `projection_cap_hits`,
@@ -319,7 +318,7 @@ struct Outcome {
 
 fn solve_cluster<S>(
     instance: &Instance,
-    build: impl Fn(f64) -> S,
+    build: impl Fn(f64) -> Result<S, SolverError>,
     to_f64: impl Fn(S) -> f64,
     step_scale: f64,
     tolerance: S,
@@ -327,9 +326,9 @@ fn solve_cluster<S>(
     projection_max_sweeps: u32,
 ) -> Result<Outcome, SolverError>
 where
-    S: FiniteScalar + MetricScalar + DivisibleScalar,
+    S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
-    let program = build_cluster_program(instance, &build);
+    let program = build_cluster_program(instance, &build)?;
     let mut workspace = ClusterConstrainedWorkspace::new(N, instance.m)?;
     let config = ConstrainedProjectedConfig {
         max_iterations: 5_000,
@@ -342,10 +341,10 @@ where
         0,
         ClusterValidationPolicy::ValidateAllInputs,
     );
-    let mut x = DenseVector::from_vec(vec![build(0.0); N]).expect("ok");
+    let mut x = DenseVector::from_vec(vec![build(0.0)?; N]).expect("ok");
     let record = solve_constrained_projected_first_order_dyn(
         &program,
-        build(step_scale),
+        build(step_scale)?,
         &mut x,
         &mut workspace,
         &config,
@@ -464,12 +463,25 @@ fn measure_cases_at<const F: u32>(
         );
         let f_result = solve_cluster(
             &case.instance,
-            |v| v,
+            Ok,
             |v| v,
             step_scale,
             1e-10,
             1e-10,
             case.cap,
+        );
+
+        // One line per solve, so that two runs can be compared case by case.
+        let described = |result: &Result<Outcome, SolverError>| match result {
+            Ok(o) => format!("{:?} evidence={}", o.status, o.infeasibility_evidence),
+            Err(e) => format!("Err({e:?})"),
+        };
+        eprintln!(
+            "CASE F={F} batch={} tolerance={} case={i} q32: {} | f64: {}",
+            cases.len(),
+            tolerance.to_raw(),
+            described(&q_result),
+            described(&f_result),
         );
 
         let q_outcome = match q_result {
@@ -746,7 +758,7 @@ fn a2_tolerance_coupling_is_isolated_from_frac_bits() {
             let fixed_feasible = measure_cases_at::<$frac_bits>(
                 &adversarial_feasible,
                 step_scale,
-                Q32::<$frac_bits>::from_f64(1e-3),
+                Q32::<$frac_bits>::from_f64(1e-3).expect("in range"),
             );
             let coupled_infeasible = measure_cases_at::<$frac_bits>(
                 &adversarial_infeasible,
@@ -756,7 +768,7 @@ fn a2_tolerance_coupling_is_isolated_from_frac_bits() {
             let fixed_infeasible = measure_cases_at::<$frac_bits>(
                 &adversarial_infeasible,
                 step_scale,
-                Q32::<$frac_bits>::from_f64(1e-3),
+                Q32::<$frac_bits>::from_f64(1e-3).expect("in range"),
             );
             eprintln!(
                 "  {:>9} | {} vs {} | {:?} vs {:?}  [measured]",
@@ -929,7 +941,7 @@ fn the_device_constrained_kernel_compiles_and_runs_over_q32() {
         }
     }
 
-    let build = Q::from_f64;
+    let build = |v| Q::from_f64(v).expect("in range");
     let problem = DeviceProgram {
         q: FixedMatrix::from_row_major_array([build(2.0), build(0.3), build(0.3), build(2.0)]),
         c: FixedVector::from_array([build(-1.0), build(-1.0)]),
@@ -1010,10 +1022,10 @@ fn the_cross_multiplied_predicate_manufactures_evidence_under_q32_but_never_hide
     const DRAWS: usize = 200_000;
 
     let q_factors = Factors {
-        ten: Q::from_f64(10.0),
-        nineteen: Q::from_f64(19.0),
-        hundred: Q::from_f64(100.0),
-        ninety_nine: Q::from_f64(99.0),
+        ten: Q::from_f64(10.0).expect("in range"),
+        nineteen: Q::from_f64(19.0).expect("in range"),
+        hundred: Q::from_f64(100.0).expect("in range"),
+        ninety_nine: Q::from_f64(99.0).expect("in range"),
     };
     let f_factors = Factors {
         ten: 10.0,
@@ -1043,10 +1055,10 @@ fn the_cross_multiplied_predicate_manufactures_evidence_under_q32_but_never_hide
                 final_violation: next() * scale,
             };
             let q_quad = Quad {
-                midpoint_multiplier: Q::from_f64(f_quad.midpoint_multiplier),
-                midpoint_violation: Q::from_f64(f_quad.midpoint_violation),
-                final_multiplier: Q::from_f64(f_quad.final_multiplier),
-                final_violation: Q::from_f64(f_quad.final_violation),
+                midpoint_multiplier: Q::from_f64(f_quad.midpoint_multiplier).expect("in range"),
+                midpoint_violation: Q::from_f64(f_quad.midpoint_violation).expect("in range"),
+                final_multiplier: Q::from_f64(f_quad.final_multiplier).expect("in range"),
+                final_violation: Q::from_f64(f_quad.final_violation).expect("in range"),
             };
 
             let f_result = cross_multiplied_conditions(&f_factors, &f_quad);

@@ -51,6 +51,12 @@ pub trait ProjectedFirstOrderProblem<S, const N: usize> {
     /// `x` is the read-only current iterate; `grad` is caller-owned scratch
     /// (the workspace gradient buffer). Returns a [`SolverError`] on a numerical
     /// failure in the oracle.
+    ///
+    /// The kernel cannot tell a value the oracle clamped from any other. Over a
+    /// bounded scalar, accumulate with
+    /// [`AccumulateScalar`](loeres::AccumulateScalar) and return
+    /// [`SolverError::Overflow`] when a result does not fit (RFC 077 §4.6);
+    /// `add` and `mul` there saturate without saying so.
     fn gradient_at(
         &self,
         x: &FixedVector<S, N>,

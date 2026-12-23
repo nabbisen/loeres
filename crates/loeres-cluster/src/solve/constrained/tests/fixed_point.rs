@@ -61,7 +61,7 @@ impl<'a, S: BaseScalar> LinearInequalities<S> for Program<'a, S> {
 }
 
 fn q<const F: u32>(value: f64) -> Q32<F> {
-    Q32::<F>::from_f64(value)
+    Q32::<F>::from_f64(value).expect("in range")
 }
 
 fn dense<const F: u32>(values: &[f64]) -> DenseVector<Q32<F>> {

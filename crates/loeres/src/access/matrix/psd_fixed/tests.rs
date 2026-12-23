@@ -4,7 +4,10 @@ use crate::error::SolverError;
 use crate::scalar::Q32;
 
 fn verdict<const F: u32>(values: &[f64], n: usize) -> Result<(), SolverError> {
-    let data: Vec<Q32<F>> = values.iter().map(|&v| Q32::<F>::from_f64(v)).collect();
+    let data: Vec<Q32<F>> = values
+        .iter()
+        .map(|&v| Q32::<F>::from_f64(v).unwrap())
+        .collect();
     let matrix = MatrixView::from_row_major(&data, n, n).unwrap();
     let mut workspace = vec![0.0; n * n];
     require_positive_semidefinite_fixed(&matrix, &mut workspace)

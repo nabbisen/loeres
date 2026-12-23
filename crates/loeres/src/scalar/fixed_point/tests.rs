@@ -8,14 +8,14 @@ type Q = Q32<16>;
 fn zero_one_and_round_trip_through_f64() {
     assert_eq!(Q::zero().to_f64(), 0.0);
     assert_eq!(Q::one().to_f64(), 1.0);
-    assert_eq!(Q::from_f64(0.5).to_f64(), 0.5);
-    assert_eq!(Q::from_f64(-2.25).to_f64(), -2.25);
+    assert_eq!(Q::from_f64(0.5).unwrap().to_f64(), 0.5);
+    assert_eq!(Q::from_f64(-2.25).unwrap().to_f64(), -2.25);
 }
 
 #[test]
 fn add_sub_mul_neg_match_float_arithmetic_at_this_precision() {
-    let a = Q::from_f64(1.5);
-    let b = Q::from_f64(0.25);
+    let a = Q::from_f64(1.5).unwrap();
+    let b = Q::from_f64(0.25).unwrap();
     assert_eq!(a.add(b).to_f64(), 1.75);
     assert_eq!(a.sub(b).to_f64(), 1.25);
     assert_eq!(a.mul(b).to_f64(), 0.375);
@@ -55,8 +55,8 @@ fn checked_add_and_sub_report_none_exactly_where_add_and_sub_would_clamp() {
     assert_eq!(max.checked_add(one), None);
     assert_eq!(min.checked_sub(one), None);
 
-    let a = Q::from_f64(1.5);
-    let b = Q::from_f64(0.25);
+    let a = Q::from_f64(1.5).unwrap();
+    let b = Q::from_f64(0.25).unwrap();
     assert_eq!(a.checked_add(b), Some(a.add(b)));
     assert_eq!(a.checked_sub(b), Some(a.sub(b)));
 }
@@ -73,7 +73,7 @@ fn abs_of_the_most_negative_value_saturates_and_does_not_panic() {
 #[test]
 fn mul_saturates_at_the_extremes_instead_of_wrapping() {
     let max = Q::from_raw(i32::MAX);
-    let two = Q::from_f64(2.0);
+    let two = Q::from_f64(2.0).unwrap();
     let product = max.mul(two);
     assert_eq!(product.to_raw(), i32::MAX, "{product:?}");
 }
@@ -85,12 +85,12 @@ fn mul_saturates_at_the_extremes_instead_of_wrapping() {
 #[test]
 fn checked_mul_reports_none_exactly_where_mul_would_saturate() {
     let max = Q::from_raw(i32::MAX);
-    let two = Q::from_f64(2.0);
+    let two = Q::from_f64(2.0).unwrap();
     assert_eq!(max.checked_mul(two), None);
     assert_eq!(max.mul(two).to_raw(), i32::MAX);
 
-    let a = Q::from_f64(1.5);
-    let b = Q::from_f64(0.25);
+    let a = Q::from_f64(1.5).unwrap();
+    let b = Q::from_f64(0.25).unwrap();
     assert_eq!(a.checked_mul(b), Some(a.mul(b)));
 }
 
@@ -111,8 +111,8 @@ fn finite_scalar_is_vacuously_true_false_false() {
 
 #[test]
 fn checked_div_matches_float_division_at_this_precision() {
-    let a = Q::from_f64(1.0);
-    let b = Q::from_f64(4.0);
+    let a = Q::from_f64(1.0).unwrap();
+    let b = Q::from_f64(4.0).unwrap();
     let q = a.checked_div(b).expect("4 is nonzero");
     assert_eq!(q.to_f64(), 0.25);
 }
@@ -141,18 +141,18 @@ fn checked_div_reports_overflow_when_the_true_quotient_does_not_fit() {
 
 #[test]
 fn checked_recip_is_one_over_self_via_checked_div() {
-    let four = Q::from_f64(4.0);
+    let four = Q::from_f64(4.0).unwrap();
     assert_eq!(four.checked_recip().unwrap().to_f64(), 0.25);
 }
 
 #[test]
 fn ordered_scalar_min_max_and_clamp_are_the_ordinary_total_order_extrema() {
-    let a = Q::from_f64(-1.0);
-    let b = Q::from_f64(2.0);
+    let a = Q::from_f64(-1.0).unwrap();
+    let b = Q::from_f64(2.0).unwrap();
     assert_eq!(a.min(b), a);
     assert_eq!(a.max(b), b);
-    assert_eq!(Q::from_f64(5.0).clamp(a, b), b);
-    assert_eq!(Q::from_f64(-5.0).clamp(a, b), a);
+    assert_eq!(Q::from_f64(5.0).unwrap().clamp(a, b), b);
+    assert_eq!(Q::from_f64(-5.0).unwrap().clamp(a, b), a);
     // The documented panic-avoidance behaviour when the caller violates
     // `lo <= hi`: returns `hi`, not a panic.
     assert_eq!(Q::zero().clamp(b, a), a);
@@ -166,10 +166,33 @@ fn metric_scalar_epsilon_is_the_smallest_representable_positive_step() {
     assert!(Q::zero().lte_tolerance(eps));
 }
 
+/// RFC 077 F6: each of these used to build a value.
 #[test]
-fn from_f64_saturates_rather_than_wrapping_at_the_representable_edge() {
-    assert_eq!(Q::from_f64(1e9).to_raw(), i32::MAX);
-    assert_eq!(Q::from_f64(-1e9).to_raw(), i32::MIN);
+fn from_f64_refuses_what_it_cannot_represent() {
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(Q32::<16>::from_f64(value), Err(SolverError::NonFiniteInput));
+    }
+    for value in [1e9, -1e9, f64::MAX, f64::MIN] {
+        assert_eq!(Q32::<16>::from_f64(value), Err(SolverError::Overflow));
+    }
+}
+
+/// The last step at each end, and the half step past it. `Q32<16>` ends at
+/// `32767 + 65535/65536` and `-32768`.
+#[test]
+fn from_f64_rounds_to_the_nearest_step_up_to_the_edge() {
+    let unit = 2f64.powi(-16);
+    let top = f64::from(i32::MAX) * unit;
+    let bottom = f64::from(i32::MIN) * unit;
+    let raw = |value: f64| Q32::<16>::from_f64(value).map(Q32::to_raw);
+    assert_eq!(raw(top), Ok(i32::MAX));
+    assert_eq!(raw(top + 0.25 * unit), Ok(i32::MAX));
+    assert_eq!(raw(top + 0.5 * unit), Err(SolverError::Overflow));
+    assert_eq!(raw(bottom), Ok(i32::MIN));
+    assert_eq!(raw(bottom - 0.25 * unit), Ok(i32::MIN));
+    assert_eq!(raw(bottom - 0.5 * unit), Err(SolverError::Overflow));
+    assert_eq!(raw(0.25 * unit), Ok(0));
+    assert_eq!(raw(-0.25 * unit), Ok(0));
 }
 
 #[test]

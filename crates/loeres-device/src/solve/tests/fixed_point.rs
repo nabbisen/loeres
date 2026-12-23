@@ -10,6 +10,10 @@ use loeres_backend_static::array::FixedVector;
 
 type Q = Q32<24>;
 
+fn q(value: f64) -> Q {
+    Q::from_f64(value).expect("in range")
+}
+
 /// A problem whose oracle returns the same gradient everywhere.
 struct Constant {
     gradient: Q,
@@ -47,10 +51,10 @@ impl ProjectedFirstOrderProblem<Q, 1> for Constant {
 /// `x` after one step of the box `[-128, 127]`.
 fn one_step(x0: f64, gradient: f64, step: f64) -> f64 {
     let problem = Constant {
-        gradient: Q::from_f64(gradient),
-        lower: FixedVector::from_array([Q::from_f64(-128.0)]),
-        upper: FixedVector::from_array([Q::from_f64(127.0)]),
-        step: Q::from_f64(step),
+        gradient: q(gradient),
+        lower: FixedVector::from_array([q(-128.0)]),
+        upper: FixedVector::from_array([q(127.0)]),
+        step: q(step),
     };
     let mut workspace = ProjectedFirstOrderWorkspace::new(FixedVector::from_array([Q::zero()]));
     let config = DeviceSolveConfig {
@@ -58,7 +62,7 @@ fn one_step(x0: f64, gradient: f64, step: f64) -> f64 {
         tolerance: Q::from_raw(1),
         timing_mode: TimingMode::EarlyExitAllowed,
     };
-    let mut x = FixedVector::from_array([Q::from_f64(x0)]);
+    let mut x = FixedVector::from_array([q(x0)]);
     solve_projected_first_order(&problem, &mut x, &mut workspace, &config).expect("a step");
     x.as_slice()[0].to_f64()
 }

@@ -56,7 +56,7 @@ fn program<'a, const F: u32>(q: &'a [Q32<F>], c: &'a [Q32<F>]) -> Program<'a, F>
 }
 
 fn q<const F: u32>(value: f64) -> Q32<F> {
-    Q32::<F>::from_f64(value)
+    Q32::<F>::from_f64(value).expect("in range")
 }
 
 /// F1's `Q = 100·vvᵀ`, `v = (1,1,-1,-1)`.

@@ -38,6 +38,12 @@ where
 
     /// Gradient `∇f(x)` written into `grad` (all `dimension()` entries) — the
     /// hot-loop oracle.
+    ///
+    /// The kernel cannot tell a value the oracle clamped from any other. Over a
+    /// bounded scalar, accumulate with
+    /// [`AccumulateScalar`](loeres::AccumulateScalar) and return
+    /// [`SolverError::Overflow`] when a result does not fit (RFC 077 §4.6);
+    /// `add` and `mul` there saturate without saying so.
     fn gradient_at(&self, x: &DenseVector<S>, grad: &mut DenseVector<S>)
     -> Result<(), SolverError>;
 

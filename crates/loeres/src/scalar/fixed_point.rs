@@ -41,26 +41,24 @@
 //! | [`FiniteScalar`] | **satisfied, vacuously** — see below |
 //! | [`DivisibleScalar`] | **satisfied**, with its own overflow disposition (see below) |
 //! | [`MetricScalar`] | **satisfied** |
+//! | [`AccumulateScalar`] | **satisfied**, exactly: an `i128` accumulator narrowed once (RFC 077) |
 //! | [`AdvancedNumericalScalar`] | **not satisfied** — see below |
+//! | [`FloatScalar`] | **not satisfied**: a step is absolute, not relative to the value |
 //!
-//! **`FiniteScalar` is vacuous, and that costs something real.** `Q32` has no
-//! NaN and no infinity, so [`FiniteScalar::is_finite`] is the constant `true`,
+//! **`FiniteScalar` is vacuous.** `Q32` has no NaN and no infinity, so
+//! [`FiniteScalar::is_finite`] is the constant `true`,
 //! [`FiniteScalar::is_nan`] and [`FiniteScalar::is_infinite`] are the constant
 //! `false` — `FiniteScalar`'s own doc comment anticipates exactly this ("for
 //! fixed-point / bounded integer-like scalars these may be trivial
-//! constants"), so the vacuity itself is not new (RFC 041 Amendment 1). What is
-//! genuinely undocumented until now is the **consequence**: the cluster and
-//! device constrained kernels call `is_finite()` at **43 sites across 12
-//! files** (13 cluster, 11 device) as their only overflow guard, because
-//! [`BaseScalar`]'s arithmetic (`add`, `sub`, `mul`, `neg`) has no failure
-//! channel of its own — the float protection chain is `overflow → ±inf →
-//! is_finite() == false → NumericalDomain`. For `Q32`, every one of those 43
-//! calls is a no-op: `is_finite()` always returns `true`, so **the kernels'
-//! finiteness guards do not protect this family at all.** `Q32`'s own
-//! saturating arithmetic is the only overflow protection a solve over it has;
-//! a caller who needs to know whether a value actually saturated must compare
-//! against `i32::MAX`/`i32::MIN` directly, which this baseline does not
-//! automate (RFC 041 §4: no general library).
+//! constants", RFC 041 Amendment 1). A finiteness check therefore never
+//! detects anything over `Q32`.
+//!
+//! **What detects a value that does not fit is [`AccumulateScalar`]** (RFC
+//! 077). The kernels, [`QuadraticObjective::gradient_into`] and the curvature
+//! methods compute each sum of products exactly and narrow it once, and refuse
+//! with `Overflow` where it does not fit. The one clamp they apply is the
+//! projection onto the box. [`BaseScalar`]'s own operations still saturate: code
+//! that calls them on a `Q32`, an oracle of yours included, gets no signal.
 //!
 //! **`DivisibleScalar::checked_div`'s documented trigger cannot arise here,
 //! and `Overflow` is still the honest answer when it would have.** The trait
@@ -79,19 +77,14 @@
 //! fixed-point representation (a lookup table, CORDIC, or similar) — that is
 //! "a general fixed-point arithmetic library", explicitly out of scope for
 //! this baseline (RFC 041 §4), and S2's box kernel demonstration needs none of
-//! them. S3 decides whether a future checked-arithmetic tier is warranted;
-//! this baseline commits to nothing beyond what is implemented here.
+//! them.
 //!
 //! **`checked_add`/`checked_sub`/`checked_mul` are inherent methods, not a
-//! trait (RFC 043 S5).** They are the capability a caller reaches for when
-//! `BaseScalar`'s saturating discipline is not acceptable for their own use
-//! of this type directly — `Option<Self>` where the exact result would not
-//! fit `i32`, rather than the clamped value `add`/`sub`/`mul` return. **No
-//! kernel in this crate calls them**, and implementing a checked-arithmetic
-//! trait is a different, bigger commitment than adding three methods to one
-//! type: it would mean deciding what every current and future `BaseScalar`
-//! implementor owes a caller who wants to detect a clamp, which is exactly
-//! the question above declines to settle. `checked_mul` checks the
+//! trait (RFC 043 S5).** They are for a caller who uses this type directly and
+//! wants one operation at a time: `Option<Self>` where the exact result would
+//! not fit `i32`, rather than the clamped value `add`/`sub`/`mul` return.
+//! **No kernel calls them**; the kernels use [`AccumulateScalar`], which also
+//! keeps a sum's intermediate values exact. `checked_mul` checks the
 //! **shift**, not the product: see its own doc comment for why the `i64`
 //! intermediate product can never be what overflows.
 //!
@@ -126,6 +119,10 @@
 //! infeasibility detection on 15 of 16 genuinely infeasible problems on this
 //! corpus, and nothing in the public API tells them. The `[0.23.1]`
 //! `CHANGELOG.md` entry for RFC 043 S2 carries the full before/after table.
+//!
+//! [`AccumulateScalar`]: crate::scalar::AccumulateScalar
+//! [`FloatScalar`]: crate::scalar::FloatScalar
+//! [`QuadraticObjective::gradient_into`]: crate::problem::QuadraticObjective::gradient_into
 
 use core::cmp::Ordering;
 
@@ -178,30 +175,37 @@ impl<const FRAC_BITS: u32> Q32<FRAC_BITS> {
         self.0
     }
 
-    /// Builds the value nearest `value`, saturating to the representable
-    /// range. Not a [`BaseScalar`] operation and not a general `Q`-format
-    /// conversion suite (RFC 041 §4) — a minimal adapter for building test
-    /// and demonstration fixtures from ordinary numeric literals, which is
-    /// what S2's comparison against an `f64` solve of the same problem needs.
-    #[must_use]
-    pub fn from_f64(value: f64) -> Self {
+    /// Builds the value nearest `value`, ties away from zero. A value too
+    /// small to represent rounds to zero.
+    ///
+    /// Not a [`BaseScalar`] operation and not a general `Q`-format conversion
+    /// suite (RFC 041 §4) — a minimal adapter for building values from
+    /// ordinary numeric literals.
+    ///
+    /// # Errors
+    ///
+    /// [`SolverError::NonFiniteInput`] for NaN or an infinity, and
+    /// [`SolverError::Overflow`] for a value whose nearest step is outside the
+    /// representable range (RFC 077 §4.5).
+    pub fn from_f64(value: f64) -> Result<Self, SolverError> {
         let () = Self::VALID_FRAC_BITS;
-        let scaled = value * (Self::SCALE as f64);
-        if scaled >= i32::MAX as f64 {
-            Self(i32::MAX)
-        } else if scaled <= i32::MIN as f64 {
-            Self(i32::MIN)
-        } else {
-            // `f64::round` needs `std`/`libm`; round half away from zero with
-            // only the arithmetic `core` already has, since `as` truncates
-            // toward zero.
-            let nudged = if scaled >= 0.0 {
-                scaled + 0.5
-            } else {
-                scaled - 0.5
-            };
-            Self(nudged as i32)
+        if !value.is_finite() {
+            return Err(SolverError::NonFiniteInput);
         }
+        let scaled = value * (Self::SCALE as f64);
+        // `f64::round` needs `std`/`libm`; round half away from zero with only
+        // the arithmetic `core` already has, since `as` truncates toward zero.
+        let nudged = if scaled >= 0.0 {
+            scaled + 0.5
+        } else {
+            scaled - 0.5
+        };
+        // Open bounds, one past each end: truncation brings anything inside
+        // them into `i32`. Both are exact in `f64`.
+        if nudged >= f64::from(i32::MAX) + 1.0 || nudged <= f64::from(i32::MIN) - 1.0 {
+            return Err(SolverError::Overflow);
+        }
+        Ok(Self(nudged as i32))
     }
 
     /// The real value this represents, as an `f64`. See [`Q32::from_f64`].

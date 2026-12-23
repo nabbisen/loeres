@@ -63,7 +63,7 @@ impl<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: us
 }
 
 fn q<const F: u32>(value: f64) -> Q32<F> {
-    Q32::<F>::from_f64(value)
+    Q32::<F>::from_f64(value).expect("in range")
 }
 
 /// The problem, and how to run it.

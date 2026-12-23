@@ -8,6 +8,10 @@ use loeres::{VectorAccess, VectorAccessMut};
 
 type Q = Q32<24>;
 
+fn q(value: f64) -> Q {
+    Q::from_f64(value).expect("in range")
+}
+
 /// A problem whose oracle returns the same gradient everywhere.
 struct Constant {
     gradient: Q,
@@ -36,16 +40,16 @@ impl ClusterProjectedFirstOrderProblem<Q> for Constant {
 }
 
 fn one(value: f64) -> DenseVector<Q> {
-    DenseVector::from_vec(vec![Q::from_f64(value)]).expect("non-empty")
+    DenseVector::from_vec(vec![q(value)]).expect("non-empty")
 }
 
 /// `x` after one step of the box `[-128, 127]`.
 fn one_step(x0: f64, gradient: f64, step: f64) -> f64 {
     let problem = Constant {
-        gradient: Q::from_f64(gradient),
+        gradient: q(gradient),
         lower: one(-128.0),
         upper: one(127.0),
-        step: Q::from_f64(step),
+        step: q(step),
     };
     let mut workspace = ClusterProjectedFirstOrderWorkspace::new(1).expect("sized");
     let config = ProjectedFirstOrderConfig {
