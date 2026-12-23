@@ -1,8 +1,51 @@
 # RFC 076 — The Failures This Project Already Knows About
 
-**Status.** Proposed.
+**Status.** Accepted (design frozen 2026-12-23). Amendment 1 was made while Accepted, under
+RFC 000's in-place-amendment rule.
+
+**Design approval.** The project owner accepted this RFC on 2026-12-23 (*"Accepted."*) and directed
+that it be verified against their fundamental philosophy. **That verification failed one part of this
+RFC and Amendment 1 corrects it** — the philosophy test is
+`rfcs/handoffs/076-the-failures-this-project-already-knows-about/philosophy-test.md`.
 
 **Author.** Architect, 2026-12-23.
+
+## 0.1 Amendment 1 — §9's recommendation was wrong, and §4 was scoped too narrowly (2026-12-23)
+
+**Defect.** §9 recommended that `cargo xtask check` **not** run the adversarial suite, resting on one
+claimed cost: that making expected failures part of the green path *"invites reading a green `check`
+as 'the adversarial geometry works'"*. **That cost is not inherent — it assumed a bare `PASS`.**
+
+**This project already has an idiom for a pass with a stated qualification**, and uses it today:
+`review-evidence` reports `PASS (2 near-miss)`. A gate line reading `PASS (5 pinned expected
+failures)` tells the reader exactly what a green run does and does not cover. **The reader is
+informed, not misled, so the P5 objection collapses.**
+
+**Worse, §9 as written had the P5 problem it was trying to avoid.** Under it, a maintainer who runs
+`cargo xtask check` learns **nothing whatever** about the adversarial boundary. A stated
+qualification is more informative than silence, and absence of information was the larger P5 cost all
+along.
+
+**Change — §9's recommendation is reversed and §4 is widened.**
+
+### 4.N The suite runs inside `cargo xtask check`, and the gate line states the pin
+
+`cargo xtask check` runs the adversarial suite. The pinned expected failures do not fail the gate,
+and the gate line names them in the existing qualified-pass form rather than reporting a bare
+`PASS`. A new failure, or an unexpected pass, fails the gate as §4 already requires.
+
+**Measured cost: 12 seconds**, against the smoke suite's 1 second for a comparable fixture count —
+the hard geometry drives the solvers to their iteration caps. That is the real cost of this
+amendment, paid by every contributor on every run, and it is accepted because a regression in the
+nearly-parallel regime is otherwise caught only when a person remembers to run the suite.
+
+**This supersedes RFC 031's "reported, not enforced" for the adversarial suite only.** The extended
+suite stays reported; it has no pinned failures to hold, so running it in `check` would buy nothing.
+
+**Reason.** §9 invoked P5 to defeat a P3 concern, at a reach where P5 does not rank: both options are
+maintainer-facing, so the owner's reach consequence is silent between them and cannot be used as a
+tiebreak. With the false cost removed, robustness decides, and robustness says a boundary worth
+pinning is worth holding on every run.
 
 ## 0. The question
 
@@ -135,6 +178,8 @@ cut trigger `T3`, this work accumulates and is cut with the first change under `
   becomes part of the always-green path — which invites reading a green `check` as "the adversarial
   geometry works", the precise misreading this RFC exists to prevent.
 
-**Recommended: it should not.** The second cost is the decisive one: making expected failures part
-of the green path trades a visible gap for an invisible false impression, and P5 ranks a misleading
-signal above a missing one.
+**Recommended: it should — reversed by Amendment 1.** The second cost above was measured and found
+not to be inherent: it assumed a bare `PASS`, and this project's own qualified-pass idiom states the
+gap in the gate line. **The original recommendation, that it should not, was wrong** — it invoked P5
+at a reach where P5 does not rank, and it left a maintainer running `check` with no adversarial
+signal at all, which is the larger P5 cost. The real price is **12 seconds** per run.
