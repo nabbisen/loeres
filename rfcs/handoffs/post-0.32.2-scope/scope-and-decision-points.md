@@ -154,6 +154,23 @@ restores §4.1's premise, since category 2 stops being a release and *"there are
 releases"* becomes true again; under B the premise is abandoned and §4.1 changes substantively. The
 amendment is the architect's to write once the option is chosen, not the development team's.
 
+**Resolved 2026-12-23 — the owner authorized Option A**, after the philosophy test beside this
+document narrowed it on reasoning the architect did not originally have: the alternative that would
+address P4's objection cannot fully address it, because `Cargo.toml` must name a number regardless,
+and it would pay for that partial benefit by switching `check_cut_trigger` off.
+
+**What the authorization settles.** `CHANGELOG.md`'s unreleased entry no longer claims that this
+cycle's enforcement work earns the number's position; it records that none of its items is a version
+event and that the position is settled at the cut, against the `crates/` change without which §4.1
+refuses the release. The manifest, the seven apex blocks and the eight lockfiles keep `0.33.0` as the
+tree's declared version. §4.1, §9.7 and the cut trigger above are unchanged.
+
+**What it does not settle.** §0.2's category 2 stands as the record of a superseded rule, not as a
+live one: additive change to what this project enforces is real work, is recorded in the RFCs and the
+review index, and **does not itself move the version number**. §0.4.2 is where that correction lives,
+and §0.2 is left as written because a control document that rewrites its own history is worse than one
+that carries it.
+
 ### 0.4.7 The question behind the decision, which is also the owner's
 
 §0.4.5 is the more important finding. **This project has finished what it planned.** Phases I–IV are

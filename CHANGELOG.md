@@ -17,11 +17,13 @@ one: it names a version that was never tagged or published, and the line says so
 **Release status:** unreleased
 
 **This version adds checks that refuse what this repository used to accept.** Every item below
-makes a gate reject a state that passed before it, which is why the number is a minor rather than
-a patch: nothing here fixes a bug, and nothing here changes what the library or the binary does.
-The immediate cause was `0.32.2`, a version that spent a number on a release in which no line
-under `crates/` changed, and which a reader can still open today while `cargo add loeres@0.32.2`
-fails.
+makes a gate reject a state that passed before it. **None of them is a version event**: nothing
+here fixes a bug, and nothing here changes what the library or the binary does. So this list does
+not earn the number's position. That is settled at the cut, against the change under `crates/`
+without which RFC 075 §4.1 refuses the release at all; until then this heading carries the tree's
+declared version and, being unreleased, stays editable. The immediate cause was `0.32.2`, a
+version that spent a number on a release in which no line under `crates/` changed, and which a
+reader can still open today while `cargo add loeres@0.32.2` fails.
 
 - **A release that changes no crate source is refused, with no override.** `release-gate` now
   compares the candidate's `crates/` tree against the newest tag below it and refuses an empty
@@ -32,7 +34,11 @@ fails.
 - **A tree carrying an unreleased entry must state what triggers its cut.** The condition has to
   be a condition: a clock word or a calendar date is rejected, as is a sentence that only records
   the absence of a trigger. Two scope documents in a row had omitted one, the second after a cut
-  plan had named the hole in writing.
+  plan had named the hole in writing. **The first form of this check did not read the trigger.**
+  It accepted any bold span containing the word, so a section label and a retired trigger
+  satisfied it while the live trigger's own sentence, which never used the word, did not. It now
+  requires exactly one span beginning `Cut trigger` — exactly one, because a document asserting
+  two triggers is a worse failure than one asserting none.
 - **An `Amendment N` claim about another RFC is checked against that RFC's own headings.** A
   handoff claimed a fourth amendment to an RFC carrying two, and the wrong figure reached the RFC
   index and an accepted RFC's approval paragraph before a person caught it. The check reads
