@@ -1,6 +1,6 @@
 # RFC 075 - What A Version Number Says, And What Holds This Project To It
 
-**Status.** Accepted (design frozen 2026-12-22). Amendments 1, 2 and 3 were made while Accepted,
+**Status.** Accepted (design frozen 2026-12-22). Amendments 1, 2, 3 and 4 were made while Accepted,
 under RFC 000's in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-22 (*"RFC 075 ... Accepted."*),
@@ -17,6 +17,52 @@ your deep knowledge about mathematics and engineering"*, rather than returned as
 nothing is deleted, and `0.32.2`'s residual exposure stands as §9.8 describes it. §5's limits are
 accepted as limits — in particular that **a gate cannot compare prose against prose**, so §4.4
 checks an ordinal and nothing more.
+
+## 0.4 Amendment 4 — §9.8 answered its own question with the farther of two mitigations (2026-12-23)
+
+**Found by testing §9.8 against the owner's philosophy rather than re-reading it.** §9.8 asks what a
+reader gets who lands on `0.32.2`'s page and finds `cargo add loeres@0.32.2` failing, and answers
+with `docs/src/specifications.md`'s *"What is on crates.io"* paragraph — **a different document from
+the one the reader is looking at**. Under the owner's Consequence 2 that reads as a disclaimer filed
+where the confused person will not meet it, which is why the architect expected this residual to
+outrank every option in the next cycle's scope decision.
+
+**It does not, because the nearer mitigation already exists and §9.8 omits it.** The release-notes
+renderer emits, on every page it renders:
+
+> This page records distribution, not publication. Whether this version is on crates.io is stated in
+> `CHANGELOG.md`.
+
+**Measured, not assumed:** that sentence has been in `render_release_notes` since RFC 056 shipped on
+2026-11-30, and `git show` confirms it present at **both** tag `0.32.1` and tag `0.32.2` — so
+`0.32.2`'s own page carries it. The reader is told, where they are standing, that the page makes no
+claim about availability, and where the claim lives. **§9.8 is not false** — the
+`docs/src/specifications.md` paragraph exists and is accurate — **but it is incomplete in the one
+section whose purpose is to state the residual honestly**, and the architect was preparing to
+recommend building what RFC 056 had already built.
+
+**What the residual actually is, restated.** A reader must follow one pointer from the page to
+`CHANGELOG.md` to learn that this version is not on crates.io. That is an ordinary cost, not a
+misleading surface, and it does not rank above maintainer-facing scope decisions.
+
+### 9.8.1 Why an existing page cannot be regenerated — the stronger reason §9.8 did not give
+
+§9.8 says the page *"cannot be corrected without breaking the record rule"*, the page being rendered
+from a released `CHANGELOG.md` entry this project forbids editing. True, and the weaker of the two
+reasons.
+
+**The binding one is §4.1 itself.** Correcting a posted page through the sanctioned path means
+re-running the gate for that tag, and `require_crates_changed_since_previous_tag` is called inside
+`release_preflight` **before** the branch that distinguishes a CI run from an `--intended-tag` run —
+so it governs the bare form CI executes, not only the host-oriented one. A re-run at `0.32.2` now
+fails with `VERSION EVENT`, and the page workflow posts only on a successful gate run.
+
+**So §4.1 forecloses repair of exactly the releases it exists to prevent.** §9.8's conclusion stands
+and is strengthened: the only way not to have this problem is not to create such a release. Stated
+here because a future reader planning a repair would otherwise plan one that cannot run.
+
+**What this amendment does not change.** §9.7's refusal to delete `0.32.2` stands; the rule against
+editing a released entry stands; §4.1 stands, and this amendment is an argument for it.
 
 ## 0.3 Amendment 3 — §4.3's predicate is satisfied by prose *about* triggers (2026-12-23)
 
