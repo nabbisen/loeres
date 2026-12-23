@@ -228,16 +228,18 @@ fn flat_set<S: BaseScalar>(
 ```
 use loeres::{MatrixView, require_positive_semidefinite_fixed, scalar::Q32};
 let q = [Q32::<16>::from_raw(1 << 16)];
-let q = MatrixView::from_row_major(&q, 1, 1).unwrap();
+let q = MatrixView::from_row_major(&q, 1, 1)?;
 assert_eq!(require_positive_semidefinite_fixed(&q, &mut [0.0; 1]), Ok(()));
+# Ok::<(), loeres::SolverError>(())
 ```
 
 ```compile_fail
 use loeres::{MatrixView, require_positive_semidefinite, scalar::Q32};
 let q = [Q32::<16>::from_raw(1 << 16)];
-let q = MatrixView::from_row_major(&q, 1, 1).unwrap();
+let q = MatrixView::from_row_major(&q, 1, 1)?;
 let mut workspace = [Q32::<16>::from_raw(0); 1];
 let _ = require_positive_semidefinite(&q, &mut workspace);
+# Ok::<(), loeres::SolverError>(())
 ```"
 )]
 ///

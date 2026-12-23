@@ -63,7 +63,9 @@ impl<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: us
 }
 
 fn q<const F: u32>(value: f64) -> Q32<F> {
-    Q32::<F>::from_f64(value).expect("in range")
+    let built = Q32::<F>::from_f64(value);
+    assert!(built.is_ok(), "{value} is out of range");
+    built.unwrap_or(Q32::zero())
 }
 
 /// The problem, and how to run it.
@@ -206,15 +208,16 @@ fn a_residual_that_does_not_fit_is_refused_and_x_is_restored() {
 /// The same residual the other way, `-280`: the row is satisfied and its
 /// increment is zero, so it is skipped.
 #[test]
-fn a_row_satisfied_past_the_range_is_skipped() {
+fn a_row_satisfied_past_the_range_is_skipped() -> Result<(), SolverError> {
     let (result, x) = solve::<24, 2, 1, 4, 2>(Setup {
         x0: [-20.0, -20.0],
         ..TWO
     });
-    let report = result.expect("nothing to project");
+    let report = result?;
     assert_eq!(report.status(), SolveStatus::Converged);
     assert_eq!(report.max_constraint_violation(), Q32::zero());
     assert_eq!(x, [-20.0, -20.0]);
+    Ok(())
 }
 
 /// Two rows on one variable: `a₁x ≤ b₁`, `a₂x ≤ b₂`.
@@ -342,7 +345,7 @@ fn the_divergent_step_test_is_exact_where_two_does_not_fit() {
 /// RFC 077 F1. `Q = 100·vvᵀ`, `v = (1,1,-1,-1)`: the start is optimal, with
 /// objective zero, and a clamped partial sum used to leave it for another point.
 #[test]
-fn f1_stays_at_the_optimum_it_starts_at() {
+fn f1_stays_at_the_optimum_it_starts_at() -> Result<(), SolverError> {
     let v = [1.0, 1.0, -1.0, -1.0];
     let hessian: [f64; 16] = core::array::from_fn(|k| 100.0 * v[k / 4] * v[k % 4]);
     let (result, x) = solve::<24, 4, 1, 16, 4>(Setup {
@@ -357,6 +360,7 @@ fn f1_stays_at_the_optimum_it_starts_at() {
         sweeps: 100,
         iterations: 4,
     });
-    assert_eq!(result.expect("solves").status(), SolveStatus::Converged);
+    assert_eq!(result?.status(), SolveStatus::Converged);
     assert_eq!(x, [1.0; 4]);
+    Ok(())
 }

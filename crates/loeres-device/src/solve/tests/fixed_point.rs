@@ -11,7 +11,9 @@ use loeres_backend_static::array::FixedVector;
 type Q = Q32<24>;
 
 fn q(value: f64) -> Q {
-    Q::from_f64(value).expect("in range")
+    let built = Q::from_f64(value);
+    assert!(built.is_ok(), "{value} is out of range");
+    built.unwrap_or(Q::zero())
 }
 
 /// A problem whose oracle returns the same gradient everywhere.
@@ -63,7 +65,8 @@ fn one_step(x0: f64, gradient: f64, step: f64) -> f64 {
         timing_mode: TimingMode::EarlyExitAllowed,
     };
     let mut x = FixedVector::from_array([q(x0)]);
-    solve_projected_first_order(&problem, &mut x, &mut workspace, &config).expect("a step");
+    let report = solve_projected_first_order(&problem, &mut x, &mut workspace, &config);
+    assert!(report.is_ok(), "the step was refused: {:?}", report.err());
     x.as_slice()[0].to_f64()
 }
 
