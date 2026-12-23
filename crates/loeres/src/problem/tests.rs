@@ -3,6 +3,9 @@
 //! backends' consumers (`loeres-device`, `loeres-cluster`), so neither backend
 //! is imported here or by the other.
 
+#[cfg(feature = "fixed-point-hooks")]
+mod fixed_point;
+
 use crate::access::{MatrixView, VectorView, VectorViewMut};
 use crate::error::SolverError;
 use crate::problem::{

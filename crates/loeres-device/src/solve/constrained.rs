@@ -19,8 +19,8 @@
 //! `QuadraticProgram` to a kernel is this function itself).
 
 use loeres::{
-    AsCoreReport, DivisibleScalar, FiniteScalar, MatrixAccess, MetricScalar, QuadraticProgram,
-    SolveReport, SolveStatus, SolverError, VectorAccess, VectorAccessMut,
+    AccumulateScalar, AsCoreReport, DivisibleScalar, FiniteScalar, MatrixAccess, MetricScalar,
+    QuadraticProgram, SolveReport, SolveStatus, SolverError, VectorAccess, VectorAccessMut,
 };
 use loeres_backend_static::array::FixedVector;
 use loeres_backend_static::workspace::WorkspaceFootprint;
@@ -348,7 +348,7 @@ fn validate_boundary<P, S, const N: usize, const M: usize>(
 ) -> Result<(), SolverError>
 where
     P: QuadraticProgram<S>,
-    S: FiniteScalar + MetricScalar + DivisibleScalar,
+    S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     config.validate()?;
 
@@ -621,7 +621,7 @@ fn dykstra_project<P, S, const N: usize, const M: usize>(
 ) -> Result<Projection, SolverError>
 where
     P: QuadraticProgram<S>,
-    S: FiniteScalar + MetricScalar + DivisibleScalar,
+    S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     zero_in_place(&mut workspace.box_increment);
     zero_in_place(&mut workspace.multipliers);
@@ -827,7 +827,7 @@ pub fn solve_constrained_projected_first_order<P, S, const N: usize, const M: us
 ) -> Result<ConstrainedSolveReport<S>, SolverError>
 where
     P: QuadraticProgram<S>,
-    S: FiniteScalar + MetricScalar + DivisibleScalar,
+    S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     workspace.reset_for_entry();
     validate_boundary(problem, step_scale, config, workspace)?;

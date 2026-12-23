@@ -45,7 +45,9 @@
 
 use crate::access::{MatrixAccess, VectorAccess, VectorAccessMut, dim_u32};
 use crate::error::SolverError;
-use crate::scalar::{BaseScalar, DivisibleScalar, FiniteScalar, MetricScalar};
+use crate::scalar::{
+    AccumulateScalar, BaseScalar, DivisibleScalar, FiniteScalar, MetricScalar, Narrowed,
+};
 
 /// The objective `f(x) = ½ xᵀQx + cᵀx`.
 ///
@@ -71,10 +73,12 @@ pub trait QuadraticObjective<S: BaseScalar> {
     ///
     /// Each coordinate is accumulated in a fixed order — `cᵢ`, then
     /// `Qᵢⱼ·xⱼ` for ascending `j` — so the result is reproducible for a given
-    /// backend and target. It uses only [`BaseScalar`] arithmetic: no division,
-    /// no allocation, and fallible element access throughout.
+    /// backend and target. It accumulates through [`AccumulateScalar`] and
+    /// narrows each coordinate once, so a coordinate that fits is not refused
+    /// because a partial sum did not. No division, no allocation, and fallible
+    /// element access throughout.
     ///
-    /// The oracle computes; it does not judge. A non-finite result is left for the
+    /// The oracle does not judge finiteness. A non-finite result is left for the
     /// kernel's hot-loop finiteness check, which RFC 012 never lets a caller skip.
     ///
     /// An implementation with structure to exploit — a sparse `Q`, say — may
@@ -86,11 +90,14 @@ pub trait QuadraticObjective<S: BaseScalar> {
     /// `grad` does not have length `n`, with `n` taken from `c`. Element-access
     /// errors from the backends propagate unchanged.
     ///
-    /// A shape error is detected before anything is written. An element-access
-    /// error can occur after some coordinates are written; `grad` is then
+    /// [`SolverError::Overflow`] when a coordinate does not fit the scalar.
+    ///
+    /// A shape error is detected before anything is written. The other errors
+    /// can occur after some coordinates are written; `grad` is then
     /// unspecified and must not be used.
     fn gradient_into<X, G>(&self, x: &X, grad: &mut G) -> Result<(), SolverError>
     where
+        S: AccumulateScalar,
         X: VectorAccess<Scalar = S>,
         G: VectorAccessMut<Scalar = S>,
     {
@@ -104,11 +111,11 @@ pub trait QuadraticObjective<S: BaseScalar> {
         require_len(grad.len(), n)?;
 
         for i in 0..n {
-            let mut accumulated = linear.get(i)?;
+            let mut accumulated = linear.get(i)?.widen();
             for j in 0..n {
-                accumulated = accumulated.add(hessian.get(i, j)?.mul(x.get(j)?));
+                accumulated = S::wide_add_product(accumulated, hessian.get(i, j)?, x.get(j)?);
             }
-            grad.set(i, accumulated)?;
+            grad.set(i, within(S::narrow(accumulated))?)?;
         }
         Ok(())
     }
@@ -237,7 +244,9 @@ pub trait QuadraticProgram<S: BaseScalar>:
     /// symmetric positive semidefinite**, which is the caller's responsibility
     /// and is not verified.
     ///
-    /// Uses only `abs`, `add`, `mul` and `max`: no division, no square root, no
+    /// Each row sum is accumulated through [`AccumulateScalar`], adding or
+    /// subtracting each element so that no magnitude is formed first, and
+    /// rounded up, so `U` is never understated. No division, no square root, no
     /// iteration, no allocation. It reads every element of `Q` (`O(n²)`), in a
     /// fixed order. Because the trait is implemented automatically, this cannot
     /// be overridden.
@@ -247,11 +256,11 @@ pub trait QuadraticProgram<S: BaseScalar>:
     /// [`SolverError::InvalidDimension`] when `Q` has no rows;
     /// [`SolverError::DimensionMismatch`] when `Q` is not square;
     /// [`SolverError::NonFiniteInput`] for a non-finite element;
-    /// [`SolverError::Overflow`] when a row sum overflows. Element-access errors
-    /// propagate unchanged.
+    /// [`SolverError::Overflow`] when a row sum does not fit the scalar or is
+    /// not finite. Element-access errors propagate unchanged.
     fn curvature_bounds(&self) -> Result<CurvatureBounds<S>, SolverError>
     where
-        S: FiniteScalar + MetricScalar,
+        S: FiniteScalar + MetricScalar + AccumulateScalar,
     {
         let hessian = self.hessian();
         let dims = hessian.dims();
@@ -263,13 +272,21 @@ pub trait QuadraticProgram<S: BaseScalar>:
         let mut upper = S::zero();
         let mut lower = S::zero();
         for i in 0..dims.rows {
+            let mut accumulated = S::zero().widen();
             let mut row_sum = S::zero();
             for j in 0..dims.cols {
                 let element = hessian.get(i, j)?;
                 if !element.is_finite() {
                     return Err(SolverError::NonFiniteInput);
                 }
-                row_sum = row_sum.add(element.abs());
+                accumulated = if element >= S::zero() {
+                    S::wide_add(accumulated, element)
+                } else {
+                    S::wide_sub(accumulated, element)
+                };
+                // The sum only grows, so a partial sum past the range means the
+                // row sum is past it too.
+                row_sum = within(S::narrow_up(accumulated))?;
                 if !row_sum.is_finite() {
                     return Err(SolverError::Overflow);
                 }
@@ -296,7 +313,8 @@ pub trait QuadraticProgram<S: BaseScalar>:
     /// # Errors
     ///
     /// As [`curvature_bounds`](Self::curvature_bounds), plus
-    /// [`SolverError::NumericalDomain`] when `U = 0` — an all-zero `Q` has no
+    /// [`SolverError::NumericalDomain`] when `1/U` rounds to zero, which no
+    /// kernel would accept, and when `U = 0` — an all-zero `Q` has no
     /// curvature-derived step to offer, which is why this returns an error
     /// rather than a number. That refusal does not mean a linear objective has
     /// no safe step: with no curvature to overshoot, `α` has **no stability
@@ -309,9 +327,13 @@ pub trait QuadraticProgram<S: BaseScalar>:
     /// tells them apart — nonzero for the former, zero for the latter.
     fn suggested_step_scale(&self) -> Result<S, SolverError>
     where
-        S: FiniteScalar + MetricScalar + DivisibleScalar,
+        S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
     {
-        S::one().checked_div(self.curvature_bounds()?.lambda_max_upper)
+        let step = S::one().checked_div(self.curvature_bounds()?.lambda_max_upper)?;
+        if step.is_zero() {
+            return Err(SolverError::NumericalDomain);
+        }
+        Ok(step)
     }
 }
 
@@ -320,6 +342,15 @@ where
     S: BaseScalar,
     T: QuadraticObjective<S> + BoxBounds<S> + LinearInequalities<S>,
 {
+}
+
+/// The value, or [`SolverError::Overflow`] if it is outside the scalar's range.
+#[inline]
+fn within<S>(narrowed: Narrowed<S>) -> Result<S, SolverError> {
+    match narrowed {
+        Narrowed::Within(value) => Ok(value),
+        Narrowed::Above | Narrowed::Below => Err(SolverError::Overflow),
+    }
 }
 
 /// `actual == expected`, or a [`SolverError::DimensionMismatch`] carrying both.

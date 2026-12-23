@@ -31,8 +31,8 @@
 
 use loeres::validation::ValidationScope;
 use loeres::{
-    ContiguousVectorAccessMut, DivisibleScalar, FiniteScalar, MatrixAccess, MetricScalar,
-    QuadraticProgram, SolveReport, SolverError, VectorAccess, VectorAccessMut,
+    AccumulateScalar, ContiguousVectorAccessMut, DivisibleScalar, FiniteScalar, MatrixAccess,
+    MetricScalar, QuadraticProgram, SolveReport, SolverError, VectorAccess, VectorAccessMut,
 };
 use loeres_backend_std::DenseVector;
 
@@ -317,7 +317,7 @@ fn dykstra_project<P, S>(
 ) -> Result<Projection, SolverError>
 where
     P: QuadraticProgram<S>,
-    S: FiniteScalar + MetricScalar + DivisibleScalar,
+    S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     let n = x.len();
     zero_dense(&mut workspace.box_increment);
@@ -634,7 +634,7 @@ pub fn solve_constrained_projected_first_order_dyn<P, S>(
 ) -> Result<ConstrainedSolveRecord<S>, SolverError>
 where
     P: QuadraticProgram<S>,
-    S: FiniteScalar + MetricScalar + DivisibleScalar,
+    S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     if ctx.is_cancelled() {
         return Err(SolverError::Cancelled);
@@ -865,7 +865,7 @@ impl<P, S> ClusterConstrainedJob<P, S> {
 impl<P, S> ClusterJob<S> for ClusterConstrainedJob<P, S>
 where
     P: QuadraticProgram<S> + Send + Sync + 'static,
-    S: FiniteScalar + MetricScalar + DivisibleScalar + Send + Sync + 'static,
+    S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar + Send + Sync + 'static,
 {
     fn run_boxed(&self, ctx: &ClusterExecutionContext) -> BatchItemOutcome<S> {
         let mut x = self.initial.clone();
