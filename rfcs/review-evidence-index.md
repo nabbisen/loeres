@@ -285,7 +285,7 @@ separate, reviewed pass.
 | `201` | 2026-12-21 | ci tag availability repair review 200 followup architect review | `ce2dec0b36bfbfaaaebac36e9b13f5466a414892bf78f616b082abf6888f639f` | `architect` |  |
 | `202` | 2026-12-22 | rfc074 citation form s1 s4 architect review | `a48471bc7ef6ddf2e80a01f351fab07d100264eecd653a3283bc3491fbeae287` | `architect` |  |
 | `203` | 2026-12-22 | rfc074 citation form r1 r2 s5 architect review | `9e6299cc3e50dc27e27df360319a508066da40b7f08d5123adf5d95f26cf7840` | `architect` |  |
-| `204` | 2026-12-23 | rfc075 version event s1 s6 architect review | `ad013193a34ebc8ee636e366c1216492346fe67b7a12f461cc90f6dba280f44e` | `architect` |  |
+| `204` | 2026-12-23 | rfc075 version event s1 s6 architect review | `ad013193a34ebc8ee636e366c1216492346fe67b7a12f461cc90f6dba280f44e` | `architect` | ✓ |
 | `205` | 2026-12-23 | rfc076 adversarial pin s1 s2 architect review | `bf74b952232fed57291f3071f44cf9bb09d5810226283820ec341a6810513421` | `architect` | ✓ |
 | `206` | 2026-12-23 | rfc076 followup r1 r2 architect review | `92deb54e9b357b72f0b3918b4866d55bf3629d82937e5df54e77bceb64d3bd7e` | `architect` | ✓ |
 | `207` | 2026-12-23 | rfc076 followup r3 architect review | `1d2f465530dc65aab1d044492b6f21001b71242d584cfae87c06ef9c90fd458d` | `architect` |  |
