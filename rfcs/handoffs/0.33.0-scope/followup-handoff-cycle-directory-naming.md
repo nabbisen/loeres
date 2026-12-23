@@ -15,6 +15,15 @@ prediction — was refused by the architect's own Decision 0.4, which keeps `0.3
 `Cargo.toml`, the seven apex blocks, the eight lockfiles and the `CHANGELOG.md` heading. A number
 good enough for all of those is good enough for the directory.
 
+**Amendment, same day — §1's statement of the defect is too weak.** The owner's objection is not
+that the name points the wrong way. It is that **`post-0.32.2` does not denote a cycle at all**:
+`0.33.0`, `0.34.0` and `1.0.0` are all "after `0.32.2`", so the name is an open-ended direction where
+an identifier is required, and it picks out this cycle only by the accident that no later one exists
+yet. **That is why the repair is a name that designates, not merely one that points forward** -- and
+why the eight historical directories can be left alone: they denote by the same accident, and nothing
+further will be filed under them. The architect arrived at the right rename on the weaker reason,
+the third time this cycle a correct conclusion has rested on inadequate grounds.
+
 ## 2. The rename, and the invariant that replaces the old comparison
 
 `rfcs/handoffs/post-0.32.2-scope/` becomes **`rfcs/handoffs/0.33.0-scope/`**, by `git mv`, so history

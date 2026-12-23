@@ -67,13 +67,21 @@ them, with no return date. Three costs were measured rather than supposed:
 
 ## 1.1 What `Confirmed` asserts, and what actually re-runs the checks
 
-**`Confirmed` says a person re-ran that row's closure check in the named cycle. No gate re-runs
-it.** `check_deferral_register_confirmed_this_cycle` asserts that every row's `Confirmed` cell names
-the current cycle, and that the cycle directory it is compared against is not itself stale. **It
-executes no closure check.** The column's value therefore rests entirely on whoever wrote it, and a
-cell ticked without the command being run is indistinguishable from one earned by running it.
+**Twelve of the fourteen rows' closure checks are now re-run by a gate, as of `e0349d7`
+(2026-12-23).** `check_deferral_register_closure_checks`, inside `doc-currency`, re-measures `D1`,
+`D2`, `D3`, `D5`, `D6`, `D8`, `D9`, `D10`, `D12`, `D14`, `D15` and `D16` and fails when a row's
+measured value differs from the value the row states, naming the row, the stated value and the
+measured one. `D7`'s check is `cargo xtask published-metadata` at real exit `0`, which is already a
+gate row. **`D13` alone still rests on a person's word**, because its figure is `review-evidence`'s
+near-miss count and re-deriving it here would duplicate that scanner.
 
-**Re-run in full, post-`0.32.2`, by the architect. Every one returned the value its row states** --
+**What `Confirmed` asserts is therefore narrower than it looks.**
+`check_deferral_register_confirmed_this_cycle` asserts only that every row's `Confirmed` cell names
+the current cycle, and that the cycle directory it is compared against is not itself stale. **It
+executes no closure check** -- the re-running is the separate check named above. For `D13`, and for
+any row's *trigger* as opposed to its value, the column still rests on whoever wrote it.
+
+**Re-run in full in the `0.33.0` cycle, by the architect. Every one returned the value its row states** --
 Phase V and Phase VI each still `deferred`; `68` files under `conformance`; `4` prefixed door traits
 and `4` `DOOR_EXIT_TRAITS` members; `published-metadata` at real exit `0`; `0` `#[test]` items in
 `device-size-reference`; the `-v<version>` suffix generator and `EVIDENCE.md`'s publication line
@@ -116,10 +124,11 @@ number made its check read as **closed**. For thirteen string counts that second
 a near-transcription rather than a reinterpretation, so the drift risk is smaller than the retracted
 sentence implied.
 
-**The failure this would catch** is a `Confirmed` cell ticked without the command being run. It has
-not been observed, and nothing could detect it if it happened. Reach is the architect and the owner.
-**Recorded as a visible gap with its cost stated accurately; whether it is worth closing is the
-owner's.**
+**The owner authorized closing it, and it is closed for twelve of the fourteen rows.** What the
+drift cost buys is now explicit: each expected value exists twice, in the row's prose and in
+`DEFERRAL_CLOSURE_CHECKS`, with nothing tying them together -- stated in that table's own doc
+comment. **A `Confirmed` cell ticked without the command being run is now detectable for those
+twelve**; for `D13`, and for every row's trigger, it is not.
 
 ## 2. Deferred by a named authority
 
@@ -141,7 +150,7 @@ None is a correctness defect and all are disclosed where a reader could meet the
 | # | item | trigger | closure check | Confirmed |
 |---|---|---|---|---|
 | D5 | **probe-B** — `doc-currency`'s door-chapter §7 scan reads `loeres::`-prefixed names only, so a trait named without the prefix is invisible to it. | **`condition:`** the chapter names a door trait without the `loeres::` prefix. | `grep -o 'loeres::[A-Za-z]*' docs/src/cli.md \| wc -l` returns `4`, equal to `DOOR_EXIT_TRAITS`' member count ⇒ every door trait is still prefixed and the scan still sees them all. **Counts occurrences, not lines**: the four names sit on three lines, so `grep -c` returns `3` and would open this row falsely. | `0.33.0` |
-| D6 | **`DOOR_EXIT_TRAITS` is hand-maintained** (`crates/loeres-cli/src/contract.rs`) — the trait set is a `contract` constant a person edits, asserted in both directions against the chapter but not against the compiler. | **`event:`** a door trait is added or removed. | `grep -A 5 'pub const DOOR_EXIT_TRAITS' crates/loeres-cli/src/contract.rs \| grep -c '^    "'` returns `4` ⇒ the constant still has four members -- the same figure `D5`'s own closure check compares the chapter against, and which no row measured directly before this correction. **Corrected 0.32.1**: the citation named `xtask/src/checks/doc_currency.rs:1110-1122`, which only *imports* the constant and by this cycle held unrelated code (`check_fenced_block_claim`); the closure check counted references in that importer, so deleting the definition would still return the same count and the row would read unchanged -- the class `D9` and `D10` were corrected for twice, on rule 3: the command whose result decides. | `0.33.0` |
+| D6 | **`DOOR_EXIT_TRAITS` is hand-maintained** (`crates/loeres-cli/src/contract.rs`) — the trait set is a `contract` constant a person edits, asserted in both directions against the chapter but not against the compiler. | **`event:`** a door trait is added or removed. | `cargo xtask check` passes ⇒ `DOOR_EXIT_TRAITS` still has four members, read as `DOOR_EXIT_TRAITS.len()` from the imported constant. **Corrected 0.33.0**: the stated command was a source-text scan (`grep -A 5 'pub const DOOR_EXIT_TRAITS' crates/loeres-cli/src/contract.rs \| grep -c '^    "'`), which returns `0` when the array is reformatted onto one line, re-indented, or moved to another module, while its members are unchanged -- rule 3 in the other direction, the gate being right and the stated command fragile (architect review 211 §4). The figure is `4` either way -- the same figure `D5`'s own closure check compares the chapter against, and which no row measured directly before this correction. **Corrected 0.32.1**: the citation named `xtask/src/checks/doc_currency.rs:1110-1122`, which only *imports* the constant and by this cycle held unrelated code (`check_fenced_block_claim`); the closure check counted references in that importer, so deleting the definition would still return the same count and the row would read unchanged -- the class `D9` and `D10` were corrected for twice, on rule 3: the command whose result decides. | `0.33.0` |
 | D7 | **The escape clause's absolute-literal and `parent()` blind spots** — `published-metadata`'s rule forbidding a test path resolving outside its package root cannot see two path shapes. Zero instances measured. | **`condition:`** a test file under a publishable crate uses an absolute literal or a `parent()` climb. | `cargo xtask published-metadata` real exit `0` ⇒ no instance exists today; the clause's blindness is unchanged. | `0.33.0` |
 | D8 | **`device-size-reference` has no runnable test target** — `publish = false`, no `tests/` directory, **0** `#[test]` items. | **`condition:`** the crate gains an assertion worth running, or a release needs a figure from it. | `find device-size-reference -name '*.rs' \| xargs grep -c '#\[test\]'` returns `0` ⇒ unchanged. | `0.33.0` |
 | D9 | **The `-v<version>` evidence-directory suffix on non-publishing runs** — `release-gate` names its evidence directory `<sha>-v<version>` even when the run is a non-publishing candidate, which reads as a release that happened. | **`condition:`** someone other than the architect reads `.git-exclude/release-evidence/`. The directory is excluded from the repository, so reach is one reader today. | `grep -c 'release-evidence/{}-v{}' xtask/src/checks/release_gate/package.rs` returns **`1`** ⇒ the suffix is still generated unconditionally and the row stands; `0` ⇒ retired. **Measured and replaced 2026-12-14, twice.** The original check read *"`ls … \| tail -1` shows the `-v` suffix"*, which states no value to compare against and so cannot fail; rule 3 asks for the command whose *result* decides. The first replacement counted suffixed directories against the total and asserted they were equal — and they are not: **135** of **141** carry it, the six exceptions being five legacy `ci-0.2x.y` directories and one `…-INCOMPLETE-disk-full-…` marker. That figure would also grow at every release, which is the staleness D12 already paid for. The check now reads the **generator**'s `".git-exclude/release-evidence/{}-v{}"` format string in `xtask/src/checks/release_gate/package.rs`, which is the only thing whose change could close the item. | `0.33.0` |
