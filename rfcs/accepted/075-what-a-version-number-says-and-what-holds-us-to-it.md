@@ -1,6 +1,6 @@
 # RFC 075 - What A Version Number Says, And What Holds This Project To It
 
-**Status.** Accepted (design frozen 2026-12-22). Amendments 1 and 2 were made while Accepted,
+**Status.** Accepted (design frozen 2026-12-22). Amendments 1, 2 and 3 were made while Accepted,
 under RFC 000's in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-22 (*"RFC 075 ... Accepted."*),
@@ -17,6 +17,56 @@ your deep knowledge about mathematics and engineering"*, rather than returned as
 nothing is deleted, and `0.32.2`'s residual exposure stands as §9.8 describes it. §5's limits are
 accepted as limits — in particular that **a gate cannot compare prose against prose**, so §4.4
 checks an ordinal and nothing more.
+
+## 0.3 Amendment 3 — §4.3's predicate is satisfied by prose *about* triggers (2026-12-23)
+
+**§4.3 shipped and does not read the trigger it exists to require.** Found while scoping the next
+cycle, by measuring the predicate against the document it governs rather than re-reading its
+description.
+
+**Measured.** `is_cut_trigger_span` accepts a bold span containing the literal word `trigger`, minus
+a negation, a clock word or a calendar date. Of the newest scope document's **137** bold spans,
+**three** satisfy it: a section label, a sentence *claiming* the live trigger cannot be forgotten,
+and **the trigger that document had explicitly retired**. The live trigger's own sentence satisfies
+it **not at all**, because that sentence never uses the word.
+
+**Proven against the gate, with the mutation asserted.** The three accepted spans were reworded to
+drop the word, each substitution asserted to match exactly once, **leaving the live trigger
+untouched**. `doc-currency` then returned real exit `1` and reported that the document *"does not
+state a cut trigger as a condition"* — about a document whose trigger is stated, in bold, verbatim.
+The file was restored from a copy and re-measured byte-identical.
+
+**Why the predicate was the wrong shape, not merely too loose.** It tests a span's **topic**, so any
+control document that discusses triggers passes, and a document stating exactly one correct trigger
+and nothing else fails. That inverts what §4.3 is for. It is the same vacuity RFC 076 was written to
+hunt — a check whose green result is produced by something other than the property asserted — and
+§4.3's own prior claim to "discriminate" was established by deleting a span without establishing
+which of the three carried the check.
+
+### 4.3.1 The trigger must be marked, and there must be one of it
+
+**Mechanism.** Exactly one bold span in the newest scope document must begin with the literal
+`Cut trigger`, and that span must pass the negation, clock-word and calendar-date filters §4.3
+already applies. Prose *about* triggers cannot satisfy it, because the marker is a declaration and
+not a subject.
+
+**Why exactly one, rather than at least one.** The document this was measured on carries **two**
+statements that the shipped predicate reads as cut triggers, and one of them is retired. A control
+document asserting two triggers is a worse failure than one asserting none, because a reader who
+finds either stops looking. `at least one` cannot see that; `exactly one` refuses it.
+
+**What this still cannot catch, stated rather than implied.** The marker proves a trigger is declared
+and is shaped like a condition. It cannot know whether the condition is the right one, whether it
+can ever fire, or whether anyone will notice when it does. §4.3's amendment narrows a vacuity; it
+does not convert the trigger's *content* into a mechanized claim, and §5's limits continue to apply
+to it.
+
+**Self-application is load-bearing, and the ordering is one-directional.** A tree that gains the
+check while no document carries the marker fails its own gate; the reverse is harmless, since the
+shipped predicate ignores the marker. **The architect therefore applied the marker to the newest
+scope document in the commit carrying this amendment**, so the implementing slice may land the
+check alone. An earlier draft of this paragraph required both in one commit and was written before
+that choice was made.
 
 ## 0.2 Amendment 2 — §5 omitted §4.1's own limit (2026-12-23)
 

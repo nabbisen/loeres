@@ -4,6 +4,176 @@
 §1 was re-run at this tree, and every figure in §3 and §4 was measured.** Written because the
 owner asked for `0.33` to be scoped against the project's fundamental philosophy; §5 is that test.
 
+## 0.4 Amendment 4 — `0.33.0` cannot be cut, and the reason is in this document (2026-12-23)
+
+**Measured at `2b0fe6f`, after RFC 076's last slice was reviewed.** The architect went looking for
+the next cycle's work and found none queued. Three defects came out of that search. **All three are
+this document's or RFC 075's. None is the development team's**, and none was introduced by any slice
+they implemented.
+
+### 0.4.1 Defect A — RFC 075 §4.1 rests on a rule this document had already retired
+
+**§4.1's refusal has no override, and its stated reason is a premise.** It reads, verbatim:
+*"Under T1 there are no repository-only releases, so an escape hatch would exist only to permit the
+thing this RFC removes."*
+
+**T1 was replaced before that RFC was accepted.** The commit times:
+
+| commit | time | what happened |
+| --- | --- | --- |
+| `5bc8df3` | 23:14 | RFC 075 proposed, §4.1 written against T1 |
+| `fde32d3` | 23:20 | §0.2 of this document replaces T1 with the three categories |
+| `f310138` | 23:26 | the tree declares `0.33.0` |
+| `31c29b6` | 23:30 | RFC 075 **accepted**, §4.1 unchanged |
+
+**§4.1's text is byte-identical between `5bc8df3` and `HEAD`** — diffed, not assumed. RFC 075 names
+T1 on **seven** lines, one of them inside §1, whose heading is *"What is already decided, and is not
+reopened here"*. It contains the string `categor` **zero** times: the rule that replaced T1 ten
+minutes before acceptance is not engaged anywhere in the RFC that cites its predecessor as settled.
+
+**The mechanism is not what is wrong here.** §4.1 refuses a candidate whose `crates/` diff is empty,
+and that refusal is correct and is working. What is stale is the sentence that justifies having no
+override, because it appeals to a rule that no longer exists.
+
+### 0.4.2 Defect B — category 2 gives a semver position to change that semver does not govern
+
+**§0.2 of this document created a middle category and assigned it a minor:** *"Additive change to
+what the project enforces or asserts — a newly enforced rule, a new check that refuses what used to
+pass, a changed release artifact. **A minor.**"*
+
+**§0.1 of this same document contains the argument that refutes it**, quoted there from the
+specification rather than from memory: *"§1 requires that software using this scheme 'MUST declare a
+public API', and every position is defined against that API."* A newly enforced gate is not additive
+to the declared public API. It is additive to what this repository refuses, which the specification
+does not position. **§0.2 borrowed the word "additive" from a clause scoped to the public API and
+applied it to something outside that scope** — which is answering a definition from recollection, the
+failure the owner corrected three times in this cycle.
+
+**The consequence is live and is why nothing can be cut.** `0.33.0`'s content is wholly category 2;
+§4.1 refuses any candidate whose `crates/` tree has not moved; and §0.3's T3 resolves the deadlock by
+waiting for a change that is **not** what the number would describe. A release triggered by one
+change and described by another is the defect RFC 075 exists to remove, reintroduced one level up by
+the amendment written to enforce the trigger.
+
+### 0.4.3 Defect C — §4.3's cut-trigger check does not read T3
+
+**Proven against the real gate, not against a reading of it.** Of this document's 137 bold spans,
+three satisfy `is_cut_trigger_span`:
+
+- `What changed about this project's trigger discipline.` — a section label
+- `T3 is the first trigger this project cannot forget` — a claim *about* T3
+- `T1 — the corrected trigger. The crate version moves only when 'crates/' moves.` — the **retired**
+  trigger
+
+**T3's own statement is not among them**, because the predicate requires the literal word `trigger`
+and T3's sentence never uses it.
+
+**The mutation.** The three spans above were reworded to drop that word, each substitution asserted
+to match exactly once (3/3), **leaving T3's sentence untouched**. `cargo xtask doc-currency` then
+returned real exit **1**:
+
+`CUT TRIGGER: rfcs/handoffs/post-0.32.2-scope/scope-and-decision-points.md does not state a cut
+trigger as a condition, while an unreleased entry exists in CHANGELOG.md (RFC 075 §4.3)`
+
+The file was restored from a `cp` backup and re-measured byte-identical by `sha256sum`
+(`c209361e…`), the working tree clean, `doc-currency` back to real exit **0**.
+
+**So the check that exists to stop a missing cut trigger is satisfied by prose that is not a trigger,
+and is not satisfied by the trigger.** A scope document stating exactly one correct trigger and
+nothing else would be refused. This is the vacuity class RFC 076 was created to hunt, sitting inside
+RFC 075's own mechanism, and the earlier claim in §0.3 that the check "discriminates" was established
+by removing a span without establishing which of the three was load-bearing.
+
+### 0.4.4 What is **not** wrong, having been checked
+
+- **§4.1's mechanism.** Correct, enforcing, and the reason `0.33.0` is refused today.
+- **The three categories as a description of work.** The taxonomy is sound; §0.2's error is the
+  version *position* it hands the middle one, not the observation that the category exists. §0.2 was
+  right that "a fix or nothing" was a missing category, and right to correct it.
+- **This document's claim that the book is not deployed.** `.github/workflows/release.yml` does
+  install mdbook, which reads at first glance as a contradiction. Checked: it installs it for
+  `doc-build` inside `release-gate`, and **no workflow builds or deploys the book as an artifact** —
+  no `gh-pages`, no `deploy-pages`, no `upload-pages` anywhere under `.github/workflows/`. The
+  load-bearing half of the claim holds and is not filed as a defect.
+
+### 0.4.5 The forward plan, measured
+
+| source | state |
+| --- | --- |
+| `rfcs/destination-sequence.md` | Phases I–IV `shipped`; V and VI `deferred`, both on `event:` triggers waiting for an outside request |
+| `ROADMAP.md` "Open design rounds" | **14** rounds, **14** resolved |
+| `rfcs/deferral-register.md` | 14 rows, none fired, **none of which produces work under `crates/`** |
+| `crates/` diff `0.32.2..HEAD` | **0** files |
+| `ROADMAP.md` forward plan | by pointer to the two documents above, and to nothing else |
+
+**T3's condition has no identified cause inside this project.** It is not a delay — it is an open
+question about direction, and the register's remaining rows each wait on a stranger.
+
+### 0.4.6 Decision 0.4 — what `0.33.0`'s number rests on, which is the owner's
+
+**Cut trigger — `0.33.0` is cut when the first tracked change lands under `crates/`, and not
+before. T3 as set in §0.3 stands under each option below.** No option changes that, and no option delays
+anything a user is waiting for — the published crates are at `0.32.1` and their source is identical
+to this tree's. What is in question is only what the tree may **assert** in the meantime.
+
+**Option A — the number is a placeholder; the claim that category-2 work earns it is withdrawn.**
+The manifest, the seven apex blocks and the eight lockfiles keep `0.33.0`. The changelog entry keeps
+its heading and `**Release status:** unreleased`, and its lead paragraph stops saying *"which is why
+the number is a minor rather than a patch"* — the position is decided at the cut, by the `crates/`
+change that permits it. §0.2's category 2 is downgraded from a version event to work that is
+recorded and does not itself move the number.
+*Cost:* a numbered heading still stands over a cycle whose position is provisional, and a hurried
+reader may take `0.33.0` as settled. The existing release-status line is the only thing against that,
+and it is already gated. *Buys:* no churn, T3 untouched, RFC 075 §4.1 untouched, and nothing in the
+tree asserts a semver position it has not earned.
+
+**Option B — category 2 keeps its minor, and RFC 075 §4.1 gains an override.** `0.33.0` cuts now.
+*Cost:* the override re-permits repository-only releases, which is to re-permit `0.32.2` — the
+release the owner objected to and the reason RFC 075 exists. It contradicts §9's absolute decision
+tying the number to distribution, and §4.1 names such a hatch by name as *"the documentation analogue
+of `#[allow(dead_code)]`"*, which P1 refuses. **The architect advises against it** and records it
+here so the choice is visible rather than assumed away.
+
+**Option C — withdraw the `0.33.0` declaration until a `crates/` change arrives.**
+*Cost:* the highest, and partly unrepresentable. `check_apex_currency` requires `This tree` to be
+**strictly greater** than `Last reconciled`, so a tree declaring `0.32.2` would fail its own gate;
+Option C therefore needs a gate change before it needs a document change, plus the manifest, seven
+apex blocks and eight lockfiles. It also discards a declaration that is not false — only unearned.
+
+**Recommendation: Option A.** It is the only one that removes the false assertion without either
+re-permitting the release this cycle was spent refusing, or paying for a gate change to retract a
+number that nothing has yet contradicted.
+
+**What each repair waits on, stated precisely rather than bundled.** **Defect C does not wait**: the
+check must be satisfied by the trigger itself, and a document stating one correct trigger and nothing
+else must pass it. That holds under every option and is scoped as a development-team slice in the
+implementation handoff beside this document. **Defect A does wait**, and an earlier draft of this
+paragraph said otherwise and was wrong. That §4.1 cites a retired rule is a defect under every
+option, but what it should say instead is decided by the option: under A and C the successor rule
+restores §4.1's premise, since category 2 stops being a release and *"there are no repository-only
+releases"* becomes true again; under B the premise is abandoned and §4.1 changes substantively. The
+amendment is the architect's to write once the option is chosen, not the development team's.
+
+### 0.4.7 The question behind the decision, which is also the owner's
+
+§0.4.5 is the more important finding. **This project has finished what it planned.** Phases I–IV are
+shipped, all fourteen design rounds are resolved, and the two remaining phases plus six register rows
+each wait on a request from someone outside this project that may never arrive.
+
+**So the honest answer to "what is `0.33.0`" is that its content is not yet chosen, and choosing it
+is a direction decision rather than a scheduling one.** Scheduling is the architect's; direction is
+the owner's. The architect is not asking for a date and is not proposing a deferral — a register row
+here would be the fifth instance of parking a question the tree can already answer. The three shapes
+the next cycle could take, with no recommendation attached because the premises are the owner's:
+
+- **Numerical breadth** — the current breadth is one projected-first-order family over a box and over
+  a box with linear inequalities; infeasibility is not detected as a status, and LP solves without a
+  convergence guarantee. Each of those is a `crates/` change and a real release.
+- **Phase V or VI brought forward against their own `event:` triggers** — both were deferred on
+  substance, not cost, and bringing one forward means overriding a measured ranking.
+- **Nothing** — the project holds, the gates keep it honest, and `0.33.0` waits for a bug report.
+  This is a legitimate answer and is the one the current triggers already encode.
+
 ## 0.3 Amendment 3 — `0.33.0`'s cut trigger, now enforced rather than written (2026-12-23)
 
 RFC 075 S1-S6 landed in `817ae2c` and the architect reviewed it as Go. One consequence is
