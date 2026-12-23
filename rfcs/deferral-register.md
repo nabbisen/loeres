@@ -99,12 +99,27 @@ fourteen rows found `D1`, `D10` and `D14` carrying anchors **70**, **3** and **1
 `Confirmed` cell ticked without the command being run reproduces that failure one level up, where
 nothing is left to catch it.
 
-**Mechanizing the checks was weighed and is not proposed here.** Each row's check is a shell command
-with an expected value. A gate would have to either execute shell, a capability no check in this
-repository takes on, or re-express each check in Rust -- where the gate's version and the command the
-row prints can drift apart, which is the defect rule 3 exists to prevent. The cost is real in both
-directions, the failure it would catch has occurred once and was caught by audit, and **this is
-recorded as a visible gap rather than an implied one; whether it is worth closing is the owner's.**
+**Mechanizing the checks: the cost, corrected.** An earlier form of this paragraph said a gate would
+have to *"execute shell, a capability no check in this repository takes on"*. **That is false and was
+corrected 2026-12-23**: ten check modules call `Command::new` today, and the capability is not needed
+for thirteen of the fourteen rows anyway -- D1, D2, D3, D5, D6, D8, D9, D10, D12, D14, D15 and D16
+are counts over file contents or a directory walk, which `doc_currency` already performs in Rust for
+dozens of other claims, and D13's figure is already printed by `review-evidence`. The fourteenth, D7,
+**is** `cargo xtask published-metadata` at exit `0`, already an enforced gate inside
+`cargo xtask check`.
+
+**The real cost is drift, and it is the only one.** A row prints a command; a gate would run a second
+expression of it, with nothing holding the two together -- the defect rule 3 exists to prevent, and
+one this project has paid for: `D9` and `D10` were each corrected twice for checks that counted
+references in an importer rather than reading the generator, and `D11` was retired when a pinned line
+number made its check read as **closed**. For thirteen string counts that second expression would be
+a near-transcription rather than a reinterpretation, so the drift risk is smaller than the retracted
+sentence implied.
+
+**The failure this would catch** is a `Confirmed` cell ticked without the command being run. It has
+not been observed, and nothing could detect it if it happened. Reach is the architect and the owner.
+**Recorded as a visible gap with its cost stated accurately; whether it is worth closing is the
+owner's.**
 
 ## 2. Deferred by a named authority
 
