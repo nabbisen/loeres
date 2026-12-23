@@ -28,15 +28,19 @@ Choose the crates by where the solve runs:
 | an embedded controller with bounded time | `loeres-device` + `loeres-backend-static` | fixed-size, caller-owned | none |
 | a server, batch or scheduler | `loeres-cluster` + `loeres-backend-std` | heap, dynamic sizes | optional (`parallel-rayon`) |
 
-The dependency snippets for both:
+The dependency snippet for each:
 
 ```toml
 # Cluster / server user
+loeres                = { version = "0.32" }
 loeres-cluster        = { version = "0.32", features = ["parallel-rayon"] }
 loeres-backend-std    = { version = "0.32", features = ["dense"] }
+```
 
+```toml
 # Device / edge user
-loeres-device         = { version = "0.32", default-features = false }
+loeres                = { version = "0.32", default-features = false }
+loeres-device         = { version = "0.32", default-features = false, features = ["owned-arrays"] }
 loeres-backend-static = { version = "0.32", default-features = false, features = ["owned-arrays"] }
 ```
 

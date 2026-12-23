@@ -238,6 +238,7 @@ reconciled release.
 
 ```toml
 [dependencies]
+loeres = {}                                         # version: see README.md
 loeres-cluster = { features = ["parallel-rayon"] }  # version: see README.md
 loeres-backend-std = { features = ["dense"] }       # version: see README.md
 ```
@@ -252,7 +253,8 @@ Cluster users normally import:
 
 ```toml
 [dependencies]
-loeres-device = { default-features = false }                                       # version: see README.md
+loeres = { default-features = false }                                              # version: see README.md
+loeres-device = { default-features = false, features = ["owned-arrays"] }          # version: see README.md
 loeres-backend-static = { default-features = false, features = ["owned-arrays"] }  # version: see README.md
 ```
 

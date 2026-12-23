@@ -155,8 +155,12 @@ compilation.
 
 RFC 013 makes the default `conformance` path enforced. `cargo xtask
 conformance` runs the smoke corpus under `conformance/smoke/`, comparing the
-real device and cluster projected-first-order solvers. `extended` and
-`adversarial` remain placeholder suites until populated by later work.
+real device and cluster projected-first-order solvers. `--suite extended` and
+`--suite adversarial` run the larger and the harder RFC 031 suites, each with its
+own verdict; `adversarial` exits non-zero on its known failures.
+`cargo xtask check` runs `smoke` and then `adversarial` with those failures pinned
+(RFC 076): a new failure, or a pinned one that starts passing, fails the gate.
+It does not run `extended`.
 
 RFC 015 adds the cluster-only validation evidence cache. The cached
 projected-first-order path is carrier-only and `f64`-only in v0.19.0; the
@@ -631,7 +635,7 @@ path will own it.
 clean extraction (`run_candidate_suite(.., "clean-extraction")` in
 `xtask/src/checks/release_gate/package.rs`). The suite
 is `fmt`, `clippy --workspace --all-features --all-targets`, `test --workspace --all-features`,
-the MSRV `check`, and `cargo xtask check` — the whole 20-gate aggregate. On a 16-core machine
+the MSRV `check`, and `cargo xtask check` — the whole gate aggregate. On a 16-core machine
 cargo defaults to `-j 32`, and nothing here caps it.
 
 **So running those five commands by hand and then running `release-gate` is three passes of
