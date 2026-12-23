@@ -17,7 +17,14 @@ jobs:
   check-test:
     runs-on: ubuntu-latest
     steps:
+      # fetch-depth: 0 so the checkout has release tags. `xtask`'s
+      # `require_crates_changed_since_previous_tag_agrees_with_a_real_git_diff_against_head`
+      # (RFC 075) asks the real repository for the newest tag, and a shallow
+      # checkout has none. The `gates` job hit the same cause earlier and was
+      # repaired alone, on the then-true ground that this job read no git state.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
       - run: cargo check --workspace --all-features
       - run: cargo test --workspace --all-features
