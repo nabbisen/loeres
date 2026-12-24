@@ -768,8 +768,10 @@ depends on remembering performs.
    themselves, not a fixed count — prints each conclusion, and fails if a required workflow never
    registers or any watched run does not conclude `success`. A workflow with a `paths` filter is
    required when the commit itself changes a listed path; otherwise it is watched only if a run
-   registers, and the output says which applied. It cannot detect a push of several commits in
-   which only an earlier one matched the filter and no run was created. Pass the full
+   registers, and the output says which applied. A workflow whose `push` trigger it cannot
+   classify (a bare `push:`, `branches-ignore`, an inline `on:`) stops it with an error naming
+   the file. It cannot detect a push of several commits in which only an earlier one matched the
+   filter and no run was created. Pass the full
    40-character SHA; a short one matches no runs at all in `gh run list --commit`, which reads as
    nothing having failed.
 

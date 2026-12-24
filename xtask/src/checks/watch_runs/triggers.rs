@@ -4,9 +4,10 @@
 //!
 //! Line-based, matching `release_gate.rs`'s own established practice against
 //! these same files: `xtask` has no YAML parser and `toml` is its only format
-//! dependency (RFC 059 A1.3). So only the block form of `on.push` this
-//! repository writes is read, and a filter written any other way is refused
-//! rather than guessed at.
+//! dependency (RFC 059 A1.3). So only the block form this repository writes is
+//! read. Every workflow is a push to branches (watched), a push to tags only or
+//! no push trigger (not watched), or refused by name: what cannot be classified
+//! is never skipped.
 
 use std::path::Path;
 
@@ -85,19 +86,11 @@ pub(super) fn push_workflows(workflows: &[(String, String)]) -> Result<Vec<PushW
         else {
             continue;
         };
-        let value_of = |key: &str| {
-            filters
-                .iter()
-                .find_map(|line| line.trim_start().strip_prefix(key))
-        };
-        if value_of("paths-ignore:").is_some() {
-            return Err(format!(
-                "{path} filters `push` with `paths-ignore`, which this tool does not read"
-            ));
-        }
-        let paths = value_of("paths:")
-            .map(|value| {
-                literal_paths(value).ok_or_else(|| {
+        let paths = filters
+            .iter()
+            .find(|filter| filter.key == "paths")
+            .map(|filter| {
+                literal_paths(filter.value).ok_or_else(|| {
                     format!(
                         "{path} has a `push` `paths` filter this tool does not read: it reads \
                          a one-line `[...]` list of file names, with no pattern characters"
@@ -105,15 +98,6 @@ pub(super) fn push_workflows(workflows: &[(String, String)]) -> Result<Vec<PushW
                 })
             })
             .transpose()?;
-        if value_of("branches:").is_none() {
-            if paths.is_some() {
-                return Err(format!(
-                    "{path} filters `push` by `paths` with no `branches:`, so this tool cannot \
-                     tell whether it runs on `main`"
-                ));
-            }
-            continue;
-        }
         let name = workflow_name(source)
             .ok_or_else(|| format!("{path} triggers on `push`/`branches:` but has no `name:`"))?;
         found.push(PushWorkflow { name, paths });
@@ -121,26 +105,111 @@ pub(super) fn push_workflows(workflows: &[(String, String)]) -> Result<Vec<PushW
     Ok(found)
 }
 
-/// The lines nested under the `push:` key of `on:`, comments and blank lines
-/// removed; `None` when there is no such key. It is this nesting which
-/// separates `ci.yml`'s `push: branches: [main]` from `release.yml`'s
-/// `push: tags: [...]`.
-fn push_filters(source: &str) -> Result<Option<Vec<&str>>, String> {
-    let mut lines = source
+/// One `key: value` line of a block, with the lines nested under it.
+struct Entry<'a> {
+    key: &'a str,
+    value: &'a str,
+    nested: Vec<&'a str>,
+}
+
+fn indentation(line: &str) -> usize {
+    line.len() - line.trim_start_matches(' ').len()
+}
+
+/// The entries of a block: its lines at the first line's indentation, each with
+/// what is nested under it. A list item at that indentation belongs to the key
+/// above it, as YAML allows.
+fn entries<'a>(block: &[&'a str]) -> Result<Vec<Entry<'a>>, String> {
+    let own = block.first().map_or(0, |line| indentation(line));
+    let mut entries: Vec<Entry<'a>> = Vec::new();
+    for &line in block {
+        let at = indentation(line);
+        let text = line.trim();
+        match entries.last_mut() {
+            Some(entry) if at > own || (at == own && text.starts_with('-')) => {
+                entry.nested.push(line);
+                continue;
+            }
+            _ => {}
+        }
+        if at < own {
+            return Err(format!("`{text}` is indented less than the line before it"));
+        }
+        let (key, value) = text
+            .split_once(':')
+            .filter(|(key, value)| {
+                let plain = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+                !key.is_empty()
+                    && key.chars().all(plain)
+                    && (value.is_empty() || value.starts_with(' '))
+            })
+            .ok_or_else(|| format!("`{text}` is not a plain `key:` line"))?;
+        let value = value.trim();
+        entries.push(Entry {
+            key,
+            value: if value.starts_with('#') { "" } else { value },
+            nested: Vec::new(),
+        });
+    }
+    Ok(entries)
+}
+
+/// The filters of a `push` that runs on branches; `None` for a workflow with no
+/// `push` trigger or one for tags only. Anything else is an error, which the
+/// caller names the file in.
+fn push_filters(source: &str) -> Result<Option<Vec<Entry<'_>>>, String> {
+    let lines: Vec<&str> = source
         .lines()
-        .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'));
-    let Some(after_key) = lines.find_map(|line| line.strip_prefix("  push:")) else {
+        .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+        .collect();
+    if lines
+        .iter()
+        .any(|line| line.trim_start_matches(' ').starts_with('\t'))
+    {
+        return Err("a line is indented with a tab".to_owned());
+    }
+    let mut rest = lines.iter().copied();
+    let after_on = rest
+        .find_map(|line| line.strip_prefix("on:"))
+        .ok_or("there is no `on:` line at the margin")?
+        .trim();
+    if !after_on.is_empty() && !after_on.starts_with('#') {
+        return Err(format!("`on:` is followed by `{after_on}` on its line"));
+    }
+    let block: Vec<&str> = rest
+        .take_while(|line| line.starts_with([' ', '-']))
+        .collect();
+    if block.is_empty() {
+        return Err("`on:` has nothing under it".to_owned());
+    }
+    let Some(push) = entries(&block)?
+        .into_iter()
+        .find(|entry| entry.key == "push")
+    else {
         return Ok(None);
     };
-    let after_key = after_key.trim();
-    if !after_key.is_empty() && !after_key.starts_with('#') {
-        return Err(format!("`push:` is followed by `{after_key}` on its line"));
+    if !push.value.is_empty() {
+        return Err(format!(
+            "`push:` is followed by `{}` on its line",
+            push.value
+        ));
     }
-    Ok(Some(
-        lines
-            .take_while(|line| line.len() - line.trim_start().len() > 2)
-            .collect(),
-    ))
+    let filters = entries(&push.nested)?;
+    let has = |key: &str| filters.iter().any(|filter| filter.key == key);
+    const READ: &[&str] = &["branches", "tags", "tags-ignore", "paths"];
+    if let Some(unread) = filters.iter().find(|filter| !READ.contains(&filter.key)) {
+        return Err(format!("`push` is filtered with `{}`", unread.key));
+    }
+    if has("branches") {
+        return Ok(Some(filters));
+    }
+    if has("paths") {
+        return Err("`push` is filtered by `paths` with no `branches:`".to_owned());
+    }
+    if has("tags") || has("tags-ignore") {
+        return Ok(None);
+    }
+    Err("`push:` has no `branches` or `tags` filter".to_owned())
 }
 
 /// The file names in `["a", "b"]`, or `None` for anything else.

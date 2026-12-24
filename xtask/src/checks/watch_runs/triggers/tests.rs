@@ -1,4 +1,9 @@
-use super::{Expectation, PushWorkflow, changed_files, expectation, push_workflows, workflow_name};
+use std::path::Path;
+
+use super::{
+    Expectation, PushWorkflow, changed_files, expectation, push_workflows, read_workflow_sources,
+    workflow_name,
+};
 
 fn source(path: &str, text: &str) -> (String, String) {
     (path.to_owned(), text.to_owned())
@@ -156,4 +161,117 @@ fn workflow_name_reads_the_first_lines_name_field() {
 fn changed_files_fails_closed_for_a_commit_this_clone_cannot_list() {
     let error = changed_files(&"0".repeat(40)).expect_err("no such commit");
     assert!(error.contains("cannot list the files"), "{error}");
+}
+
+/// A workflow `odd` whose triggers are `on`.
+fn odd(on: &str) -> [(String, String); 1] {
+    [source("odd.yml", &format!("name: odd\n{on}"))]
+}
+
+/// `0.33.0` S5 (review 212 N1): what this tool cannot classify is refused by
+/// name, never skipped.
+#[test]
+fn push_workflows_refuses_every_trigger_it_cannot_classify() {
+    for (case, on) in [
+        ("a bare push", "on:\n  push:\n  pull_request:\n"),
+        (
+            "branches-ignore alone",
+            "on:\n  push:\n    branches-ignore: [dev]\n",
+        ),
+        (
+            "tags beside branches-ignore",
+            "on:\n  push:\n    tags: [v1]\n    branches-ignore: [dev]\n",
+        ),
+        (
+            "an unknown filter",
+            "on:\n  push:\n    branches: [main]\n    types: [a]\n",
+        ),
+        ("an inline list", "on: [push]\n"),
+        ("an inline word", "on: push\n"),
+        ("an inline mapping", "on: {push: {branches: [main]}}\n"),
+        ("a block sequence", "on:\n  - push\n"),
+        (
+            "a block sequence at the margin",
+            "on:\n- push\n- pull_request\n",
+        ),
+        ("a quoted on", "\"on\":\n  push:\n    branches: [main]\n"),
+        ("a quoted push", "on:\n  'push':\n    branches: [main]\n"),
+        ("a merge key", "on:\n  <<: *triggers\n"),
+        ("no on", "jobs:\n  a:\n"),
+        ("nothing under on", "on:\njobs:\n  a:\n"),
+        (
+            "a line indented less than the first",
+            "on:\n    pull_request:\n  push:\n    branches: [main]\n",
+        ),
+        ("a tab", "on:\n  pull_request:\n\tpush:\n"),
+    ] {
+        let error = push_workflows(&odd(on)).expect_err(case);
+        assert!(error.contains("odd.yml"), "{case}: {error}");
+    }
+}
+
+#[test]
+fn push_workflows_watches_a_push_to_branches_however_it_is_indented() {
+    for (case, on) in [
+        ("four spaces", "on:\n    push:\n        branches: [main]\n"),
+        ("one space", "on:\n push:\n  branches: [main]\n"),
+        (
+            "a block list of branches",
+            "on:\n  push:\n    branches:\n      - main\n",
+        ),
+        (
+            "list items level with their key",
+            "on:\n  push:\n    branches:\n    - main\n",
+        ),
+        (
+            "a comment after on",
+            "on: # why\n  push:\n    branches: [main]\n",
+        ),
+        (
+            "branches beside tags",
+            "on:\n  push:\n    tags: [v1]\n    branches: [main]\n",
+        ),
+    ] {
+        let found = push_workflows(&odd(on)).expect(case);
+        assert_eq!(
+            found,
+            vec![PushWorkflow {
+                name: "odd".to_owned(),
+                paths: None
+            }],
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn push_workflows_does_not_watch_a_tag_push_or_no_push() {
+    for (case, on) in [
+        ("tags", "on:\n  push:\n    tags: [v1]\n"),
+        ("tags-ignore", "on:\n  push:\n    tags-ignore: [v1]\n"),
+        ("no push", "on:\n  workflow_dispatch:\n"),
+        (
+            "a push below another trigger",
+            "on:\n  workflow_run:\n    workflows: [push]\n",
+        ),
+        (
+            "a push outside on",
+            "on:\n  workflow_dispatch:\njobs:\n  push:\n    runs-on: x\n",
+        ),
+    ] {
+        assert_eq!(push_workflows(&odd(on)).expect(case), vec![], "{case}");
+    }
+}
+
+/// Every workflow in the tree can be classified, and the ones a push to `main`
+/// runs are watched.
+#[test]
+fn every_workflow_in_the_tree_is_classified() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/workflows");
+    let found = push_workflows(&read_workflow_sources(&directory).unwrap()).unwrap();
+    let names: Vec<&str> = found.iter().map(|w| w.name.as_str()).collect();
+    for name in ["ci", "msrv", "no-std", "published-identity"] {
+        assert!(names.contains(&name), "{names:?}");
+    }
+    assert!(!names.contains(&"release"), "{names:?}");
 }
