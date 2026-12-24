@@ -100,7 +100,11 @@ fn solve_file(path: &Path) -> io::Result<i32> {
 }
 
 fn print_refusal(refusal: &Refusal) -> io::Result<()> {
-    let mut stderr = io::stderr().lock();
+    writeln!(io::stderr().lock(), "{}", refusal_line(refusal))
+}
+
+/// The one line a refusal prints.
+fn refusal_line(refusal: &Refusal) -> String {
     match refusal.detail {
         // The door's own detail names the file's actual problem; the class
         // phrase beside it can be true of the class while false of this
@@ -112,8 +116,7 @@ fn print_refusal(refusal: &Refusal) -> io::Result<()> {
         // here, as a second clause, only when `refusal.second_clause` is
         // `Some`.
         Some(detail) => match refusal.second_clause {
-            Some(SecondClause::MismatchedPair(row, col)) => writeln!(
-                stderr,
+            Some(SecondClause::MismatchedPair(row, col)) => format!(
                 "loeres: refused: {detail}: `quadratic[{row}][{col}]` != \
                  `quadratic[{col}][{row}]`"
             ),
@@ -121,58 +124,51 @@ fn print_refusal(refusal: &Refusal) -> io::Result<()> {
                 index,
                 lower,
                 upper,
-            }) => writeln!(
-                stderr,
+            }) => format!(
                 "loeres: refused: {detail}: `lower[{index}]` = {lower} > `upper[{index}]` = \
                  {upper}"
             ),
             Some(SecondClause::DivergentStepScale {
                 step_scale,
                 largest_diagonal,
-            }) => writeln!(
-                stderr,
+            }) => format!(
                 "loeres: refused: {detail}: `step_scale` = {}, `quadratic`'s largest diagonal \
                  entry = {}",
                 render_f64_by_magnitude(step_scale),
                 render_f64_by_magnitude(largest_diagonal)
             ),
-            Some(SecondClause::ZeroConstraintRow(index)) => writeln!(
-                stderr,
-                "loeres: refused: {detail}: `constraint_matrix` row {index} is all zero"
-            ),
+            Some(SecondClause::ZeroConstraintRow(index)) => {
+                format!("loeres: refused: {detail}: `constraint_matrix` row {index} is all zero")
+            }
             Some(SecondClause::NonFiniteEntry {
                 key,
                 index: Some(i),
-            }) => writeln!(
-                stderr,
-                "loeres: refused: {detail}: `{key}[{i}]` is not a finite number"
-            ),
-            Some(SecondClause::NonFiniteEntry { key, index: None }) => writeln!(
-                stderr,
-                "loeres: refused: {detail}: `{key}` is not a finite number"
-            ),
-            Some(SecondClause::CurvatureRowOverflow(index)) => {
-                writeln!(stderr, "loeres: refused: {detail}: `quadratic` row {index}")
+            }) => format!("loeres: refused: {detail}: `{key}[{i}]` is not a finite number"),
+            Some(SecondClause::NonFiniteEntry { key, index: None }) => {
+                format!("loeres: refused: {detail}: `{key}` is not a finite number")
             }
-            Some(SecondClause::SuggestedStepOverflow(curvature_bound)) => writeln!(
-                stderr,
+            Some(SecondClause::CurvatureRowOverflow(index)) => {
+                format!("loeres: refused: {detail}: `quadratic` row {index}")
+            }
+            Some(SecondClause::SuggestedStepOverflow(curvature_bound)) => format!(
                 "loeres: refused: {detail}: the curvature bound is {}",
                 render_f64_by_magnitude(curvature_bound)
             ),
-            Some(SecondClause::ConstraintRowOverflow(index)) => writeln!(
-                stderr,
-                "loeres: refused: {detail}: `constraint_matrix` row {index}"
-            ),
-            None => writeln!(stderr, "loeres: refused: {detail}"),
+            Some(SecondClause::ConstraintRowOverflow(index)) => {
+                format!("loeres: refused: {detail}: `constraint_matrix` row {index}")
+            }
+            None => format!("loeres: refused: {detail}"),
         },
         // No door-side detail: name the error code rather than repeat the
         // class phrase already in the parenthetical (architect review 152
-        // §4, N2).
-        None => writeln!(
-            stderr,
-            "loeres: refused ({}): {}",
+        // §4, N2), and say that having nothing more is this project's fault
+        // (RFC 079 §3.8).
+        None => format!(
+            "loeres: refused ({}): {}; {}, at {}/issues",
             refusal_vocabulary_case(refusal.error),
-            error_code_to_str(refusal.error)
+            error_code_to_str(refusal.error),
+            solve::UNEXPLAINED_ERROR_DETAIL,
+            env!("CARGO_PKG_REPOSITORY"),
         ),
     }
 }

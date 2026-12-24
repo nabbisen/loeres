@@ -1514,3 +1514,33 @@ fn c11_closing_the_pipe_mid_write_exits_inside_the_documented_set() {
         );
     }
 }
+
+/// RFC 079 §3.8 (U8): since RFC 077 the kernels report `Overflow` during a
+/// solve, and the door had no sentence for it.
+#[test]
+fn rfc_079_an_overflow_during_the_solve_is_not_a_bare_code() {
+    let path = write_problem(
+        "rfc079-in-solve-overflow",
+        r#"
+        [problem]
+        lower = [-1.5e308, -1.5e308]
+        upper = [0.8e308, 1.5e308]
+        quadratic = [1.0, 0.0, 0.0, 1.0]
+        linear = [-0.8e308, -0.5e308]
+        initial = [0.8e308, 0.5e308]
+        constraint_matrix = [0.0, -1.0, 1.0, -1.0]
+        constraint_rhs = [-1.4e308, -1.3e308]
+        [config]
+        tolerance = 1e302
+        projection_tolerance = 1e302
+    "#,
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(4));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("a value computed during the solve is not"),
+        "{stderr}"
+    );
+}

@@ -18,8 +18,8 @@ use loeres_cli::contract::{
     EXIT_SOLVED, NON_FINITE_ENTRY_DETAIL, NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL,
     NON_POSITIVE_STEP_SCALE_DETAIL, NON_POSITIVE_TOLERANCE_DETAIL,
     NOT_POSITIVE_SEMIDEFINITE_DETAIL, NUMERICAL_DOMAIN_DETAIL, SUGAR_DERIVATION_OVERFLOW_DETAIL,
-    ZERO_CONSTRAINT_ROW_DETAIL, ZERO_MAX_ITERATIONS_DETAIL, ZERO_PROJECTION_MAX_SWEEPS_DETAIL,
-    ZERO_VARIABLES_DETAIL,
+    UNEXPLAINED_ERROR_DETAIL, ZERO_CONSTRAINT_ROW_DETAIL, ZERO_MAX_ITERATIONS_DETAIL,
+    ZERO_PROJECTION_MAX_SWEEPS_DETAIL, ZERO_VARIABLES_DETAIL,
 };
 
 use super::check_rfcs::{
@@ -2099,9 +2099,10 @@ fn check_door_contract(errors: &mut Vec<String>) {
 /// S1) establishes. RFC 072 `## 0.2` defect 2: `ALL_ZERO_OBJECTIVE_DETAIL`
 /// held none before this slice, even though it is one of the three strings
 /// a user could already be shown -- this loop now covers every one of them,
-/// not two of three. Eighteen entries now: seventeen already here, plus
+/// not two of three. Nineteen entries now: seventeen already here, plus
 /// `## 0.5 Amendment 4`'s `NUMERICAL_DOMAIN_DETAIL` -- the fifth class
-/// review 184 found missing from the enumeration this very list is part of.
+/// review 184 found missing from the enumeration this very list is part of --
+/// and RFC 079 §3.8's `UNEXPLAINED_ERROR_DETAIL`.
 const PRECONDITION_REFUSAL_DETAILS: &[(&str, &str)] = &[
     ("ASYMMETRIC_QUADRATIC_DETAIL", ASYMMETRIC_QUADRATIC_DETAIL),
     (
@@ -2145,6 +2146,7 @@ const PRECONDITION_REFUSAL_DETAILS: &[(&str, &str)] = &[
         DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL,
     ),
     ("NUMERICAL_DOMAIN_DETAIL", NUMERICAL_DOMAIN_DETAIL),
+    ("UNEXPLAINED_ERROR_DETAIL", UNEXPLAINED_ERROR_DETAIL),
 ];
 
 /// Whitespace-normalized (`normalize_whitespace`), not a per-line
@@ -8365,7 +8367,7 @@ mod tests {
     /// Amendment 4` S2 corrections handoff §7 proof 7: the real chapter is
     /// clean, and the number of strings compared is reported alongside, so
     /// a clean result is distinguishable from a scan that compared
-    /// nothing. All eighteen detail strings now re-exported through
+    /// nothing. All nineteen detail strings now re-exported through
     /// `loeres_cli::contract` -- the three that existed before RFC 072 S1,
     /// S1's eight (its original four and `## 0.3 Amendment 2`'s four
     /// more), S2's six (`## 0.4 Amendment 3`), and Amendment 4's one

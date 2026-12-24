@@ -287,9 +287,11 @@ write — not a crash, and not a seventh status.
   file, by design (its `[expected]` table is the thing you came to find
   out).
 - Every refusal this door can reach from a problem file names what is
-  wrong, not just the class it belongs to. If a bare code — one with
-  nothing printed after it — ever reaches you, that is a bug in this
-  project; file it, with the problem file that produced it.
+  wrong, not just the class it belongs to. No file is known to reach an
+  error the door has no sentence for; if one does, the line names the
+  error's code and then says:
+  - this door has no explanation for it, which is a bug in this project:
+    please report it, with the problem file that produced it
 
 ## 7. If you outgrow this door
 

@@ -196,6 +196,12 @@ pub const DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL: &str = "every value in this fi
     but the squared norm of one `constraint_matrix` row is not: its entries' squares sum past \
     what a number can hold, so the projection cannot use that row";
 
+/// RFC 079 §3.8: what is printed for an error this door has no sentence for.
+/// No file is known to reach it, so reaching it is this project's fault; it
+/// follows the error's code, which a report needs.
+pub const UNEXPLAINED_ERROR_DETAIL: &str = "this door has no explanation for it, which is a bug \
+    in this project: please report it, with the problem file that produced it";
+
 /// RFC 072 `## 0.5 Amendment 4`, the fifth class: nine in-loop finiteness
 /// guards in `crates/loeres-cluster/src/solve/constrained.rs` (`:298 :361
 /// :372 :391 :396 :722 :765 :769 :778`), all reached only once every value
@@ -526,7 +532,7 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
 /// kernel returned, so no exit status can move by adding a diagnosis here
 /// (RFC 072 §2, the structural difference from mechanism (a), which RFC 071
 /// §2.3's N4 measured moving one).
-fn refused(
+pub(crate) fn refused(
     error: SolverError,
     problem: &Problem,
     config: &Config,
@@ -804,6 +810,10 @@ fn diagnose_non_finite_input(
     (None, None)
 }
 
+/// RFC 079 §3.8: an `Overflow` with no cause in the setup happened during the
+/// solve, and says what a non-finite value there says. Since RFC 077 the
+/// kernels report one where a value does not fit.
+///
 /// RFC 072 `## 0.4 Amendment 3`'s three `overflow` origins, measured the
 /// same way (obligation 5): origins (i) and (ii) are reached only through
 /// `suggested_step_scale`'s `curvature_bounds` call (`step_scale: None`),
@@ -817,9 +827,20 @@ fn diagnose_overflow(
     problem: &Problem,
     step_scale: Option<(f64, &'static str)>,
 ) -> (Option<&'static str>, Option<SecondClause>) {
-    if step_scale.is_none() {
-        return diagnose_curvature_overflow(problem);
+    let cause = match step_scale {
+        None => diagnose_curvature_overflow(problem),
+        Some(_) => diagnose_constraint_row_overflow(problem),
+    };
+    match cause {
+        (None, _) => diagnose_numerical_domain(),
+        found => found,
     }
+}
+
+/// The kernel's row-squared-norm scan over `constraint_matrix`, recomputed.
+fn diagnose_constraint_row_overflow(
+    problem: &Problem,
+) -> (Option<&'static str>, Option<SecondClause>) {
     for (i, row) in problem
         .constraint_matrix
         .chunks_exact(problem.n)

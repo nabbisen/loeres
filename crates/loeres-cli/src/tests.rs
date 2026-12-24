@@ -1,4 +1,5 @@
 use super::*;
+use loeres::SolverError;
 
 fn trivial_problem() -> read::Problem {
     read::Problem {
@@ -133,4 +134,39 @@ fn render_f64_by_magnitude_renders_a_subnormal_in_scientific_notation() {
     let rendered = render_f64_by_magnitude(1e-310);
     assert!(rendered.contains('e'), "{rendered}");
     assert!(rendered.len() < 20, "{rendered}");
+}
+
+/// RFC 079 §3.8: whatever error reaches the door, the line says more than its
+/// code. `SolverError` is `#[non_exhaustive]`, so this list is hand-written.
+#[test]
+fn every_error_code_is_printed_with_a_sentence() {
+    let problem = trivial_problem();
+    let config = trivial_config();
+    for error in [
+        SolverError::DimensionMismatch { lhs: 1, rhs: 2 },
+        SolverError::InvalidDimension,
+        SolverError::InvalidInput,
+        SolverError::NonFiniteInput,
+        SolverError::UnsupportedProblemStructure,
+        SolverError::SingularMatrix,
+        SolverError::IllConditioned,
+        SolverError::NumericalDomain,
+        SolverError::Overflow,
+        SolverError::WorkspaceTooSmall,
+        SolverError::Cancelled,
+        SolverError::BackendUnavailable,
+        SolverError::InternalInvariantViolation,
+    ] {
+        for step_scale in [None, Some((0.5, solve::STEP_SCALE_FROM_FILE))] {
+            let Outcome::Refused(refusal) = solve::refused(error, &problem, &config, step_scale)
+            else {
+                panic!("`refused` must refuse");
+            };
+            let line = refusal_line(&refusal);
+            assert!(
+                refusal.detail.is_some() || line.contains("a bug in this project"),
+                "{error:?}, {step_scale:?}: {line}"
+            );
+        }
+    }
 }
