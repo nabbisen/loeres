@@ -19,7 +19,11 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-None currently.
+Drafted and awaiting the owner's acceptance. Implementation is not authorized.
+
+| RFC | Title | Status | Notes |
+|---:|---|---|---|
+| [079](proposed/079-the-command-line-says-what-happened.md) | The Command Line Says What Happened | Proposed | `0.33.0` slice S4. What is printed is true of this run, in the words of the file the user wrote: `converged` in place of `solved`, numbers in full, a status line that names what stopped the run, stated size limits, and a `--help` that is enough to write a file. |
 
 ## Accepted RFCs
 
