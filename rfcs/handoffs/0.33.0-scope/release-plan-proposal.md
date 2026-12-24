@@ -61,7 +61,7 @@ both user guides. Changing the criterion is `0.34.0`'s design question.
 | S0 | none | **Tooling, not a version event, lands at once.** `watch-runs` must not give up when a path-filtered workflow is correctly absent: it reported FAIL, and read no result, on every push that left `CHANGELOG.md` alone. The tag-dependent test must name a tagless checkout as its cause. |
 | S1 | none | **Documents, lands at once.** U5; the requirements specification's statement that there is no command line; `loeres-cli` absent from all three specifications; `verification.md` and `development.md` on the adversarial suite and gate count. |
 | S2 | RFC 077 | **Fixed-point arithmetic cannot report success over a saturated value** — F1, F5, F6 and the `Q32` cases of F2. Where an answer cannot be established, refuse. |
-| S3 | RFC 078 | **What a kernel and a check may claim** — F2 (`f64`), F3, F4, F7, F8, F9. From review 214: a residual that overflows to `-inf` must not zero a positive multiplier (RFC 077 Amendment 1). |
+| S3 | RFC 078 | **What a kernel and a check may claim** — F2 (`f64`), F3, F4, F7, F8, F9. |
 | S4 | RFC 079 | **The command-line report** — U1 to U4, and shape errors that say what to fix. |
 | S5 | none | `tolerance` documented (§2.3); crate-level documentation that is false about its own crate. From the S1 review: the stale sentences in `conformance/README.md`, `conformance.rs`, `development.md` and `CONTRIBUTING.md`, and `watch-runs` refusing every `push` trigger it cannot classify (a bare `push:` is skipped silently today). |
 

@@ -20,15 +20,20 @@ whole range. A row satisfied by less than that, with small coefficients, still r
 for `b = 5` and is refused for every `b` from `7` up. `0.32.1` refuses these too, so this is not a
 regression; it is a refusal the rule of §1 does not justify.
 
-**Change.** In the projection sweep, a residual `r < 0` whose quotient by the row norm does not fit
+**Change.** In the projection sweep, a finite residual `r < 0` whose quotient by the row norm does not fit
 gives the new multiplier **zero**. It is exact: the quotient is then below the smallest representable
 value, a multiplier is at most the largest, so `λ + r/‖a‖² < 0` and `max(0, ·)` is `0`. This is
 clamping that is the mathematics. A quotient that does not fit with `r > 0` stays `Overflow`, and a
 residual below the whole range with `λ > 0` stays `Overflow`.
 
-`f32` and `f64` change only where they returned `Overflow` for an infinite negative quotient. The
-argument assumes a finite residual. A floating residual can itself overflow to `-inf`, and then it
-does not show that `λ + r/‖a‖² < 0` (review 214). That is a claim over `f64`, and goes to RFC 078.
+**The residual must be finite, and the first wording did not require it.** A floating row sum can
+reach `-inf` in a partial sum and stay there although the true value is positive. Review 214 took
+this for a smaller matter and passed the slice. Measured in review 215: the device kernel then reported `Converged` with a row violated by `1e308`, where `0.32.1`
+returns `Overflow`. A residual that is not finite stays an error, and `max_constraint_violation`
+refuses a violation that is not finite in both kernels, as the cluster kernel already does.
+
+`f32` and `f64` change only where they returned `Overflow` for a finite negative residual with an
+infinite quotient.
 
 **Also.** `narrow` and `narrow_up` on `Q32` force the `FRAC_BITS` assertion of RFC 044, like every
 other way to obtain a value. And §6 item 4's remedy is corrected: *smaller rows* helps a row norm
@@ -122,7 +127,7 @@ overflow; it must report `Above` or `Below`, never clamp.
 | constrained kernels' outer candidate | `xⱼ − α·gⱼ` | `Overflow`: projecting a clamped point gives a different projection |
 | row norm `‖aᵢ‖²` | `Σ aᵢⱼ²` | `Overflow`; a non-zero row whose norm rounds to zero is `NumericalDomain`, not "an all-zero row" |
 | projection residual | `Σ aᵢⱼxⱼ − bᵢ` | `Below` with `λᵢ = 0`: the row is satisfied, skip it. Otherwise `Overflow` |
-| residual over row norm | `r / ‖aᵢ‖²` | with `r < 0` the new multiplier is `0` (Amendment 1); otherwise `Overflow` |
+| residual over row norm | `r / ‖aᵢ‖²` | with finite `r < 0` the new multiplier is `0` (Amendment 1); otherwise `Overflow` |
 | multiplier | `max(0, λᵢ + step)` | `Below` is `0`; `Above` is `Overflow` |
 | point shift, box target and increment | `x − Δλ·a`, `x + inc`, `target − projected` | `Overflow` |
 | constraint violation | `Σ aᵢⱼxⱼ − bᵢ`, `narrow_up` | `Below` is satisfied; `Above` is `Overflow` |
