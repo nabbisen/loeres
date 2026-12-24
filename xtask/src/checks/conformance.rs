@@ -699,9 +699,9 @@ fn adversarial_pinned_fixture_count() -> usize {
 /// fixture and the suite summary exactly as `run_constrained_suite` does --
 /// and folds `ADVERSARIAL_PINNED_FAILURES` into the result: a failure the pin
 /// does not name, or a pinned pair that now passes, both fail. Called only
-/// from the default (`Suite::Smoke`) path `run` takes below, so explicit
-/// `--suite adversarial` keeps calling `run_constrained_suite` and stays
-/// reported, not enforced, exactly as RFC 031 left it.
+/// from `run_check_composition`, so explicit `--suite adversarial` goes
+/// through `run` to `run_constrained_suite` and stays reported, not enforced,
+/// exactly as RFC 031 left it.
 fn run_adversarial_pinned() -> (bool, Vec<String>) {
     let fixtures = match load_constrained_fixtures("adversarial") {
         Ok(fixtures) => fixtures,

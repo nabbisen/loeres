@@ -12,11 +12,12 @@ crates/loeres-backend-static   # no_std, no alloc — fixed-size storage / views
 crates/loeres-device           # no_std, no alloc — deterministic edge solvers
 crates/loeres-backend-std      # std — dynamic storage (server-only)
 crates/loeres-cluster          # std — server solving / orchestration
+crates/loeres-cli              # std — the command-line front door
 examples/                      # runnable examples, excluded from the workspace (RFC 023)
 xtask/                         # repository automation (never a library dependency)
 ```
 
-The three crates under `examples/` are **not** workspace members. They are listed
+The crates under `examples/` are **not** workspace members. They are listed
 in the root manifest's `[workspace] exclude` and carry their own lockfiles, so
 each one's resolved dependency graph is independent evidence of isolation rather
 than a product of shared resolution. Build one with

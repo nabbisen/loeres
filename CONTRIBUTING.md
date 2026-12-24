@@ -36,7 +36,7 @@ To propose a design change:
 
 1. Open an RFC under `rfcs/proposed/` following
    `rfcs/done/000-rfc-lifecycle-policy.md` (flat `NNN-slug.md` numbering,
-   `proposed/done/archive` folders).
+   `proposed/accepted/done/archive` folders).
 2. Get it reviewed and accepted before implementing it.
 3. Implement against the accepted RFC; move the RFC to `done/` when it ships.
 

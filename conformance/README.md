@@ -30,8 +30,10 @@ threshold or a budget: measuring comes first.
 ## Extended and adversarial suites (RFC 031)
 
 `cargo xtask conformance --suite extended` (and `--suite adversarial`) run
-schema-3 fixtures above the smoke corpus. **They are reported, not enforced:**
-`cargo xtask conformance` and `cargo xtask check` still run smoke only.
+schema-3 fixtures above the smoke corpus, and report them. A bare
+`cargo xtask conformance` runs smoke only. `cargo xtask check` runs smoke and
+then the adversarial suite against a pin of its known failures: a new failure, or
+a pinned one that passes, fails the gate. It does not run the extended suite.
 
 `extended/` holds the same geometry at larger sizes than smoke's `n <= 3`,
 `m <= 3`: dimensions 4 to 12 and up to six halfspaces, on both kernels wherever
