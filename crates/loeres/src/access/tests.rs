@@ -3,6 +3,8 @@
 //! Validates the design specification (RFC 002 §6.2) and the implementation
 //! decisions A1 (exact-size row-major views) and B1 (per-axis 2-D bounds).
 
+mod psd;
+
 use crate::access::{
     ContiguousMatrixAccess, ContiguousVectorAccess, ContiguousVectorAccessMut, MatrixAccess,
     MatrixAccessMut, MatrixView, MatrixViewMut, VectorAccess, VectorAccessMut, VectorView,

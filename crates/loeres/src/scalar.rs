@@ -13,7 +13,7 @@
 //! DivisibleScalar        : BaseScalar
 //! MetricScalar           : OrderedScalar
 //! AdvancedNumericalScalar: DivisibleScalar + MetricScalar
-//! FloatScalar            : DivisibleScalar + MetricScalar  (marker)
+//! FloatScalar            : DivisibleScalar + MetricScalar + FiniteScalar  (marker)
 //! ```
 //!
 //! These traits are for monomorphized, static-dispatch use; they must not be
@@ -178,5 +178,6 @@ pub trait AdvancedNumericalScalar: DivisibleScalar + MetricScalar {
 ///
 /// It bounds an operation whose error analysis assumes that. A fixed-point
 /// step is absolute, so no fixed-point type implements it. Implemented here for
-/// `f32` and `f64`.
-pub trait FloatScalar: DivisibleScalar + MetricScalar {}
+/// `f32` and `f64`. Such a type has `inf` and `NaN`, so [`FiniteScalar`] is a
+/// supertrait (RFC 078 §3.1).
+pub trait FloatScalar: DivisibleScalar + MetricScalar + FiniteScalar {}

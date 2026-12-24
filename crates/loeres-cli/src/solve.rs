@@ -428,12 +428,17 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
         });
     }
     let mut psd_workspace = vec![0.0_f64; shape.variables * shape.variables];
-    if let Err(error) = require_positive_semidefinite(program.hessian(), &mut psd_workspace) {
-        return Outcome::Refused(Refusal {
-            error,
-            detail: Some(NOT_POSITIVE_SEMIDEFINITE_DETAIL),
-            second_clause: None,
-        });
+    match require_positive_semidefinite(program.hessian(), &mut psd_workspace) {
+        // A non-finite entry is not a verdict on the problem's class. The
+        // finiteness refusals below name it (RFC 078 §3.1).
+        Ok(()) | Err(SolverError::NonFiniteInput) => {}
+        Err(error) => {
+            return Outcome::Refused(Refusal {
+                error,
+                detail: Some(NOT_POSITIVE_SEMIDEFINITE_DETAIL),
+                second_clause: None,
+            });
+        }
     }
 
     let (step_scale, step_scale_origin) = match config.step_scale {

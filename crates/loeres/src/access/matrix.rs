@@ -159,6 +159,45 @@ fn flat_set<S: BaseScalar>(
     }
 }
 
+/// Multiply `a` by the power of two that brings its largest magnitude into
+/// `[1, 2)` (RFC 078 §3.1). An all-zero `a` is left as it is.
+///
+/// Exact for every element that stays in range. One that underflows is below
+/// the largest by more than the type's whole exponent range, far under any
+/// tolerance the check applies. Every element must be finite.
+fn scale_to_unit<S: FloatScalar>(a: &mut [S]) -> Result<(), SolverError> {
+    let mut largest = a.iter().fold(S::zero(), |largest, v| largest.max(v.abs()));
+    if largest.is_zero() {
+        return Ok(());
+    }
+    let one = S::one();
+    let two = one.add(one);
+    let step = if largest < one {
+        two
+    } else {
+        one.checked_div(two)?
+    };
+    let multiply = |a: &mut [S], factor: S| {
+        for value in a.iter_mut() {
+            *value = value.mul(factor);
+        }
+    };
+    let mut factor = one;
+    while largest < one || largest >= two {
+        largest = largest.mul(step);
+        let next = factor.mul(step);
+        if next.is_finite() {
+            factor = next;
+        } else {
+            // The whole factor does not fit the type: apply it in parts.
+            multiply(a, factor);
+            factor = step;
+        }
+    }
+    multiply(a, factor);
+    Ok(())
+}
+
 /// Refuse an indefinite `Q` and accept a positive semidefinite one, possibly
 /// **singular** (RFC 061 S1) — the other half of §2.2's precondition
 /// [`require_symmetric`] does not check. `O(n³)` time, `LDLᵗ` with symmetric
@@ -218,6 +257,11 @@ fn flat_set<S: BaseScalar>(
 /// Opt-in: nothing calls this automatically, and it never runs inside a
 /// solve loop, exactly as [`require_symmetric`] does not.
 ///
+/// **The units `Q` is written in do not change the verdict** (RFC 078 §3.1).
+/// The workspace copy is first multiplied by the power of two that brings its
+/// largest magnitude into `[1, 2)`, which is exact, so no product inside the
+/// factorization underflows or overflows because of the units alone.
+///
 /// **It takes a floating-point scalar only** (RFC 077 §4.4). The tolerance
 /// scales `epsilon` by the matrix's magnitude, and a fixed-point step does not
 /// scale. For `Q32` use `require_positive_semidefinite_fixed`, behind the
@@ -246,16 +290,18 @@ let _ = require_positive_semidefinite(&q, &mut workspace);
 /// # Errors
 /// [`SolverError::InvalidDimension`] if `m` is not square.
 /// [`SolverError::WorkspaceTooSmall`] if `workspace.len() < n*n`.
+/// [`SolverError::NonFiniteInput`] if an element is NaN or infinite.
 /// [`SolverError::UnsupportedProblemStructure`] if a pivot is negative beyond
-/// the tolerance above, or a near-zero pivot's row fails the bound above —
+/// the tolerance above, a near-zero pivot's row fails the bound above, or a
+/// pivot or an updated entry is not finite —
 /// an indefinite matrix is not a problem in the class this checks for, the
 /// same variant [`require_symmetric`] uses for "not a problem in the class
 /// this checks for" (RFC 058 §4.3's convention: prefer an existing variant
 /// over a new one).
-/// [`SolverError::Overflow`] if a pivot division overflows, propagated
-/// unchanged from [`DivisibleScalar::checked_div`](crate::scalar::DivisibleScalar::checked_div) — the only remaining way
-/// it can fail, since every division here divides by a pivot already proven
-/// safely nonzero.
+///
+/// A finite matrix is never answered with [`SolverError::Overflow`]: a
+/// semidefinite matrix cannot overflow the factorization after scaling, so an
+/// overflow is part of the verdict (RFC 078 Amendment 1).
 pub fn require_positive_semidefinite<M, S>(m: &M, workspace: &mut [S]) -> Result<(), SolverError>
 where
     M: MatrixAccess<Scalar = S>,
@@ -274,9 +320,14 @@ where
     let a = &mut workspace[..required];
     for i in 0..n {
         for j in 0..n {
-            flat_set(a, i, j, n, m.get(i, j)?)?;
+            let value = m.get(i, j)?;
+            if !value.is_finite() {
+                return Err(SolverError::NonFiniteInput);
+            }
+            flat_set(a, i, j, n, value)?;
         }
     }
+    scale_to_unit(a)?;
 
     let mut max_diag = S::zero();
     for i in 0..n {
@@ -323,7 +374,7 @@ where
         }
 
         let d = flat_get(a, k, k, n)?;
-        if d < refuse_below {
+        if !d.is_finite() || d < refuse_below {
             return Err(SolverError::UnsupportedProblemStructure);
         }
 
@@ -345,11 +396,19 @@ where
 
         for i in (k + 1)..n {
             let numerator = flat_get(a, i, k, n)?;
-            let l = numerator.checked_div(d)?;
+            // `d` is not zero here, so the one failure is a quotient past
+            // the range.
+            let l = numerator
+                .checked_div(d)
+                .map_err(|_| SolverError::UnsupportedProblemStructure)?;
             for j in (k + 1)..n {
                 let pivot_row_entry = flat_get(a, k, j, n)?;
                 let current = flat_get(a, i, j, n)?;
-                flat_set(a, i, j, n, current.sub(l.mul(pivot_row_entry)))?;
+                let updated = current.sub(l.mul(pivot_row_entry));
+                if !updated.is_finite() {
+                    return Err(SolverError::UnsupportedProblemStructure);
+                }
+                flat_set(a, i, j, n, updated)?;
             }
         }
     }

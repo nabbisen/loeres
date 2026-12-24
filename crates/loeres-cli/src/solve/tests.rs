@@ -266,6 +266,38 @@ fn an_indefinite_quadratic_with_a_non_finite_bound_is_refused_as_out_of_scope_no
     }
 }
 
+/// RFC 078 §3.1: `require_positive_semidefinite` answers a non-finite `Q` with
+/// `NonFiniteInput`. That is not a verdict on the problem's class, so the
+/// refusal names the entry and not semidefiniteness.
+#[test]
+fn a_non_finite_quadratic_entry_is_named_and_not_called_indefinite() {
+    for quadratic in [
+        vec![f64::INFINITY, 0.0, 0.0, -5.0],
+        vec![f64::NAN, 0.0, 0.0, 1.0],
+    ] {
+        let problem = Problem {
+            n: 2,
+            m: 0,
+            quadratic,
+            linear: vec![0.0, 0.0],
+            lower: vec![-1.0, -1.0],
+            upper: vec![1.0, 1.0],
+            constraint_matrix: Vec::new(),
+            constraint_rhs: Vec::new(),
+            initial: vec![0.0, 0.0],
+            initial_is_default: true,
+            sugar_objective: None,
+        };
+        match solve(&problem, &default_config()) {
+            Outcome::Refused(refusal) => {
+                assert_eq!(refusal.error, SolverError::NonFiniteInput);
+                assert_eq!(refusal.detail, Some(NON_FINITE_ENTRY_DETAIL));
+            }
+            Outcome::Solved(_) => panic!("a non-finite quadratic must be refused"),
+        }
+    }
+}
+
 /// RFC 071 §2.3 / handoff trap 2: singular-but-positive-semidefinite `Q`
 /// must still be accepted and solved -- the regression RFC 061's pivot
 /// tolerance exists to prevent, and worse than the defect this RFC closes
