@@ -31,7 +31,9 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use loeres::{TerminationReason, VectorAccess, error_code_to_str, refusal_vocabulary_case};
+use loeres::{
+    TerminationReason, VectorAccess, VectorView, error_code_to_str, refusal_vocabulary_case,
+};
 use loeres_backend_std::DenseVector;
 use loeres_cluster::ConstrainedSolveRecord;
 
@@ -395,7 +397,7 @@ fn print_settings<W: Write>(report: &Report, out: &mut W) -> io::Result<()> {
     writeln!(
         out,
         "initial = {} (from {})",
-        render_slice(&report.initial),
+        render(&VectorView::from_slice(&report.initial)),
         if report.initial_is_default {
             "the default: clamp(0, lower, upper)"
         } else {
@@ -420,17 +422,13 @@ fn render_f64_by_magnitude(value: f64) -> String {
     }
 }
 
-fn render_slice(values: &[f64]) -> String {
-    let parts: Vec<String> = values.iter().map(|v| format!("{v:.6}")).collect();
-    format!("[{}]", parts.join(", "))
-}
-
+/// `x` and `initial`, each number by the one rule above (RFC 079 §3.2).
 /// Per-element fallible access, no indexing (RFC 002 vocabulary).
 fn render(v: &impl VectorAccess<Scalar = f64>) -> String {
     let mut parts = Vec::with_capacity(v.len());
     for i in 0..v.len() {
         match v.get(i) {
-            Ok(value) => parts.push(format!("{value:.6}")),
+            Ok(value) => parts.push(render_f64_by_magnitude(value)),
             Err(error) => parts.push(format!("<{error:?}>")),
         }
     }

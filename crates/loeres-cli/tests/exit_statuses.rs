@@ -1633,3 +1633,33 @@ fn rfc_079_a_cut_off_projection_is_not_accepted() {
         "{line}"
     );
 }
+
+/// RFC 079 §3.2 (U1): `x` and `initial` follow the one number rule. A small
+/// value is not rounded to zero and a large one is not 300 digits.
+#[test]
+fn rfc_079_x_and_initial_are_printed_in_full() {
+    for (name, contents, initial, x) in [
+        (
+            "rfc079-small",
+            "[problem]\nlower = [-1.0]\nupper = [1.0]\nquadratic = [1.0]\nlinear = [-3e-7]\n",
+            "initial = [0] ",
+            "x = [3e-7]",
+        ),
+        (
+            "rfc079-large",
+            "[problem]\nlower = [1e308]\nupper = [1.5e308]\nquadratic = [1.0]\nlinear = [0.0]\n",
+            "initial = [1e308] ",
+            "x = [1e308]",
+        ),
+    ] {
+        let path = write_problem(name, contents);
+        let out = output(&[path.to_str().unwrap()]);
+        std::fs::remove_file(&path).ok();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            stdout.lines().any(|line| line.starts_with(initial)),
+            "{stdout}"
+        );
+        assert!(stdout.lines().any(|line| line == x), "{stdout}");
+    }
+}
