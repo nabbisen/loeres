@@ -1,6 +1,7 @@
 //! RFC 078 §3.4: under `ConstantIteration` neither iteration count depends on
 //! the data, and every sweep visits every row and coordinate. Sweeps are
-//! counted through a constraint matrix that records its reads.
+//! counted through a constraint matrix that records its reads; the same matrix
+//! fails on demand, for §3.5.
 
 use core::cell::Cell;
 
@@ -16,10 +17,11 @@ use loeres::{
 };
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 
-/// `A`, counting the elements read.
+/// `A`, counting the elements read, and failing at read `fails_at`.
 struct Counted<S, const M: usize, const MN: usize> {
     data: FixedMatrix<S, M, 2, MN>,
     reads: Cell<u32>,
+    fails_at: u32,
 }
 
 impl<S: loeres::BaseScalar, const M: usize, const MN: usize> MatrixAccess for Counted<S, M, MN> {
@@ -32,6 +34,9 @@ impl<S: loeres::BaseScalar, const M: usize, const MN: usize> MatrixAccess for Co
     }
     fn get(&self, row: usize, col: usize) -> Result<S, SolverError> {
         self.reads.set(self.reads.get() + 1);
+        if self.reads.get() == self.fails_at {
+            return Err(SolverError::InternalInvariantViolation);
+        }
         self.data.get(row, col)
     }
 }
@@ -96,11 +101,13 @@ struct Case<S, const M: usize, const MN: usize> {
     tolerance: S,
 }
 
-/// The report, the reads and `x`.
-fn solve<S, const M: usize, const MN: usize>(
+/// The report, the reads and `x`, after at most `iterations` iterations.
+fn solve_failing_at<S, const M: usize, const MN: usize>(
     case: Case<S, M, MN>,
+    iterations: u32,
     sweeps: u32,
     timing_mode: TimingMode,
+    fails_at: u32,
 ) -> (
     Result<ConstrainedSolveReport<S>, SolverError>,
     u32,
@@ -118,6 +125,7 @@ where
         a: Counted {
             data: FixedMatrix::from_row_major_array(case.a),
             reads: Cell::new(0),
+            fails_at,
         },
         b: FixedVector::from_array(case.b),
     };
@@ -129,7 +137,7 @@ where
         FixedVector::from_array([zero; M]),
     );
     let config = ConstrainedSolveConfig {
-        max_iterations: ITERATIONS,
+        max_iterations: iterations,
         tolerance: case.tolerance,
         timing_mode,
         projection_max_sweeps: sweeps,
@@ -144,6 +152,22 @@ where
         &config,
     );
     (result, problem.a.reads.get(), x)
+}
+
+/// [`solve_failing_at`] with every iteration and no failure.
+fn solve<S, const M: usize, const MN: usize>(
+    case: Case<S, M, MN>,
+    sweeps: u32,
+    timing_mode: TimingMode,
+) -> (
+    Result<ConstrainedSolveReport<S>, SolverError>,
+    u32,
+    FixedVector<S, 2>,
+)
+where
+    S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
+{
+    solve_failing_at(case, ITERATIONS, sweeps, timing_mode, u32::MAX)
 }
 
 /// The reads of a solve that runs every sweep over `rows` rows: each sweep
@@ -242,5 +266,28 @@ fn a_row_satisfied_past_the_range_is_still_visited() {
             "v = {v}"
         );
         assert_eq!(x.as_slice(), one_row(v).x0, "v = {v}");
+    }
+}
+
+/// RFC 078 §3.5: an error in the second iteration's sweeps leaves the first
+/// iterate, in both modes.
+#[test]
+fn an_error_after_a_completed_iteration_leaves_that_iterate() {
+    for mode in [TimingMode::EarlyExitAllowed, TimingMode::ConstantIteration] {
+        let (result, reads, first) = solve_failing_at(wedge(), 1, 300, mode, u32::MAX);
+        assert!(result.is_ok());
+        assert_ne!(first.as_slice(), wedge().x0);
+
+        // One past the reads of a solve that stops after one iteration.
+        let (result, at, x) = solve_failing_at(wedge(), 3, 300, mode, reads + 1);
+        assert_eq!(at, reads + 1, "{mode:?}");
+        assert_eq!(
+            (result.map(|_| ()), x.as_slice()),
+            (
+                Err(SolverError::InternalInvariantViolation),
+                first.as_slice()
+            ),
+            "{mode:?}"
+        );
     }
 }
