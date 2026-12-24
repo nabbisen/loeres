@@ -38,8 +38,8 @@ pub struct DeviceSolveConfig<S> {
     /// than this.
     ///
     /// It bounds how far the point moved in the last step, **not** the distance
-    /// to the minimizer or the objective gap. A smaller value stops later and is
-    /// still no bound: see [`loeres::SolveStatus::Converged`].
+    /// to the minimizer or the objective gap. A smaller value is a stricter
+    /// test, and still no bound: see [`loeres::SolveStatus::Converged`].
     pub tolerance: S,
     /// Execution timing policy.
     pub timing_mode: TimingMode,

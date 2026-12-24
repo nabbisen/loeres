@@ -94,8 +94,8 @@ pub struct ConstrainedProjectedConfig<S> {
     /// projection) moves no coordinate by more than this; finite, `> 0`.
     ///
     /// It bounds how far the point moved in the last step, **not** the distance
-    /// to the minimizer or the objective gap. A smaller value stops later and is
-    /// still no bound: see [`loeres::SolveStatus::Converged`].
+    /// to the minimizer or the objective gap. A smaller value is a stricter
+    /// test, and still no bound: see [`loeres::SolveStatus::Converged`].
     pub tolerance: S,
     /// Maximum Dykstra sweeps per outer-iteration projection (`> 0`).
     ///

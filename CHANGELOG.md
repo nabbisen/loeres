@@ -148,6 +148,8 @@ or the binary does. The immediate cause was `0.32.2`, a version that spent a num
 in which no line under `crates/` changed, and which a reader can still open today while
 `cargo add loeres@0.32.2` fails.
 
+- **`watch-runs` refuses a workflow whose `push` trigger it cannot classify,** naming the file.
+  It read some forms as no trigger at all, and watched nothing.
 - **A release that changes no crate source is refused, with no override.** `release-gate` now
   compares the candidate's `crates/` tree against the newest tag below it and refuses an empty
   diff. Tested against this repository's own history: `0.31.0`, `0.31.1`, `0.32.0` and `0.32.1`

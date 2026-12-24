@@ -72,6 +72,9 @@ public surface; crate pages with tested examples; from the RFC 078 philosophy te
 `BatchItemOutcome::Solved` for an item that may not have converged, and a `NotApplicable` record that
 satisfies no required scope; from review 216, an overflowed gradient over floats reaching the user as
 `NonFiniteInput`; from review 217, a box step that lands on the bound when `α·gᵢ` alone overflows.
+From review 220: `watch-runs` not reading `.yaml` workflow files; the device kernels accepting a zero
+tolerance that the cluster kernels refuse; rustdoc links to feature-gated items with default
+features; the `loeres` binary and library sharing one documentation path.
 Not scheduled: new problem classes. The
 destination sequence's own deferred phases keep their triggers. No register trigger has fired.
 

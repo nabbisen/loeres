@@ -19,7 +19,11 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-None currently.
+Drafted and awaiting the owner's acceptance.
+
+| RFC | Title | Status | Notes |
+|---:|---|---|---|
+| [080](proposed/080-a-converged-linear-program-is-not-a-proven-optimum.md) | A Converged Linear Program Is Not a Proven Optimum | Proposed | `0.33.0`. Withdraws a claim RFC 039 required: that a `Converged` result for `Q = 0` is optimal. Already in the tree (`3bf33ac`). |
 
 ## Accepted RFCs
 

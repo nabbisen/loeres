@@ -122,10 +122,11 @@ step: no coordinate moved by more than it. It does **not** bound the distance to
 the minimizer or the objective gap. With `Q = diag(1, 1e-8)`, `c = (0, -1e-6)`,
 a box of `±1000`, a start of `(0, 0)`, a step of `1` and a tolerance of `1e-6`,
 a solve is `Converged` after one iteration at `(0, 1e-6)`; the minimizer is
-`(0, 100)`. A smaller value stops later and is still no bound.
+`(0, 100)`. A smaller value is a stricter test, and still no bound.
 `projection_tolerance` is what a projection's sweep must meet (no coordinate and
 no multiplier changed by more, no constraint violated by more) and what a
-stationary point's constraint violation is checked against, and nothing more.
+stationary point's constraint violation is checked against, both for its status and
+for the infeasibility hint.
 
 **`Converged` is three claims.** The final iterate is within `projection_tolerance`
 of every constraint (feasible, RFC 027 Amendment 5), the outer step is within
