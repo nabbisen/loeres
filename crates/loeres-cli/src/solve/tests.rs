@@ -601,9 +601,8 @@ fn suggested_step_scale_is_always_positive_when_not_all_zero() {
 
 /// RFC 072 `## 0.5 Amendment 4`: `diagnose` must name `NumericalDomain`
 /// with no second clause, forced directly at the unit level rather than
-/// only through the three files in `exit_statuses.rs` -- the fixture's
-/// contents do not matter here, since `diagnose_numerical_domain` reads
-/// none of them.
+/// only through the three files in `exit_statuses.rs` -- the fixture has no
+/// constraint row, so no row can be named as too small.
 #[test]
 fn diagnose_names_numerical_domain_with_no_second_clause() {
     let problem = unconstrained_problem();

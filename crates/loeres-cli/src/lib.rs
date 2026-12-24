@@ -190,7 +190,10 @@ fn refusal_line(refusal: &Refusal) -> String {
                 "loeres: refused: {detail}: the curvature bound is {}",
                 render_f64_by_magnitude(curvature_bound)
             ),
-            Some(SecondClause::ConstraintRowOverflow(index)) => {
+            Some(
+                SecondClause::ConstraintRowOverflow(index)
+                | SecondClause::ConstraintRowUnderflow(index),
+            ) => {
                 format!("loeres: refused: {detail}: `constraint_matrix` row {index}")
             }
             None => format!("loeres: refused: {detail}"),

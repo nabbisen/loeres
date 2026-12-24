@@ -197,6 +197,16 @@ pub const DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL: &str = "every value in this fi
     but the squared norm of one `constraint_matrix` row is not: its entries' squares sum past \
     what a number can hold, so the projection cannot use that row";
 
+/// RFC 080 M1: the opposite fault of the constant above. The sum of the squares
+/// of a row's entries is below `f64::MIN_POSITIVE`: it is `0`, which the kernel
+/// refuses at once, or subnormal, which can fail the solve. Either way the
+/// remedy is a larger row, so this takes the place of
+/// [`NUMERICAL_DOMAIN_DETAIL`].
+pub const DERIVED_CONSTRAINT_ROW_UNDERFLOW_DETAIL: &str = "every value in this file is finite, \
+    but one `constraint_matrix` row is so small that the sum of its entries' squares rounds to \
+    zero or loses its digits, so the projection cannot use that row; multiply the row and its \
+    `constraint_rhs` entry by the same large number, which leaves the constraint as it is";
+
 /// RFC 079 §3.8: what is printed for an error this door has no sentence for.
 /// No file is known to reach it, so reaching it is this project's fault; it
 /// follows the error's code, which a report needs.
@@ -365,6 +375,9 @@ pub enum SecondClause {
     /// `constraint_matrix` whose squared norm overflows, found at the final
     /// kernel call regardless of `step_scale`'s origin.
     ConstraintRowOverflow(usize),
+    /// The first row of `constraint_matrix` that is not all zero and whose
+    /// squared norm is below `f64::MIN_POSITIVE` (RFC 080 M1).
+    ConstraintRowUnderflow(usize),
 }
 
 /// A refusal: the [`SolverError`] that decides the exit status, and the
@@ -580,17 +593,31 @@ fn diagnose(
         SolverError::InvalidDimension => diagnose_invalid_dimension(problem),
         SolverError::NonFiniteInput => diagnose_non_finite_input(problem),
         SolverError::Overflow => diagnose_overflow(problem, step_scale),
-        SolverError::NumericalDomain => diagnose_numerical_domain(),
+        SolverError::NumericalDomain => diagnose_numerical_domain(problem),
         _ => (None, None),
     }
 }
 
-/// RFC 072 `## 0.5 Amendment 4`: one constant, no second clause, for all
-/// nine of `constrained.rs`'s in-loop finiteness guards -- the arm review
-/// 184 found missing. Takes no arguments, unlike this file's other
-/// `diagnose_*` functions: nothing about *which* of the nine sites fired
-/// survives to be read here, and the one string is true regardless.
-fn diagnose_numerical_domain() -> (Option<&'static str>, Option<SecondClause>) {
+/// A failure during the solve: which site fired does not survive to be read
+/// here. A row too small to square is named (RFC 080 M1), because the general
+/// sentence's advice is the opposite of its remedy. Otherwise one constant, no
+/// second clause, for all the in-loop finiteness guards (RFC 072 `## 0.5
+/// Amendment 4`).
+fn diagnose_numerical_domain(problem: &Problem) -> (Option<&'static str>, Option<SecondClause>) {
+    for (i, row) in problem
+        .constraint_matrix
+        .chunks_exact(problem.n)
+        .enumerate()
+        .take(problem.m)
+    {
+        let squared_norm: f64 = row.iter().map(|entry| entry * entry).sum();
+        if squared_norm < f64::MIN_POSITIVE && row.iter().any(|entry| *entry != 0.0) {
+            return (
+                Some(DERIVED_CONSTRAINT_ROW_UNDERFLOW_DETAIL),
+                Some(SecondClause::ConstraintRowUnderflow(i)),
+            );
+        }
+    }
     (Some(NUMERICAL_DOMAIN_DETAIL), None)
 }
 
@@ -793,7 +820,7 @@ fn diagnose_overflow(
         Some(_) => diagnose_constraint_row_overflow(problem),
     };
     match cause {
-        (None, _) => diagnose_numerical_domain(),
+        (None, _) => diagnose_numerical_domain(problem),
         found => found,
     }
 }

@@ -96,6 +96,15 @@ projection_tolerance = 1e-10
     `constraint_matrix` row is not: its entries' squares sum past what a
     number can hold, so the projection cannot use that row
 
+  This also names the row's index. The opposite fault is a row that is not
+  zero and is so small that the sum of its squares is below the smallest
+  normal number (status `4`):
+  - every value in this file is finite, but one `constraint_matrix` row is so
+    small that the sum of its entries' squares rounds to zero or loses its
+    digits, so the projection cannot use that row; multiply the row and its
+    `constraint_rhs` entry by the same large number, which leaves the
+    constraint as it is
+
   This also names the row's index.
 - `quadratic` (and, by construction, the sugar form's `Q = diag(quadratic_diag)`)
   must describe a symmetric, positive semidefinite `Q` — the class this

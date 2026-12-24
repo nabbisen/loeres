@@ -1988,3 +1988,45 @@ fn rfc_079_one_iteration_is_singular() {
          `[config].max_iterations` = 1 iteration"
     );
 }
+
+/// The exit status and what was written to standard error.
+fn refusal(name: &str, contents: &str) -> (Option<i32>, String) {
+    let path = write_problem(name, contents);
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    (out.status.code(), stderr.trim_end().to_owned())
+}
+
+const TINY_ROW_REFUSAL: &str = "loeres: refused: every value in this file is finite, but one \
+    `constraint_matrix` row is so small that the sum of its entries' squares rounds to zero or \
+    loses its digits, so the projection cannot use that row; multiply the row and its \
+    `constraint_rhs` entry by the same large number, which leaves the constraint as it is: \
+    `constraint_matrix` row 0";
+
+/// RFC 080 M1: the sum of squares is `0`. The remedy is a larger row, the
+/// opposite of *"scale the problem down"*.
+#[test]
+fn rfc_080_a_row_whose_squares_round_to_zero_is_named_as_too_small() {
+    let (code, stderr) = refusal(
+        "rfc080-m1-zero",
+        "[problem]\nquadratic = [1.0, 0.0, 0.0, 1.0]\nlinear = [0.0, 0.0]\n\
+         lower = [0.0, 0.0]\nupper = [1.0, 1.0]\n\
+         constraint_matrix = [1e-200, 0.0]\nconstraint_rhs = [1.0]\n",
+    );
+    assert_eq!(code, Some(4));
+    assert_eq!(stderr, TINY_ROW_REFUSAL);
+}
+
+/// RFC 080 M1: the sum of squares is subnormal, and the solve fails on it.
+#[test]
+fn rfc_080_a_row_whose_squares_lose_their_digits_is_named_as_too_small() {
+    let (code, stderr) = refusal(
+        "rfc080-m1-subnormal",
+        "[problem]\nquadratic = [1.0, 0.0, 0.0, 1.0]\nlinear = [0.0, 0.0]\n\
+         lower = [0.0, 0.0]\nupper = [1.0, 1.0]\n\
+         constraint_matrix = [1e-160, 0.0]\nconstraint_rhs = [-1.0]\ninitial = [1.0, 1.0]\n",
+    );
+    assert_eq!(code, Some(4));
+    assert_eq!(stderr, TINY_ROW_REFUSAL);
+}
