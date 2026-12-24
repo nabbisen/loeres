@@ -1,5 +1,6 @@
 //! Tests for the RFC 027 S3 constrained projected first-order cluster kernel.
 
+mod after_error;
 mod box_correction;
 mod fixed_point;
 mod non_finite;

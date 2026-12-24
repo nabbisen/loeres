@@ -632,6 +632,7 @@ fn cached_evidence_does_not_suppress_hot_loop_numerical_domain() {
     assert!(matches!(err, SolverError::NumericalDomain));
 }
 
+mod after_error;
 mod error_mapping;
 mod fixed_point;
 mod orchestration;

@@ -33,14 +33,37 @@ fn dim_u32(n: usize) -> Result<u32, SolverError> {
     u32::try_from(n).map_err(|_| SolverError::InvalidDimension)
 }
 
-/// One projected gradient step over the whole iterate, returning the largest
-/// per-coordinate change `max_i |x_next[i] - x[i]|` (D8). In-loop non-finite
-/// gradient, bound, or candidate maps to [`SolverError::NumericalDomain`]
-/// (F4/C3) — never `Solved` over NaN/Inf, even under `TrustedByCaller`.
+/// One coordinate of the step: `clamp(xi − α·gi, loi, hii)`. A non-finite
+/// gradient, bound or result is [`SolverError::NumericalDomain`] (F4/C3) —
+/// never `Solved` over NaN/Inf, even under `TrustedByCaller`.
 ///
 /// Over a bounded scalar a step past the range is also past the bound on that
-/// side, so the bound is its exact projection (RFC 077 §4.2). The change is a
-/// saturating subtraction, which can only overstate it.
+/// side, so the bound is its exact projection (RFC 077 §4.2).
+fn project_one<S>(xi: S, gi: S, loi: S, hii: S, alpha: S) -> Result<S, SolverError>
+where
+    S: FiniteScalar + MetricScalar + AccumulateScalar,
+{
+    if !gi.is_finite() || !loi.is_finite() || !hii.is_finite() {
+        return Err(SolverError::NumericalDomain);
+    }
+    let projected = match S::narrow(S::wide_sub_product(xi.widen(), alpha, gi)) {
+        Narrowed::Within(step) => step.clamp(loi, hii),
+        Narrowed::Above => hii,
+        Narrowed::Below => loi,
+    };
+    if !projected.is_finite() {
+        return Err(SolverError::NumericalDomain);
+    }
+    Ok(projected)
+}
+
+/// One projected gradient step over the whole iterate, returning the largest
+/// per-coordinate change `max_i |x_next[i] - x[i]|` (D8).
+///
+/// There is no buffer to restore `x` from, so a first pass checks every value
+/// the step will use before the second writes any coordinate: after an error
+/// `x` is as it was (RFC 078 §3.5). The change is a saturating subtraction,
+/// which can only overstate it.
 fn projected_step_dyn<S>(
     x: &mut DenseVector<S>,
     grad: &DenseVector<S>,
@@ -68,19 +91,12 @@ where
         return Err(SolverError::InternalInvariantViolation);
     }
 
+    for (((&xi, &gi), &loi), &hii) in x_s.iter().zip(grad_s).zip(lo_s).zip(hi_s) {
+        project_one(xi, gi, loi, hii, alpha)?;
+    }
     let mut max_change = S::zero();
     for (((xi, &gi), &loi), &hii) in x_s.iter_mut().zip(grad_s).zip(lo_s).zip(hi_s) {
-        if !gi.is_finite() || !loi.is_finite() || !hii.is_finite() {
-            return Err(SolverError::NumericalDomain);
-        }
-        let projected = match S::narrow(S::wide_sub_product(xi.widen(), alpha, gi)) {
-            Narrowed::Within(step) => step.clamp(loi, hii),
-            Narrowed::Above => hii,
-            Narrowed::Below => loi,
-        };
-        if !projected.is_finite() {
-            return Err(SolverError::NumericalDomain);
-        }
+        let projected = project_one(*xi, gi, loi, hii, alpha)?;
         let change = projected.sub(*xi).abs();
         *xi = projected;
         max_change = max_change.max(change);
@@ -252,6 +268,9 @@ where
 /// fail-safe failures return `Err`. Cancellation returns
 /// [`SolverError::Cancelled`], which the RFC 008 executor normalizes to
 /// `Cancelled`.
+///
+/// After any error, cancellation included, `x` holds the last completed
+/// iterate, or the initial guess (RFC 078 §3.5).
 ///
 /// # Errors
 /// Structural/validation failures and in-loop numerical-domain failures per the

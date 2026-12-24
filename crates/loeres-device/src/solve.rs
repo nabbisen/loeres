@@ -170,6 +170,11 @@ mod owned {
     /// Apply one projected gradient step over the whole iterate, returning the
     /// largest per-coordinate change `max_i |x_next[i] - x[i]|` (I7).
     ///
+    /// There is no buffer to restore `x` from, so a first pass checks every
+    /// value the step will use before the second writes any coordinate: after
+    /// an error `x` is as it was (RFC 078 §3.5). Both passes are the same
+    /// computation, so the second cannot fail where the first did not.
+    ///
     /// Uses the RFC 002 contiguous fast path for the bounds when available,
     /// falling back to per-element [`VectorAccess::get`](loeres::VectorAccess::get)
     /// otherwise (RFC 006 §3.7). Panic-averse: no indexing, no unwrap; the primal
@@ -215,6 +220,11 @@ mod owned {
                 if lo_slice.len() != n || hi_slice.len() != n {
                     return Err(SolverError::InternalInvariantViolation);
                 }
+                for (((&xi, &gi), &loi), &hii) in
+                    x_slice.iter().zip(grad_slice).zip(lo_slice).zip(hi_slice)
+                {
+                    project_one(xi, gi, loi, hii, alpha)?;
+                }
                 for (((xi, &gi), &loi), &hii) in x_slice
                     .iter_mut()
                     .zip(grad_slice)
@@ -227,6 +237,9 @@ mod owned {
                 }
             }
             _ => {
+                for (i, (&xi, &gi)) in x_slice.iter().zip(grad_slice).enumerate() {
+                    project_one(xi, gi, lo.get(i)?, hi.get(i)?, alpha)?;
+                }
                 for (i, (xi, &gi)) in x_slice.iter_mut().zip(grad_slice).enumerate() {
                     let loi = lo.get(i)?;
                     let hii = hi.get(i)?;
@@ -290,7 +303,8 @@ mod owned {
     ///
     /// Non-convergence is an `Ok` outcome, never a [`SolverError`]; errors are
     /// reserved for invalid configuration, invalid bounds, dimension mismatch,
-    /// and oracle failures.
+    /// and oracle failures. After any error `x` holds the last completed
+    /// iterate, or the initial guess (RFC 078 §3.5).
     pub fn solve_projected_first_order<P, S, const N: usize>(
         problem: &P,
         x: &mut FixedVector<S, N>,

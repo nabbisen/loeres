@@ -714,9 +714,9 @@ where
 ///
 /// A value that does not fit the scalar is [`SolverError::Overflow`], never a
 /// clamped number (RFC 077), and a non-zero row whose squared norm rounds to
-/// zero is [`SolverError::NumericalDomain`]. After any error but cancellation
-/// `x` holds the last completed outer iterate, or the initial guess, never a
-/// candidate awaiting projection.
+/// zero is [`SolverError::NumericalDomain`]. After any error, cancellation
+/// included, `x` holds the last completed outer iterate, or the initial guess,
+/// never a candidate awaiting projection (RFC 078 §3.5).
 ///
 /// # What this does not claim (RFC 027 §11.6)
 ///
@@ -904,11 +904,9 @@ where
                 })
         };
         if let Err(error) = stepped {
-            // RFC 077 §4.3. Cancellation is not covered by it.
-            if error != SolverError::Cancelled {
-                for j in 0..n {
-                    x.set(j, workspace.outer_previous.get(j)?)?;
-                }
+            // RFC 078 §3.5: after any error, cancellation included.
+            for j in 0..n {
+                x.set(j, workspace.outer_previous.get(j)?)?;
             }
             return Err(error);
         }
