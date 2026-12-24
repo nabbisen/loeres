@@ -153,7 +153,8 @@ impl CachedValidationEvidence {
             return Err(SolverError::UnsupportedProblemStructure);
         }
         match self.finite {
-            ProjectedFirstOrderFiniteEvidence::Scanned => Ok(()),
+            ProjectedFirstOrderFiniteEvidence::Scanned
+            | ProjectedFirstOrderFiniteEvidence::Cached => Ok(()),
             ProjectedFirstOrderFiniteEvidence::Trusted(_) => Err(SolverError::InvalidInput),
             ProjectedFirstOrderFiniteEvidence::DomainInapplicable => Err(SolverError::InvalidInput),
         }
@@ -198,7 +199,10 @@ impl ValidationEvidenceCache {
         }
     }
 
-    /// Insert cacheable scanned model-owned evidence.
+    /// Insert model-owned evidence marked `Scanned` or `Cached`.
+    ///
+    /// The evidence is what the caller recorded: Loeres does not verify that a
+    /// scan was run.
     ///
     /// # Errors
     /// [`SolverError::InvalidInput`] for sentinel identities or non-cacheable

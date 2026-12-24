@@ -192,8 +192,11 @@ where
         {
             ProjectedFirstOrderFiniteEvidence::Trusted(t)
         }
-        // RespectBackendValidationState with a matching RFC 015 cache/provided
-        // hit may skip model-owned scans only. Current x is still scanned below.
+        // RFC 078 §3.6: only under this policy does a matching RFC 015 hit stand
+        // for the model-owned scans. Current x is still scanned below.
+        ClusterValidationPolicy::RespectBackendValidationState if model_finite_cache.available => {
+            ProjectedFirstOrderFiniteEvidence::Cached
+        }
         _ => ProjectedFirstOrderFiniteEvidence::Scanned,
     };
     let finite_trusted = matches!(
@@ -203,7 +206,7 @@ where
     {
         let (lo, hi) = problem.bounds();
         if !finite_trusted {
-            if !model_finite_cache.available {
+            if finite_evidence != ProjectedFirstOrderFiniteEvidence::Cached {
                 lo.validate_finite()?;
                 hi.validate_finite()?;
             }
@@ -225,7 +228,7 @@ where
     problem.validate_boundary()?;
 
     // checked_scope: PROBLEM_CONFIG always (universal checks ran); FINITE only
-    // when finite responsibility was discharged by scans/cache. The
+    // when finite responsibility was discharged by scans or cached evidence. The
     // finite-discharge mode is in finite_evidence.
     let checked_scope = if finite_trusted {
         ValidationScope::PROBLEM_CONFIG
@@ -302,6 +305,13 @@ where
 /// The carrier is required so the lookup key is derived from the current model
 /// identity and mutation epoch. Unwrapped problems continue to use
 /// [`solve_projected_first_order_dyn`] and cannot consume cached evidence.
+///
+/// Evidence stands for a scan only under
+/// [`ClusterValidationPolicy::RespectBackendValidationState`] (RFC 078 §3.6);
+/// the record then says [`ProjectedFirstOrderFiniteEvidence::Cached`]. Evidence
+/// is what the caller recorded, which Loeres does not verify. Under the other
+/// policies the model is scanned whatever evidence is given. Evidence for
+/// another model or epoch is [`SolverError::InvalidInput`] under every policy.
 ///
 /// # Errors
 /// As [`solve_projected_first_order_dyn`], plus [`SolverError::InvalidInput`]

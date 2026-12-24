@@ -422,7 +422,7 @@ fn cached_matching_evidence_solves_like_validate_all_inputs() {
     .unwrap();
     assert!(rec.report.status().is_converged());
     assert!(rec.checked_scope.contains(ValidationScope::FINITE));
-    assert_eq!(rec.finite, ProjectedFirstOrderFiniteEvidence::Scanned);
+    assert_eq!(rec.finite, ProjectedFirstOrderFiniteEvidence::Cached);
     assert!((x.get(0).unwrap() - 1.0).abs() < 1e-6);
 }
 
@@ -633,6 +633,7 @@ fn cached_evidence_does_not_suppress_hot_loop_numerical_domain() {
 }
 
 mod after_error;
+mod cached_policy;
 mod error_mapping;
 mod fixed_point;
 mod orchestration;

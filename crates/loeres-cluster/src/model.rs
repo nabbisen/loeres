@@ -136,17 +136,20 @@ impl<S: FiniteScalar + MetricScalar> ProjectedFirstOrderConfig<S> {
 }
 
 /// How the kernel's finite invariant was discharged (RFC 016 §7, v0.14.1).
-/// The three states are named directly so the record never misencodes a
-/// trusted-away scan as `FiniteCoverage::NotApplicable` (which RFC 012 reserves
-/// for finite-incapable domains) nor as `Checked`. Under RFC 015, `Scanned` can
-/// include model-owned obligations backed by previously scanned cached evidence.
-/// Trust evidence stays RFC 012's `TrustedByCaller`.
+/// The states are named directly so the record never misencodes a trusted-away
+/// scan as `FiniteCoverage::NotApplicable` (which RFC 012 reserves for
+/// finite-incapable domains) nor as `Checked`, and never says `Scanned` of a
+/// scan this solve did not run (RFC 078 §3.6). Trust evidence stays RFC 012's
+/// `TrustedByCaller`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProjectedFirstOrderFiniteEvidence {
-    /// Finite obligations were discharged by scans. Under the RFC 015 cached
-    /// path, model-owned finite data may be covered by matching scanned cache
-    /// evidence while per-call inputs are still scanned.
+    /// This solve scanned everything its finite obligations cover.
     Scanned,
+    /// This solve did not scan the model-owned data: matching RFC 015 evidence,
+    /// cached or supplied, stood for that scan. Per-call inputs were still
+    /// scanned. The evidence is what the caller recorded, which Loeres does not
+    /// verify. Only `RespectBackendValidationState` produces this.
+    Cached,
     /// The caller transferred responsibility for finiteness (RFC 012 evidence);
     /// the pre-loop finite scans for the asserted scope were skipped. The
     /// non-skippable hot-loop finiteness checks still ran.
@@ -161,14 +164,14 @@ pub enum ProjectedFirstOrderFiniteEvidence {
 ///
 /// `checked_scope` always includes `PROBLEM_CONFIG` (the universal structural
 /// checks that always run), and includes `FINITE` only when finite obligations
-/// were discharged by scans/cache rather than caller trust. `finite` names how
-/// the finite invariant was discharged; caller trust lives inside `finite` as
+/// were discharged by scans or cached evidence rather than caller trust.
+/// `finite` names how the finite invariant was discharged; caller trust lives inside `finite` as
 /// RFC 012's `TrustedByCaller`, so there is no parallel trust model.
 #[derive(Clone, Copy, Debug)]
 pub struct ProjectedFirstOrderSolveRecord {
     /// Terminal report (RFC 014).
     pub report: SolveReport,
-    /// Structural/finite scopes verified directly or discharged by scanned cache evidence.
+    /// Structural/finite scopes verified directly or discharged by cached evidence.
     pub checked_scope: ValidationScope,
     /// How the finite invariant was discharged.
     pub finite: ProjectedFirstOrderFiniteEvidence,
