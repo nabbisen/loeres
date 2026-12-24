@@ -240,11 +240,43 @@ mod owned {
         Ok(max_change)
     }
 
+    /// The box itself: both bounds of length `n`, every bound finite and
+    /// `lo <= hi` (RFC 078 §3.2). Checked here whatever the problem's
+    /// `validate_boundary` passed, with the constrained kernel's errors.
+    fn check_box<S, B>(lo: &B, hi: &B, n: usize) -> Result<(), SolverError>
+    where
+        S: FiniteScalar + MetricScalar,
+        B: ContiguousVectorAccess<Scalar = S>,
+    {
+        for len in [lo.len(), hi.len()] {
+            if len != n {
+                return Err(SolverError::DimensionMismatch {
+                    lhs: dim_u32(n)?,
+                    rhs: dim_u32(len)?,
+                });
+            }
+        }
+        for i in 0..n {
+            let (loi, hii) = (lo.get(i)?, hi.get(i)?);
+            if !loi.is_finite() || !hii.is_finite() {
+                return Err(SolverError::NonFiniteInput);
+            }
+            if loi > hii {
+                return Err(SolverError::InvalidInput);
+            }
+        }
+        Ok(())
+    }
+
     /// Run the baseline box/bound-constrained projected first-order kernel.
     ///
     /// `x` is both the initial guess and, on return, the final projected iterate
     /// (I2). The workspace supplies gradient scratch. Validation (`config`, then
-    /// problem boundary) runs before the loop; thereafter the kernel iterates
+    /// problem boundary) runs before the loop, and the kernel then checks the
+    /// box itself before the first oracle call: both bounds of length `N`
+    /// ([`SolverError::DimensionMismatch`]), every bound finite
+    /// ([`SolverError::NonFiniteInput`]) and `lo <= hi`
+    /// ([`SolverError::InvalidInput`]). Thereafter the kernel iterates
     /// `x <- clamp(x - alpha * grad f(x), lo, hi)` and stops when the largest
     /// coordinate change is within `config.tolerance` (I7).
     ///
@@ -291,6 +323,7 @@ mod owned {
                 return Err(SolverError::NonFiniteInput);
             }
         }
+        check_box(problem.lower_bound(), problem.upper_bound(), N)?;
 
         let tolerance = config.tolerance;
         let max_iterations = config.max_iterations;

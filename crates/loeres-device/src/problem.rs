@@ -32,6 +32,10 @@ pub trait ProjectedFirstOrderProblem<S, const N: usize> {
     /// dimensioned bounds with `lower <= upper` elementwise. Returns the
     /// appropriate [`SolverError`] (e.g. [`SolverError::InvalidInput`] for an
     /// inverted bound) on failure.
+    ///
+    /// The kernel checks the bounds itself as well, so this hook is for what
+    /// else the problem must check; passing a box with no points does not get
+    /// it solved.
     fn validate_boundary(&self) -> Result<(), SolverError>;
 
     /// The lower box bound `lo`.
