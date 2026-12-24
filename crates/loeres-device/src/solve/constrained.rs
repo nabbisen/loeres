@@ -614,6 +614,16 @@ fn infeasibility_evidence_of(feasible: bool, last: Projection) -> bool {
     !feasible && last.capped && last.infeasibility_evidence
 }
 
+/// Whether `mode` runs the full count of both loops.
+#[inline]
+fn runs_every_step(mode: TimingMode) -> bool {
+    match mode {
+        TimingMode::EarlyExitAllowed => false,
+        #[cfg(feature = "constant-iteration")]
+        TimingMode::ConstantIteration => true,
+    }
+}
+
 /// Run the bounded Dykstra projection `x ← Π_C(x)` where `C = {lo ≤ x ≤ hi}
 /// ∩ {Ax ≤ b}` (RFC 027 §11.2, §11.3, Amendment 3), mutating `x` in place.
 /// Resets the box increment and the multipliers to zero at the start of every
@@ -634,6 +644,10 @@ fn infeasibility_evidence_of(feasible: bool, last: Projection) -> bool {
 /// two already hold. Reports whether the sweep cap bound without that happening,
 /// and whether the multipliers were diverging at the end of a capped run
 /// (RFC 034).
+///
+/// Under `ConstantIteration` (RFC 078 §3.4) every sweep runs and visits every
+/// row, the criterion is computed, all of it, at the final sweep only, and the
+/// projection is capped when it is not met there.
 ///
 /// `workspace.gradient` is reused here as the "iterate before this sweep"
 /// snapshot: its gradient role for this outer iteration is over by the time
@@ -658,6 +672,7 @@ where
     let hi = problem.upper_bounds();
     let a = problem.constraint_matrix();
     let b = problem.constraint_rhs();
+    let every_sweep = runs_every_step(config.timing_mode);
 
     let mut cap_hit = true;
     // RFC 034: two scalar snapshots of `max|λ|`, no copy of the multipliers.
@@ -687,30 +702,40 @@ where
             }
             let old_lambda = workspace.multipliers.get(i)?;
             let residual = match S::narrow(S::wide_sub(dot, bi)) {
-                Narrowed::Within(residual) => residual,
+                Narrowed::Within(residual) => Some(residual),
                 // Satisfied by more than the range holds, with no increment to
                 // undo: the projection onto this halfspace is the identity.
-                Narrowed::Below if old_lambda.is_zero() => continue,
+                // Constant iteration visits the row all the same, and shifts it
+                // by zero (RFC 078 §3.4).
+                Narrowed::Below if old_lambda.is_zero() => {
+                    if !every_sweep {
+                        continue;
+                    }
+                    None
+                }
                 Narrowed::Below | Narrowed::Above => return Err(SolverError::Overflow),
             };
             let norm_sq = workspace.row_norms_sq.get(i)?;
             // RFC 027 §11.2: `x − aᵢ·max(0,(aᵢᵀx − bᵢ)/‖aᵢ‖²)` — the shift is
             // `+residual / norm_sq` (∂g/∂λᵢ = residual; the stationary shift
             // solves `residual − Δλᵢ·‖aᵢ‖² = 0`), not `−residual`.
-            let new_lambda = match residual.checked_div(norm_sq) {
-                Ok(step) => match S::narrow(S::wide_add(old_lambda.widen(), step)) {
-                    Narrowed::Within(sum) => sum.max(S::zero()),
-                    Narrowed::Below => S::zero(),
-                    Narrowed::Above => return Err(SolverError::Overflow),
+            let new_lambda = match residual {
+                None => S::zero(),
+                Some(residual) => match residual.checked_div(norm_sq) {
+                    Ok(step) => match S::narrow(S::wide_add(old_lambda.widen(), step)) {
+                        Narrowed::Within(sum) => sum.max(S::zero()),
+                        Narrowed::Below => S::zero(),
+                        Narrowed::Above => return Err(SolverError::Overflow),
+                    },
+                    // The quotient is below the range, so `λ + step` is negative and
+                    // the row takes no multiplier. Only of a finite residual: a
+                    // sum that reached `-inf` may stand for a positive value
+                    // (RFC 077 Amendment 1).
+                    Err(SolverError::Overflow) if residual.is_finite() && residual < S::zero() => {
+                        S::zero()
+                    }
+                    Err(error) => return Err(error),
                 },
-                // The quotient is below the range, so `λ + step` is negative and
-                // the row takes no multiplier. Only of a finite residual: a
-                // sum that reached `-inf` may stand for a positive value
-                // (RFC 077 Amendment 1).
-                Err(SolverError::Overflow) if residual.is_finite() && residual < S::zero() => {
-                    S::zero()
-                }
-                Err(error) => return Err(error),
             };
             // Both multipliers are non-negative, so their difference fits.
             let diff = new_lambda.sub(old_lambda);
@@ -767,7 +792,15 @@ where
         }
 
         let tolerance = config.projection_tolerance;
-        if change.lte_tolerance(tolerance)
+        if every_sweep {
+            // `&`, not `&&`: the work must not depend on what each part finds.
+            if sweep == final_sweep {
+                let met = change.lte_tolerance(tolerance)
+                    & lambda_change.lte_tolerance(tolerance)
+                    & snap.final_violation.lte_tolerance(tolerance);
+                cap_hit = !met;
+            }
+        } else if change.lte_tolerance(tolerance)
             && lambda_change.lte_tolerance(tolerance)
             && max_constraint_violation(problem, x)?.lte_tolerance(tolerance)
         {
@@ -878,9 +911,20 @@ where
 /// about an earlier step (RFC 029 §5.4); together with §0.5.1 it requires that
 /// iterate to be both stationary and feasible.
 ///
-/// Timing modes mirror RFC 006 exactly: under `EarlyExitAllowed` the kernel
-/// returns as soon as the outer criterion is met; under `ConstantIteration`
-/// it always runs the full `max_iterations`.
+/// Timing modes: under `EarlyExitAllowed` the kernel returns as soon as the
+/// outer criterion is met, and each projection stops as soon as it has
+/// converged. Under `ConstantIteration` it runs exactly `max_iterations` outer
+/// iterations of exactly `projection_max_sweeps` sweeps each (RFC 078 §3.4).
+/// **The claim is this and no more:** neither iteration count depends on the
+/// data, and every sweep visits every row and coordinate. It is not a
+/// constant-time claim, and an error still returns at once.
+///
+/// **The cost:** every solve in that mode runs
+/// `max_iterations × projection_max_sweeps` sweeps. The longest possible run is
+/// the same as before `0.33.0`; every run is now that long. Because a
+/// projection goes on after it has converged, results may differ from
+/// `EarlyExitAllowed` in the last digits, and a projection that met its
+/// criterion and then left it is reported as capped.
 ///
 /// Non-convergence is an `Ok` outcome, never a [`SolverError`]; errors are
 /// reserved for invalid configuration, invalid bounds or constraints,
@@ -938,11 +982,7 @@ where
 
     let tolerance = config.tolerance;
     let max_iterations = config.max_iterations;
-    let constant_iteration = match config.timing_mode {
-        TimingMode::EarlyExitAllowed => false,
-        #[cfg(feature = "constant-iteration")]
-        TimingMode::ConstantIteration => true,
-    };
+    let constant_iteration = runs_every_step(config.timing_mode);
 
     let mut converged = false;
     // What the *final* outer iteration's projection reported (RFC 033: whether it
