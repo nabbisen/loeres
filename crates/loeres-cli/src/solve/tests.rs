@@ -230,16 +230,11 @@ fn a_negative_quadratic_diag_entry_is_refused() {
     }
 }
 
-/// Architect review 180 §6 (N4): the new seam runs before the kernel's own
-/// finiteness check, so a problem that is both indefinite and carries a
-/// non-finite bound now exits `3` (scope), where before this slice it exited
-/// `4` (`NonFiniteInput`, RFC 058's own finiteness refusal) -- the box
-/// bounds are never read on this path. Nothing in RFC 071, the handoff or
-/// any other test states this ordering; pinned here so it is a decision
-/// someone can find rather than an accident of which check happens to run
-/// first.
+/// RFC 079 §3.6: finiteness is judged before anything is asked about the
+/// values, so a file with a non-finite bound is refused for the bound even
+/// when its `Q` is also outside the class.
 #[test]
-fn an_indefinite_quadratic_with_a_non_finite_bound_is_refused_as_out_of_scope_not_non_finite() {
+fn an_indefinite_quadratic_with_a_non_finite_bound_is_refused_for_the_bound() {
     let problem = Problem {
         n: 2,
         m: 0,
@@ -256,13 +251,18 @@ fn an_indefinite_quadratic_with_a_non_finite_bound_is_refused_as_out_of_scope_no
     let config = default_config();
     match solve(&problem, &config) {
         Outcome::Refused(refusal) => {
-            assert_eq!(refusal.error, SolverError::UnsupportedProblemStructure);
-            assert_eq!(exit_status_for_error(refusal.error), EXIT_SCOPE);
-            assert_eq!(refusal.detail, Some(NOT_POSITIVE_SEMIDEFINITE_DETAIL));
+            assert_eq!(refusal.error, SolverError::NonFiniteInput);
+            assert_eq!(exit_status_for_error(refusal.error), EXIT_PRECISION);
+            assert_eq!(refusal.detail, Some(NON_FINITE_ENTRY_DETAIL));
+            assert_eq!(
+                refusal.second_clause,
+                Some(SecondClause::NonFiniteEntry {
+                    key: "lower",
+                    index: Some(0)
+                })
+            );
         }
-        Outcome::Solved(_) => panic!(
-            "an indefinite quadratic with a non-finite bound must still be refused, not solved"
-        ),
+        Outcome::Solved(_) => panic!("a non-finite bound must be refused, not solved"),
     }
 }
 

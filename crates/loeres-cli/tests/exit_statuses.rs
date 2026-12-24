@@ -1663,3 +1663,57 @@ fn rfc_079_x_and_initial_are_printed_in_full() {
         assert!(stdout.lines().any(|line| line == x), "{stdout}");
     }
 }
+
+/// RFC 079 §3.6 (U6): a file with a non-finite entry, which would also be
+/// refused for what its values are, is refused for the entry, with status `4`.
+#[test]
+fn rfc_079_finiteness_is_judged_before_any_test_of_a_value() {
+    let cases = [
+        // U6: called "not symmetric", since NaN != NaN.
+        (
+            "quadratic = [1.0, nan, nan, 1.0]\nlinear = [0.0, 0.0]\n\
+             lower = [-1.0, -1.0]\nupper = [1.0, 1.0]\n",
+            "`quadratic[1]`",
+        ),
+        // Also asymmetric.
+        (
+            "quadratic = [1.0, nan, 0.0, 1.0]\nlinear = [0.0, 0.0]\n\
+             lower = [-1.0, -1.0]\nupper = [1.0, 1.0]\n",
+            "`quadratic[1]`",
+        ),
+        // Also indefinite.
+        (
+            "quadratic = [1.0, 2.0, 2.0, 1.0]\nlinear = [0.0, 0.0]\n\
+             lower = [-inf, -1.0]\nupper = [1.0, 1.0]\n",
+            "`lower[0]`",
+        ),
+        // Also no curvature.
+        (
+            "quadratic = [0.0]\nlinear = [1.0]\nlower = [-1.0]\nupper = [inf]\n",
+            "`upper[0]`",
+        ),
+        // Also bounds out of order.
+        (
+            "quadratic = [1.0]\nlinear = [0.0]\nlower = [1.0]\nupper = [-1.0]\n\
+             initial = [nan]\n",
+            "`initial[0]`",
+        ),
+        // Also a count of zero.
+        (
+            "quadratic = [1.0]\nlinear = [nan]\nlower = [-1.0]\nupper = [1.0]\n\
+             [config]\nmax_iterations = 0\n",
+            "`linear[0]`",
+        ),
+    ];
+    for (i, (body, named)) in cases.into_iter().enumerate() {
+        let path = write_problem(&format!("rfc079-finite-{i}"), &format!("[problem]\n{body}"));
+        let out = output(&[path.to_str().unwrap()]);
+        std::fs::remove_file(&path).ok();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(4), "{body}: {stderr}");
+        assert!(
+            stderr.contains(&format!("{named} is not a finite number")),
+            "{body}: {stderr}"
+        );
+    }
+}

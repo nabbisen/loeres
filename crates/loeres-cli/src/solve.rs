@@ -404,6 +404,16 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
         Err(error) => return refused(error, problem, config, None),
     };
 
+    // RFC 079 §3.6: every number is judged finite before anything is asked
+    // about what the values are.
+    if let Some(clause) = first_non_finite(problem, config) {
+        return Outcome::Refused(Refusal {
+            error: SolverError::NonFiniteInput,
+            detail: Some(NON_FINITE_ENTRY_DETAIL),
+            second_clause: Some(clause),
+        });
+    }
+
     // RFC 071 §2: after `shape()` so a wrong-length `quadratic` is still
     // refused as a dimension problem rather than a class problem; before
     // `suggested_step_scale()` because RFC 064 §3.2 proves that function's
@@ -434,17 +444,12 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
         });
     }
     let mut psd_workspace = vec![0.0_f64; shape.variables * shape.variables];
-    match require_positive_semidefinite(program.hessian(), &mut psd_workspace) {
-        // A non-finite entry is not a verdict on the problem's class. The
-        // finiteness refusals below name it (RFC 078 §3.1).
-        Ok(()) | Err(SolverError::NonFiniteInput) => {}
-        Err(error) => {
-            return Outcome::Refused(Refusal {
-                error,
-                detail: Some(NOT_POSITIVE_SEMIDEFINITE_DETAIL),
-                second_clause: None,
-            });
-        }
+    if let Err(error) = require_positive_semidefinite(program.hessian(), &mut psd_workspace) {
+        return Outcome::Refused(Refusal {
+            error,
+            detail: Some(NOT_POSITIVE_SEMIDEFINITE_DETAIL),
+            second_clause: None,
+        });
     }
 
     let (step_scale, step_scale_origin) = match config.step_scale {
@@ -572,7 +577,7 @@ fn diagnose(
     match error {
         SolverError::InvalidInput => diagnose_invalid_input(problem, config, step_scale),
         SolverError::InvalidDimension => diagnose_invalid_dimension(problem),
-        SolverError::NonFiniteInput => diagnose_non_finite_input(problem, config, step_scale),
+        SolverError::NonFiniteInput => diagnose_non_finite_input(problem),
         SolverError::Overflow => diagnose_overflow(problem, step_scale),
         SolverError::NumericalDomain => diagnose_numerical_domain(),
         _ => (None, None),
@@ -685,19 +690,6 @@ fn diagnose_invalid_dimension(problem: &Problem) -> (Option<&'static str>, Optio
     (None, None)
 }
 
-/// `(Some(NON_FINITE_ENTRY_DETAIL), Some(SecondClause::NonFiniteEntry { .. }))`,
-/// spelled once so every call site below reads as the key and index it
-/// names rather than repeating the two constructors.
-fn non_finite_entry(
-    key: &'static str,
-    index: Option<usize>,
-) -> (Option<&'static str>, Option<SecondClause>) {
-    (
-        Some(NON_FINITE_ENTRY_DETAIL),
-        Some(SecondClause::NonFiniteEntry { key, index }),
-    )
-}
-
 /// The first non-finite entry in `quadratic`, named in the file's own
 /// vocabulary: `quadratic_diag[row]` when the file used the sugar form and
 /// the entry sits on the diagonal (the only place a sugar-form `quadratic`
@@ -723,91 +715,59 @@ fn quadratic_non_finite_entry(problem: &Problem) -> Option<SecondClause> {
     })
 }
 
-/// RFC 072 `## 0.4 Amendment 3` / handoff §2: `non_finite_input`'s surface,
-/// measured through an instrumented build (obligation 5) rather than read
-/// off the call graph. Two paths, because the sites differ:
-///
-/// - `step_scale` absent (`step_scale: None`): `suggested_step_scale`'s own
-///   `curvature_bounds` call is the *only* site that can produce this error
-///   before the kernel's own scans ever run, and it reads `quadratic` alone
-///   -- `InvalidDimension`/`Overflow` are its only other errors, and
-///   `diagnose`'s dispatcher already routed those elsewhere.
-/// - `step_scale` present (`step_scale: Some`): the final kernel call,
-///   whose own finite checks run `step_scale` (file-supplied only; the
-///   suggested branch is pinned finite by
-///   `suggested_step_scale_is_always_positive_when_not_all_zero`), then
-///   `tolerance`, then `projection_tolerance`, then `linear_term`, then
-///   `hessian`, then `lower_bounds`, `upper_bounds`, `constraint_matrix`,
-///   `constraint_rhs`, `x` -- measured by instrumenting every `refused`
-///   call site in this file and reading which fired, not by reading
-///   `constrained.rs` and trusting the order its lines suggest.
-///
-/// Sugar-form files are checked ahead of the generic `linear` scan: `linear`
-/// is derived, not written, so a non-finite entry there is renamed to
-/// `quadratic_diag` or `center` -- whichever the file actually has a key
-/// for -- before it is ever reported as `linear` (RFC 072 §3: "a reader who
-/// wrote `quadratic_diag` must not be told about `linear`"). The one
-/// exception, `## 0.4 Amendment 3`'s own row, is §1.2's defect exactly:
-/// both factors finite, the product not.
-fn diagnose_non_finite_input(
-    problem: &Problem,
-    config: &Config,
-    step_scale: Option<(f64, &'static str)>,
-) -> (Option<&'static str>, Option<SecondClause>) {
-    let Some((value, origin)) = step_scale else {
-        return match quadratic_non_finite_entry(problem) {
-            Some(clause) => (Some(NON_FINITE_ENTRY_DETAIL), Some(clause)),
-            None => (None, None),
-        };
+/// The first number of `[problem]` or `[config]` that is not finite, under the
+/// key the file wrote it (RFC 072 §3): `[config]` first, then the objective,
+/// the bounds, the constraints and `initial`. In the sugar form `quadratic`
+/// and `linear` are derived, so it is `quadratic_diag` and `center` that are
+/// named; a derivation that overflows from two finite factors is not a fault
+/// of an entry, and is refused where it is found.
+fn first_non_finite(problem: &Problem, config: &Config) -> Option<SecondClause> {
+    let entry = |key, index| SecondClause::NonFiniteEntry { key, index };
+    let first = |values: &[f64]| values.iter().position(|value| !value.is_finite());
+    for (key, value) in [
+        ("[config].step_scale", config.step_scale),
+        ("[config].tolerance", Some(config.tolerance)),
+        (
+            "[config].projection_tolerance",
+            Some(config.projection_tolerance),
+        ),
+    ] {
+        if value.is_some_and(|value| !value.is_finite()) {
+            return Some(entry(key, None));
+        }
+    }
+    let objective = match problem.sugar_objective {
+        Some(trace) => quadratic_non_finite_entry(problem).or_else(|| {
+            trace
+                .center_first_non_finite
+                .map(|i| entry("center", Some(i)))
+        }),
+        None => first(&problem.linear)
+            .map(|i| entry("linear", Some(i)))
+            .or_else(|| quadratic_non_finite_entry(problem)),
     };
-    if origin == STEP_SCALE_FROM_FILE && !value.is_finite() {
-        return non_finite_entry("[config].step_scale", None);
-    }
-    if !config.tolerance.is_finite() {
-        return non_finite_entry("[config].tolerance", None);
-    }
-    if !config.projection_tolerance.is_finite() {
-        return non_finite_entry("[config].projection_tolerance", None);
-    }
-    if let Some(trace) = problem.sugar_objective {
-        if let Some(clause) = quadratic_non_finite_entry(problem) {
-            return (Some(NON_FINITE_ENTRY_DETAIL), Some(clause));
+    objective.or_else(|| {
+        [
+            ("lower", &problem.lower),
+            ("upper", &problem.upper),
+            ("constraint_matrix", &problem.constraint_matrix),
+            ("constraint_rhs", &problem.constraint_rhs),
+            ("initial", &problem.initial),
+        ]
+        .into_iter()
+        .find_map(|(key, values)| first(values).map(|i| entry(key, Some(i))))
+    })
+}
+
+/// Every number in the file is already known finite (`first_non_finite`), so
+/// what reaches this is the sugar form's derived linear term (RFC 072 §1.2).
+fn diagnose_non_finite_input(problem: &Problem) -> (Option<&'static str>, Option<SecondClause>) {
+    match problem.sugar_objective {
+        Some(trace) if trace.derivation_overflowed => {
+            (Some(SUGAR_DERIVATION_OVERFLOW_DETAIL), None)
         }
-        if let Some(i) = trace.center_first_non_finite {
-            return non_finite_entry("center", Some(i));
-        }
-        if trace.derivation_overflowed {
-            return (Some(SUGAR_DERIVATION_OVERFLOW_DETAIL), None);
-        }
-    } else if let Some(i) = problem.linear.iter().position(|entry| !entry.is_finite()) {
-        return non_finite_entry("linear", Some(i));
-    } else if let Some(clause) = quadratic_non_finite_entry(problem) {
-        return (Some(NON_FINITE_ENTRY_DETAIL), Some(clause));
+        _ => (None, None),
     }
-    if let Some(i) = problem.lower.iter().position(|entry| !entry.is_finite()) {
-        return non_finite_entry("lower", Some(i));
-    }
-    if let Some(i) = problem.upper.iter().position(|entry| !entry.is_finite()) {
-        return non_finite_entry("upper", Some(i));
-    }
-    if let Some(i) = problem
-        .constraint_matrix
-        .iter()
-        .position(|entry| !entry.is_finite())
-    {
-        return non_finite_entry("constraint_matrix", Some(i));
-    }
-    if let Some(i) = problem
-        .constraint_rhs
-        .iter()
-        .position(|entry| !entry.is_finite())
-    {
-        return non_finite_entry("constraint_rhs", Some(i));
-    }
-    if let Some(i) = problem.initial.iter().position(|entry| !entry.is_finite()) {
-        return non_finite_entry("initial", Some(i));
-    }
-    (None, None)
 }
 
 /// RFC 079 §3.8: an `Overflow` with no cause in the setup happened during the

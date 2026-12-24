@@ -113,7 +113,9 @@ constraint_rhs = [10.0]
 Every number in `[problem]`, and in `[config]`'s three floating-point keys
 (`tolerance`, `projection_tolerance`, `step_scale`), must be finite. A file
 with a non-finite value anywhere is refused rather than answered (status
-`4`; see §5):
+`4`; see §5). This is judged right after the keys, types and lengths, before
+any test of what the values are — bounds in order, symmetry, a count of zero
+— so a file with both faults is refused for the entry:
 
 - this project solves only problems whose data is finite, and a value in
   this file is not
