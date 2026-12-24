@@ -49,7 +49,7 @@ cluster now does real solving (not only orchestration of deterministic test jobs
   oracle over box bounds), the reusable single-scratch `ClusterProjectedFirstOrderWorkspace`,
   `ProjectedFirstOrderConfig`, and `ProjectedFirstOrderSolveRecord` (the terminal report
   plus honest validation evidence: a `checked_scope` and a `ProjectedFirstOrderFiniteEvidence`
-  naming whether finiteness was `Scanned`, `Trusted(..)`, or `DomainInapplicable`).
+  naming whether finiteness was `Scanned`, `Cached`, `Trusted(..)`, or `DomainInapplicable`).
 - `solve` — `solve_projected_first_order_dyn` (typed in/out-iterate entrypoint) and the
   `&self`-safe `ClusterProjectedFirstOrderJob` adapter onto `ClusterJob`. Dynamic
   box/bound-constrained projected first-order over `DenseVector`, step-norm convergence
@@ -105,13 +105,17 @@ angles, so nearly parallel constraints can make the inner cap bind routinely and
 is a caller precondition and is not verified; and device and cluster agree within
 tolerance, not bitwise (RFC 013).
 
-Validation note: `ValidateAllInputs` scans eligible model-owned data.
-`RespectBackendValidationState` may consume provided/current RFC 015 evidence
-on the carrier-only cached path; missing or insufficient evidence falls back to
-validation, while wrong identity or stale epoch fails closed. `TrustedByCaller`
-may skip eligible pre-loop model finite scans for the asserted scope. None of
-these paths skips current-iterate, step-scale, cancellation, workspace/config,
-or hot-loop finiteness checks.
+Validation note: `ValidateAllInputs` scans eligible model-owned data, whatever
+evidence is supplied. `RespectBackendValidationState` may consume
+provided/current RFC 015 evidence on the carrier-only cached path, and a solve
+that skipped the model scan on it records `Cached`, not `Scanned`. The evidence
+is what the caller recorded: Loeres does not verify it. Missing or insufficient
+evidence falls back to validation, while wrong identity or stale epoch fails
+closed under every policy. `TrustedByCaller` may skip eligible pre-loop model
+finite scans for the asserted scope. None of these paths skips current-iterate,
+step-scale, cancellation, workspace/config, or hot-loop finiteness checks. After
+any error, cancellation included, `x` is the last completed iterate or the
+initial guess.
 
 The cache is neither persistent nor distributed. Metadata redaction is not
 proof of tenant isolation, and no broad throughput, large-N, memory-pressure,

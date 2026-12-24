@@ -65,6 +65,9 @@ reading twice:
 | `Cancelled` | cooperative cancellation, pre-dispatch cancellation, or timeout |
 | `Panicked` | a worker panic contained at the item boundary |
 
+A kernel called directly on your own `x` leaves it, after any error and after
+cancellation, at the last completed iterate or the initial guess.
+
 `Solved` does not mean converged. An item that hit its iteration cap is `Solved`
 with a `NotConverged` report and a usable last iterate; what to do about it is
 the caller's decision, not an error path's. `BatchSummary` counts

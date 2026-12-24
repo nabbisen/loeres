@@ -23,6 +23,11 @@ Deterministic, bounded-iteration, panic-averse edge solver entrypoints with call
   instead; `M >= 1` is a compile-time assertion.
 - `config`: validated `DeviceSolveConfig` and `TimingMode`; optional
   constant-iteration behavior is not a cryptographic constant-time claim.
+  Under `ConstantIteration` neither the iteration count nor, in the constrained
+  kernel, the sweep count of a projection depends on the data, and every sweep
+  visits every row and coordinate. Every solve therefore runs
+  `max_iterations × projection_max_sweeps` sweeps: size both for the time you
+  have. An error still returns at once.
 - `workspace`: overwrite-on-entry reusable workspace lifecycle,
   `DeviceWorkspaceDiagnostic`, and compact core `DiagnosticSnapshot` access.
 - `diagnostic`: reserved empty namespace for richer future device diagnostics;
@@ -32,6 +37,12 @@ The shipped scope is one projected-first-order family — over a box, and over a
 box with linear inequalities — not broad LP/SOCP parity. Determinism and
 panic-averse evidence are target-profile-scoped and are not formal WCET or
 panic-freedom proofs.
+
+### After an error
+
+After any error, `x` holds the last completed iterate, or the initial guess.
+The box kernel also checks its own bounds, whatever `validate_boundary` does:
+an inverted or non-finite bound is an error.
 
 ### Reading a constrained solve
 
@@ -81,7 +92,7 @@ gates no code today: enabling it changes nothing.
 | Feature | Default | What it does |
 |---|---|---|
 | `owned-arrays` | off | the concrete projected first-order kernel (`problem`, `solve`) over fixed-size workspaces; forwards `loeres-backend-static/owned-arrays` |
-| `constant-iteration` | off | a timing-stabilized mode, `TimingMode::ConstantIteration`, that runs a fixed iteration count; not constant-time in the cryptographic sense |
+| `constant-iteration` | off | a timing-stabilized mode, `TimingMode::ConstantIteration`, that runs fixed iteration and sweep counts; not constant-time in the cryptographic sense |
 | `diagnostic-snapshot` | off | reserved; no effect yet |
 | `panic-gate` | off | reserved; no effect yet (panic paths are checked by `cargo xtask panic-audit`) |
 

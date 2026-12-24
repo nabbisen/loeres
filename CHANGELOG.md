@@ -16,13 +16,24 @@ one: it names a version that was never tagged or published, and the line says so
 
 **Release status:** unreleased
 
+**Read this first if you use `ConstantIteration`: a constrained solve in that mode now does much
+more work.** It runs `max_iterations × projection_max_sweeps` sweeps, every time. The longest
+possible run is unchanged; every run is now that long. A caller who sized the two for the worst
+case misses no deadline that was met before; one who timed typical runs will see them slower
+(RFC 078).
+
+**`Ok`, `Converged`, `Checked` and a documented mode now mean that the thing was done.** A
+semidefiniteness check, a coverage record, a device box solve, constant iteration and the cached
+cluster path each could say more than had happened (RFC 078).
+
 **A `Q32` solve no longer returns an answer computed from a clamped value.** `Q32`, behind the
 `fixed-point-hooks` feature, clamps what does not fit its range, and the library built results
 from the clamped numbers without saying so: one constrained solve left an optimal start for a
 worse point and reported `Converged`. Sums of products are now accumulated exactly and rounded
 once, and a result that does not fit is `Err(SolverError::Overflow)`. The one clamp left is the
-projection onto the box (RFC 077). `f32` and `f64` iterates are unchanged, bit for bit, over the
-conformance corpus.
+projection onto the box (RFC 077). Under `EarlyExitAllowed`, `f32` and `f64` iterates are
+unchanged, bit for bit, over the conformance corpus, except that the device box kernel now
+refuses its one case with an inverted bound.
 
 ### Breaking changes
 
@@ -44,11 +55,39 @@ conformance corpus.
    `InvalidInput` now solve: each square in a row norm had rounded to zero separately. So do 47
    at `FRAC_BITS` 26 or more that were `Overflow`, over rows satisfied by a wide margin.
    *Remedy:* fewer fraction bits, or rows scaled to coefficients of order one.
+5. **`TimingMode::ConstantIteration` fixes the sweep count too.** The constrained kernel runs
+   exactly `projection_max_sweeps` sweeps in every outer iteration, visits every row in each, and
+   judges the projection at the last sweep only. So results may differ from `EarlyExitAllowed` in
+   the last digits, and a projection that met the criterion and left it again is capped.
+   *Remedy:* size `max_iterations × projection_max_sweeps` for the time you have, or use
+   `EarlyExitAllowed`.
+6. **A semidefiniteness check that passed may now refuse, or report `NonFiniteInput`.** It passed
+   matrices whose row bound underflowed and matrices with non-finite elements, and its verdict
+   could depend on the units of the data. It now scales the matrix first, and never answers
+   `Overflow` for a finite one. In the command line, a quadratic matrix with a non-finite entry
+   is reported as non-finite input, not as out of scope. *Remedy:* none where the matrix is
+   semidefinite; otherwise the refusal is the correct answer.
+7. **A device box solve with an inverted or non-finite bound is an error.** It could return `Ok`
+   with a value outside any box. It was never an answer. *Remedy:* correct the bounds.
+8. **`ValidationCoverage::new(ValidationScope::ALL, …)` no longer records semidefiniteness.**
+   A pipeline that requires `ALL` refuses until the check is run and recorded. *Remedy:* run
+   `require_positive_semidefinite`, then record it with `with_positive_semidefinite`.
+9. **`ValidationCoverage::symmetry()` returns an `Option`.** `None` means no check was recorded.
+   *Remedy:* match `Some(SymmetryCoverage::Checked)`.
+10. **`ProjectedFirstOrderFiniteEvidence` gains `Cached`.** A solve that skipped the model scan
+    on cached or supplied evidence records it, where it recorded `Scanned`. The evidence is what
+    the caller recorded; Loeres does not verify it. *Remedy:* handle it in an exhaustive `match`.
+11. **The cached cluster entry point scans under `ValidateAllInputs`,** and under
+    `TrustedByCaller` without `FINITE`. It used supplied evidence to skip the scan under every
+    policy. *Remedy:* `RespectBackendValidationState`, where the skip is wanted.
 
 ### Behaviour that also changes over `f32` and `f64`
 
-- After any error but cancellation, a constrained kernel leaves `x` at the last completed outer
-  iterate or the initial guess. It could leave a candidate that had not been projected.
+- After any error, cancellation included, every kernel leaves `x` at the last completed iterate
+  or the initial guess. A constrained kernel could leave a candidate that had not been projected,
+  and a box kernel could leave some coordinates updated and others not. A box step now checks
+  every value before it writes, at the cost of one pass over `x` per iteration. *Remedy:* none
+  needed.
 - A constraint row that is not zero, but whose squared norm rounds to zero, is
   `NumericalDomain`. It was reported as `InvalidInput`, the answer for an all-zero row.
 - A satisfied row whose residual over its squared norm is below the scalar's range takes a zero
@@ -70,6 +109,8 @@ Every box bound holds exactly, no linear constraint is exceeded by more than
 more than `tolerance`, and nothing the library computed was clamped except by the box. It does not
 claim closeness to the optimum, which the criterion never measured; anything about a gradient
 oracle you write; or full accuracy for constraint rows much smaller than one.
+
+`ValidationScope` now prints the names of its bits in `Debug` output.
 
 ### Checks on this repository
 

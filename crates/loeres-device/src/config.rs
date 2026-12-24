@@ -19,7 +19,11 @@ use loeres::{FiniteScalar, OrderedScalar, SolverError};
 pub enum TimingMode {
     /// Bounded run that may exit early once converged.
     EarlyExitAllowed,
-    /// Fixed iteration count for timing stability (requires `constant-iteration`).
+    /// Fixed iteration counts for timing stability (requires
+    /// `constant-iteration`): exactly `max_iterations` iterations and, in the
+    /// constrained kernel, exactly `projection_max_sweeps` sweeps in each
+    /// (RFC 078 §3.4). Every solve takes as long as the longest one could.
+    /// Not a constant-time claim; an error still returns at once.
     #[cfg(feature = "constant-iteration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "constant-iteration")))]
     ConstantIteration,

@@ -53,9 +53,11 @@ example solves three problems with one workspace.
 **3. Configure.** `max_iterations` is a hard cap and `tolerance` is the stopping
 criterion on iterate change. `TimingMode::EarlyExitAllowed` returns as soon as
 the criterion is met. The `constant-iteration` feature adds a mode that always
-runs the full cap so the iteration *count* is stable — that is not constant-time
-execution in the cryptographic sense and must not be relied on for side-channel
-resistance.
+runs the full cap, and in the constrained kernel the full
+`projection_max_sweeps` in every iteration, so neither *count* depends on the
+data. Every solve then takes as long as the longest one could, so size both caps
+for the time you have. This is not constant-time execution in the cryptographic
+sense and must not be relied on for side-channel resistance.
 
 **4. Call, then read the status.** This is the part most worth internalizing:
 
@@ -63,6 +65,8 @@ resistance.
 > `Ok(report)` with `SolveStatus::NotConverged`, and `x` holds the last projected
 > iterate. `Err(SolverError)` is reserved for invalid configuration, invalid
 > bounds, dimension mismatch, and oracle failure.
+
+After any error, `x` holds the last completed iterate, or the initial guess.
 
 A control loop that treats "did not converge in 5 iterations" as a failure will
 discard a usable iterate. Decide deliberately what your loop does with a
