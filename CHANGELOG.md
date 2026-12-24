@@ -12,7 +12,7 @@ two are independent: a release can be distributed and not published. Release-sta
 from `0.20.2` onward say which of the two hold. One earlier entry, `0.10.2`, also carries
 one: it names a version that was never tagged or published, and the line says so.
 
-## [0.33.0] — unreleased
+## [0.33.0] — 2026-12-25 — Converged, checked and solved mean what they say
 
 **Release status:** unreleased
 

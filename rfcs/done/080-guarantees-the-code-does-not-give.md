@@ -1,7 +1,7 @@
 # RFC 080: Guarantees the Code Does Not Give
 
-**Status.** Accepted (design frozen 2026-12-24). Amendment 1 was made while Accepted, under RFC 000's
-in-place-amendment rule. Implementation, Amendment 1 included, is authorized.
+**Status.** Implemented (v0.33.0). Design frozen 2026-12-24. Amendment 1 was made while Accepted, under RFC 000's
+in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-24, as *"A Converged Linear
 Program Is Not a Proven Optimum"*, and authorized the cut of `0.33.0` (*"Yes. Accepted. Verify

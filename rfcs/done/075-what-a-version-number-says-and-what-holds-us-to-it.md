@@ -1,6 +1,6 @@
 # RFC 075 - What A Version Number Says, And What Holds This Project To It
 
-**Status.** Accepted (design frozen 2026-12-22). Amendments 1, 2, 3 and 4 were made while Accepted,
+**Status.** Implemented (v0.33.0). Design frozen 2026-12-22. Amendments 1, 2, 3 and 4 were made while Accepted,
 under RFC 000's in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-22 (*"RFC 075 ... Accepted."*),

@@ -1,6 +1,6 @@
 # RFC 077 — A Saturated Value Is Not An Answer
 
-**Status.** Accepted (design frozen 2026-12-24). Amendment 1 was made while Accepted, under RFC 000's
+**Status.** Implemented (v0.33.0). Design frozen 2026-12-24. Amendment 1 was made while Accepted, under RFC 000's
 in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-24 (*"Yes. Accepted."*), answering

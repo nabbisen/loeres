@@ -1,6 +1,6 @@
 # RFC 079: The Command Line Says What Happened
 
-**Status.** Accepted (design frozen 2026-12-24). Amendments 1 and 2 were made while Accepted, under
+**Status.** Implemented (v0.33.0). Design frozen 2026-12-24. Amendments 1 and 2 were made while Accepted, under
 RFC 000's in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-24 (*"Yes. Accepted. Verify
