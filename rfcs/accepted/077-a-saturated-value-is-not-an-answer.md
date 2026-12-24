@@ -135,6 +135,10 @@ overflow; it must report `Above` or `Below`, never clamp.
 | divergent-step test | sign of `α·L − 1 − 1` | `Above` rejects the step |
 | `suggested_step_scale` | `1 / U` | a quotient that rounds to zero is `NumericalDomain` |
 
+Over floats, *not representable* means *not finite*. A constrained kernel's site that had no
+`is_finite` guard gets one; the box correction had none (review 216). `gradient_into` is the exception:
+it does not judge finiteness, and the kernels do.
+
 The iterate-change measures keep saturating subtraction: it can only overstate a change.
 
 ### 4.3 What `x` holds after a refusal

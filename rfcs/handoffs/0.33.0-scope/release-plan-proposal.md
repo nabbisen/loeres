@@ -70,7 +70,8 @@ job; `max_parallelism` defaulting to one thread under `Parallel`; first-solve er
 (constructors, a ready-made problem type, missing derives and accessors); inert features and dead
 public surface; crate pages with tested examples; from the RFC 078 philosophy test, the name
 `BatchItemOutcome::Solved` for an item that may not have converged, and a `NotApplicable` record that
-satisfies no required scope. Not scheduled: new problem classes. The
+satisfies no required scope; from review 216, an overflowed gradient over floats reaching the user as
+`NonFiniteInput`. Not scheduled: new problem classes. The
 destination sequence's own deferred phases keep their triggers. No register trigger has fired.
 
 ## 4. Order, roles and exit criteria

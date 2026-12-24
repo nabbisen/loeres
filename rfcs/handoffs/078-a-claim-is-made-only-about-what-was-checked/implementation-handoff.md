@@ -4,7 +4,7 @@
 `rfcs/accepted/078-a-claim-is-made-only-about-what-was-checked.md`. **Read Amendment 1 first:** it
 changes §3.3 to §3.6.
 
-**Start after** `rework-handoff-2.md` of RFC 077 is reviewed Go.
+**Start after** `rework-handoff-3.md` of RFC 077 is reviewed Go.
 
 **Read first:** the RFC whole; RFC 029; RFC 015's policy table; RFC 061 and its amendments.
 
