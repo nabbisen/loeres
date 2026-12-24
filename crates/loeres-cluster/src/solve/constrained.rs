@@ -110,7 +110,7 @@ pub struct ConstrainedProjectedConfig<S> {
     /// only when, in one sweep, the iterate's change, the multipliers' change
     /// and the terminal constraint violation are all within it (§0.3.3). A
     /// stationary point is reported `Converged` only if its violation is within
-    /// it too.
+    /// it too, and `infeasibility_evidence` is set only if it is not.
     ///
     /// Nothing else is checked against it: it is no bound on the distance to
     /// the exact projection, or to the minimizer.

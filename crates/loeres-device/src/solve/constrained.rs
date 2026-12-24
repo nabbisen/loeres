@@ -90,7 +90,7 @@ pub struct ConstrainedSolveConfig<S> {
     /// the terminal constraint violation are all within this bound (RFC 027
     /// §0.3.3) — a dual method may not be stopped on the primal iterate alone.
     /// A stationary point is reported `Converged` only if its violation is
-    /// within it too.
+    /// within it too, and `infeasibility_evidence` is set only if it is not.
     ///
     /// Nothing else is checked against it: it is no bound on the distance to
     /// the exact projection, or to the minimizer.
