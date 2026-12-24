@@ -343,7 +343,8 @@ write — not a crash, and not a seventh status.
   `projection_tolerance` is reported as status `1`, with a
   `max_constraint_violation` that does not shrink as
   `projection_max_sweeps` is raised; one that is empty by less than that can be
-  status `0`. Alongside the status `1` report, this door
+  status `0`, and one whose numbers are extreme enough to overflow the projection
+  is status `4`. Alongside the status `1` report, this door
   sometimes prints a heuristic sign of one (§3) — but its absence carries
   almost no information, while its presence carries some, since it misses
   most weakly infeasible systems and can still fire on a feasible one.

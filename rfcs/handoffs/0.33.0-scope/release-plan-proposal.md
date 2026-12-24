@@ -78,6 +78,9 @@ tolerance that the cluster kernels refuse; rustdoc links to feature-gated items 
 features; the `loeres` binary and library sharing one documentation path.
 From RFC 080: the projection's stopping test; the definiteness check's tolerance; the refusal of steps
 that would converge; a violation that rounding hides.
+From the S6 review: the "numbers are too large" message for a row that is small beside its
+right-hand side; the absent `alloc` gate (REL-002, AC-016); per-item elapsed time on the observed
+batch path; and a slice before every cut that reads the release for what it promises.
 Not scheduled: new problem classes. The
 destination sequence's own deferred phases keep their triggers. No register trigger has fired.
 

@@ -311,9 +311,10 @@ pub trait QuadraticProgram<S: BaseScalar>:
     }
 
     /// The step `1/U`, inside `(0, 2/λ_max)` for symmetric positive
-    /// semidefinite `Q` (RFC 032): with an exact projection it converges; it is
-    /// never optimal, since `U` overestimates `λ_max`. Over linear inequalities
-    /// the projection is not exact and no convergence claim is made.
+    /// semidefinite `Q` (RFC 032): with an exact projection it converges. It is
+    /// not tuned to the problem, and `U` can overestimate `λ_max`. Over linear
+    /// inequalities the projection is not exact and no convergence claim is
+    /// made.
     ///
     /// **Nothing calls this on the caller's behalf.** The kernels take the step
     /// they are given; substituting one silently would change results for

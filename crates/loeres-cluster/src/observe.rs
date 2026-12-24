@@ -423,6 +423,9 @@ pub fn observe_batch_report_with_metadata<S>(
 
 /// Thin observed wrapper over [`solve_batch`].
 ///
+/// The batch is timed as a whole: **every item's event carries the elapsed-time
+/// bucket of the whole batch**, not of that item.
+///
 /// The cancellation token is forwarded verbatim. On orchestration-level
 /// [`ClusterError`], no per-item events are emitted because no
 /// [`BatchSolveReport`] exists.

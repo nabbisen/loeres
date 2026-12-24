@@ -171,10 +171,13 @@ fn dispatch(demand: f64) -> Result<(), SolverError> {
     println!("  delivered {delivered:.3} of demanded {demand:.3}");
     // A tolerance, not `<`: the iterate can sit a round-off below the floor.
     if demand - delivered > 1e-6 {
-        println!(
-            "  shortfall {:.3} units: no dispatch within capacity can avoid it",
-            demand - delivered
-        );
+        // Only a demand above the total capacity proves the shortfall unavoidable.
+        let cause = if demand > CAPACITY.iter().sum() {
+            "no dispatch within capacity can avoid it"
+        } else {
+            "the solve did not reach the demand"
+        };
+        println!("  shortfall {:.3} units: {cause}", demand - delivered);
     }
     println!();
     Ok(())

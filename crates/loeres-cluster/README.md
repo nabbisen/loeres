@@ -101,7 +101,8 @@ step scale, the outer iteration cap can, with **zero** projection cap hits in
 that case; scale the step to the problem's extent to clear it (RFC 039);
 infeasibility is not detected as a status (a set with no point that meets every row within
 `projection_tolerance` is reported as `NotConverged` / `NoProgress` with a positive violation that
-does not shrink as the sweep cap is raised, and one empty by less can read `Converged`) and `infeasibility_evidence`
+does not shrink as the sweep cap is raised, one empty by less can read `Converged`, and one can end
+in an error when its multipliers leave the scalar's range, as they can over `Q32`) and `infeasibility_evidence`
 on the record is only a heuristic hint, wrong in both directions (RFC 034: set on about
 3 in 100,000 feasible near-parallel problems and 2 in 10,000 thin slivers, and missing
 most weakly infeasible systems); the projection is
@@ -111,8 +112,8 @@ angles, so nearly parallel constraints can make the inner cap bind routinely and
 semidefinite `Q`, `curvature_bounds()` gives `U ≥ λ_max` and `L ≤ λ_max` (up to rounding over `f32` and
 `f64`), a step `≥ 2/L` can diverge and is rejected as `InvalidInput`, also where a bound would have held
 it, a step `< 2/U` converges when the projection is exact, which over linear inequalities it is not, so no
-convergence claim is made, the band between is accepted, `suggested_step_scale()` returns `1/U` (never
-optimal, never applied for you), and no numeric convergence rate is claimed (RFC 032); `Q` symmetric
+convergence claim is made, the band between is accepted, `suggested_step_scale()` returns `1/U` (not
+tuned to the problem, never applied for you), and no numeric convergence rate is claimed (RFC 032); `Q` symmetric
 positive semidefinite is a caller precondition and is not verified; and device and cluster agree within
 tolerance, not bitwise (RFC 013).
 

@@ -960,8 +960,11 @@ where
 /// - Infeasibility is not detected as a status. A set with no point that meets
 ///   every row within `projection_tolerance` is reported as `NotConverged`, with
 ///   a positive violation that does not shrink as `projection_max_sweeps` is
-///   raised; it is never an error. One that is empty by less than that can read
-///   `Converged`. The record's `infeasibility_evidence` is a heuristic hint, wrong in
+///   raised. One that is empty by less than that can read `Converged`. It can
+///   also end in [`SolverError::Overflow`] or [`SolverError::NumericalDomain`]:
+///   the multipliers grow at every sweep and can leave the scalar's range, over
+///   `Q32` at a large enough cap, over `f32` and `f64` only at extreme
+///   magnitudes. The record's `infeasibility_evidence` is a heuristic hint, wrong in
 ///   both directions (RFC 034 Amendment 2): see its documentation for the measured
 ///   rates and the reason.
 /// - The projection is inexact by design. Dykstra converges linearly at a rate

@@ -208,7 +208,7 @@ fn verdict(status: SolveStatus, termination: TerminationReason) -> String {
     match (status, termination) {
         (SolveStatus::Converged, _) => "converged".to_owned(),
         (SolveStatus::NotConverged, TerminationReason::NoProgress) => {
-            "not converged (no progress: stationary but not feasible)".to_owned()
+            "not converged (no progress: not feasible, or the projection was cut off)".to_owned()
         }
         (SolveStatus::NotConverged, _) => "not converged".to_owned(),
         // `#[non_exhaustive]` downstream: name a future variant, never panic.

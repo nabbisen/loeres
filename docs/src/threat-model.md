@@ -77,6 +77,7 @@ from a request must bound both. Cluster solves poll cancellation between
 sweeps. `Q` symmetric positive semidefinite is an unverified caller precondition;
 a violation degrades convergence, it does not corrupt memory. A set infeasible
 by more than `projection_tolerance` is reported as `NotConverged`, not rejected,
+or ends in an error if the projection's multipliers leave the scalar's range,
 and one empty by less can read `Converged`; the
 record's `infeasibility_evidence` is a heuristic hint, wrong in both directions,
 and must not gate a security decision.

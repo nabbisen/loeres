@@ -416,3 +416,30 @@ fn f1_stays_at_the_optimum_it_starts_at() -> Result<(), SolverError> {
     assert_eq!(x, [1.0; 4]);
     Ok(())
 }
+
+/// `x ≥ 2` over `x ∈ [0, 1]` has no point. The multiplier grows by `1` a
+/// sweep, so a small cap ends in a status and a large one leaves `±128`, which
+/// is an error. The documents say an infeasible set can end either way.
+#[test]
+fn an_infeasible_set_is_an_error_once_its_multiplier_leaves_the_range() {
+    let infeasible = Setup {
+        lo: 0.0,
+        hi: 1.0,
+        a: [-1.0],
+        b: [-2.0],
+        step: 1.0,
+        sweeps: 50,
+        iterations: 4,
+        ..ONE
+    };
+    let (capped, _) = solve::<24, 1, 1, 1, 1>(infeasible);
+    assert_eq!(
+        capped.map(|report| report.status()),
+        Ok(SolveStatus::NotConverged)
+    );
+    let (overflowed, _) = solve::<24, 1, 1, 1, 1>(Setup {
+        sweeps: 1_000,
+        ..infeasible
+    });
+    assert_eq!(overflowed.map(|_| ()), Err(SolverError::Overflow));
+}

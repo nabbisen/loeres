@@ -77,8 +77,11 @@ constrained (quadratic-program) kernels are:
   is wrong in both directions.** A polyhedron with no point that meets every row
   within `projection_tolerance` is reported as `NotConverged`, with a positive
   `max_constraint_violation` that does not shrink as the projection cap is
-  raised; it is never an error. **One that is empty by less than that can read
-  `Converged`.**
+  raised. **One that is empty by less than that can read `Converged`.** It can
+  also end in an **error**: the projection's multipliers grow at every sweep, and
+  the solve returns an error if a value leaves the scalar's range. Over `Q32`
+  that happens at a large enough cap; over `f32` and `f64` it takes extreme
+  magnitudes.
   The solve record additionally carries `infeasibility_evidence`, set only at an
   outer step within `tolerance` whose final projection hit its sweep cap, when the cap is
   at least 64 sweeps, the largest Hildreth multiplier at the final sweep is at
@@ -124,7 +127,7 @@ constrained (quadratic-program) kernels are:
   it as `InvalidInput`, also where a bound would have held it. The band
   `2 / U <= step_scale < 2 / L` is **accepted and no claim is made** (it holds
   steps that converge and steps that do not). `suggested_step_scale()` returns
-  `1 / U`: never optimal, and **nothing calls it on your behalf**. Both bounds
+  `1 / U`: not tuned to the problem, and **nothing calls it on your behalf**. Both bounds
   are meaningless unless `Q` is
   symmetric positive semidefinite. **None of this applies to an LP (`Q = 0`)**:
   `U = 0`, so `suggested_step_scale()` returns `NumericalDomain` rather than a

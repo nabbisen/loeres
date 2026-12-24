@@ -155,7 +155,7 @@ The example shows three cases:
 ```text
 slack halfspace:     converged in 56 iteration(s); x = [1.714286, 1.142857]; violation = 0.000e0; projection cap hits = 0; infeasibility evidence (heuristic) = false
 active halfspace:    converged in 41 iteration(s); x = [1.500000, 0.500000]; violation = 0.000e0; projection cap hits = 0; infeasibility evidence (heuristic) = false
-infeasible:          not converged (no progress: stationary but not feasible) in 46 iteration(s); x = [0.000000, 2.000000]; violation = 1.000e0; projection cap hits = 46; infeasibility evidence (heuristic) = true
+infeasible:          not converged (no progress: not feasible, or the projection was cut off) in 46 iteration(s); x = [0.000000, 2.000000]; violation = 1.000e0; projection cap hits = 46; infeasibility evidence (heuristic) = true
 ```
 
 The first two agree with the closed forms, `Q⁻¹(4, 2) = (12/7, 8/7)` and the KKT
@@ -224,7 +224,10 @@ the cap. The batch path carries the hint too (RFC 042), under the same warning.
 - Infeasibility is not detected as a status. A set with no point that meets every
   row within `projection_tolerance` is reported as `NotConverged` / `NoProgress`
   with a positive violation that does not shrink as `projection_max_sweeps` is
-  raised; it is never an error. One that is empty by less can read `Converged`. The `infeasibility_evidence`
+  raised. One that is empty by less can read `Converged`. It can also end in an
+  error: the projection's multipliers grow at every sweep, and the solve returns
+  an error if a value leaves the scalar's range. Over `Q32` that happens at a
+  large enough cap; over `f32` and `f64` it takes extreme magnitudes. The `infeasibility_evidence`
   hint is heuristic and wrong in both directions; see **Reading
   `infeasibility_evidence`** above.
 - The projection is inexact by design. Its rate is set by the angles between
@@ -259,8 +262,8 @@ so over those **no convergence claim is made**. At or above `2 / L` the step is
 rejected also where a bound would have held it. Over `f32` and `f64`, `U` and `L`
 are computed in rounded arithmetic.
 
-`suggested_step_scale()` returns `1 / U`, which is in the first row, and is never
-optimal (`U` overestimates `lambda_max`). **Nothing calls it for you** —
+`suggested_step_scale()` returns `1 / U`, which is in the first row. It is not
+tuned to the problem, and `U` can overestimate `lambda_max`. **Nothing calls it for you** —
 substituting a step silently would change results — so pass it yourself. If you
 know `lambda_max`, or have measured your own step, use that. Both bounds are
 **meaningless unless `Q` is symmetric positive semidefinite**, which is your

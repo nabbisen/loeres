@@ -29,7 +29,8 @@ without that precondition. The kernels that consume it (`loeres-device`,
 more than `tolerance`, the violation as computed is within
 `projection_tolerance` and the last projection was not cut off; **that is no
 proof of a minimum**. Infeasibility is not detected as a status (a set infeasible
-by more than `projection_tolerance` is reported as `NotConverged`; the kernels'
+by more than `projection_tolerance` is reported as `NotConverged`, or ends in an
+error if the projection's multipliers leave the scalar's range; the kernels'
 records carry only a heuristic `infeasibility_evidence` hint, wrong in both
 directions, RFC 034); the projection is inexact by design and no numeric
 convergence rate is claimed (RFC 027 §11.6, RFC 032).

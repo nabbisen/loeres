@@ -73,7 +73,9 @@ cut off can still show a violation of `0`.
 - Infeasibility is not detected as a status. A set with no point that meets
   every row within `projection_tolerance` is reported as `NotConverged` /
   `NoProgress` with a positive violation that does not shrink as the sweep cap is
-  raised; one that is empty by less can read `Converged`. `infeasibility_evidence()` on the report is only a heuristic hint, wrong in
+  raised; one that is empty by less can read `Converged`, and one can end in an
+  error when its multipliers leave the scalar's range, as they can over `Q32`.
+  `infeasibility_evidence()` on the report is only a heuristic hint, wrong in
   both directions (RFC 034): set on about 3 in 100,000 feasible near-parallel problems
   and 2 in 10,000 thin slivers (wedges whose projection needs far more sweeps than the
   cap), and missing most weakly infeasible systems.
@@ -87,7 +89,7 @@ cut off can still show a violation of `0`.
   `InvalidInput`, also where a bound would have held it. A step `< 2/U` converges
   when the projection is exact, which over linear inequalities it is not, so no
   convergence claim is made. The band between is accepted.
-  `suggested_step_scale()` returns `1/U`: never optimal, never applied for you.
+  `suggested_step_scale()` returns `1/U`: not tuned to the problem, never applied for you.
   No numeric convergence rate is claimed.
 - `Q` symmetric positive semidefinite is a caller precondition and is not
   verified.
