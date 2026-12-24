@@ -394,8 +394,12 @@ where
                     Narrowed::Above => return Err(SolverError::Overflow),
                 },
                 // The quotient is below the range, so `λ + step` is negative and
-                // the row takes no multiplier (RFC 077 Amendment 1).
-                Err(SolverError::Overflow) if residual < S::zero() => S::zero(),
+                // the row takes no multiplier. Only of a finite residual: a
+                // sum that reached `-inf` may stand for a positive value
+                // (RFC 077 Amendment 1).
+                Err(SolverError::Overflow) if residual.is_finite() && residual < S::zero() => {
+                    S::zero()
+                }
                 Err(error) => return Err(error),
             };
             // Both multipliers are non-negative, so their difference fits.

@@ -1,6 +1,7 @@
 //! Tests for the RFC 027 S3 constrained projected first-order cluster kernel.
 
 mod fixed_point;
+mod non_finite;
 
 use super::*;
 use crate::model::{
