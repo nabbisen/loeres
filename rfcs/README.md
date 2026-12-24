@@ -19,7 +19,11 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-None currently.
+Drafted and awaiting the owner's acceptance. Implementation is not authorized.
+
+| RFC | Title | Status | Notes |
+|---:|---|---|---|
+| [078](proposed/078-a-claim-is-made-only-about-what-was-checked.md) | A Claim Is Made Only About What Was Checked | Proposed | `0.33.0` slice S3. `Ok`, `Converged`, `Checked` and a documented mode mean that the thing was done. |
 
 ## Accepted RFCs
 
