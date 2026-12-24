@@ -2452,8 +2452,11 @@ fn door_config_defaults_findings(chapter: &str) -> Vec<String> {
 fn door_exit_status_findings(chapter: &str) -> Vec<String> {
     let mut findings = Vec::new();
     let rows = [
-        (EXIT_SOLVED, "solved, and the convergence claim holds"),
-        (EXIT_NOT_CONVERGED, "not converged"),
+        (
+            EXIT_SOLVED,
+            "converged: the point stopped moving and every check passed",
+        ),
+        (EXIT_NOT_CONVERGED, "not converged, or not accepted"),
         (EXIT_FILE_NOT_FOUND, "usage"),
         (EXIT_SCOPE, "out of scope"),
         (EXIT_PRECISION, "unrepresentable precision"),

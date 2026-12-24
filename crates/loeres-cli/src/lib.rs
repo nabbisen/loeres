@@ -31,8 +31,9 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use loeres::{VectorAccess, error_code_to_str, refusal_vocabulary_case};
+use loeres::{TerminationReason, VectorAccess, error_code_to_str, refusal_vocabulary_case};
 use loeres_backend_std::DenseVector;
+use loeres_cluster::ConstrainedSolveRecord;
 
 use solve::{Outcome, Refusal, SecondClause, Solved};
 
@@ -202,88 +203,114 @@ struct Report {
     status: Status,
 }
 
-/// Field 11: three facts in one printed line, kept apart (RFC 073 §6.2) so
-/// a renderer can read the numeric code, the label and each cause
+/// Field 11: the printed status line's parts, kept apart (RFC 073 §6.2) so a
+/// renderer can read the numeric code, the label and each failed check
 /// individually instead of parsing a joined string back apart.
 struct Status {
     code: i32,
     label: StatusLabel,
-    /// Between one and three entries when `label` is not `Solved`; always
-    /// empty when it is -- attributing a cause that did not happen leaves a
+    /// Every check that failed, at most two. Empty when `label` is
+    /// `Converged` -- attributing a cause that did not happen leaves a
     /// stranger raising the wrong one (architect review 152 §3, N1).
-    causes: Vec<String>,
+    failed_checks: Vec<String>,
 }
 
+/// What the run did (RFC 079 §3.1, §3.3).
 #[derive(Clone, Copy)]
 enum StatusLabel {
-    Solved,
-    ConvergedButRefused,
-    NotConverged,
+    /// The point stopped moving and every check passed.
+    Converged,
+    /// The point was still moving at the iteration cap.
+    NotConverged { max_iterations: u32 },
+    /// The point stopped moving and a check failed.
+    NotAccepted { iterations: u32 },
 }
 
 impl StatusLabel {
     fn as_str(self) -> &'static str {
         match self {
-            StatusLabel::Solved => "solved",
-            StatusLabel::ConvergedButRefused => "converged, but refused",
-            StatusLabel::NotConverged => "not converged",
+            StatusLabel::Converged => "converged",
+            StatusLabel::NotConverged { .. } => "not converged",
+            StatusLabel::NotAccepted { .. } => "not accepted",
         }
     }
 }
 
+impl Status {
+    /// Everything after `status = N (label): `.
+    fn explanation(&self) -> String {
+        match self.label {
+            StatusLabel::Converged => {
+                "the point stopped moving; this does not prove it is the minimum".to_owned()
+            }
+            StatusLabel::NotConverged { max_iterations } => {
+                let mut parts = vec![format!(
+                    "the point was still moving after `[config].max_iterations` = \
+                     {max_iterations} iterations"
+                )];
+                parts.extend(self.failed_checks.iter().cloned());
+                parts.join("; ")
+            }
+            StatusLabel::NotAccepted { iterations } => format!(
+                "the point stopped moving after {iterations} iteration(s), but {}",
+                self.failed_checks.join("; ")
+            ),
+        }
+    }
+}
+
+/// The checks a finished run failed, in the words of the file.
+fn failed_checks(record: &ConstrainedSolveRecord<f64>, config: &read::Config) -> Vec<String> {
+    let mut failed = Vec::new();
+    if record.max_constraint_violation > config.projection_tolerance {
+        failed.push(format!(
+            "`constraint_matrix · x ≤ constraint_rhs` is violated by {}, more than \
+             `[config].projection_tolerance` = {} (no setting helps if the constraints admit no \
+             point)",
+            render_f64_by_magnitude(record.max_constraint_violation),
+            render_f64_by_magnitude(config.projection_tolerance)
+        ));
+    }
+    let cut_off = record.projection_cap_hits;
+    if cut_off > 0 {
+        let projections = if cut_off == 1 {
+            "projection was"
+        } else {
+            "projections were"
+        };
+        failed.push(format!(
+            "{cut_off} {projections} cut off at `[config].projection_max_sweeps` = {}",
+            config.projection_max_sweeps
+        ));
+    }
+    failed
+}
+
 impl Report {
     fn new(problem: &read::Problem, config: &read::Config, solved: Solved) -> Self {
-        let converged = matches!(
-            solved.record.report.status(),
-            loeres::SolveStatus::Converged
-        );
         let success = solve::reports_success(&solved.record, config.projection_tolerance);
         let iterations_executed = solved.record.report.iterations_executed();
         let status = if success {
             Status {
                 code: solve::EXIT_SOLVED,
-                label: StatusLabel::Solved,
-                causes: Vec::new(),
+                label: StatusLabel::Converged,
+                failed_checks: Vec::new(),
             }
         } else {
-            // A1.2 requires both numbers to be printed, but status `1` can
-            // be reached three distinct ways and each names a different
-            // pair of keys -- attributing it to a cause that did not
-            // happen leaves a stranger raising the wrong one (architect
-            // review 152 §3, N1).
-            let mut causes = Vec::new();
-            if !converged {
-                causes.push(format!(
-                    "the outer loop did not stabilize within `[config].max_iterations` = {} \
-                     and `[config].tolerance` = {} ({iterations_executed} iteration(s) \
-                     executed)",
-                    config.max_iterations,
-                    render_f64_by_magnitude(config.tolerance),
-                ));
-            }
-            if solved.record.projection_cap_hits > 0 {
-                causes.push(format!(
-                    "`[config].projection_max_sweeps` = {} was reached on {} projection \
-                     step(s)",
-                    config.projection_max_sweeps, solved.record.projection_cap_hits
-                ));
-            }
-            if solved.record.max_constraint_violation > config.projection_tolerance {
-                causes.push(format!(
-                    "the terminal violation {} exceeds `[config].projection_tolerance` = {}",
-                    render_f64_by_magnitude(solved.record.max_constraint_violation),
-                    render_f64_by_magnitude(config.projection_tolerance)
-                ));
-            }
-            let label = if converged {
-                StatusLabel::ConvergedButRefused
+            // The kernel stops early only once the point has stopped moving.
+            let label = if solved.record.report.termination() == TerminationReason::IterationCap {
+                StatusLabel::NotConverged {
+                    max_iterations: config.max_iterations,
+                }
             } else {
-                StatusLabel::NotConverged
+                StatusLabel::NotAccepted {
+                    iterations: iterations_executed,
+                }
             };
             Status {
                 code: solve::EXIT_NOT_CONVERGED,
                 label,
-                causes,
+                failed_checks: failed_checks(&solved.record, config),
             }
         };
         Report {
@@ -332,25 +359,13 @@ fn print_solved<W: Write>(
     }
     writeln!(out, "x = {}", render(&report.x))?;
     writeln!(out, "iterations_executed = {}", report.iterations_executed)?;
-    match report.status.label {
-        StatusLabel::Solved => {
-            writeln!(
-                out,
-                "status = {} ({})",
-                report.status.code,
-                report.status.label.as_str()
-            )?;
-        }
-        StatusLabel::ConvergedButRefused | StatusLabel::NotConverged => {
-            writeln!(
-                out,
-                "status = {} ({}): {}",
-                report.status.code,
-                report.status.label.as_str(),
-                report.status.causes.join("; ")
-            )?;
-        }
-    }
+    writeln!(
+        out,
+        "status = {} ({}): {}",
+        report.status.code,
+        report.status.label.as_str(),
+        report.status.explanation()
+    )?;
     Ok(report.status.code)
 }
 

@@ -86,7 +86,7 @@ constraint_rhs = [10.0]
     commonest cause
   - `quadratic` (or `quadratic_diag`) is not positive semidefinite, and this
     project solves only problems where it is — outside that class a solve can
-    stop at a point that is not a minimum and report it as solved;
+    stop at a point that is not a minimum and report it as converged;
     a single sign error is the commonest cause
 
   The first of the two also names the first `(row, col)` whose two entries
@@ -166,7 +166,7 @@ initial = [0.000000, 0.000000] (from the default: clamp(0, lower, upper))
 max_constraint_violation = 0
 x = [0.500000, 0.000000]
 iterations_executed = 17
-status = 0 (solved)
+status = 0 (converged): the point stopped moving; this does not prove it is the minimum
 ```
 
 `max_constraint_violation` is printed on every run, success included: it is
@@ -243,22 +243,33 @@ naming what is wrong: this objective has no curvature (`quadratic` or
 `step_scale` in `[config]`.
 
 **A default is legitimate only because of this rule:** status `0` requires
-`projection_cap_hits == 0` and `max_constraint_violation <=
-projection_tolerance`. An inadequate `projection_max_sweeps` becomes a
-refusal (status `1`) rather than a wrong answer. On status `1`, the door
-also prints `projection_cap_hits`, which tells apart a projection that
-needed more sweeps from an outer loop that needed more iterations.
+that no projection was cut off and that `max_constraint_violation` is within
+`projection_tolerance`. An inadequate `projection_max_sweeps` becomes a
+refusal (status `1`) rather than a wrong answer. The status line then says
+how many projections were cut off, which tells apart a projection that needed
+more sweeps from an outer loop that needed more iterations.
 
 ## 5. Exit statuses
 
 | status | meaning | decided by |
 |---|---|---|
-| `0` | solved, and the convergence claim holds | the solve |
-| `1` | not converged — a first-class answer, not a failure of the tool | the solve |
+| `0` | converged: the point stopped moving and every check passed | the solve |
+| `1` | not converged, or not accepted — a first-class answer, not a failure of the tool | the solve |
 | `2` | usage — the command line itself was wrong, or `FILE` names no file | the argument parser, or this binary for a missing `FILE` |
 | `3` | out of scope | the error's classification |
 | `4` | unrepresentable precision | the error's classification |
 | `5` | operational | the error's classification |
+
+Status `0` is what was checked, and no more: the last step moved no
+variable by more than `tolerance`, every constraint holds within
+`projection_tolerance`, and no projection was cut off by
+`projection_max_sweeps`. It does not prove that the point is the minimum. On a
+badly scaled problem the point can stop moving far from it.
+
+Status `1` has two labels. `not converged` means the point was still moving
+after `max_iterations` iterations. `not accepted` means the point stopped and
+a check failed, so raising `max_iterations` changes nothing. Either line then
+lists each failed check.
 
 A script that treats every nonzero status as failure will call a
 legitimate "no answer exists here" an error. Check for `1` specifically if

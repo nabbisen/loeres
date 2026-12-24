@@ -50,7 +50,7 @@ pub const ASYMMETRIC_QUADRATIC_DETAIL: &str = "`quadratic` is not symmetric, and
 /// indefinite).
 pub const NOT_POSITIVE_SEMIDEFINITE_DETAIL: &str = "`quadratic` (or `quadratic_diag`) is not \
     positive semidefinite, and this project solves only problems where it is — outside that \
-    class a solve can stop at a point that is not a minimum and report it as solved; a single \
+    class a solve can stop at a point that is not a minimum and report it as converged; a single \
     sign error is the commonest cause";
 
 /// RFC 072 §2.1 row 1: the kernel's own crossed-bounds refusal

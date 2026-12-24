@@ -94,7 +94,7 @@ fn status_1_not_converged_under_a1_2_even_though_the_report_converged() {
         .find(|line| line.starts_with("status ="))
         .expect("the status line must be printed");
     assert!(
-        status_line.contains("status = 1 (converged, but refused)"),
+        status_line.contains("status = 1 (not accepted)"),
         "{stdout}"
     );
     assert!(
@@ -140,7 +140,7 @@ fn status_1_exhausted_iteration_budget_is_not_converged() {
         "{stdout}"
     );
     assert!(status_line.contains("max_iterations"), "{stdout}");
-    assert!(!status_line.contains("was reached on"), "{stdout}");
+    assert!(!status_line.contains("cut off"), "{stdout}");
 }
 
 /// `0.32.0` slice 6 / RFC 073 §6.4's second test: field 11 packs a code, a
@@ -205,12 +205,11 @@ fn status_1_reaches_two_causes_each_asserted_individually() {
     assert_eq!(causes.len(), 2, "{causes:?}");
     assert_eq!(
         causes[0],
-        "the outer loop did not stabilize within `[config].max_iterations` = 5 and \
-         `[config].tolerance` = 1e-9 (5 iteration(s) executed)"
+        "the point was still moving after `[config].max_iterations` = 5 iterations"
     );
     assert_eq!(
         causes[1],
-        "`[config].projection_max_sweeps` = 305 was reached on 1 projection step(s)"
+        "1 projection was cut off at `[config].projection_max_sweeps` = 305"
     );
 }
 
@@ -1300,16 +1299,10 @@ fn c1_report_renders_an_in_band_value_plainly_not_in_scientific_notation() {
         !stdout.contains("max_constraint_violation = 2e0"),
         "{stdout}"
     );
-    // Site 2 and site 3: the not-converged cause string.
-    assert!(
-        stdout.contains("`[config].tolerance` = 0.001 ("),
-        "{stdout}"
-    );
-    assert!(
-        stdout.contains("the terminal violation 2 exceeds"),
-        "{stdout}"
-    );
-    assert!(!stdout.contains("the terminal violation 2e0"), "{stdout}");
+    // Sites 2 and 3: the failed-check sentence's violation. (`tolerance` is
+    // not named under `not accepted`, RFC 079 §3.3.)
+    assert!(stdout.contains("is violated by 2, more than"), "{stdout}");
+    assert!(!stdout.contains("is violated by 2e0"), "{stdout}");
     // Site 4.
     assert!(
         stdout.contains("`[config].projection_tolerance` = 0.001"),
@@ -1542,5 +1535,101 @@ fn rfc_079_an_overflow_during_the_solve_is_not_a_bare_code() {
     assert!(
         stderr.contains("a value computed during the solve is not"),
         "{stderr}"
+    );
+}
+
+/// The status line of a run of `contents`, and the exit status.
+fn status_line(name: &str, contents: &str) -> (Option<i32>, String) {
+    let path = write_problem(name, contents);
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let line = stdout
+        .lines()
+        .find(|line| line.starts_with("status ="))
+        .unwrap_or_default();
+    (out.status.code(), line.to_owned())
+}
+
+/// RFC 079 §3.1 (U7): the point stops moving 100 away from the minimum
+/// `(0, 100)`. The line says what was checked and no more.
+#[test]
+fn rfc_079_status_0_says_converged_and_that_it_is_no_proof_of_a_minimum() {
+    let printed = status_line(
+        "rfc079-u7",
+        r#"
+        [problem]
+        lower = [-1000.0, -1000.0]
+        upper = [1000.0, 1000.0]
+        quadratic_diag = [1.0, 1e-12]
+        center = [0.0, 100.0]
+    "#,
+    );
+    assert_eq!(
+        printed,
+        (
+            Some(0),
+            "status = 0 (converged): the point stopped moving; this does not prove it is the \
+             minimum"
+                .to_owned()
+        )
+    );
+}
+
+/// RFC 079 §3.3 (U2): an infeasible problem stops after one iteration, so
+/// `max_iterations` is not what to raise and is not mentioned.
+#[test]
+fn rfc_079_a_point_that_stopped_and_failed_a_check_is_not_accepted() {
+    let (code, line) = status_line(
+        "rfc079-infeasible",
+        r#"
+        [problem]
+        lower = [0.0]
+        upper = [1.0]
+        quadratic_diag = [1.0]
+        center = [0.5]
+        constraint_matrix = [1.0]
+        constraint_rhs = [-1.0]
+    "#,
+    );
+    assert_eq!(code, Some(1));
+    assert!(
+        line.starts_with("status = 1 (not accepted): the point stopped moving after "),
+        "{line}"
+    );
+    assert!(line.contains("is violated by 1, more than"), "{line}");
+    assert!(line.contains("`[config].projection_tolerance`"), "{line}");
+    assert!(line.contains("if the constraints admit no point"), "{line}");
+    assert!(!line.contains("max_iterations"), "{line}");
+}
+
+/// RFC 079 §3.1: status `0` also requires that no projection was cut off. Here
+/// the first one is and the later ones are not.
+#[test]
+fn rfc_079_a_cut_off_projection_is_not_accepted() {
+    let (code, line) = status_line(
+        "rfc079-cut-off",
+        r#"
+        [problem]
+        lower = [-1000.0, -1000.0]
+        upper = [1000.0, 1000.0]
+        quadratic_diag = [1.0, 1.0]
+        center = [0.0, 0.0]
+        initial = [100.0, 100.0]
+        constraint_matrix = [1.0, 1.0]
+        constraint_rhs = [10.0]
+        [config]
+        projection_max_sweeps = 1
+        step_scale = 0.5
+    "#,
+    );
+    assert_eq!(code, Some(1));
+    assert!(
+        line.starts_with("status = 1 (not accepted): the point stopped moving after "),
+        "{line}"
+    );
+    assert!(
+        line.ends_with("but 1 projection was cut off at `[config].projection_max_sweeps` = 1"),
+        "{line}"
     );
 }

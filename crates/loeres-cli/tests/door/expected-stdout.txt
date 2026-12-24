@@ -7,4 +7,4 @@ initial = [0.000000, 0.000000] (from the default: clamp(0, lower, upper))
 max_constraint_violation = 0
 x = [0.500000, 0.000000]
 iterations_executed = 17
-status = 0 (solved)
+status = 0 (converged): the point stopped moving; this does not prove it is the minimum
