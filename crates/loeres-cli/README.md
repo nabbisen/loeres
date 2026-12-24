@@ -27,6 +27,38 @@ type the project's name, not `-cli`.
 loeres path/to/problem.toml
 ```
 
+## What is solved
+
+minimize `½ xᵀQx + cᵀx` subject to `lower ≤ x ≤ upper` and, if given,
+`constraint_matrix · x ≤ constraint_rhs`. With `quadratic_diag` and `center`,
+minimize `½ Σ quadratic_diag[i] · (x[i] − center[i])²`. `Q` must be symmetric
+positive semidefinite, and every bound finite.
+
+## A problem file
+
+This one solves, and names every key:
+
+```toml
+[problem]
+lower = [0.0, 0.0]                # one entry per variable: n is this length
+upper = [1.0, 1.0]
+quadratic = [3.0, 1.0, 1.0, 2.0]  # Q, n x n entries, row by row
+linear = [-1.5, 0.0]              # c
+# quadratic_diag = [3.0, 2.0]     # instead of quadratic and linear,
+# center = [0.5, 0.0]             # these two together
+constraint_matrix = [1.0, 1.0]    # optional, m x n entries, row by row
+constraint_rhs = [10.0]           # its m entries
+# initial = [0.0, 0.0]            # optional: where to start
+
+[config]                          # optional, and so is each key
+max_iterations = 5000
+tolerance = 1e-10
+# step_scale = 0.25               # computed from the problem if absent
+projection_max_sweeps = 100000
+projection_tolerance = 1e-10
+```
+
+`loeres --help` prints the same statement and file, and the exit statuses.
 The file is two TOML tables, `[problem]` and an optional `[config]`, and
 nothing else at the top level. The full grammar, the `[config]` defaults
 and the six exit statuses are documented in the book's

@@ -42,6 +42,14 @@ fn every_claim_this_project_authors_appears_in_help() {
         help.contains(FILE_HELP),
         "the file argument's help text is missing from --help"
     );
+    assert!(
+        help.contains(PROBLEM_STATEMENT),
+        "what is solved is missing from --help"
+    );
+    assert!(
+        help.contains(EXAMPLE_PROBLEM),
+        "the example problem is missing from --help"
+    );
 }
 
 #[test]

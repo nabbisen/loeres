@@ -18,8 +18,9 @@ use loeres_cli::contract::{
     EXIT_SOLVED, MAX_PROBLEM_FILE_BYTES, MAX_VARIABLES, NON_FINITE_ENTRY_DETAIL,
     NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL, NON_POSITIVE_STEP_SCALE_DETAIL,
     NON_POSITIVE_TOLERANCE_DETAIL, NOT_POSITIVE_SEMIDEFINITE_DETAIL, NUMERICAL_DOMAIN_DETAIL,
-    SUGAR_DERIVATION_OVERFLOW_DETAIL, UNEXPLAINED_ERROR_DETAIL, ZERO_CONSTRAINT_ROW_DETAIL,
-    ZERO_MAX_ITERATIONS_DETAIL, ZERO_PROJECTION_MAX_SWEEPS_DETAIL, ZERO_VARIABLES_DETAIL,
+    PROBLEM_STATEMENT, SUGAR_DERIVATION_OVERFLOW_DETAIL, UNEXPLAINED_ERROR_DETAIL,
+    ZERO_CONSTRAINT_ROW_DETAIL, ZERO_MAX_ITERATIONS_DETAIL, ZERO_PROJECTION_MAX_SWEEPS_DETAIL,
+    ZERO_VARIABLES_DETAIL,
 };
 
 use super::check_rfcs::{
@@ -2071,6 +2072,7 @@ fn check_door_contract(errors: &mut Vec<String>) {
     errors.extend(door_config_defaults_findings(&chapter));
     errors.extend(door_exit_status_findings(&chapter));
     errors.extend(door_fixture_findings(&chapter));
+    errors.extend(door_problem_statement_findings(&chapter));
     errors.extend(door_section_7_trait_findings(&chapter));
     errors.extend(door_machine_readable_promise_findings(&chapter));
     let precondition_refusal_findings = door_precondition_refusal_findings(&chapter);
@@ -2423,6 +2425,18 @@ fn door_install_findings(
         ));
     }
     findings
+}
+
+/// RFC 079 §3.7: the chapter states what is solved in the words `--help`
+/// uses. Whitespace is normalized, since prose wraps where it pleases.
+fn door_problem_statement_findings(chapter: &str) -> Vec<String> {
+    if normalize_whitespace(chapter).contains(&normalize_whitespace(PROBLEM_STATEMENT)) {
+        return Vec::new();
+    }
+    vec![format!(
+        "DOOR PROBLEM STATEMENT: {DOOR_CHAPTER_PATH} does not state what is solved in the words \
+         `--help` uses: \"{PROBLEM_STATEMENT}\""
+    )]
 }
 
 /// RFC 064 A1.3: the door's `[config]` defaults are its own claim, sourced
@@ -5425,14 +5439,15 @@ mod tests {
         current_before_historical, cut_trigger_finding, cut_trigger_span_is_a_real_condition,
         deferral_register_rows, deferral_rows_confirmed_for_cycle, door_config_defaults_findings,
         door_config_ranges_findings, door_machine_readable_promise_findings,
-        door_precondition_refusal_findings, governing_scoping_field, governing_scoping_findings,
-        governing_scoping_phase_numerals, implemented_scope_at, import_model_findings,
-        index_status_matches, is_cut_trigger_marker_span, is_under_rfcs_done, line_citations_in,
-        list_files_recursive, major_minor, newest_published_version, newest_released_version,
-        normalize_whitespace, numbered_rfc_file, paragraph_states_newest_published,
-        parse_changelog_release_status, parse_d_id, parse_design_freeze, parse_destination_phases,
-        parse_ordinary_apex_currency, phase_numeral_sequence_findings, phase_reference_findings,
-        phase_rfc_findings, phase_state_findings, read_required, readme_index_sections,
+        door_precondition_refusal_findings, door_problem_statement_findings,
+        governing_scoping_field, governing_scoping_findings, governing_scoping_phase_numerals,
+        implemented_scope_at, import_model_findings, index_status_matches,
+        is_cut_trigger_marker_span, is_under_rfcs_done, line_citations_in, list_files_recursive,
+        major_minor, newest_published_version, newest_released_version, normalize_whitespace,
+        numbered_rfc_file, paragraph_states_newest_published, parse_changelog_release_status,
+        parse_d_id, parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
+        phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
+        phase_state_findings, read_required, readme_index_sections,
         readme_index_table_findings_under, readme_requirement_findings, release_table_findings,
         render_scope, reproducibility_workflow_pin_findings, retired_conditional_prose_in,
         rfc_amendment_ordinals, rfc_files_by_number, roadmap_points_forward_findings,
@@ -8366,6 +8381,20 @@ mod tests {
             .expect("xtask's manifest dir has a parent")
             .to_path_buf();
         fs::read_to_string(root.join(DOOR_CHAPTER_PATH)).expect("docs/src/cli.md")
+    }
+
+    /// RFC 079 §3.7: the statement is in the chapter, and losing it is found.
+    #[test]
+    fn door_problem_statement_findings_fires_when_the_statement_drifts() {
+        let chapter = real_door_chapter_source();
+        assert_eq!(
+            door_problem_statement_findings(&chapter),
+            Vec::<String>::new()
+        );
+        let stated = "positive semidefinite, and every bound finite.";
+        assert_eq!(chapter.matches(stated).count(), 1);
+        let findings = door_problem_statement_findings(&chapter.replacen(stated, "convex.", 1));
+        assert_eq!(findings.len(), 1, "{findings:?}");
     }
 
     /// RFC 079 §3.4: the chapter states both limits, and a figure that drifts

@@ -4,11 +4,13 @@
 //! `xtask`'s `doc-currency` gate asserts the book against these, rather than
 //! against a resemblance of them -- the reason this module is public while
 //! `cli`, `read` and `solve` are not (0.29.0 item A). Exactly these
-//! thirty-three; nothing is re-exported here for convenience.
+//! thirty-five; nothing is re-exported here for convenience.
 
+pub use crate::cli::PROBLEM_STATEMENT;
 pub use crate::read::{
-    DEFAULT_MAX_ITERATIONS, DEFAULT_PROJECTION_MAX_SWEEPS, DEFAULT_PROJECTION_TOLERANCE,
-    DEFAULT_TOLERANCE, MAX_PROBLEM_FILE_BYTES, MAX_VARIABLES, PROBLEM_KEYS,
+    CONFIG_KEYS, DEFAULT_MAX_ITERATIONS, DEFAULT_PROJECTION_MAX_SWEEPS,
+    DEFAULT_PROJECTION_TOLERANCE, DEFAULT_TOLERANCE, MAX_PROBLEM_FILE_BYTES, MAX_VARIABLES,
+    PROBLEM_KEYS,
 };
 pub use crate::solve::{
     ALL_ZERO_OBJECTIVE_DETAIL, ASYMMETRIC_QUADRATIC_DETAIL, CROSSED_BOUNDS_DETAIL,

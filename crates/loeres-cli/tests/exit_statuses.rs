@@ -1894,3 +1894,80 @@ fn rfc_079_messages_name_no_rust_identifier() {
         );
     }
 }
+
+/// The problem file `--help` prints, between its own two headings.
+fn example_in_help() -> String {
+    let out = output(&["--help"]);
+    assert_eq!(out.status.code(), Some(0));
+    let help = String::from_utf8_lossy(&out.stdout).into_owned();
+    let (_, rest) = help
+        .split_once("A problem file that solves, with every key:\n\n")
+        .unwrap_or_else(|| panic!("--help prints no example:\n{help}"));
+    let (example, _) = rest
+        .split_once("\n\nExit status:\n")
+        .unwrap_or_else(|| panic!("--help prints no exit statuses:\n{help}"));
+    example.to_owned()
+}
+
+fn words(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// RFC 079 §3.7 (U4, U9): `--help` is enough to write a file. Its example
+/// solves, names every key, and its commented lines are real TOML.
+#[test]
+fn rfc_079_the_example_in_help_solves_and_names_every_key() {
+    let example = example_in_help();
+    for key in loeres_cli::contract::PROBLEM_KEYS
+        .iter()
+        .chain(loeres_cli::contract::CONFIG_KEYS)
+    {
+        let line = format!("{key} = ");
+        let named = example
+            .lines()
+            .filter(|l| l.strip_prefix("# ").unwrap_or(l).starts_with(&line))
+            .count();
+        assert_eq!(named, 1, "{key}:\n{example}");
+    }
+
+    // The sugar form and the two keys left out: the same file, uncommented.
+    let other: String = example
+        .lines()
+        .filter(|l| !l.starts_with("quadratic = ") && !l.starts_with("linear = "))
+        .map(|l| format!("{}\n", l.strip_prefix("# ").unwrap_or(l)))
+        .collect();
+    for (name, contents) in [("rfc079-help", &example), ("rfc079-help-sugar", &other)] {
+        let path = write_problem(name, contents);
+        let out = output(&[path.to_str().unwrap()]);
+        std::fs::remove_file(&path).ok();
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{contents}\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}
+
+/// RFC 079 §3.7: the README carries the same statement and file, `--help`
+/// states what is solved, and `-h` stays short.
+#[test]
+fn rfc_079_help_and_readme_carry_one_statement_and_one_file() {
+    let statement = "minimize `½ xᵀQx + cᵀx` subject to `lower ≤ x ≤ upper` and, if given, \
+                     `constraint_matrix · x ≤ constraint_rhs`. With `quadratic_diag` and \
+                     `center`, minimize `½ Σ quadratic_diag[i] · (x[i] − center[i])²`. `Q` must \
+                     be symmetric positive semidefinite, and every bound finite.";
+    let long = String::from_utf8_lossy(&output(&["--help"]).stdout).into_owned();
+    let readme = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md"));
+    for (name, text) in [("--help", long.as_str()), ("README.md", readme)] {
+        assert!(words(text).contains(&words(statement)), "{name}:\n{text}");
+    }
+    assert!(
+        readme.contains(&format!("```toml\n{}\n```", example_in_help())),
+        "the README's file is not the one --help prints"
+    );
+
+    let short = String::from_utf8_lossy(&output(&["-h"]).stdout).into_owned();
+    assert!(!short.contains("[problem]\n"), "{short}");
+    assert!(short.lines().count() < 15, "{short}");
+}
