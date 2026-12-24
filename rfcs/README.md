@@ -19,11 +19,7 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-Drafted and awaiting the owner's acceptance. Implementation is not authorized.
-
-| RFC | Title | Status | Notes |
-|---:|---|---|---|
-| [079](proposed/079-the-command-line-says-what-happened.md) | The Command Line Says What Happened | Proposed | `0.33.0` slice S4. What is printed is true of this run, in the words of the file the user wrote: `converged` in place of `solved`, numbers in full, a status line that names what stopped the run, stated size limits, and a `--help` that is enough to write a file. |
+None currently.
 
 ## Accepted RFCs
 
@@ -40,6 +36,7 @@ behavior is not yet claimed.
 | [076](accepted/076-the-failures-this-project-already-knows-about.md) | The Failures This Project Already Knows About | Accepted (design frozen 2026-12-23). Amendments 1 and 2 were made while Accepted, under RFC 000's in-place-amendment rule. | `cargo xtask check` passes while the adversarial conformance suite exits 1 on five fixtures. The failures are real, reproducible, mathematically expected and disclosed to users; what no live document or gate holds is the **figure**. The guide says these fixtures fail without a count, the corpus README makes it *"a finding for the architect"* with no mechanism behind it, and RFC 031 deferred enforcement with no condition, trigger or register row. A regression from five to nine would contradict nothing. **Amendment 1** reverses §9 after the owner's philosophy test: the claimed cost of running the suite in `cargo xtask check` assumed a bare `PASS`, but this project already states qualifications in the gate line, and the original recommendation left a maintainer with no adversarial signal at all — the larger P5 cost. Measured price: 12 seconds a run. **Amendment 2** reconciles §4 with Amendment 1 after review 205 found they disagreed about scope: the suite's own command keeps its raw `FAIL` verdict, which the corpus README forbids softening, and gains identification of which failing pairs are pinned — the pin's verdict effect staying scoped to `cargo xtask check`. |
 | [077](accepted/077-a-saturated-value-is-not-an-answer.md) | A Saturated Value Is Not An Answer | Accepted (design frozen 2026-12-24). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule. | `0.33.0` slice S2. A fixed-point value is clamped only where clamping is the mathematics; anywhere else a result that does not fit is an error. **Amendment 1** (review 213): a satisfied row whose multiplier quotient does not fit takes a zero multiplier instead of refusing. |
 | [078](accepted/078-a-claim-is-made-only-about-what-was-checked.md) | A Claim Is Made Only About What Was Checked | Accepted (design frozen 2026-12-24). Amendments 1 and 2 were made while Accepted, under RFC 000's in-place-amendment rule. | `0.33.0` slice S3. `Ok`, `Converged`, `Checked` and a documented mode mean that the thing was done. **Amendment 1** follows the owner-requested philosophy test: coverage accessors return `Option`, a cache hit is recorded as `Cached`, every kernel leaves `x` alike after an error, and constant iteration skips no row. |
+| [079](accepted/079-the-command-line-says-what-happened.md) | The Command Line Says What Happened | Accepted (design frozen 2026-12-24). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule. | `0.33.0` slice S4. What is printed is true of this run, in the words of the file the user wrote. **Amendment 1** follows the owner-requested philosophy test, run against the binary: a lower file limit, the status lines, the formula in `--help`, and a bare `overflow` on `main`. |
 
 ## Done RFCs
 
