@@ -1,7 +1,7 @@
 # RFC 079: The Command Line Says What Happened
 
-**Status.** Accepted (design frozen 2026-12-24). Amendment 1 was made while Accepted, under RFC 000's
-in-place-amendment rule.
+**Status.** Accepted (design frozen 2026-12-24). Amendments 1 and 2 were made while Accepted, under
+RFC 000's in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-24 (*"Yes. Accepted. Verify
 carefully it matches my fundamental philosophy."*). That verification, run against the built binary,
@@ -34,6 +34,13 @@ The body below is the amended design. **Changes to what was accepted:**
 5. **§3.7: nothing told a user what is minimized** (U9).
 6. **§3.9: Rust names in messages** (U10).
 7. **§6: the third exit criterion was false.** A file with two faults can change exit status.
+
+## 0.2 Amendment 2 — the reading figure was too low (2026-12-24)
+
+Amendment 1 said reading takes up to about 105 times the file's size. Only files of numbers had been
+measured. Long dotted keys take about 360 times: **2.9 GiB for an 8 MiB file** (review 219). §3.4 is
+corrected. The design is unchanged: the limit bounds memory, at a higher figure. No problem file
+someone would write is near it.
 
 ## 1. Summary
 
@@ -115,8 +122,8 @@ library's.
 A dense `quadratic` reaches the file limit first: at about 800 variables with numbers of 12 bytes,
 and 2000 with one-digit ones. Larger dense problems are the library's.
 
-Measured, release build. Reading takes up to about 105 times the file's size, so under 850 MiB at
-the limit. An unconstrained problem takes 259 MiB and 16 s at `n = 4096`. **These bound memory, not
+Measured, release build. Reading a file of numbers takes about 105 times its size, so under 850 MiB
+at the limit; the worst shape tried, long dotted keys, takes 2.9 GiB. An unconstrained problem takes 259 MiB and 16 s at `n = 4096`. **These bound memory, not
 time**, which also depends on `max_iterations` and `projection_max_sweeps`.
 
 ### 3.5 A shape error says where the number comes from (U5s)

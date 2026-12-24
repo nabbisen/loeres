@@ -23,6 +23,9 @@ as a stranger would read it.
 
 All are corrected in Amendment 1.
 
+**Later, review 219:** the reading figure was again measured on one shape only. Long dotted keys
+take 2.9 GiB at the 8 MiB limit, not under 850 MiB (RFC Amendment 2).
+
 ## Held up
 
 - Deeply nested arrays and tables are refused as invalid TOML, not crashed on.

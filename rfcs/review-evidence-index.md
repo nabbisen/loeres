@@ -293,13 +293,14 @@ separate, reviewed pass.
 | `209` | 2026-12-23 | review 204 n4 rfc index path architect review | `92b2518b7c979031bc9e1fdd5ef93370c2fc0357fc1914d3b5e9ba82d99c9388` | `architect` |  |
 | `210` | 2026-12-23 | cycle directory naming s1 architect review | `7ce29401b60db5b20a0f01244cd2efe38bc19dcefa39e5cda73faccf7db27104` | `architect` |  |
 | `211` | 2026-12-23 | register closure checks s1 architect review | `d79da3b99378b6d819a3571818987e6effe110225ab0b32109fa187c0d79a0a0` | `architect` | ✓ |
-| `212` | 2026-12-23 | 0.33.0 s0 s1 architect review | `ccdd327441494de77f2357fb08f731b697ebea2f374c68b50df5822bf2c33c49` | `architect` |  |
+| `212` | 2026-12-23 | 0.33.0 s0 s1 architect review | `ccdd327441494de77f2357fb08f731b697ebea2f374c68b50df5822bf2c33c49` | `architect` | ✓ |
 | `213` | 2026-12-24 | 0.33.0 s2 architect review | `3fc62e2c6a4839fdf2718144710dd69b04a76529801d5c48a5b90625e8170472` | `architect` | ✓ |
 | `214` | 2026-12-24 | 0.33.0 s2 round 2 architect review | `6cee32eac2100712090a6d71cf3f17c248c869db722fb834db8415e886c709fa` | `architect` | ✓ |
 | `215` | 2026-12-24 | 0.33.0 s2 go withdrawn architect review | `3d8f2d467d5292049b6cbf28a334cfc202ba3a365e21ec15905d01f781c775c3` | `architect` | ✓ |
 | `216` | 2026-12-24 | 0.33.0 s2 round 3 architect review | `57dcdde1bda512f59f6354fda7c1f23e0e9ce7b437e0d67122e254b4ed0284f4` | `architect` | ✓ |
 | `217` | 2026-12-24 | 0.33.0 s2 round 4 architect review | `dd392f7c5235826c2c78d8678e951649e173d7178f3ea858cf7b86c00012324f` | `architect` | ✓ |
 | `218` | 2026-12-24 | 0.33.0 s3 architect review | `5478640270b62d661768d2acf0c5083dbeca624f199be5744246fa4eb78f7a10` | `architect` | ✓ |
+| `219` | 2026-12-24 | 0.33.0 s4 architect review | `0652486aa933af3e9eb5ee0e7c0baef3974e2234e116997e553c1e1cdf64fea6` | `architect` | ✓ |
 | `—` | — | loeres rfc009 architect design review v1 | `d80d14533252eae46b7198abcaeceeb1e9dec1389cb0becc61118b03f027bedc` | `unrecorded` |  |
 | `—` | — | loeres rfc009 impl decision and patch review v1 | `80908d7680c8d5ce14be6553b7c25e0e7ab51f96c5817a54591ef908073f16ca` | `unrecorded` |  |
 | `—` | — | loeres rfc010 xtask verification governance review v0.1 | `d017955a2f268118a1d2457c89178d1400f6061ba15d06f52c95f2ac081cdc20` | `unrecorded` |  |
