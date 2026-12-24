@@ -32,9 +32,12 @@
 //!   bounds, and the row norms a projection needs — belongs to the solving kernel,
 //!   where RFC 012's trust policy decides what may be skipped. [`QuadraticProgram::shape`]
 //!   checks structure only.
-//! - **LP (`Q = 0`) solves soundly, without a convergence guarantee.** A
-//!   `Converged` result is optimal regardless of curvature (RFC 039: measured
-//!   on 298-300 of 300 random instances, zero sub-optimal). Convergence can
+//! - **LP (`Q = 0`) is expressible, without a convergence guarantee.**
+//!   `Converged` does not mean optimal: it says the last step moved no
+//!   coordinate by more than `tolerance`, which a small `step_scale · |c|`
+//!   meets far from the optimum (see [`crate::SolveStatus::Converged`]). At a
+//!   tolerance of `1e-10`, no converged result of a random sample was
+//!   sub-optimal (RFC 039: 298-300 of 300 instances converged). Convergence can
 //!   fail at the projection's sweep cap, or — since a linear objective sets no
 //!   stability upper bound on the step — at the outer iteration cap when a wide
 //!   box is paired with a small step scale, with **zero** projection cap hits in

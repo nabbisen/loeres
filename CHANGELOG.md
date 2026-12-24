@@ -133,7 +133,12 @@ oracle you write; or full accuracy for constraint rows much smaller than one.
 ### What `tolerance` means
 
 `tolerance` is now documented, on every field and in both user guides, as a bound on the last
-step's movement and not on the distance to the minimizer or the objective gap. No behaviour changes.
+step's movement and not on the distance to the minimizer or the objective gap. No behaviour
+changes.
+
+**A claim is withdrawn:** that a `Converged` linear program (`Q = 0`) is optimal. It holds only of
+a step that moves nothing. With a positive `tolerance` a solve can be `Converged` far from the
+optimum.
 
 ### Checks on this repository
 

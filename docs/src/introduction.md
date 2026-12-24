@@ -37,8 +37,8 @@ The core design principle is:
 matrix access contracts, solver outcome/status and validation categories,
 dimensions, and allocation-free error/diagnostic topology. Its `problem`
 namespace defines a storage-agnostic quadratic-program contract; LP is
-expressible as `Q = 0` and solves soundly, without a convergence guarantee
-(see below), and no SOCP contract exists.
+expressible as `Q = 0`, without a convergence guarantee (see below), and no SOCP
+contract exists.
 Implemented PFO problem contracts belong to the device and cluster
 execution crates. `loeres` is `#![no_std]` and does not depend on `alloc`.
 Backends provide storage; execution crates provide solve paths. A cloud service
@@ -52,9 +52,10 @@ set under `rfcs/`.
 
 Current solver breadth is one projected-first-order family on device and
 cluster, over a box and, in the `0.21.1` release (RFC 027), over a box with
-linear inequalities `Ax <= b`. LP (`Q = 0`) solves soundly — a converged result
-is optimal regardless of curvature — but without a convergence guarantee: the
-projection's sweep cap can bind, or, for a wide box and a small step scale, the
+linear inequalities `Ax <= b`. LP (`Q = 0`) is expressible, without a
+convergence guarantee. A converged result need not be optimal: it says the last
+step moved no coordinate by more than `tolerance`, which a small step meets far
+from the optimum. The projection's sweep cap can bind, or, for a wide box and a small step scale, the
 outer iteration cap can, with zero projection cap hits in that case; the remedy
 is to scale the step to the problem's extent (RFC 039). Infeasibility is not
 detected as a status (the solve record carries only a heuristic hint, wrong in

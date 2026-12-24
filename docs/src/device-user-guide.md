@@ -166,10 +166,13 @@ the cap. (The cluster batch path carries the hint too, under the same warning �
 
 **Limits of this kernel** (RFC 027 §11.6):
 
-- **LP is expressible (`Q = 0`) and solves soundly, without a convergence
-  guarantee** (RFC 039). A `Converged` result is optimal regardless of
-  curvature — `P(x − αc) = x` holds iff `x` is optimal for a convex feasible
-  set — measured on 298-300 of 300 random instances: zero sub-optimal, worst
+- **LP is expressible (`Q = 0`), without a convergence guarantee** (RFC 039).
+  A point that a step leaves exactly where it was is optimal, but `Converged`
+  says only that no coordinate moved by more than `tolerance`. With `Q = 0`,
+  `c = (-1e-6, -1e-6)`, a box of `±1000`, a start of `(0, 0)`, a step of `1` and
+  a tolerance of `1e-6`, a solve is `Converged` after one step at
+  `(1e-6, 1e-6)`; the optimum is `(1000, 1000)`. At a tolerance of `1e-10`, on
+  298-300 of 300 random instances: zero sub-optimal converged results, worst
   deviation `6.08e-10`. Convergence can fail two ways, distinguishable by
   `projection_cap_hits`: the projection's sweep cap can bind
   (`projection_max_sweeps`, nonzero `projection_cap_hits`), or — since a linear

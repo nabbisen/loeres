@@ -59,8 +59,9 @@ and the returned point may be only feasible-approximate.
 
 ### Limits of the constrained kernel (RFC 027 §11.6)
 
-- LP is expressible (`Q = 0`) and solves soundly — a converged result is optimal
-  regardless of curvature — but without a convergence guarantee: the
+- LP is expressible (`Q = 0`), without a convergence guarantee. A converged
+  result need not be optimal: it says the last step moved no coordinate by more
+  than `tolerance`, which a small step meets far from the optimum. The
   projection's sweep cap can bind, or, for a wide box and a small step scale,
   the outer iteration cap can, with **zero** projection cap hits in that case;
   scale the step to the problem's extent to clear it (RFC 039).

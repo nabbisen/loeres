@@ -60,11 +60,12 @@ defines a storage-agnostic quadratic-program contract. No SOCP contract exists,
 and no LP, SOCP, interior-point, or ADMM solver ships. The limits of the
 constrained (quadratic-program) kernels are:
 
-- **LP is expressible (`Q = 0`) and solves soundly, without a convergence
-  guarantee.** A `Converged` result is optimal regardless of curvature —
-  `P(x - αc) = x` holds iff `x` is optimal for a convex feasible set — measured
-  on 298-300 of 300 random instances: zero sub-optimal, worst deviation
-  `6.08e-10` (RFC 039). Convergence is not guaranteed, for two distinct reasons
+- **LP is expressible (`Q = 0`), without a convergence guarantee, and a
+  `Converged` result need not be optimal.** `Converged` says that the last step
+  moved no coordinate by more than `tolerance`, which a small step meets far
+  from the optimum. At a tolerance of `1e-10`, measured on 298-300 of 300 random
+  instances: zero sub-optimal, worst deviation `6.08e-10` (RFC 039).
+  Convergence is not guaranteed, for two distinct reasons
   distinguishable by `projection_cap_hits`: the projection's sweep cap can bind
   (`projection_max_sweeps`, nonzero `projection_cap_hits`), or — since a linear
   objective has no curvature to bound the step from above — a fixed step must

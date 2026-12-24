@@ -9,12 +9,11 @@ use loeres::{SolveStatus, SolverError};
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 
 /// The status, the iterations and the point, from `(0, 0)` with step `1`, for
-/// `Q = diag(1, curvature)`, `c = (0, -1e-6)`, a box of `±1000` and tolerance
-/// `1e-6`.
-fn solve(curvature: f64) -> Result<(SolveStatus, u32, [f64; 2]), SolverError> {
+/// `Q = diag(curvature)`, a box of `±1000` and tolerance `1e-6`.
+fn solve(curvature: [f64; 2], c: [f64; 2]) -> Result<(SolveStatus, u32, [f64; 2]), SolverError> {
     let problem = Qp2x1 {
-        q: FixedMatrix::from_row_major_array([1.0, 0.0, 0.0, curvature]),
-        c: FixedVector::from_array([0.0, -1e-6]),
+        q: FixedMatrix::from_row_major_array([curvature[0], 0.0, 0.0, curvature[1]]),
+        c: FixedVector::from_array(c),
         lo: FixedVector::from_array([-1000.0, -1000.0]),
         hi: FixedVector::from_array([1000.0, 1000.0]),
         a: FixedMatrix::from_row_major_array([1.0, 0.0]),
@@ -46,11 +45,17 @@ fn solve(curvature: f64) -> Result<(SolveStatus, u32, [f64; 2]), SolverError> {
 #[test]
 fn converged_is_no_bound_on_the_distance_to_the_minimizer() {
     // The minimizer is `(0, 100)`.
-    assert_eq!(solve(1e-8), Ok((SolveStatus::Converged, 1, [0.0, 1e-6])));
+    assert_eq!(
+        solve([1.0, 1e-8], [0.0, -1e-6]),
+        Ok((SolveStatus::Converged, 1, [0.0, 1e-6]))
+    );
 }
 
 #[test]
-fn a_converged_linear_objective_need_not_be_optimal() {
-    // `Q`'s second curvature is zero: the minimizer is `(0, 1000)`.
-    assert_eq!(solve(0.0), Ok((SolveStatus::Converged, 1, [0.0, 1e-6])));
+fn a_converged_linear_program_need_not_be_optimal() {
+    // `Q = 0`: the optimum is `(1000, 1000)`.
+    assert_eq!(
+        solve([0.0, 0.0], [-1e-6, -1e-6]),
+        Ok((SolveStatus::Converged, 1, [1e-6, 1e-6]))
+    );
 }

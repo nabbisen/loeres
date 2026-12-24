@@ -11,12 +11,12 @@ use loeres::{SolveStatus, VectorAccess};
 use loeres_backend_std::DenseMatrix;
 
 /// The status, the iterations and the point, from `(0, 0)` with step `1`, for
-/// `Q = diag(1, curvature)`, `c = (0, -1e-6)`, a box of `±1000` and tolerance
-/// `1e-6`.
-fn solve(curvature: f64) -> (SolveStatus, u32, [f64; 2]) {
+/// `Q = diag(curvature)`, a box of `±1000` and tolerance `1e-6`.
+fn solve(curvature: [f64; 2], c: [f64; 2]) -> (SolveStatus, u32, [f64; 2]) {
     let problem = Qp {
-        q: DenseMatrix::from_row_major_vec(2, 2, vec![1.0, 0.0, 0.0, curvature]).unwrap(),
-        c: dv(&[0.0, -1e-6]),
+        q: DenseMatrix::from_row_major_vec(2, 2, vec![curvature[0], 0.0, 0.0, curvature[1]])
+            .unwrap(),
+        c: dv(&c),
         lo: dv(&[-1000.0, -1000.0]),
         hi: dv(&[1000.0, 1000.0]),
         a: DenseMatrix::from_row_major_vec(1, 2, vec![1.0, 0.0]).unwrap(),
@@ -49,11 +49,17 @@ fn solve(curvature: f64) -> (SolveStatus, u32, [f64; 2]) {
 #[test]
 fn converged_is_no_bound_on_the_distance_to_the_minimizer() {
     // The minimizer is `(0, 100)`.
-    assert_eq!(solve(1e-8), (SolveStatus::Converged, 1, [0.0, 1e-6]));
+    assert_eq!(
+        solve([1.0, 1e-8], [0.0, -1e-6]),
+        (SolveStatus::Converged, 1, [0.0, 1e-6])
+    );
 }
 
 #[test]
-fn a_converged_linear_objective_need_not_be_optimal() {
-    // `Q`'s second curvature is zero: the minimizer is `(0, 1000)`.
-    assert_eq!(solve(0.0), (SolveStatus::Converged, 1, [0.0, 1e-6]));
+fn a_converged_linear_program_need_not_be_optimal() {
+    // `Q = 0`: the optimum is `(1000, 1000)`.
+    assert_eq!(
+        solve([0.0, 0.0], [-1e-6, -1e-6]),
+        (SolveStatus::Converged, 1, [1e-6, 1e-6])
+    );
 }

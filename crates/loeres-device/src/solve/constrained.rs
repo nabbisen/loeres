@@ -946,9 +946,11 @@ where
 ///
 /// # What this does not claim (RFC 027 §11.6)
 ///
-/// - LP is expressible (`Q = 0`) and solves soundly — a converged result is
-///   optimal regardless of curvature — but without a convergence guarantee:
-///   the projection's sweep cap can bind, or, for a wide box and a small step
+/// - LP is expressible (`Q = 0`), without a convergence guarantee. A converged
+///   result need not be optimal: it says the last step moved no coordinate by
+///   more than `tolerance`, which a small `step_scale · |c|` meets far from the
+///   optimum (RFC 039 measured none sub-optimal at a tolerance of `1e-10`).
+///   The projection's sweep cap can bind, or, for a wide box and a small step
 ///   scale, the outer iteration cap can, with **zero** `projection_cap_hits` in
 ///   that case; scale the step to the problem's extent to clear it (RFC 039).
 /// - Infeasibility is not detected as a status: it is reported as `NotConverged`

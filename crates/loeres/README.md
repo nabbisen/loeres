@@ -5,8 +5,8 @@ storage-agnostic vector/matrix access, solver outcome/status and validation
 vocabulary, dimensions, and allocation-free errors/diagnostics. Defines **no**
 storage, runtime, or OS assumptions. The `problem` namespace defines a
 storage-agnostic quadratic-program contract (RFC 027); LP is expressible as
-`Q = 0` and solved soundly, though without a convergence guarantee (see
-`loeres-cluster`/`loeres-device` for the two capping mechanisms), and no SOCP
+`Q = 0`, without a convergence guarantee; a `Converged` result need not be
+optimal (see `loeres-cluster`/`loeres-device`), and no SOCP
 contract exists.
 
 - **Environment:** `#![no_std]`, no `alloc`
