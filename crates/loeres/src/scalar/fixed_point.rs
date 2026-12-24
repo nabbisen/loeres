@@ -13,13 +13,41 @@
 //! check them before the call exists, while `FRAC_BITS` is a const generic
 //! the compiler already has in hand at every instantiation. `Q32::<F>`'s
 //! `VALID_FRAC_BITS` associated const asserts the range and is forced by
-//! every constructor (`zero`, `one`, `from_raw`, `from_f64`); an
-//! out-of-range `FRAC_BITS` fails to compile with
+//! everything that produces a value without being given one (`zero`, `one`,
+//! `epsilon`, `from_raw`, `from_f64`, and [`AccumulateScalar`]'s `narrow` and
+//! `narrow_up`); an out-of-range `FRAC_BITS` fails to compile with
 //! `evaluation panicked: Q32's FRAC_BITS must satisfy 1 <= FRAC_BITS <= 30`,
 //! not a silent wrong answer at runtime. `Q32<64>` and above already failed
 //! this way regardless (the scale shift itself overflows); this closes the
 //! `31..=63` window that previously compiled and silently had no
 //! multiplicative identity.
+//!
+//! ```
+//! use loeres::scalar::{AccumulateScalar, MetricScalar, Q32};
+//! let _ = <Q32<30> as AccumulateScalar>::narrow(5);
+//! let _ = <Q32<1> as AccumulateScalar>::narrow_up(5);
+//! let _ = <Q32<30> as MetricScalar>::epsilon();
+//! ```
+//!
+//! ```compile_fail
+//! use loeres::scalar::{AccumulateScalar, Q32};
+//! let _ = <Q32<0> as AccumulateScalar>::narrow(5);
+//! ```
+//!
+//! ```compile_fail
+//! use loeres::scalar::{AccumulateScalar, Q32};
+//! let _ = <Q32<31> as AccumulateScalar>::narrow(5);
+//! ```
+//!
+//! ```compile_fail
+//! use loeres::scalar::{AccumulateScalar, Q32};
+//! let _ = <Q32<31> as AccumulateScalar>::narrow_up(5);
+//! ```
+//!
+//! ```compile_fail
+//! use loeres::scalar::{MetricScalar, Q32};
+//! let _ = <Q32<31> as MetricScalar>::epsilon();
+//! ```
 //!
 //! **Arithmetic discipline: saturating.** RFC 001 §100 permits exactly one
 //! device-facing discipline for a type whose ordinary arithmetic cannot be
@@ -116,11 +144,8 @@
 //! | `18..=20` | 0 | 0 | agrees |
 //! | `21` | 4 | 0 | agrees |
 //! | `22, 23` | 8 | 0 | agrees |
-//! | `24, 25` | 16 | 0 | agrees |
-//! | `26` | 18 | 0 | agrees |
-//! | `27` | 21 | 0 | agrees |
-//! | `28` | 43 | 0 | agrees |
-//! | `29` | 61 | 0 | agrees |
+//! | `24..=27` | 16 | 0 | agrees |
+//! | `28, 29` | 32 | 0 | agrees |
 //! | `30` | 332 | 0 | (nothing returned) |
 //!
 //! - **`Converged` where `f64` is not** follows the tolerance: `4·2^-FRAC_BITS`
@@ -128,9 +153,9 @@
 //!   and no closer. These are the slivers, and at `FRAC_BITS = 1`, where the
 //!   tolerance is `2`, the infeasible pairs too.
 //! - **Refusals** at `1..=3` are rows that quantize away. From `21` the
-//!   infeasible pairs' multipliers leave the range. From `28` the data itself
-//!   does not fit (bounds of `±10` against a range of `±8`), and at `30`
-//!   (`±2`) nothing does.
+//!   infeasible pairs' multipliers leave the range. From `28` the data of the
+//!   slivers and the infeasible pairs does not fit (bounds of `±10` against a
+//!   range of `±8`), and at `30` (`±2`) nothing does.
 //!
 //! Infeasibility evidence is a heuristic in `f64` as well (RFC 034); it is
 //! never a status.
@@ -158,10 +183,11 @@ impl<const FRAC_BITS: u32> Q32<FRAC_BITS> {
     /// Compile-time proof that `FRAC_BITS` is in the documented range
     /// (module doc): `1 <= FRAC_BITS <= 30`. **Declaring this enforces
     /// nothing by itself — only evaluating it does**, which is why every
-    /// constructor below forces it with `let () = Self::VALID_FRAC_BITS;`.
-    /// `zero`, `one`, `from_raw` and `from_f64` are the only four `pub`
-    /// routes that produce a `Self` (`to_raw`/`to_f64` consume one instead),
-    /// so forcing it at all four closes the set (RFC 044).
+    /// route below that produces a `Self` without consuming one forces it with
+    /// `let () = Self::VALID_FRAC_BITS;`: `zero`, `one`, `epsilon`, `from_raw`,
+    /// `from_f64`, `narrow` and `narrow_up`. Every other route needs a `Self`
+    /// first, so forcing it at these closes the set (RFC 044; RFC 077
+    /// Amendment 1).
     ///
     /// `Q32<64>` and above already fails earlier and unconditionally, at
     /// `SCALE`'s own shift (`1i64 << FRAC_BITS` overflows the shift amount,
@@ -376,6 +402,7 @@ impl<const FRAC_BITS: u32> MetricScalar for Q32<FRAC_BITS> {
 
     #[inline]
     fn epsilon() -> Self {
+        let () = Self::VALID_FRAC_BITS;
         Self(1)
     }
 }

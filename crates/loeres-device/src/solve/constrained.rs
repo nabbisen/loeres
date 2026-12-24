@@ -697,11 +697,16 @@ where
             // RFC 027 §11.2: `x − aᵢ·max(0,(aᵢᵀx − bᵢ)/‖aᵢ‖²)` — the shift is
             // `+residual / norm_sq` (∂g/∂λᵢ = residual; the stationary shift
             // solves `residual − Δλᵢ·‖aᵢ‖² = 0`), not `−residual`.
-            let step = residual.checked_div(norm_sq)?;
-            let new_lambda = match S::narrow(S::wide_add(old_lambda.widen(), step)) {
-                Narrowed::Within(sum) => sum.max(S::zero()),
-                Narrowed::Below => S::zero(),
-                Narrowed::Above => return Err(SolverError::Overflow),
+            let new_lambda = match residual.checked_div(norm_sq) {
+                Ok(step) => match S::narrow(S::wide_add(old_lambda.widen(), step)) {
+                    Narrowed::Within(sum) => sum.max(S::zero()),
+                    Narrowed::Below => S::zero(),
+                    Narrowed::Above => return Err(SolverError::Overflow),
+                },
+                // The quotient is below the range, so `λ + step` is negative and
+                // the row takes no multiplier (RFC 077 Amendment 1).
+                Err(SolverError::Overflow) if residual < S::zero() => S::zero(),
+                Err(error) => return Err(error),
             };
             // Both multipliers are non-negative, so their difference fits.
             let diff = new_lambda.sub(old_lambda);

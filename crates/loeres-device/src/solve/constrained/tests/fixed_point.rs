@@ -247,6 +247,58 @@ fn a_residual_below_the_range_with_a_multiplier_is_refused() {
     assert_eq!((error, x), (Some(SolverError::Overflow), [40.0]));
 }
 
+/// RFC 077 Amendment 1. `min ½‖x − (½,½)‖²` on `[-1,1]²` under
+/// `0.01·x₀ + 0.01·x₁ ≤ b`. Over `Q32<16>` the residual at `b = 100` fits and
+/// its quotient by the row norm does not.
+const SMALL_ROW: Setup<2, 1, 4, 2> = Setup {
+    q: [1.0, 0.0, 0.0, 1.0],
+    c: [-0.5, -0.5],
+    lo: -1.0,
+    hi: 1.0,
+    a: [0.01, 0.01],
+    b: [100.0],
+    step: 1.0,
+    x0: [0.0; 2],
+    sweeps: 100,
+    iterations: 4,
+};
+
+#[test]
+fn a_row_satisfied_by_a_wide_margin_takes_no_multiplier() -> Result<(), SolverError> {
+    let (result, x) = solve::<16, 2, 1, 4, 2>(SMALL_ROW);
+    assert_eq!(result?.status(), SolveStatus::Converged);
+    assert_eq!(x, [0.5, 0.5]);
+    Ok(())
+}
+
+/// The same quotient with the other sign: the row is violated, and is refused.
+#[test]
+fn a_violated_row_whose_quotient_does_not_fit_is_refused() {
+    let (result, x) = solve::<16, 2, 1, 4, 2>(Setup {
+        b: [-100.0],
+        ..SMALL_ROW
+    });
+    assert_eq!((result.err(), x), (Some(SolverError::Overflow), [0.0; 2]));
+}
+
+/// The same rule with a multiplier. `0.01·x ≤ 1` takes one, `x ≤ -1000` then
+/// moves `x` so far inside the first row that its quotient no longer fits.
+#[test]
+fn a_row_left_far_behind_gives_up_its_multiplier() -> Result<(), SolverError> {
+    let (result, x) = solve::<16, 1, 2, 1, 2>(Setup {
+        q: [1.0],
+        c: [-200.0],
+        lo: -2000.0,
+        hi: 2000.0,
+        a: [0.01, 1.0],
+        b: [1.0, -1000.0],
+        ..PAIR
+    });
+    assert_eq!(result?.status(), SolveStatus::Converged);
+    assert_eq!(x, [-1000.0]);
+    Ok(())
+}
+
 /// `x ≤ -50` and `x ≥ 50`: the second multiplier is `100`, and the first then
 /// needs `150`.
 #[test]

@@ -34,14 +34,16 @@ conformance corpus.
    own implements it. It has no default implementation, because a default over the clamping
    operations would report nothing.
 3. **`require_positive_semidefinite` requires the new `FloatScalar` marker, so it no longer
-   accepts `Q32`.** Over `Q32<16>` it passed two indefinite matrices. *Remedy:*
-   `require_positive_semidefinite_fixed`, behind `fixed-point-hooks`.
+   accepts `Q32`.** Over `Q32<16>` it passed two indefinite matrices. *Remedy:* for `Q32`,
+   `require_positive_semidefinite_fixed`, behind `fixed-point-hooks`; a floating scalar type of
+   your own adds `impl FloatScalar`.
 4. **`Q32` results change in the last bits, and some solves that returned a report now return
    `Overflow`.** In this repository's harness, of 9,634 `Q32` solves that returned a report
    before, 381 are now refused, 227 of which had said `Converged`; all are at `FRAC_BITS` 21 or
    more. In the other direction, 170 solves at `FRAC_BITS` 6 or fewer that were refused as
-   `InvalidInput` now solve: each square in a row norm had rounded to zero separately.
-   *Remedy:* fewer fraction bits, or smaller rows.
+   `InvalidInput` now solve: each square in a row norm had rounded to zero separately. So do 47
+   at `FRAC_BITS` 26 or more that were `Overflow`, over rows satisfied by a wide margin.
+   *Remedy:* fewer fraction bits, or rows scaled to coefficients of order one.
 
 ### Behaviour that also changes over `f32` and `f64`
 
@@ -49,6 +51,9 @@ conformance corpus.
   iterate or the initial guess. It could leave a candidate that had not been projected.
 - A constraint row that is not zero, but whose squared norm rounds to zero, is
   `NumericalDomain`. It was reported as `InvalidInput`, the answer for an all-zero row.
+- A row satisfied by a wide margin no longer refuses the solve. Where its residual over its
+  squared norm fell below the range, the solve returned `Overflow`; the row now takes a zero
+  multiplier. With small coefficients this happens over `Q32` far inside the range.
 
 ### What `Converged` means over `Q32`
 

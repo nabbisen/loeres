@@ -387,11 +387,16 @@ where
                 Narrowed::Below if old_lambda.is_zero() => continue,
                 Narrowed::Below | Narrowed::Above => return Err(SolverError::Overflow),
             };
-            let step = residual.checked_div(slot(&workspace.row_norms_sq, i)?)?;
-            let new_lambda = match S::narrow(S::wide_add(old_lambda.widen(), step)) {
-                Narrowed::Within(sum) => sum.max(S::zero()),
-                Narrowed::Below => S::zero(),
-                Narrowed::Above => return Err(SolverError::Overflow),
+            let new_lambda = match residual.checked_div(slot(&workspace.row_norms_sq, i)?) {
+                Ok(step) => match S::narrow(S::wide_add(old_lambda.widen(), step)) {
+                    Narrowed::Within(sum) => sum.max(S::zero()),
+                    Narrowed::Below => S::zero(),
+                    Narrowed::Above => return Err(SolverError::Overflow),
+                },
+                // The quotient is below the range, so `λ + step` is negative and
+                // the row takes no multiplier (RFC 077 Amendment 1).
+                Err(SolverError::Overflow) if residual < S::zero() => S::zero(),
+                Err(error) => return Err(error),
             };
             // Both multipliers are non-negative, so their difference fits.
             let diff = new_lambda.sub(old_lambda);

@@ -63,12 +63,14 @@ impl<const FRAC_BITS: u32> AccumulateScalar for Q32<FRAC_BITS> {
     /// Ties go toward positive infinity.
     #[inline]
     fn narrow(acc: i128) -> Narrowed<Self> {
+        let () = Self::VALID_FRAC_BITS;
         let half = 1_i128 << (FRAC_BITS - 1);
         Self::fit(acc.saturating_add(half) >> FRAC_BITS)
     }
 
     #[inline]
     fn narrow_up(acc: i128) -> Narrowed<Self> {
+        let () = Self::VALID_FRAC_BITS;
         let below_one_unit = (1_i128 << FRAC_BITS) - 1;
         Self::fit(acc.saturating_add(below_one_unit) >> FRAC_BITS)
     }
