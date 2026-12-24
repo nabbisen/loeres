@@ -3,6 +3,7 @@
 mod after_error;
 mod fixed_point;
 mod own_box;
+mod tolerance;
 
 use super::{DeviceSolveReport, ProjectedFirstOrderWorkspace, solve_projected_first_order};
 use crate::config::TimingMode;

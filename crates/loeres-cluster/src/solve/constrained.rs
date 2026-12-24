@@ -90,8 +90,12 @@ fn set_slot<S>(values: &mut [S], index: usize, value: S) -> Result<(), SolverErr
 pub struct ConstrainedProjectedConfig<S> {
     /// Maximum outer gradient iterations (`> 0`).
     pub max_iterations: u32,
-    /// Outer convergence tolerance on the max coordinate change of the whole
-    /// outer step (gradient move plus projection); finite, `> 0`.
+    /// The outer loop stops when one whole outer step (gradient move plus
+    /// projection) moves no coordinate by more than this; finite, `> 0`.
+    ///
+    /// It bounds how far the point moved in the last step, **not** the distance
+    /// to the minimizer or the objective gap. A smaller value stops later and is
+    /// still no bound: see [`loeres::SolveStatus::Converged`].
     pub tolerance: S,
     /// Maximum Dykstra sweeps per outer-iteration projection (`> 0`).
     ///
@@ -104,7 +108,12 @@ pub struct ConstrainedProjectedConfig<S> {
     pub projection_max_sweeps: u32,
     /// Inner convergence tolerance (finite, `> 0`): a projection is converged
     /// only when, in one sweep, the iterate's change, the multipliers' change
-    /// and the terminal constraint violation are all within it (§0.3.3).
+    /// and the terminal constraint violation are all within it (§0.3.3). A
+    /// stationary point is reported `Converged` only if its violation is within
+    /// it too.
+    ///
+    /// Nothing else is checked against it: it is no bound on the distance to
+    /// the exact projection, or to the minimizer.
     pub projection_tolerance: S,
 }
 

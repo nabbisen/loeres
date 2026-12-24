@@ -5,6 +5,7 @@ mod box_correction;
 mod constant_iteration;
 mod fixed_point;
 mod non_finite;
+mod tolerance;
 
 use super::{
     ConstrainedProjectedWorkspace, ConstrainedSolveConfig, ConstrainedSolveReport,

@@ -34,7 +34,12 @@ pub enum TimingMode {
 pub struct DeviceSolveConfig<S> {
     /// Maximum solver iterations (must be `> 0`).
     pub max_iterations: u32,
-    /// Convergence tolerance.
+    /// The solve meets its criterion when one step moves no coordinate by more
+    /// than this.
+    ///
+    /// It bounds how far the point moved in the last step, **not** the distance
+    /// to the minimizer or the objective gap. A smaller value stops later and is
+    /// still no bound: see [`loeres::SolveStatus::Converged`].
     pub tolerance: S,
     /// Execution timing policy.
     pub timing_mode: TimingMode,

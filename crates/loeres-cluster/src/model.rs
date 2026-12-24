@@ -111,7 +111,12 @@ impl<S: FiniteScalar + MetricScalar> ClusterProjectedFirstOrderWorkspace<S> {
 pub struct ProjectedFirstOrderConfig<S> {
     /// Maximum projected-step iterations (`> 0`).
     pub max_iterations: u32,
-    /// Convergence tolerance on the max coordinate step (finite, `> 0`).
+    /// The solve stops as converged when one step moves no coordinate by more
+    /// than this (finite, `> 0`).
+    ///
+    /// It bounds how far the point moved in the last step, **not** the distance
+    /// to the minimizer or the objective gap. A smaller value stops later and is
+    /// still no bound: see [`loeres::SolveStatus::Converged`].
     pub tolerance: S,
 }
 

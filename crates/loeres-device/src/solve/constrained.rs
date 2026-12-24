@@ -66,8 +66,12 @@ fn within<S>(narrowed: Narrowed<S>) -> Result<S, SolverError> {
 pub struct ConstrainedSolveConfig<S> {
     /// Maximum outer gradient iterations (must be `> 0`).
     pub max_iterations: u32,
-    /// Outer convergence tolerance, compared against the change the whole
-    /// outer step (gradient move plus projection) produced.
+    /// The outer criterion is met when one whole outer step (gradient move plus
+    /// projection) moves no coordinate by more than this.
+    ///
+    /// It bounds how far the point moved in the last step, **not** the distance
+    /// to the minimizer or the objective gap. A smaller value stops later and is
+    /// still no bound: see [`loeres::SolveStatus::Converged`].
     pub tolerance: S,
     /// Execution timing policy for the outer loop.
     pub timing_mode: TimingMode,
@@ -85,6 +89,11 @@ pub struct ConstrainedSolveConfig<S> {
     /// the same sweep, the iterate's change, the multipliers' change, **and**
     /// the terminal constraint violation are all within this bound (RFC 027
     /// §0.3.3) — a dual method may not be stopped on the primal iterate alone.
+    /// A stationary point is reported `Converged` only if its violation is
+    /// within it too.
+    ///
+    /// Nothing else is checked against it: it is no bound on the distance to
+    /// the exact projection, or to the minimizer.
     pub projection_tolerance: S,
 }
 

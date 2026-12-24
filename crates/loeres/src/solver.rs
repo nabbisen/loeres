@@ -36,6 +36,18 @@ pub enum StepOutcome {
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum SolveStatus {
     /// The convergence criterion was satisfied within the iteration cap.
+    ///
+    /// For the projected first-order kernels the criterion is about movement:
+    /// the last step moved no coordinate by more than `tolerance`. A constrained
+    /// kernel also requires every constraint to hold within
+    /// `projection_tolerance`, and that the last projection met its criterion
+    /// before its sweep cap.
+    ///
+    /// **This is no bound on the distance to the minimizer, nor on the objective
+    /// gap.** With `Q = diag(1, 1e-8)`, `c = (0, -1e-6)`, a box of `±1000`, a
+    /// start of `(0, 0)`, a step of `1` and a tolerance of `1e-6`, a solve is
+    /// `Converged` after one iteration at `(0, 1e-6)`. The minimizer is
+    /// `(0, 100)`. A smaller tolerance stops later and is still no bound.
     Converged,
     /// The solver terminated without meeting the convergence criterion. Bounded,
     /// expected progress information — never an error.

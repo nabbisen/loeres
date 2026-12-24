@@ -130,6 +130,11 @@ more than `tolerance`, and nothing the library computed was clamped except by th
 claim closeness to the optimum, which the criterion never measured; anything about a gradient
 oracle you write; or full accuracy for constraint rows much smaller than one.
 
+### What `tolerance` means
+
+`tolerance` is now documented, on every field and in both user guides, as a bound on the last
+step's movement and not on the distance to the minimizer or the objective gap. No behaviour changes.
+
 ### Checks on this repository
 
 **This version also adds checks that refuse what this repository used to accept.** Every item
