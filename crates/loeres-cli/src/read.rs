@@ -42,6 +42,12 @@ const FIXTURE_MARKERS: &[&str] = &[
     "conformance_groups",
 ];
 
+/// RFC 079 §3.4: the most variables this door takes. Its limit, not the
+/// library's.
+pub const MAX_VARIABLES: usize = 4096;
+/// The largest problem file this door reads: 8 MiB.
+pub const MAX_PROBLEM_FILE_BYTES: u64 = 8 * 1024 * 1024;
+
 /// RFC 064 A1.3: the door's own defaults, sourced from the corpus rather than
 /// invented. `step_scale` has no entry here — its default is computed from
 /// the problem (`suggested_step_scale`), not stated as a number.
@@ -126,6 +132,12 @@ pub enum ReadError {
     NeitherObjectiveForm,
     IncompleteObjectiveForm(&'static str),
     ConstraintKeysPartial,
+    /// More than [`MAX_PROBLEM_FILE_BYTES`]; `bytes` where the file has a size.
+    FileTooLarge {
+        bytes: Option<u64>,
+    },
+    /// More than [`MAX_VARIABLES`].
+    TooManyVariables(usize),
     Dimension {
         what: &'static str,
         lhs: u32,
@@ -162,7 +174,9 @@ impl ReadError {
             | Self::MissingRequiredKey(_)
             | Self::InvalidValue(_, _)
             | Self::IncompleteObjectiveForm(_)
-            | Self::ConstraintKeysPartial => SolverError::InvalidInput,
+            | Self::ConstraintKeysPartial
+            | Self::FileTooLarge { .. }
+            | Self::TooManyVariables(_) => SolverError::InvalidInput,
         }
     }
 
@@ -201,6 +215,21 @@ impl ReadError {
             Self::ConstraintKeysPartial => "`constraint_matrix` and `constraint_rhs` must both \
                 be present or both be absent"
                 .to_owned(),
+            Self::FileTooLarge { bytes } => {
+                let size = bytes.map_or_else(
+                    || format!("more than {MAX_PROBLEM_FILE_BYTES} bytes"),
+                    |bytes| format!("{bytes} bytes"),
+                );
+                format!(
+                    "the problem file is {size}, and this door reads at most \
+                     {MAX_PROBLEM_FILE_BYTES} bytes (8 MiB); solve a larger problem with the \
+                     `loeres` library"
+                )
+            }
+            Self::TooManyVariables(n) => format!(
+                "`[problem]` describes {n} variables (the length of `lower`), and this door \
+                 takes at most {MAX_VARIABLES}; solve a larger problem with the `loeres` library"
+            ),
             Self::Dimension { what, lhs, rhs } => {
                 format!("{what}: length {lhs} does not match the expected {rhs}")
             }
@@ -323,6 +352,10 @@ fn build_problem(table: &Map<String, Value>) -> Result<Problem, ReadError> {
     let lower = vec_f64(table, "lower")?.ok_or(ReadError::MissingRequiredKey("lower"))?;
     let upper = vec_f64(table, "upper")?.ok_or(ReadError::MissingRequiredKey("upper"))?;
     let n = lower.len();
+    // Before anything is allocated from `n`: the sugar form builds `n × n`.
+    if n > MAX_VARIABLES {
+        return Err(ReadError::TooManyVariables(n));
+    }
     require_len("upper", upper.len(), n)?;
 
     let quadratic_general = vec_f64(table, "quadratic")?;

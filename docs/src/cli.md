@@ -149,6 +149,26 @@ that looks like a conformance fixture (carrying `[expected]`, `fixture_id`,
 `fixture_contract` or `conformance_groups`) is refused by name too, rather
 than parsed as an ordinary problem.
 
+### Size limits
+
+| limit | value |
+|---|---|
+| variables, `n` | `4096` |
+| the problem file | `8388608` bytes (8 MiB) |
+
+Each is checked before anything is allocated from it. A file over a limit is
+refused (status `3`; see §5), naming the limit and the file's figure:
+
+- this door reads at most 8388608 bytes (8 MiB); solve a larger problem with
+  the `loeres` library
+- this door takes at most 4096; solve a larger problem with the `loeres`
+  library
+
+These are the door's limits, not the library's. A dense `quadratic` reaches
+the file limit first: at about 800 variables with numbers of 12 bytes, and
+about 2000 with one-digit ones. The limits bound memory, not time, which also
+depends on `max_iterations` and `projection_max_sweeps`.
+
 ## 3. Solve it
 
 ```sh

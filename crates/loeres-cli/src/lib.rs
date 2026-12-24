@@ -27,7 +27,7 @@ mod solve;
 mod tests;
 
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -56,9 +56,34 @@ pub fn run() -> ExitCode {
     ExitCode::from(status as u8)
 }
 
+/// The file's text, reading no more than the limit and one byte (RFC 079
+/// §3.4): a device file has no end. `Ok(Err(_))` is a file over the limit.
+fn read_bounded(path: &Path) -> io::Result<Result<String, read::ReadError>> {
+    let file = fs::File::open(path)?;
+    let size = file
+        .metadata()
+        .ok()
+        .filter(fs::Metadata::is_file)
+        .map(|metadata| metadata.len());
+    let mut bytes = Vec::new();
+    file.take(read::MAX_PROBLEM_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > read::MAX_PROBLEM_FILE_BYTES {
+        return Ok(Err(read::ReadError::FileTooLarge { bytes: size }));
+    }
+    // The message and the kind `fs::read_to_string` gave.
+    String::from_utf8(bytes).map(Ok).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "stream did not contain valid UTF-8",
+        )
+    })
+}
+
 fn solve_file(path: &Path) -> io::Result<i32> {
-    let source = match fs::read_to_string(path) {
-        Ok(source) => source,
+    let source = match read_bounded(path) {
+        Ok(Ok(source)) => source,
+        Ok(Err(too_large)) => return print_read_refusal(&too_large),
         Err(error) => {
             writeln!(
                 io::stderr(),
@@ -82,13 +107,7 @@ fn solve_file(path: &Path) -> io::Result<i32> {
 
     let (problem, config) = match read::read(&source) {
         Ok(parsed) => parsed,
-        Err(error) => {
-            // `ReadError::detail` is never absent, so the class phrase would
-            // only repeat what the detail already says more precisely
-            // (architect review 153 §5, M1).
-            writeln!(io::stderr(), "loeres: refused: {}", error.detail())?;
-            return Ok(solve::exit_status_for_error(error.as_solver_error()));
-        }
+        Err(error) => return print_read_refusal(&error),
     };
 
     match solve::solve(&problem, &config) {
@@ -100,6 +119,15 @@ fn solve_file(path: &Path) -> io::Result<i32> {
             print_solved(&problem, &config, *solved, &mut io::stdout().lock())
         }
     }
+}
+
+/// A refusal of the file itself, and its exit status.
+fn print_read_refusal(error: &read::ReadError) -> io::Result<i32> {
+    // `ReadError::detail` is never absent, so the class phrase would only
+    // repeat what the detail already says more precisely (architect review
+    // 153 §5, M1).
+    writeln!(io::stderr(), "loeres: refused: {}", error.detail())?;
+    Ok(solve::exit_status_for_error(error.as_solver_error()))
 }
 
 fn print_refusal(refusal: &Refusal) -> io::Result<()> {

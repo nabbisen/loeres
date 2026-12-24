@@ -1717,3 +1717,93 @@ fn rfc_079_finiteness_is_judged_before_any_test_of_a_value() {
         );
     }
 }
+
+/// A sugar-form file of `n` variables, with `center[0]` as written.
+fn sugar_problem(n: usize, first_center: &str) -> String {
+    let list = |value: &str| vec![value; n].join(", ");
+    let mut center = vec!["0"; n];
+    center[0] = first_center;
+    format!(
+        "[problem]\nlower = [{}]\nupper = [{}]\nquadratic_diag = [{}]\ncenter = [{}]\n",
+        list("-1"),
+        list("1"),
+        list("1"),
+        center.join(", ")
+    )
+}
+
+fn refusal_of(name: &str, contents: &str) -> (Option<i32>, String) {
+    let path = write_problem(name, contents);
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+/// RFC 079 §3.4 (U3): `n` is checked before the sugar form builds `n × n`. A
+/// NaN entry stops the run at `n = 4096` before anything expensive, and shows
+/// that the file got past the limit.
+#[test]
+fn rfc_079_more_variables_than_the_limit_are_refused() {
+    let (code, stderr) = refusal_of("rfc079-n-at", &sugar_problem(4096, "nan"));
+    assert_eq!(code, Some(4), "{stderr}");
+    assert!(stderr.contains("`center[0]`"), "{stderr}");
+
+    for n in [4097, 50_000] {
+        let (code, stderr) = refusal_of("rfc079-n-past", &sugar_problem(n, "nan"));
+        assert_eq!(code, Some(3), "{n}: {stderr}");
+        assert!(stderr.contains(&format!("{n} variables")), "{stderr}");
+        assert!(stderr.contains("at most 4096"), "{stderr}");
+        assert!(stderr.contains("`loeres` library"), "{stderr}");
+    }
+}
+
+/// A file of exactly `bytes`, which solves.
+fn padded_problem(bytes: usize) -> String {
+    let problem = "[problem]\nlower = [-1]\nupper = [1]\nquadratic = [1]\nlinear = [0]\n#";
+    format!("{problem}{}", "x".repeat(bytes - problem.len()))
+}
+
+#[test]
+fn rfc_079_a_file_over_the_limit_is_refused() {
+    const LIMIT: usize = 8_388_608;
+    let (code, stderr) = refusal_of("rfc079-file-at", &padded_problem(LIMIT));
+    assert_eq!(code, Some(0), "{stderr}");
+
+    let (code, stderr) = refusal_of("rfc079-file-past", &padded_problem(LIMIT + 1));
+    assert_eq!(code, Some(3), "{stderr}");
+    assert!(stderr.contains("is 8388609 bytes"), "{stderr}");
+    assert!(stderr.contains("at most 8388608"), "{stderr}");
+    assert!(stderr.contains("`loeres` library"), "{stderr}");
+}
+
+/// A device file has no end: the reader stops one byte past the limit.
+#[cfg(unix)]
+#[test]
+fn rfc_079_an_endless_file_is_refused() {
+    let out = output(&["/dev/zero"]);
+    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("more than 8388608 bytes"), "{stderr}");
+}
+
+/// The bounded reader keeps the status of a file that is not text.
+#[test]
+fn rfc_079_a_file_that_is_not_utf_8_is_still_operational() {
+    let mut path = std::env::temp_dir();
+    path.push(format!(
+        "loeres-cli-rfc079-utf8-{}.toml",
+        std::process::id()
+    ));
+    std::fs::write(&path, [0xff, 0xfe, 0x00]).expect("write a scratch file");
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(5));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("stream did not contain valid UTF-8"),
+        "{stderr}"
+    );
+}

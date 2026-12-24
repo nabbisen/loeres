@@ -15,11 +15,11 @@ use loeres_cli::contract::{
     DEFAULT_TOLERANCE, DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL, DERIVED_CURVATURE_OVERFLOW_DETAIL,
     DERIVED_STEP_OVERFLOW_DETAIL, DIVERGENT_STEP_SCALE_DETAIL, DOOR_EXIT_TRAITS,
     EXIT_FILE_NOT_FOUND, EXIT_NOT_CONVERGED, EXIT_OPERATIONAL, EXIT_PRECISION, EXIT_SCOPE,
-    EXIT_SOLVED, NON_FINITE_ENTRY_DETAIL, NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL,
-    NON_POSITIVE_STEP_SCALE_DETAIL, NON_POSITIVE_TOLERANCE_DETAIL,
-    NOT_POSITIVE_SEMIDEFINITE_DETAIL, NUMERICAL_DOMAIN_DETAIL, SUGAR_DERIVATION_OVERFLOW_DETAIL,
-    UNEXPLAINED_ERROR_DETAIL, ZERO_CONSTRAINT_ROW_DETAIL, ZERO_MAX_ITERATIONS_DETAIL,
-    ZERO_PROJECTION_MAX_SWEEPS_DETAIL, ZERO_VARIABLES_DETAIL,
+    EXIT_SOLVED, MAX_PROBLEM_FILE_BYTES, MAX_VARIABLES, NON_FINITE_ENTRY_DETAIL,
+    NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL, NON_POSITIVE_STEP_SCALE_DETAIL,
+    NON_POSITIVE_TOLERANCE_DETAIL, NOT_POSITIVE_SEMIDEFINITE_DETAIL, NUMERICAL_DOMAIN_DETAIL,
+    SUGAR_DERIVATION_OVERFLOW_DETAIL, UNEXPLAINED_ERROR_DETAIL, ZERO_CONSTRAINT_ROW_DETAIL,
+    ZERO_MAX_ITERATIONS_DETAIL, ZERO_PROJECTION_MAX_SWEEPS_DETAIL, ZERO_VARIABLES_DETAIL,
 };
 
 use super::check_rfcs::{
@@ -2428,12 +2428,15 @@ fn door_install_findings(
 /// RFC 064 A1.3: the door's `[config]` defaults are its own claim, sourced
 /// from the corpus. Asserted here against the real constants rather than a
 /// transcription of them, so a changed default cannot go stale in the book.
+/// The two size limits of RFC 079 §3.4 are rows of the same kind.
 fn door_config_defaults_findings(chapter: &str) -> Vec<String> {
     let rows = [
         format!("| `max_iterations` | `{DEFAULT_MAX_ITERATIONS}` |"),
         format!("| `tolerance` | `{DEFAULT_TOLERANCE:e}` |"),
         format!("| `projection_max_sweeps` | `{DEFAULT_PROJECTION_MAX_SWEEPS}` |"),
         format!("| `projection_tolerance` | `{DEFAULT_PROJECTION_TOLERANCE:e}` |"),
+        format!("| variables, `n` | `{MAX_VARIABLES}` |"),
+        format!("| the problem file | `{MAX_PROBLEM_FILE_BYTES}` bytes"),
     ];
     let mut findings = Vec::new();
     for row in &rows {
@@ -5420,16 +5423,16 @@ mod tests {
         count_door_exit_traits_members, count_loeres_prefixed_tokens, count_matching_lines,
         count_non_table_lines_over_100_chars, count_test_attribute_lines,
         current_before_historical, cut_trigger_finding, cut_trigger_span_is_a_real_condition,
-        deferral_register_rows, deferral_rows_confirmed_for_cycle, door_config_ranges_findings,
-        door_machine_readable_promise_findings, door_precondition_refusal_findings,
-        governing_scoping_field, governing_scoping_findings, governing_scoping_phase_numerals,
-        implemented_scope_at, import_model_findings, index_status_matches,
-        is_cut_trigger_marker_span, is_under_rfcs_done, line_citations_in, list_files_recursive,
-        major_minor, newest_published_version, newest_released_version, normalize_whitespace,
-        numbered_rfc_file, paragraph_states_newest_published, parse_changelog_release_status,
-        parse_d_id, parse_design_freeze, parse_destination_phases, parse_ordinary_apex_currency,
-        phase_numeral_sequence_findings, phase_reference_findings, phase_rfc_findings,
-        phase_state_findings, read_required, readme_index_sections,
+        deferral_register_rows, deferral_rows_confirmed_for_cycle, door_config_defaults_findings,
+        door_config_ranges_findings, door_machine_readable_promise_findings,
+        door_precondition_refusal_findings, governing_scoping_field, governing_scoping_findings,
+        governing_scoping_phase_numerals, implemented_scope_at, import_model_findings,
+        index_status_matches, is_cut_trigger_marker_span, is_under_rfcs_done, line_citations_in,
+        list_files_recursive, major_minor, newest_published_version, newest_released_version,
+        normalize_whitespace, numbered_rfc_file, paragraph_states_newest_published,
+        parse_changelog_release_status, parse_d_id, parse_design_freeze, parse_destination_phases,
+        parse_ordinary_apex_currency, phase_numeral_sequence_findings, phase_reference_findings,
+        phase_rfc_findings, phase_state_findings, read_required, readme_index_sections,
         readme_index_table_findings_under, readme_requirement_findings, release_table_findings,
         render_scope, reproducibility_workflow_pin_findings, retired_conditional_prose_in,
         rfc_amendment_ordinals, rfc_files_by_number, roadmap_points_forward_findings,
@@ -8363,6 +8366,22 @@ mod tests {
             .expect("xtask's manifest dir has a parent")
             .to_path_buf();
         fs::read_to_string(root.join(DOOR_CHAPTER_PATH)).expect("docs/src/cli.md")
+    }
+
+    /// RFC 079 §3.4: the chapter states both limits, and a figure that drifts
+    /// from the constant is found.
+    #[test]
+    fn door_config_defaults_findings_fires_on_a_limit_that_drifted() {
+        let chapter = real_door_chapter_source();
+        assert_eq!(
+            door_config_defaults_findings(&chapter),
+            Vec::<String>::new()
+        );
+        for (stated, drifted) in [("`4096`", "`8192`"), ("`8388608` bytes", "`1024` bytes")] {
+            assert_eq!(chapter.matches(stated).count(), 1, "{stated}");
+            let findings = door_config_defaults_findings(&chapter.replacen(stated, drifted, 1));
+            assert_eq!(findings.len(), 1, "{findings:?}");
+        }
     }
 
     /// RFC 071 §9 proof 5 / RFC 072 §9 proof 7 / corrections handoff §6
