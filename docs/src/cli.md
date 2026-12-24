@@ -248,7 +248,7 @@ has no `Default` impl):
 
 Each of these five keys also carries a range this door enforces, refusing a
 file outside it (status `3`; see §5) rather than running a solve that
-cannot converge or is provably divergent: `max_iterations` must be at
+cannot converge or can diverge: `max_iterations` must be at
 least `1`; `projection_max_sweeps` must be at least `1`; `tolerance` must
 be greater than `0`; `projection_tolerance` must be greater than `0`;
 `step_scale`, when given in `[config]`, must be greater than `0` and
@@ -277,9 +277,9 @@ names what is wrong:
   cannot make progress; omit the key to let this door compute one from the
   problem ``
 - `` `[config].step_scale` is at or above `2` divided by the largest
-  diagonal entry of `quadratic` (or `quadratic_diag`), where a projected
-  gradient step is provably divergent (RFC 032); omit the key to let this
-  door compute one from the problem ``
+  diagonal entry of `quadratic` (or `quadratic_diag`). A step that large can
+  diverge, so this door refuses it, even where a bound would have held it
+  (RFC 032); omit the key to let this door compute one from the problem ``
 
   This last one also names `step_scale` and `quadratic`'s largest diagonal
   entry, raw — the two numbers a reader needs to decide which one to

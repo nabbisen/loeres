@@ -2030,3 +2030,24 @@ fn rfc_080_a_row_whose_squares_lose_their_digits_is_named_as_too_small() {
     assert_eq!(code, Some(4));
     assert_eq!(stderr, TINY_ROW_REFUSAL);
 }
+
+/// RFC 080 G5 and M2: a step of `3` over a box that would have held it at the
+/// minimum, `1`. It is refused, and the refusal says a step that large *can*
+/// diverge, not that this one provably does.
+#[test]
+fn rfc_080_a_refused_step_is_said_to_be_able_to_diverge() {
+    let (code, stderr) = refusal(
+        "rfc080-m2",
+        "[problem]\nquadratic = [1.0]\nlinear = [-10.0]\nlower = [0.0]\nupper = [1.0]\n\
+         [config]\nstep_scale = 3.0\n",
+    );
+    assert_eq!(code, Some(3));
+    assert_eq!(
+        stderr,
+        "loeres: refused: `[config].step_scale` is at or above `2` divided by the largest \
+         diagonal entry of `quadratic` (or `quadratic_diag`). A step that large can diverge, so \
+         this door refuses it, even where a bound would have held it (RFC 032); omit the key to \
+         let this door compute one from the problem: `step_scale` = 3, `quadratic`'s largest \
+         diagonal entry = 1"
+    );
+}
