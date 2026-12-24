@@ -1,17 +1,17 @@
 # RFC 080: Guarantees the Code Does Not Give
 
 **Status.** Accepted (design frozen 2026-12-24). Amendment 1 was made while Accepted, under RFC 000's
-in-place-amendment rule. **Implementation of Amendment 1 is not authorized until the owner approves
-it.**
+in-place-amendment rule. Implementation, Amendment 1 included, is authorized.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-24, as *"A Converged Linear
 Program Is Not a Proven Optimum"*, and authorized the cut of `0.33.0` (*"Yes. Accepted. Verify
 carefully it matches my fundamental philosophy."*). The verification found the same defect in many
-more places, and an error in this RFC. **The owner had not seen Amendment 1 when accepting.** The
+more places, and an error in this RFC. The owner had not seen Amendment 1 when accepting, and approved it
+the same day (*"Yes. Approved."*), with slice S6 and the `0.33.0` tag once S6 passes review. The
 test is `rfcs/handoffs/080-guarantees-the-code-does-not-give/philosophy-test.md`.
 
 **Author.** Architect, 2026-12-24.
-**Governing scoping.** `rfcs/handoffs/0.33.0-scope/release-plan-proposal.md`, proposed slice S6.
+**Governing scoping.** `rfcs/handoffs/0.33.0-scope/release-plan-proposal.md`, slice S6.
 **Supersedes.** The claims of §2 where a shipped RFC required them: RFC 039 §2.2 (the first caveat),
 RFC 033 (*exact* projection), RFC 032 (*provably* convergent and divergent, for a problem with
 bounds or constraints). The rest of each stands.

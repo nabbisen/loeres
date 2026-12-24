@@ -1,7 +1,7 @@
 # Implementation handoff — RFC 080 (`0.33.0` slice S6)
 
-**Architect, 2026-12-24. Not in force until the owner approves Amendment 1.** The RFC is at
-`rfcs/accepted/080-guarantees-the-code-does-not-give.md`.
+**Architect, 2026-12-24. In force:** the owner approved RFC 080's Amendment 1 and this slice. The RFC
+is at `rfcs/accepted/080-guarantees-the-code-does-not-give.md`.
 
 **Read first:** the RFC whole. §2 gives each case and §3 what to say instead.
 

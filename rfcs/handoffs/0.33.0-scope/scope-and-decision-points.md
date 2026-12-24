@@ -14,8 +14,10 @@ which §0.4.5 did not make, found results claimed that are not so.
 recommended: correctness in `0.33.0` and usability in `0.34.0`; `Q32::from_f64` returns a `Result`;
 the command line's printed number format changes.
 
-**Cut trigger — `0.33.0` is cut when slices S2 to S5 of the release plan are each reviewed Go, and
+**Cut trigger — `0.33.0` is cut when slices S2 to S6 of the release plan are each reviewed Go, and
 the revision's `ci` runs and the release gate pass.**
+
+S6 was added on 2026-12-24, authorized by the owner, after the verification before the cut (RFC 080).
 
 It replaces the condition of §0.3 and §0.4.6, the first tracked change under `crates/`, which would
 have fired at S2 and released part of the theme. RFC 075 §4.1 is unchanged: a candidate whose

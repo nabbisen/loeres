@@ -64,7 +64,7 @@ both user guides. Changing the criterion is `0.34.0`'s design question.
 | S3 | RFC 078 | **What a kernel and a check may claim** — F2 (`f64`), F3, F4, F7, F8, F9. |
 | S4 | RFC 079 | **The command-line report** — U1 to U4, and shape errors that say what to fix; from review 218, a `NaN` in `quadratic` refused as asymmetry. |
 | S5 | none | `tolerance` documented (§2.3); crate-level documentation that is false about its own crate. From the S1 review: the stale sentences in `conformance/README.md`, `conformance.rs`, `development.md` and `CONTRIBUTING.md`, and `watch-runs` refusing every `push` trigger it cannot classify (a bare `push:` is skipped silently today). From review 219: four small command-line items. Handoff: `s5-implementation-handoff.md`. |
-| S6 | RFC 080, Amendment 1 | **Proposed, awaiting the owner.** Claims that promise more than the code does, and two command-line messages; found by the verification before the cut. |
+| S6 | RFC 080, Amendment 1 | **Added 2026-12-24, authorized by the owner.** Claims that promise more than the code does, and two command-line messages; found by the verification before the cut. The cut now waits for S6 (`scope-and-decision-points.md`). Handoff: `../080-guarantees-the-code-does-not-give/implementation-handoff.md`. |
 
 **Out, and where it goes.** To `0.34.0`: the convergence criterion; a `loeres-device` without `owned-arrays` offering no solve kernel and no message that says why; time budgets that stop a running
 job; `max_parallelism` defaulting to one thread under `Parallel`; first-solve ergonomics
@@ -90,7 +90,7 @@ destination sequence's own deferred phases keep their triggers. No register trig
    time. S2 goes first: it holds the worst finding and the only open technical unknown.
 5. **Cut and publish**, each authorized by the owner, by the procedure in `docs/src/development.md`.
 
-**Condition for the cut:** `0.33.0` is cut when S2 to S5 are each reviewed Go, and the
+**Condition for the cut:** `0.33.0` is cut when S2 to S6 are each reviewed Go, and the
 revision's `ci` runs and the release gate pass. This replaces "the first change under `crates/`",
 which would otherwise fire at S2 and ship part of the theme.
 
