@@ -257,10 +257,13 @@ fn scale_to_unit<S: FloatScalar>(a: &mut [S]) -> Result<(), SolverError> {
 /// Opt-in: nothing calls this automatically, and it never runs inside a
 /// solve loop, exactly as [`require_symmetric`] does not.
 ///
-/// **The units `Q` is written in do not change the verdict** (RFC 078 §3.1).
-/// The workspace copy is first multiplied by the power of two that brings its
-/// largest magnitude into `[1, 2)`, which is exact, so no product inside the
+/// **The size of the units `Q` is written in does not decide the verdict**
+/// (RFC 078 §3.1). The workspace copy is first multiplied by the power of two
+/// that brings its largest magnitude into `[1, 2)`, so no product inside the
 /// factorization underflows or overflows because of the units alone.
+/// Multiplying `Q` by a power of two leaves the verdict unchanged, if no element
+/// is rounded by doing so. Another change of units rounds the elements, which
+/// can matter for a matrix at the edge of the tolerance.
 ///
 /// **It takes a floating-point scalar only** (RFC 077 §4.4). The tolerance
 /// scales `epsilon` by the matrix's magnitude, and a fixed-point step does not

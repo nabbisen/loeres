@@ -22,9 +22,8 @@ possible run is unchanged; every run is now that long. A caller who sized the tw
 case misses no deadline that was met before; one who timed typical runs will see them slower
 (RFC 078).
 
-**`Ok`, `Converged`, `Checked` and a documented mode now mean that the thing was done.** A
-semidefiniteness check, a coverage record, a device box solve, constant iteration and the cached
-cluster path each could say more than had happened (RFC 078).
+**Several results said more than had happened, and no longer do:** a semidefiniteness check, a
+coverage record, a device box solve, constant iteration and the cached cluster path (RFC 078).
 
 **A `Q32` solve no longer returns an answer computed from a clamped value.** `Q32`, behind the
 `fixed-point-hooks` feature, clamps what does not fit its range, and the library built results
@@ -47,7 +46,7 @@ refuses its one case with an inverted bound.
 3. **`require_positive_semidefinite` requires the new `FloatScalar` marker, so it no longer
    accepts `Q32`.** Over `Q32<16>` it passed two indefinite matrices. *Remedy:* for `Q32`,
    `require_positive_semidefinite_fixed`, behind `fixed-point-hooks`; a floating scalar type of
-   your own adds `impl FloatScalar`.
+   your own adds `impl FloatScalar`, which also requires `FiniteScalar`.
 4. **`Q32` results change in the last bits, and some solves that returned a report now return
    `Overflow`.** In this repository's harness, of 9,634 `Q32` solves that returned a report
    before, 381 are now refused, 227 of which had said `Converged`; all are at `FRAC_BITS` 21 or
@@ -57,8 +56,9 @@ refuses its one case with an inverted bound.
    *Remedy:* fewer fraction bits, or rows scaled to coefficients of order one.
 5. **`TimingMode::ConstantIteration` fixes the sweep count too.** The constrained kernel runs
    exactly `projection_max_sweeps` sweeps in every outer iteration, visits every row in each, and
-   judges the projection at the last sweep only. So results may differ from `EarlyExitAllowed` in
-   the last digits, and a projection that met the criterion and left it again is capped.
+   judges the projection at the last sweep only. So results may differ from `EarlyExitAllowed` by
+   more than rounding, and by more than `projection_tolerance`, because early exit stops while the
+   projection may still be moving. A projection that met the criterion and left it again is capped.
    *Remedy:* size `max_iterations × projection_max_sweeps` for the time you have, or use
    `EarlyExitAllowed`.
 6. **A semidefiniteness check that passed may now refuse, or report `NonFiniteInput`.** It passed
@@ -66,7 +66,7 @@ refuses its one case with an inverted bound.
    could depend on the units of the data. It now scales the matrix first, and never answers
    `Overflow` for a finite one. The command line now names a non-finite entry of `quadratic`;
    it called some such matrices not positive semidefinite. The exit status is `4` as before.
-   *Remedy:* none where the matrix is semidefinite; otherwise the refusal is the correct answer.
+   *Remedy:* a matrix newly refused is one the check should not have passed: correct it.
 7. **A device box solve with an inverted or non-finite bound is an error.** It could return `Ok`
    with a value outside any box. It was never an answer. *Remedy:* correct the bounds.
 8. **`ValidationCoverage::new(ValidationScope::ALL, …)` no longer records semidefiniteness.**
@@ -101,6 +101,7 @@ refuses its one case with an inverted bound.
   infinite value and could report `Converged` at a point that was not the projection. Only values
   near the type's limit are affected. In the cluster kernel some of these were already refused, as
   `NumericalDomain`; they are `Overflow` now.
+- `ValidationScope` prints the names of its bits in `Debug` output, where it printed a number.
 
 ### What `Converged` means over `Q32`
 
@@ -109,8 +110,6 @@ Every box bound holds exactly, no linear constraint is exceeded by more than
 more than `tolerance`, and nothing the library computed was clamped except by the box. It does not
 claim closeness to the optimum, which the criterion never measured; anything about a gradient
 oracle you write; or full accuracy for constraint rows much smaller than one.
-
-`ValidationScope` now prints the names of its bits in `Debug` output.
 
 ### Checks on this repository
 

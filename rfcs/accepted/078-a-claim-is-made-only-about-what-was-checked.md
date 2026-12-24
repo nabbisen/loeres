@@ -1,7 +1,7 @@
 # RFC 078 — A Claim Is Made Only About What Was Checked
 
-**Status.** Accepted (design frozen 2026-12-24). Amendment 1 was made while Accepted, under RFC 000's
-in-place-amendment rule.
+**Status.** Accepted (design frozen 2026-12-24). Amendments 1 and 2 were made while Accepted, under
+RFC 000's in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-24 (*"Yes. Accepted. Verify
 carefully it matches my fundamental philosophy."*). That verification failed four parts of the
@@ -31,6 +31,17 @@ design.
 Two smaller additions: the semidefiniteness check never answers `Overflow` for a finite matrix
 (§3.1), and `ValidationScope` prints the names of its bits (§3.3).
 
+## 0.2 Amendment 2 — two statements corrected after implementation (2026-12-24)
+
+No design change. Found in review 218.
+
+1. **§3.4 said results may differ from `EarlyExitAllowed` "in the last digits".** Measured on random
+   problems, two answers that both said `Converged` were up to 7.8 times the tolerance apart. Early
+   exit stops when its changes are small, which does not bound the distance left to the projection.
+   §3.4 now says that.
+2. **§3.1's "does not depend on the units" holds for under- and overflow.** It is exact for a factor
+   that is a power of two. Another factor rounds the elements, as in any floating-point check.
+
 ## 1. Summary
 
 Six places where a kernel, a check or a record says more than happened. One rule for all of them:
@@ -57,8 +68,8 @@ All are in `0.32.1`. F2 to F4 were run by the architect; F7 to F9 are read in th
 
 - A non-finite element is `NonFiniteInput`. `FloatScalar`, new in this version, gains the
   `FiniteScalar` supertrait for this.
-- The verdict does not depend on the units `Q` is written in, for any finite `Q`: nothing may
-  underflow or overflow in a way that changes it. Recommended: multiply the workspace by a power of
+- Under- or overflow caused by the units `Q` is written in never changes the verdict, for any
+  finite `Q` (Amendment 2 narrows the wording). Recommended: multiply the workspace by a power of
   two so that the largest magnitude is in `[1, 2)`, then run the factorization of RFC 061 unchanged.
   A power of two is exact, so a matrix that was judged correctly before gets the same verdict.
 - A pivot or updated entry that is not finite refuses the matrix.
@@ -110,9 +121,9 @@ instead, with the same result.
 **The cost:** every solve in this mode now runs `max_iterations × projection_max_sweeps` sweeps.
 **The longest possible run is unchanged; every run is now that long.** A caller who sized the two for
 the worst case misses no deadline that was met before. One who timed typical runs will see them
-slower, and the changelog says so first. Because the projection continues, results may differ from
-`EarlyExitAllowed` in the last digits, and a projection that met the criterion and left it again is
-capped.
+slower, and the changelog says so first. Results may differ from `EarlyExitAllowed` by more than
+the tolerance, since early exit stops while the projection may still be moving (Amendment 2), and a
+projection that met the criterion and left it again is capped.
 
 ### 3.5 One rule for `x` after an error (F8)
 

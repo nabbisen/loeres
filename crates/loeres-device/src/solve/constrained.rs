@@ -921,10 +921,11 @@ where
 ///
 /// **The cost:** every solve in that mode runs
 /// `max_iterations × projection_max_sweeps` sweeps. The longest possible run is
-/// the same as before `0.33.0`; every run is now that long. Because a
-/// projection goes on after it has converged, results may differ from
-/// `EarlyExitAllowed` in the last digits, and a projection that met its
-/// criterion and then left it is reported as capped.
+/// the same as before `0.33.0`; every run is now that long. Results may differ
+/// from `EarlyExitAllowed` by more than rounding, and by more than
+/// `projection_tolerance`: early exit stops as soon as its changes are within
+/// the tolerance, which does not bound the distance left to the projection. A
+/// projection that met its criterion and then left it is reported as capped.
 ///
 /// Non-convergence is an `Ok` outcome, never a [`SolverError`]; errors are
 /// reserved for invalid configuration, invalid bounds or constraints,
