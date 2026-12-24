@@ -20,7 +20,7 @@
 //! caller-owned `ProjectedFirstOrderWorkspace` scratch). The `problem`/`solve`
 //! kernel surface is gated behind `owned-arrays`, since the primal/gradient
 //! work vectors are RFC 004 `FixedVector<S, N>`. RFC 027 adds
-//! [`solve::solve_constrained_projected_first_order`], the same kernel over a
+//! [`solve::solve_constrained_projected_first_order`], the same method over a
 //! box with `M >= 1` linear inequalities `Ax <= b` for a
 //! [`loeres::QuadraticProgram`].
 #![cfg_attr(not(test), no_std)]

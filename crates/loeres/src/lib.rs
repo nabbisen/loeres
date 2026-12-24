@@ -1,8 +1,10 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 //! `loeres` — the shared mathematical vocabulary of the Loeres family.
 //!
-//! Environment: `#![no_std]`, no `alloc`. Defines contracts only; it owns no
-//! storage, runtime, or OS assumptions. Both the server (`loeres-cluster` /
+//! Environment: `#![no_std]`, no `alloc`. It owns no storage, runtime, or OS
+//! assumptions. Besides contracts it ships the symmetry and semidefiniteness
+//! checks ([`require_symmetric`], [`require_positive_semidefinite`]) and, under
+//! the `fixed-point-hooks` feature, the `Q32` scalar. Both the server (`loeres-cluster` /
 //! `loeres-backend-std`) and edge (`loeres-device` / `loeres-backend-static`)
 //! halves implement these same contracts without importing each other.
 //!

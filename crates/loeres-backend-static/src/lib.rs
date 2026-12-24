@@ -15,9 +15,11 @@
 //!   contract; owned-array implementations require feature `owned-arrays`.
 //!
 //! Feature posture (external design §1.6.2): the featureless baseline is the
-//! borrowed contiguous static adapters plus dimension descriptors. `owned-arrays`
-//! adds the owned wrappers; `static-views` adds advanced views (deferred,
-//! RFC 004 §7.2). Advanced views are not promoted to default in v0.x.
+//! borrowed contiguous static adapters, the dimension descriptors and the
+//! [`workspace::WorkspaceFootprint`] contract. `owned-arrays` adds the owned
+//! wrappers. `static-views` is reserved for advanced views, which are deferred
+//! (RFC 004 §7.2): it adds nothing yet. Advanced views are not promoted to
+//! default in v0.x.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
