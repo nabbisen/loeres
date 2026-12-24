@@ -442,6 +442,12 @@ where
                 return Err(SolverError::NumericalDomain);
             }
             let increment = within(S::narrow(S::wide_sub(target.widen(), projected)))?;
+            // Floating `narrow` is always `Within`. A stored infinity would hold
+            // the coordinate at its bound for the rest of the projection; an
+            // infinite target gives one too (RFC 077 §4.2).
+            if !increment.is_finite() {
+                return Err(SolverError::Overflow);
+            }
             workspace.box_increment.set(j, increment)?;
             x.set(j, projected)?;
             change = change.max(projected.sub(workspace.gradient.get(j)?).abs());

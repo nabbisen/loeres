@@ -743,6 +743,12 @@ where
             let target_j = within(S::narrow(S::wide_add(x.get(j)?.widen(), old_box_increment)))?;
             let projected_j = target_j.clamp(loj, hij);
             let new_box_increment = within(S::narrow(S::wide_sub(target_j.widen(), projected_j)))?;
+            // Floating `narrow` is always `Within`. A stored infinity would hold
+            // the coordinate at its bound for the rest of the projection; an
+            // infinite target gives one too (RFC 077 §4.2).
+            if !new_box_increment.is_finite() {
+                return Err(SolverError::Overflow);
+            }
             workspace.box_increment.set(j, new_box_increment)?;
             x.set(j, projected_j)?;
 

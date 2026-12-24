@@ -55,6 +55,12 @@ conformance corpus.
   multiplier; the solve returned `Overflow`. Over `Q32` with small coefficients this happens at
   ordinary values. Over `f32` and `f64` it needs an infinite quotient, so ordinary problems are
   unaffected.
+- A constrained solve no longer reports a constraint violation computed from a sum that is not
+  finite; it is `NumericalDomain`. At values near the type's limit, `0.32.1` could report a
+  violation of `0.0` for a row violated by `1e308`.
+- A constrained solve whose box correction does not fit the type is `Overflow`. `0.32.1` kept an
+  infinite value and could report `Converged` at a point that was not the projection. Only values
+  near the type's limit are affected.
 
 ### What `Converged` means over `Q32`
 
