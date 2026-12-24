@@ -7,7 +7,7 @@ evidence behind it, and says what the evidence does not show.
 | Part | What it is | Reproducible? | Checked? |
 |---|---|---|---|
 | Counted work | iterations, projection cap hits, workspace bytes | yes, on a given target | yes, against a real run (below) |
-| Truthfulness of `Converged` | whether a converged result is feasible, stationary and uncapped | yes | yes, against the solve records |
+| Truthfulness of `Converged` | whether a converged result is within the violation tolerance, stopped on its step criterion, and uncapped | yes | yes, against the solve records |
 | Throughput | solves per second, batch time, parallel speedup | **no**: wall time depends on the host | **no**: unchecked, and marked as such |
 
 ## Counted work
@@ -64,9 +64,11 @@ counted-work table above.
 ## Effectiveness
 
 Over the twelve-point corpus, every solve converged, and every converged result is truthful on
-all three conditions the solver promises: it is feasible within tolerance, it stopped on its
-convergence criterion rather than on its iteration cap, and no projection was cut short. This
-is reported by `cargo xtask bench`, which checks the solve records directly.
+all three conditions the solver promises: its violation, as computed, is within tolerance, it
+stopped on its step criterion rather than on its iteration cap, and no projection was cut short.
+This is reported by `cargo xtask bench`, which checks the solve records directly. None of the
+three shows that a point is a minimum; the exact references below check that, at `n = 4` and
+`n = 8`.
 
 **The deviation from the exact optimum is checked for `n = 4` and `n = 8`.** The repository's
 original exact reference solves only a separable objective, and this family is not separable, so

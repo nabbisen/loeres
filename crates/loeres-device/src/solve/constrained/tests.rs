@@ -1,6 +1,7 @@
 //! Tests for the RFC 027 constrained projected first-order device kernel.
 
 mod box_correction;
+mod claims;
 #[cfg(feature = "constant-iteration")]
 mod constant_iteration;
 mod fixed_point;

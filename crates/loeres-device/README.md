@@ -46,16 +46,21 @@ an inverted or non-finite bound is an error.
 
 ### Reading a constrained solve
 
-`Converged` requires three things together: the iterate is **feasible within
-`projection_tolerance`** (RFC 027 Amendment 5), **stationary** at the *final*
-iteration (RFC 029, which matters under `ConstantIteration`), and produced by an
-**exact projection** — the final outer iteration's projection returned without
-hitting `projection_max_sweeps` (RFC 033). `NotConverged` with
+`Converged` requires three things together: the constraint violation, **as
+computed**, is within `projection_tolerance` (RFC 027 Amendment 5); the outer
+step is within `tolerance` at the *final* iteration (RFC 029, which matters under
+`ConstantIteration`); and the final outer iteration's projection returned without
+hitting `projection_max_sweeps` (RFC 033). **It is no proof of a minimum:** a
+projection stops on how little one sweep moved, so it can meet its test far from
+the true projection. Over `f32` and `f64` the violation is computed in rounded
+arithmetic, which can hide one that is small beside a row's terms; over `Q32` it
+is rounded up. `NotConverged` with
 `TerminationReason::NoProgress` on a constrained solve indicates an infeasible
 polyhedron or a projection that hit its cap. The report also carries
 `projection_cap_hits` (every capped projection, early ones included) and
 `max_constraint_violation`: read them, because an inner cap hit is not an error
-and the returned point may be only feasible-approximate.
+and the returned point may be only feasible-approximate. A projection that was
+cut off can still show a violation of `0`.
 
 ### Limits of the constrained kernel (RFC 027 §11.6)
 
@@ -65,9 +70,10 @@ and the returned point may be only feasible-approximate.
   projection's sweep cap can bind, or, for a wide box and a small step scale,
   the outer iteration cap can, with **zero** projection cap hits in that case;
   scale the step to the problem's extent to clear it (RFC 039).
-- Infeasibility is not detected as a status; it is reported as `NotConverged` /
+- Infeasibility is not detected as a status. A set with no point that meets
+  every row within `projection_tolerance` is reported as `NotConverged` /
   `NoProgress` with a positive violation that does not shrink as the sweep cap is
-  raised. `infeasibility_evidence()` on the report is only a heuristic hint, wrong in
+  raised; one that is empty by less can read `Converged`. `infeasibility_evidence()` on the report is only a heuristic hint, wrong in
   both directions (RFC 034): set on about 3 in 100,000 feasible near-parallel problems
   and 2 in 10,000 thin slivers (wedges whose projection needs far more sweeps than the
   cap), and missing most weakly infeasible systems.
@@ -76,11 +82,13 @@ and the returned point may be only feasible-approximate.
   the inner cap bind routinely. `projection_max_sweeps` has no default and must
   suit `projection_tolerance`.
 - The step is bounded, not chosen for you (RFC 032): for symmetric positive
-  semidefinite `Q`, `curvature_bounds()` gives `U ≥ λ_max` and `L ≤ λ_max`; a step
-  `< 2/U` is provably convergent, a step `≥ 2/L` is provably divergent and is
-  rejected as `InvalidInput`, and the band between is accepted with no claim.
-  `suggested_step_scale()` returns `1/U`: safe, never optimal, never applied for
-  you. No numeric convergence rate is claimed.
+  semidefinite `Q`, `curvature_bounds()` gives `U ≥ λ_max` and `L ≤ λ_max` (up to
+  rounding over `f32` and `f64`). A step `≥ 2/L` can diverge and is rejected as
+  `InvalidInput`, also where a bound would have held it. A step `< 2/U` converges
+  when the projection is exact, which over linear inequalities it is not, so no
+  convergence claim is made. The band between is accepted.
+  `suggested_step_scale()` returns `1/U`: never optimal, never applied for you.
+  No numeric convergence rate is claimed.
 - `Q` symmetric positive semidefinite is a caller precondition and is not
   verified.
 - Device and cluster agree within tolerance, not bitwise (RFC 013).

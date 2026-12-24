@@ -233,23 +233,28 @@ pub trait QuadraticProgram<S: BaseScalar>:
     /// Bounds on `λ_max(Q)`: `U = maxᵢ Σⱼ |Qᵢⱼ|` from above (Gershgorin) and
     /// `L = maxᵢ Qᵢᵢ` from below (RFC 032).
     ///
-    /// For symmetric positive semidefinite `Q`, projected gradient with step
-    /// `α` converges for `α < 2/λ_max`, so:
+    /// For symmetric positive semidefinite `Q`, projected gradient with an
+    /// **exact** projection and step `α` converges, in exact arithmetic, for
+    /// `α < 2/λ_max`, so:
     ///
     /// | Condition | Conclusion |
     /// |---|---|
-    /// | `α < 2/U` | provably convergent |
-    /// | `α ≥ 2/L` | provably divergent |
+    /// | `α < 2/U` | converges, when the projection is exact |
+    /// | `α ≥ 2/L` | can diverge |
     /// | `2/U ≤ α < 2/L` | **indeterminate**: neither bound decides it |
     ///
-    /// The kernels reject only the second row; the middle band is accepted and
-    /// no claim is made about it. **Both bounds are meaningless unless `Q` is
-    /// symmetric positive semidefinite**, which is the caller's responsibility
-    /// and is not verified.
+    /// A projection onto a box is exact. The kernels' projection onto linear
+    /// inequalities is not, and over those no convergence claim is made. The
+    /// kernels reject only the second row, also where a bound would have held
+    /// the step; the middle band is accepted and no claim is made about it.
+    /// **Both bounds are meaningless unless `Q` is symmetric positive
+    /// semidefinite**, which is the caller's responsibility and is not verified.
     ///
     /// Each row sum is accumulated through [`AccumulateScalar`], adding or
-    /// subtracting each element so that no magnitude is formed first, and
-    /// rounded up, so `U` is never understated. No division, no square root, no
+    /// subtracting each element so that no magnitude is formed first. Over
+    /// `Q32` it is rounded up, so `U` is not understated there; over `f32` and
+    /// `f64` each addition is rounded to nearest, which can leave `U` short by
+    /// that rounding. No division, no square root, no
     /// iteration, no allocation. It reads every element of `Q` (`O(n²)`), in a
     /// fixed order. Because the trait is implemented automatically, this cannot
     /// be overridden.
@@ -305,9 +310,10 @@ pub trait QuadraticProgram<S: BaseScalar>:
         })
     }
 
-    /// A step `1/U` that is provably inside the convergent interval
-    /// `(0, 2/λ_max)` for symmetric positive semidefinite `Q` (RFC 032):
-    /// always safe, never optimal, since `U` overestimates `λ_max`.
+    /// The step `1/U`, inside `(0, 2/λ_max)` for symmetric positive
+    /// semidefinite `Q` (RFC 032): with an exact projection it converges; it is
+    /// never optimal, since `U` overestimates `λ_max`. Over linear inequalities
+    /// the projection is not exact and no convergence claim is made.
     ///
     /// **Nothing calls this on the caller's behalf.** The kernels take the step
     /// they are given; substituting one silently would change results for

@@ -2051,3 +2051,35 @@ fn rfc_080_a_refused_step_is_said_to_be_able_to_diverge() {
          diagonal entry = 1"
     );
 }
+
+/// RFC 080 G6: a `Q` indefinite by less than the check's tolerance is solved.
+/// The objective is `-2e12` at `(0, 1e10, -1e10)`, and `0` where this stops.
+#[test]
+fn rfc_080_a_slightly_indefinite_quadratic_is_converged_off_its_minimum() {
+    let (code, line) = status_line(
+        "rfc080-g6",
+        "[problem]\nquadratic = [1.0, 0.0, 0.0, 0.0, 0.0, 2e-8, 0.0, 2e-8, 0.0]\n\
+         linear = [0.0, 0.0, 0.0]\nlower = [-1e10, -1e10, -1e10]\nupper = [1e10, 1e10, 1e10]\n",
+    );
+    assert_eq!(code, Some(0), "{line}");
+}
+
+/// RFC 080 G8: the bounds break `x₀ + x₁ ≤ 1e9` by `1e-8`; the sum rounds to
+/// `1e9`, so the violation printed is `0` and the status `0`.
+#[test]
+fn rfc_080_status_0_can_carry_a_violation_that_rounding_hides() {
+    let path = write_problem(
+        "rfc080-g8",
+        "[problem]\nquadratic = [1.0, 0.0, 0.0, 1.0]\nlinear = [0.0, 0.0]\n\
+         lower = [1e9, 1e-8]\nupper = [1e9, 1e-8]\n\
+         constraint_matrix = [1.0, 1.0]\nconstraint_rhs = [1e9]\n",
+    );
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(out.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("max_constraint_violation = 0\n"),
+        "{stdout}"
+    );
+}

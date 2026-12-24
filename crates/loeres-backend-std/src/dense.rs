@@ -11,7 +11,11 @@ use loeres::{
 
 use crate::internal::dimension_mismatch;
 
-/// Pre-allocation memory limit for dense ingestion (RFC 007 §3.5).
+/// A limit on the elements a dense adapter accepts (RFC 007 §3.5).
+///
+/// **It does not bound memory use.** The constructors take a `Vec` the caller has
+/// already filled and allocate nothing; to bound memory, apply a limit before
+/// reading the data.
 ///
 /// `max_elements` bounds the **final element count** of the constructed adapter
 /// (`len` for a vector, `rows * cols` for a matrix), not the raw payload length.
@@ -28,7 +32,7 @@ pub struct DenseVector<S> {
 }
 
 impl<S: loeres::BaseScalar> DenseVector<S> {
-    /// Build from an owned `Vec<S>` (no memory limit).
+    /// Build from an owned `Vec<S>` (no element limit).
     pub fn from_vec(data: Vec<S>) -> Result<Self, SolverError> {
         Self::from_vec_with_options(data, DenseIngestOptions::default())
     }
@@ -128,7 +132,7 @@ pub struct DenseMatrix<S> {
 }
 
 impl<S: loeres::BaseScalar> DenseMatrix<S> {
-    /// Build a `rows`×`cols` matrix from row-major data (no memory limit).
+    /// Build a `rows`×`cols` matrix from row-major data (no element limit).
     pub fn from_row_major_vec(rows: usize, cols: usize, data: Vec<S>) -> Result<Self, SolverError> {
         Self::from_row_major_vec_with_options(rows, cols, data, DenseIngestOptions::default())
     }

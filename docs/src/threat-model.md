@@ -60,8 +60,9 @@ the process.
 
 RFC 016 supplies one dynamic box/bound-constrained projected-first-order
 kernel. Structural checks remain mandatory. Policy-governed finite scans may
-use explicit trust/cache evidence, but current-iterate scans and hot-loop
-numerical-domain checks remain non-skippable. Non-convergence remains a solved
+use explicit trust/cache evidence. Cache evidence never skips the scan of the
+current iterate; `TrustedByCaller` over finiteness does. The hot-loop
+numerical-domain checks are not skippable. Non-convergence remains a solved
 status, not an error.
 
 RFC 027 adds the constrained (quadratic-program) kernels on both paths. Their
@@ -74,8 +75,9 @@ nested loops are each bounded by a caller-supplied cap, so worst-case work grows
 as `max_iterations x projection_max_sweeps`: a service that accepts those caps
 from a request must bound both. Cluster solves poll cancellation between
 sweeps. `Q` symmetric positive semidefinite is an unverified caller precondition;
-a violation degrades convergence, it does not corrupt memory. An infeasible
-polyhedron is reported as `NotConverged` with `NoProgress`, not rejected; the
+a violation degrades convergence, it does not corrupt memory. A set infeasible
+by more than `projection_tolerance` is reported as `NotConverged`, not rejected,
+and one empty by less can read `Converged`; the
 record's `infeasibility_evidence` is a heuristic hint, wrong in both directions,
 and must not gate a security decision.
 
@@ -173,9 +175,9 @@ and follows RFC 021's conditional boundary.
   conformance coverage remains limited or absent.
 - Advisory/documented-only target profiles are not mandatory tested support.
 - A real FFI adapter would materially expand the trusted computing base.
-- No dedicated safety-critical engineering-use disclaimer currently exists.
-  OQ-012 therefore remains open; Apache-2.0 warranty language is not treated as
-  an engineering-use or deployment-suitability assessment.
+- `TERMS_OF_USE.md` states the engineering limitations (OQ-012, resolved by
+  RFC 023). Neither it nor the Apache-2.0 warranty language is a
+  deployment-suitability assessment.
 
 Users are responsible for system-level hazard analysis, independent validation,
 safe fallback behavior, watchdogs, resource limits, and regulatory or assurance

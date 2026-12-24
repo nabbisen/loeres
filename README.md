@@ -84,7 +84,7 @@ cargo xtask examples     # builds and runs each example, checks its dependency i
 
 A solve returns `Ok` with a status even when it did not converge. Read the status first, then the figures:
 
-- `Converged` means feasible and stationary at the final iterate, with a projection that did not hit its cap (RFC 027 Amendment 5, RFC 029, RFC 033).
+- `Converged` means the last step moved no coordinate by more than `tolerance`, the constraint violation as computed is within `projection_tolerance`, and the last projection did not hit its cap (RFC 027 Amendment 5, RFC 029, RFC 033). It does **not** mean the point is a minimum: see [Terms of Engineering Use](TERMS_OF_USE.md).
 - `NotConverged` is a result to handle, not an exception. Check the termination reason and the constraint violation before acting on the iterate.
 
 ## Examples
@@ -103,7 +103,7 @@ Each example names the problem it solves in its first paragraph.
 ## Design Notes
 
 - **Five library crates, one contract.** `loeres` (`no_std`, no `alloc`) defines the scalar, vector, solver-outcome, validation, error and problem contracts. `loeres-backend-std` and `loeres-backend-static` own storage; `loeres-cluster` and `loeres-device` own the solve paths. The dependency graph is acyclic and environment-separated.
-- **Narrow solver scope.** Box and `Ax ≤ b` QPs are solved. LP is expressible as `Q = 0`, without a convergence guarantee, and a converged result need not be optimal (`tolerance` bounds the last step, not the distance to the optimum): the projection's sweep cap or, for a wide box and a small step scale, the outer iteration cap (zero projection cap hits in that case) can bind first; no SOCP contract exists. `Q` must be symmetric positive semidefinite — a library caller's precondition, not verified by the library itself (opt-in `require_symmetric`/`require_positive_semidefinite`). The command-line door checks both and refuses a `Q` outside that class (exit `3`) rather than answering it. Device and cluster agree within tolerance, not bitwise. The full statement is in [Terms of Engineering Use](TERMS_OF_USE.md).
+- **Narrow solver scope.** Box and `Ax ≤ b` QPs are solved. LP is expressible as `Q = 0`, without a convergence guarantee, and a converged result need not be optimal (`tolerance` bounds the last step, not the distance to the optimum): the projection's sweep cap or, for a wide box and a small step scale, the outer iteration cap (zero projection cap hits in that case) can bind first; no SOCP contract exists. `Q` must be symmetric positive semidefinite — a library caller's precondition, not verified by the library itself (opt-in `require_symmetric`/`require_positive_semidefinite`). The command-line door checks both and refuses a `Q` that fails (exit `3`); the check has a tolerance, and a `Q` indefinite by less than it passes. Device and cluster agree within tolerance, not bitwise. The full statement is in [Terms of Engineering Use](TERMS_OF_USE.md).
 - **Caller-owned workspaces on device.** No hidden allocation; the memory footprint is reviewable before execution.
 - **Bounded server integrations.** Observability is metadata-only, the gateway is mock-only, and validation caching is process-local. No concrete native adapter or persistent or distributed cache ships.
 

@@ -16,14 +16,18 @@ compile-time separation between two fundamentally different execution worlds.
   panic-averse computation for code that cannot allocate.
 
 **Who this is for, and what is not claimed.** Loeres is for engineers writing
-Rust who already have a model. The device path's properties — `#![no_std]`, no
-`alloc`, no panic in public solve paths, bounded iteration, determinism for a
-given target, and zero external dependencies — are each asserted by a gate in
-`cargo xtask check`. Wall-clock throughput is not claimed; solver breadth is one
-projected-first-order family; and no application domain is named as one this
-library is fit for. `docs/specs/loeres-requirements-v1.md` §2 is the normative
-statement, and `TERMS_OF_USE.md` and the threat model record what the project
-does and does not establish.
+Rust who already have a model. The device path is `#![no_std]`, without `alloc`,
+panic-averse, bounded in its iterations by caps the caller sets, deterministic
+for a given target, and free of external dependencies. `cargo xtask check`
+asserts only part of that: that the crates build without `std`; that with
+default features off they have no external dependency; and that their sources
+carry no `unwrap`, `expect` or `panic!`, which is evidence and not proof. **No
+gate asserts the absence of `alloc`, or determinism.** Wall-clock throughput is
+not claimed; solver breadth is one projected-first-order family; and no
+application domain is named as one this library is fit for.
+`docs/specs/loeres-requirements-v1.md` §2 is the normative statement, and
+`TERMS_OF_USE.md` and the threat model record what the project does and does not
+establish.
 
 Loeres is deliberately *not* a single runtime that switches between these worlds
 at run time. The separation is encoded in crate boundaries, dependency

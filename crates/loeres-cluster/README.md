@@ -71,20 +71,24 @@ cluster now does real solving (not only orchestration of deterministic test jobs
   RFC 016 up to the sign of zero **when the two oracles coincide** (`Q = I`,
   `c = −t`); for a general `Q` the oracles differ in floating point and the
   agreement is within tolerance, not exact (RFC 027 §0.2.5). It additionally
-  validates `step_scale` against `2/L` (RFC 032), so a provably divergent step is
-  rejected where RFC 016 would run to its cap.
-- `Converged` requires three things together: the iterate is **feasible within
-  `projection_tolerance`** (Amendment 5), **stationary** at the final iteration
-  (RFC 029), and produced by an **exact projection** — the final outer iteration's
-  projection returned without hitting `projection_max_sweeps` (RFC 033).
+  rejects a `step_scale` at or above `2/L` (RFC 032), which RFC 016 would run.
+- `Converged` requires three things together: the constraint violation, **as
+  computed**, is within `projection_tolerance` (Amendment 5); the outer step is
+  within `tolerance` at the final iteration (RFC 029); and the final outer
+  iteration's projection returned without hitting `projection_max_sweeps`
+  (RFC 033). **It is no proof of a minimum:** a projection stops on how little one
+  sweep moved, so it can meet its test far from the true projection. Over `f32`
+  and `f64` the violation is computed in rounded arithmetic, which can hide one
+  that is small beside a row's terms; over `Q32` it is rounded up.
   `NotConverged` with `NoProgress` indicates an infeasible polyhedron or a
-  projection that hit its cap.
+  projection that hit its cap; a projection that was cut off can still show a
+  violation of `0`.
 - **The batch seam carries the same detail the typed entrypoint does**
   (RFC 042). `ClusterConstrainedJob` erases to `BatchItemOutcome`, whose
   `constrained_detail()` gives `projection_cap_hits`, `max_constraint_violation`
   and `infeasibility_evidence` for an item whose problem had linear
-  inequalities, and `None` for one that had none at all. The status is also
-  truthful: a solve whose projection hit its cap, feasible or not, reads
+  inequalities, and `None` for one that had none at all. The status carries the
+  cap too: a solve whose final projection hit it, feasible or not, reads
   `NotConverged` (RFC 033 §6; before RFC 033 such a solve could read
   `Converged` with a wrong answer).
 - See `examples/cluster-qp-constrained/`.
@@ -95,15 +99,21 @@ no coordinate by more than `tolerance`, which a small step meets far from the
 optimum. The projection's sweep cap can bind, or, for a wide box and a small
 step scale, the outer iteration cap can, with **zero** projection cap hits in
 that case; scale the step to the problem's extent to clear it (RFC 039);
-infeasibility is not detected as a status (reported as `NotConverged` / `NoProgress` with a positive
-violation that does not shrink as the sweep cap is raised) and `infeasibility_evidence`
+infeasibility is not detected as a status (a set with no point that meets every row within
+`projection_tolerance` is reported as `NotConverged` / `NoProgress` with a positive violation that
+does not shrink as the sweep cap is raised, and one empty by less can read `Converged`) and `infeasibility_evidence`
 on the record is only a heuristic hint, wrong in both directions (RFC 034: set on about
 3 in 100,000 feasible near-parallel problems and 2 in 10,000 thin slivers, and missing
 most weakly infeasible systems); the projection is
 inexact by design, converging linearly at a rate set by constraint-normal
 angles, so nearly parallel constraints can make the inner cap bind routinely and
-`projection_max_sweeps` has no default; the step is bounded, not chosen for you: for symmetric positive semidefinite `Q`, `curvature_bounds()` gives `U ≥ λ_max` and `L ≤ λ_max`, a step `< 2/U` is provably convergent, a step `≥ 2/L` is provably divergent and is rejected as `InvalidInput`, the band between is accepted with no claim, `suggested_step_scale()` returns `1/U` (safe, never optimal, never applied for you), and no numeric convergence rate is claimed (RFC 032); `Q` symmetric positive semidefinite
-is a caller precondition and is not verified; and device and cluster agree within
+`projection_max_sweeps` has no default; the step is bounded, not chosen for you: for symmetric positive
+semidefinite `Q`, `curvature_bounds()` gives `U ≥ λ_max` and `L ≤ λ_max` (up to rounding over `f32` and
+`f64`), a step `≥ 2/L` can diverge and is rejected as `InvalidInput`, also where a bound would have held
+it, a step `< 2/U` converges when the projection is exact, which over linear inequalities it is not, so no
+convergence claim is made, the band between is accepted, `suggested_step_scale()` returns `1/U` (never
+optimal, never applied for you), and no numeric convergence rate is claimed (RFC 032); `Q` symmetric
+positive semidefinite is a caller precondition and is not verified; and device and cluster agree within
 tolerance, not bitwise (RFC 013).
 
 Validation note: `ValidateAllInputs` scans eligible model-owned data, whatever
@@ -112,9 +122,10 @@ provided/current RFC 015 evidence on the carrier-only cached path, and a solve
 that skipped the model scan on it records `Cached`, not `Scanned`. The evidence
 is what the caller recorded: Loeres does not verify it. Missing or insufficient
 evidence falls back to validation, while wrong identity or stale epoch fails
-closed under every policy. `TrustedByCaller` may skip eligible pre-loop model
-finite scans for the asserted scope. None of these paths skips current-iterate,
-step-scale, cancellation, workspace/config, or hot-loop finiteness checks. After
+closed under every policy. `TrustedByCaller` with the finite scope skips the
+pre-loop finite scans, **the current iterate's among them**; the cache paths do
+not skip that one. No policy skips the step-scale, cancellation,
+workspace/config, or hot-loop finiteness checks. After
 any error, cancellation included, `x` is the last completed iterate or the
 initial guess.
 

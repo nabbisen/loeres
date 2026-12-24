@@ -52,7 +52,7 @@ enforced gate rather than a reviewer's habit. Detailed sequencing: detailed
 roadmap §7.
 
 Since then: RFC 031 (adversarial and extended conformance), RFC 032 (two-sided
-step-size guidance), RFC 033 (an exact projection in the `Converged` claim) and
+step-size guidance), RFC 033 (an uncapped final projection in the `Converged` claim) and
 RFC 034 (a conservative infeasibility hint) shipped across `0.21.2`, `0.21.3` and
 `0.22.0`. RFC 035 made the landing page and the examples legible to a visitor, and
 RFC 036 made the **published artifact** a reviewed deliverable; both shipped in
@@ -130,7 +130,8 @@ repository is the command-line door, `loeres-cli`. Its contract is
 binary's own constants, so no part of it is restated here. Two layer
 distinctions the paragraph above does not make on its own: the door reads a
 **stated subset** of this project's native format and not the conformance
-corpus's fixture shape, and it refuses an all-zero objective (RFC 064 D-c)
+corpus's fixture shape, and it refuses an all-zero objective when the file
+gives no `step_scale` (RFC 064 D-c)
 although the library solves `Q = 0` as described. Since RFC 072 every refusal
 the door can reach from a problem file names the condition that caused it
 rather than printing the class it belongs to.

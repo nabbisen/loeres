@@ -31,11 +31,12 @@ storage-agnostic quadratic-program contract — `QuadraticObjective`, `BoxBounds
 `LinearInequalities`, and `QuadraticProgram` over the RFC 002 access traits — and
 the device and cluster kernels consume it, projecting with bounded Dykstra
 sweeps (each halfspace its own set with a scalar multiplier, the box its own
-set). The status is truthful: `Converged` means feasible within
-`projection_tolerance`, stationary at the final iteration, and produced by a
-projection that did not hit its sweep cap (RFC 027 Amendment 5, RFC 029, RFC 033);
-an infeasible polyhedron, or a capped projection, is `NotConverged` with
-`NoProgress`, never an error. The solve record also carries a heuristic
+set). `Converged` means that the last step moved no coordinate by more than
+`tolerance`, the violation as computed is within `projection_tolerance`, and the
+last projection did not hit its sweep cap (RFC 027 Amendment 5, RFC 029, RFC 033);
+it is no proof of a minimum. A set infeasible by more than
+`projection_tolerance`, or a capped final projection, is `NotConverged`, never an
+error. The solve record also carries a heuristic
 `infeasibility_evidence` hint (RFC 034), documented as wrong in both directions. The kernel's limits (RFC 027 §11.6) are in the
 [device](device-user-guide.md) and [cluster](cluster-user-guide.md) user guides.
 
@@ -54,10 +55,12 @@ loeres-cluster ─▶ loeres-backend-std ─▶ loeres ◀─ loeres-backend-sta
        └────────────────────────────────▶ loeres ◀───────────────────────────────┘
 ```
 
-Forbidden, and enforced by workspace rules and CI: `loeres-device` or
-`loeres-backend-static` depending on `loeres-backend-std` or `loeres-cluster`;
-`loeres` depending on any backend or execution crate; any edge-facing
-feature enabling `std`, `alloc`, async runtimes, logging frameworks, or FFI.
+Forbidden: `loeres-device` or `loeres-backend-static` depending on
+`loeres-backend-std` or `loeres-cluster`; `loeres` depending on any backend or
+execution crate; any edge-facing feature enabling `std`, `alloc`, async
+runtimes, logging frameworks, or FFI. The dependency edges are checked by the
+`zero-bleed` gate. The feature rule is a workspace rule, not wholly checked: no
+gate catches `alloc`.
 
 ## Key contracts
 

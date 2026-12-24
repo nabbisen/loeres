@@ -108,7 +108,7 @@ projection_tolerance = 1e-10
   This also names the row's index.
 - `quadratic` (and, by construction, the sugar form's `Q = diag(quadratic_diag)`)
   must describe a symmetric, positive semidefinite `Q` — the class this
-  project solves. A file outside that class is refused rather than answered
+  project solves. A file that fails the check is refused rather than answered
   (status `3`; see §5), with whichever of these two details applies:
   - `quadratic` is not symmetric, and this project solves only problems where
     it is — a transposition typo, or a row and a column swapped, is the
@@ -120,6 +120,8 @@ projection_tolerance = 1e-10
 
   The first of the two also names the first `(row, col)` whose two entries
   disagree, because a flat row-major array is not something you can eyeball.
+  The second check has a tolerance: a `Q` indefinite by less than it passes,
+  and can be `converged` far from its minimum.
 
   Even a symmetric, positive semidefinite `quadratic` can be unrepresentable
   in two further ways, both involving the step size this door suggests when
@@ -220,8 +222,10 @@ iterations_executed = 17
 status = 0 (converged): the point stopped moving; this does not prove it is the minimum
 ```
 
-`max_constraint_violation` is printed on every run, success included: it is
-your evidence that the answer satisfies the constraints you wrote.
+`max_constraint_violation` is printed on every run, success included. It is how
+far the answer breaks the constraints you wrote, in each row's own units, as
+computed in `f64`: a violation that is small beside a row's terms can round away.
+With `x₁ + x₂ <= 1e9` at `(1e9, 1e-8)` it prints `0`.
 
 Alongside that line, the door can print one more: a sign, from the kernel's own heuristic, that
 the problem might have no solution. It appears only when that heuristic actually finds something,
@@ -294,9 +298,9 @@ naming what is wrong: this objective has no curvature (`quadratic` or
 `step_scale` in `[config]`.
 
 **A default is legitimate only because of this rule:** status `0` requires
-that no projection was cut off and that `max_constraint_violation` is within
-`projection_tolerance`. An inadequate `projection_max_sweeps` becomes a
-refusal (status `1`) rather than a wrong answer. The status line then says
+that no projection was cut off and that `max_constraint_violation`, as computed,
+is within `projection_tolerance`. An inadequate `projection_max_sweeps` becomes
+status `1`, not status `0`. The status line then says
 how many projections were cut off, which tells apart a projection that needed
 more sweeps from an outer loop that needed more iterations.
 
@@ -312,10 +316,11 @@ more sweeps from an outer loop that needed more iterations.
 | `5` | operational | the error's classification |
 
 Status `0` is what was checked, and no more: the last step moved no
-variable by more than `tolerance`, every constraint holds within
+variable by more than `tolerance`, every constraint, as computed, holds within
 `projection_tolerance`, and no projection was cut off by
 `projection_max_sweeps`. It does not prove that the point is the minimum. On a
-badly scaled problem the point can stop moving far from it.
+badly scaled problem, or with nearly parallel constraints, the point can stop
+moving far from it: a projection stops on how little one sweep moved.
 
 Status `1` has two labels. `not converged` means the point was still moving
 after `max_iterations` iterations. `not accepted` means the point stopped and
@@ -334,9 +339,11 @@ write — not a crash, and not a seventh status.
 ## 6. What this door does not do
 
 - It does not add a status for infeasibility, and does not prove it either
-  way. An infeasible polyhedron is reported as status `1`, with a
+  way. A problem with no point that meets every constraint within
+  `projection_tolerance` is reported as status `1`, with a
   `max_constraint_violation` that does not shrink as
-  `projection_max_sweeps` is raised; alongside that report, this door
+  `projection_max_sweeps` is raised; one that is empty by less than that can be
+  status `0`. Alongside the status `1` report, this door
   sometimes prints a heuristic sign of one (§3) — but its absence carries
   almost no information, while its presence carries some, since it misses
   most weakly infeasible systems and can still fire on a feasible one.

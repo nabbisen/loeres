@@ -118,11 +118,13 @@ The library and the command solve exactly one class:
 
 Equality constraints and unbounded variables are **absent from the design**, not unimplemented.
 
-**The device path's engineering properties, each asserted by a gate in `cargo xtask check`:**
-`#![no_std]`, no `alloc`, no panic in public solve paths, bounded iteration, determinism for a
-given target, zero external dependencies, and a caller-owned workspace whose dimensions are fixed
-at compile time or at initialization. They are stated here because a gate asserts them, and that
-is the only reason this document states any of them.
+**The device path's engineering properties:** `#![no_std]`, no `alloc`, no panic in public solve
+paths, bounded iteration, determinism for a given target, zero external dependencies, and a
+caller-owned workspace whose dimensions are fixed at compile time or at initialization. `cargo
+xtask check` asserts only part of them: among them, that the crates build without `std`, that with
+default features off they have no external dependency, and, by a source scan that is evidence and
+not proof, that they carry no `unwrap`, `expect` or `panic!`. **No gate asserts the absence of
+`alloc`, or determinism.** Both remain requirements.
 
 **What is not claimed.** Wall-clock throughput: it depends on the host, and no gate asserts it.
 Solver breadth: there is one projected-first-order family, and no LP, SOCP, large-`n` or
@@ -1163,7 +1165,7 @@ Acceptance:
 - Workspace memory is reviewable.
 - Determinism claims are tied to documented target assumptions.
 
-**Implemented (Milestone 2, v0.8.0–v0.10.1):** static storage wrappers (RFC 004), the typed workspace model (RFC 005), and the first device solver family plus panic/determinism gates (RFC 006, including the implemented `panic-audit` gate). The reference floating-point profile remains RFC 011-owned (target profiles); device determinism is documented as target-scoped.
+**Implemented (Milestone 2, v0.8.0–v0.10.1):** static storage wrappers (RFC 004), the typed workspace model (RFC 005), and the first device solver family plus the panic gate (RFC 006: `panic-audit`; no gate asserts determinism). The reference floating-point profile remains RFC 011-owned (target profiles); device determinism is documented as target-scoped.
 
 ### 12.4 Phase 3 — Std Backend and Cluster Design
 

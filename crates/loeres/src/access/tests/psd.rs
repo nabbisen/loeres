@@ -145,3 +145,11 @@ units_do_not_matter!(
     f32,
     [60, -60, 110, -140]
 );
+
+/// RFC 080 G6: the check has a tolerance. This `Q` has the eigenvalue `-2e-8`
+/// beside a largest entry of `1`, and passes.
+#[test]
+fn a_matrix_indefinite_by_less_than_the_tolerance_passes() {
+    let q = [1.0, 0.0, 0.0, 0.0, 0.0, 2e-8, 0.0, 2e-8, 0.0];
+    assert_eq!(verdict(&q, 3), Ok(()));
+}

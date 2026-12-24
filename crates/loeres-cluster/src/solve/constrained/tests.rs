@@ -2,6 +2,7 @@
 
 mod after_error;
 mod box_correction;
+mod claims;
 mod fixed_point;
 mod non_finite;
 mod tolerance;

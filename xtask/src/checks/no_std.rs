@@ -1,7 +1,8 @@
 //! `no-std` — build the edge crates for a bare-metal target.
 //!
-//! If any edge crate accidentally pulls `std` or `alloc`, the build fails on a
-//! `none` target. This is the runtime complement to `zero-bleed`.
+//! If any edge crate accidentally pulls `std`, the build fails on a `none`
+//! target. It does not catch `alloc`, which such a target has. This is the
+//! runtime complement to `zero-bleed`.
 
 use super::util::cargo;
 

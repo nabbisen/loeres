@@ -20,9 +20,8 @@
 //! `m = 0` is accepted at runtime — a zero-row `MatrixAccess`, canonically
 //! core's `MatrixView` over an empty slice (§0.2.2) — and short-circuits to the
 //! single exact box projection with no Dykstra sweep, so it performs precisely
-//! the RFC 016 step (§0.2.3). It additionally validates `step_scale` against
-//! `2/L` (RFC 032), so a provably divergent step is rejected where RFC 016 would
-//! run to its cap.
+//! the RFC 016 step (§0.2.3). It additionally rejects a `step_scale` at or
+//! above `2/L` (RFC 032), which RFC 016 would run.
 //!
 //! Validation per RFC 012/016: structural checks always run; finite scans of
 //! `Q, c, A, b, lo, hi, x₀` are skippable under `TrustedByCaller(FINITE)`;
@@ -103,14 +102,14 @@ pub struct ConstrainedProjectedConfig<S> {
     /// at a rate set by the angles between constraint normals, so tight
     /// tolerances need far more sweeps than loose ones (roughly 2700 at `1e-12`
     /// on the review-054 polytope). There is no default; a cap that is too small
-    /// is not an error, it is reported as `projection_cap_hits > 0` and a
-    /// non-zero `max_constraint_violation`.
+    /// is not an error, it is reported as `projection_cap_hits > 0`. The
+    /// violation of a cut-off projection can still be `0`.
     pub projection_max_sweeps: u32,
     /// Inner convergence tolerance (finite, `> 0`): a projection is converged
     /// only when, in one sweep, the iterate's change, the multipliers' change
-    /// and the terminal constraint violation are all within it (§0.3.3). A
-    /// stationary point is reported `Converged` only if its violation is within
-    /// it too, and `infeasibility_evidence` is set only if it is not.
+    /// and the terminal constraint violation are all within it (§0.3.3). An
+    /// outer step within `tolerance` reads `Converged` only if the violation is
+    /// within it too, and `infeasibility_evidence` is set only if it is not.
     ///
     /// Nothing else is checked against it: it is no bound on the distance to
     /// the exact projection, or to the minimizer.
@@ -234,11 +233,13 @@ pub struct ConstrainedSolveRecord<S> {
     /// without converging.
     pub projection_cap_hits: u32,
     /// `max(0, maxᵢ(aᵢᵀx − bᵢ))` at the returned iterate (zero when `m = 0`;
-    /// box violation is zero by construction).
+    /// box violation is zero by construction). Over `f32` and `f64` it is
+    /// computed in rounded arithmetic, so `0` can hide a violation that is small
+    /// beside a row's terms.
     pub max_constraint_violation: S,
     /// A **heuristic observation** that the polyhedron may be empty (RFC 034
-    /// Amendment 2); not a status and not a proof. Set only at a stationary outer
-    /// step whose final projection hit `projection_max_sweeps`, when the cap was at
+    /// Amendment 2); not a status and not a proof. Set only at an outer step within
+    /// `tolerance` whose final projection hit `projection_max_sweeps`, when the cap was at
     /// least 64 sweeps, `max|λ|` at the final sweep was at least 1.9 times its value
     /// at the midpoint sweep, the terminal violation was not shrinking between the
     /// two, and the violation exceeds `projection_tolerance`.
@@ -294,8 +295,10 @@ fn poll_cancelled(ctx: &ClusterExecutionContext, index: u32) -> bool {
     (poll == 0 || index % poll == 0) && ctx.is_cancelled()
 }
 
-/// `max(0, maxᵢ(aᵢᵀx − bᵢ))`, each row rounded up, so a violation is never
-/// understated (RFC 077 §4.2).
+/// `max(0, maxᵢ(aᵢᵀx − bᵢ))`. Over `Q32` each row is rounded up, so a violation
+/// is not understated there (RFC 077 §4.2). Over `f32` and `f64` the sum is
+/// rounded to nearest, which can hide a violation that is small beside the
+/// row's terms.
 fn max_constraint_violation<P, S>(
     problem: &P,
     x: &DenseVector<S>,
@@ -605,7 +608,7 @@ fn has_infeasibility_evidence<S: MetricScalar + DivisibleScalar>(
 
 /// The report for a *stationary* outer step, which is where RFC 027 §0.5.1 and
 /// RFC 033 decide the status: **`converged`** when the iterate is feasible and the
-/// final projection was exact (not capped), otherwise `NotConverged` with
+/// final projection was not cut off by its cap, otherwise `NotConverged` with
 /// `NoProgress`. RFC 034 Amendment 2: the status is *never* `Infeasible` — there is
 /// no such status — and it does not depend on the evidence below.
 fn stationary_report(
@@ -708,11 +711,11 @@ where
 /// [`SolverError::Cancelled`]. An infeasible polyhedron is not special-cased: it
 /// runs each projection to `projection_max_sweeps` and reports its true
 /// violation with `projection_cap_hits > 0`. `Converged` requires three things
-/// together: the iterate is feasible (RFC 027 §0.5.1, violation within
-/// `projection_tolerance`), the outer step is stationary, and the final outer
+/// together: the violation, as computed, is within `projection_tolerance`
+/// (RFC 027 §0.5.1), the outer step is within `tolerance`, and the final outer
 /// iteration's projection returned without hitting `projection_max_sweeps`
-/// (RFC 033). A stationary outer step that fails the first or the third reports
-/// `NotConverged` with `NoProgress`. `projection_cap_hits` still counts every
+/// (RFC 033). An outer step within `tolerance` that fails the first or the third
+/// reports `NotConverged` with `NoProgress`. `projection_cap_hits` still counts every
 /// capped projection; only the final one decides the status.
 ///
 /// # Errors
@@ -736,23 +739,30 @@ where
 ///   The projection's sweep cap can bind, or, for a wide box and a small step
 ///   scale, the outer iteration cap can, with **zero** `projection_cap_hits` in
 ///   that case; scale the step to the problem's extent to clear it (RFC 039).
-/// - Infeasibility is not detected as a status: it is reported as `NotConverged`
-///   with `NoProgress`, with `projection_cap_hits > 0` and a positive violation
-///   that does not shrink as `projection_max_sweeps` is raised. It is never an
-///   error. The record's `infeasibility_evidence` is a heuristic hint, wrong in
+/// - Infeasibility is not detected as a status. A set with no point that meets
+///   every row within `projection_tolerance` is reported as `NotConverged`, with
+///   a positive violation that does not shrink as `projection_max_sweeps` is
+///   raised; it is never an error. One that is empty by less than that can read
+///   `Converged`. The record's `infeasibility_evidence` is a heuristic hint, wrong in
 ///   both directions (RFC 034 Amendment 2): see its documentation for the measured
 ///   rates and the reason.
 /// - The projection is inexact by design. Dykstra converges linearly at a rate
 ///   set by the angles between constraint normals; nearly parallel constraints
 ///   can make the inner cap bind routinely. `projection_max_sweeps` has no
 ///   default and must suit `projection_tolerance`.
+/// - **`Converged` is no proof of a minimum.** A projection stops on how little
+///   one sweep moved, so it can meet its test far from the true projection.
 /// - The step is bounded, not chosen for you (RFC 032). For symmetric positive
-///   semidefinite `Q`: `step_scale ≥ 2/L` (`L = maxᵢ Qᵢᵢ ≤ λ_max`) is provably
-///   divergent and is rejected as [`SolverError::InvalidInput`];
-///   `step_scale < 2/U` (`U = maxᵢ Σⱼ|Qᵢⱼ| ≥ λ_max`) is provably convergent; the
-///   band `2/U ≤ step_scale < 2/L` is **accepted and no claim is made**. See
+///   semidefinite `Q`: `step_scale ≥ 2/L` (`L = maxᵢ Qᵢᵢ ≤ λ_max`) can diverge
+///   and is rejected as [`SolverError::InvalidInput`], also where a bound would
+///   have held it; `step_scale < 2/U` (`U = maxᵢ Σⱼ|Qᵢⱼ| ≥ λ_max`) converges
+///   with an exact projection, which this one is not, so no convergence claim is
+///   made; the band `2/U ≤ step_scale < 2/L` is accepted. See
 ///   `QuadraticProgram::curvature_bounds` and `suggested_step_scale`. No numeric
 ///   convergence rate is claimed.
+/// - Over `f32` and `f64` the violation is computed in rounded arithmetic, which
+///   can hide one that is small beside a row's terms. Over `Q32` each row is
+///   rounded up.
 /// - `Q` symmetric positive semidefinite is a caller precondition, not verified.
 /// - Device and cluster results agree within tolerance, not bitwise (RFC 013).
 pub fn solve_constrained_projected_first_order_dyn<P, S>(
@@ -812,12 +822,12 @@ where
     }
 
     // RFC 032: a step at or above 2/L, with L = max diag(Q) <= lambda_max, is
-    // provably divergent. The indeterminate band 2/U <= step < 2/L is NOT
+    // one that can diverge. The indeterminate band 2/U <= step < 2/L is NOT
     // rejected. The test is `step * L >= 2` (the same test for L > 0, no division;
-    // never true for L = 0), decided on the exact value as `2 − step·L ≤ 0`
-    // rounded up, so neither the product nor the 2 has to fit the scalar. An O(n)
-    // scan; a NaN diagonal under trust makes the comparison false and is left to
-    // the hot loop, as before this rule.
+    // never true for L = 0), computed as `2 − step·L ≤ 0`, so neither the product
+    // nor the 2 has to fit the scalar: exactly over Q32, in rounded arithmetic
+    // over f32 and f64. An O(n) scan; a NaN diagonal under trust makes the
+    // comparison false and is left to the hot loop, as before this rule.
     {
         let hessian = problem.hessian();
         let mut largest_diagonal = S::zero();

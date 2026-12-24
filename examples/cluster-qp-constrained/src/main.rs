@@ -199,10 +199,11 @@ fn solve_typed(program: &Program) -> String {
     }
 }
 
-/// `Converged` means feasible within `projection_tolerance` (Amendment 5),
-/// stationary, and produced by a projection that did not hit its cap (RFC 033), so
-/// a non-converged constrained solve with `NoProgress` is an infeasible
-/// polyhedron or a capped projection, not merely an unfinished one.
+/// `Converged` requires a violation within `projection_tolerance` (Amendment 5), a
+/// last step within `tolerance`, and a final projection that did not hit its cap
+/// (RFC 033); it is no proof of a minimum. A non-converged constrained solve with
+/// `NoProgress` is an infeasible polyhedron or a capped projection, not merely an
+/// unfinished one.
 fn verdict(status: SolveStatus, termination: TerminationReason) -> String {
     match (status, termination) {
         (SolveStatus::Converged, _) => "converged".to_owned(),

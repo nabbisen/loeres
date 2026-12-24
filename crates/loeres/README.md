@@ -21,13 +21,18 @@ contract exists.
 The contract names *what* a quadratic program is, never how it is stored or
 solved. `Q` symmetric positive semidefinite is a caller precondition and is not
 verified. `curvature_bounds()` and `suggested_step_scale()` (RFC 032) bound
-`λ_max(Q)` from above (Gershgorin) and below (the largest diagonal entry) so a
-caller can pick a provably safe step; both bounds are meaningless without that
-precondition. The kernels that consume it (`loeres-device`, `loeres-cluster`) report
-`Converged` only for a feasible, stationary iterate produced by an exact (uncapped) projection; infeasibility is not detected as a status
-(it is reported as `NotConverged` with `NoProgress`; the kernels' records carry only a
-heuristic `infeasibility_evidence` hint, wrong in both directions, RFC 034); the projection is inexact by design
-and no numeric convergence rate is claimed (RFC 027 §11.6, RFC 032).
+`λ_max(Q)` from above (Gershgorin) and below (the largest diagonal entry), up to
+rounding over `f32` and `f64`; a step below `2/U` converges when the projection is
+exact, which over linear inequalities it is not. Both bounds are meaningless
+without that precondition. The kernels that consume it (`loeres-device`,
+`loeres-cluster`) report `Converged` when the last step moved no coordinate by
+more than `tolerance`, the violation as computed is within
+`projection_tolerance` and the last projection was not cut off; **that is no
+proof of a minimum**. Infeasibility is not detected as a status (a set infeasible
+by more than `projection_tolerance` is reported as `NotConverged`; the kernels'
+records carry only a heuristic `infeasibility_evidence` hint, wrong in both
+directions, RFC 034); the projection is inexact by design and no numeric
+convergence rate is claimed (RFC 027 §11.6, RFC 032).
 
 ## Features
 

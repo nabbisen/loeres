@@ -37,10 +37,10 @@ and what it actually asserts.
 
 | Gate | Class | Asserts |
 |---|---|---|
-| `host-check` | Enforced | the workspace checks and tests on the host toolchain |
+| `host-check` | Enforced | the workspace type-checks on the host toolchain, all features (`cargo check`). It runs no tests |
 | `workflow-files-required` | Enforced | every `.yml` under `.github/workflows` is one the release-evidence package already requires, so no workflow can exist outside the set a release records (7 today) |
 | `zero-bleed` | Enforced | no forbidden server↔edge dependency edge exists |
-| `no-std` | Enforced | the edge crates build for `thumbv7em-none-eabihf` with no `std` and no `alloc` |
+| `no-std` | Enforced | the edge crates build for `thumbv7em-none-eabihf`, default features off, so none of them needs `std`. It does not catch a use of `alloc`: no gate does |
 | `feature-matrix` | Enforced | the declared feature combinations build |
 | `target-profiles` | Enforced (per profile class) | manifest-driven target builds; see the profile classes below |
 | `check-rfcs` | Enforced | RFC folder/status agreement, index integrity, links, and no amendment inside a shipped RFC |

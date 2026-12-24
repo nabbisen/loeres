@@ -377,6 +377,35 @@ fn trusted_finite_records_trusted_evidence() {
     assert!(!rec.checked_scope.contains(ValidationScope::FINITE));
 }
 
+/// RFC 080 G10: trust skips the scan of the current iterate too. A `NaN` in it
+/// is then found by the loop, under another error.
+#[test]
+fn trust_skips_the_scan_of_the_current_iterate() {
+    let p = Quadratic {
+        weights: vec![1.0],
+        centers: vec![2.0],
+        lo: dv(&[-10.0]),
+        hi: dv(&[10.0]),
+        alpha: 0.5,
+    };
+    let trust =
+        TrustedByCaller::caller_assertion(ValidationScope::FINITE, TrustToken::new(80), None);
+    let solve = |policy| {
+        let mut x = dv(&[f64::NAN]);
+        let mut workspace = ClusterProjectedFirstOrderWorkspace::new(1)?;
+        solve_projected_first_order_dyn(&p, &mut x, &mut workspace, &cfg(1000, 1e-9), &ctx(policy))
+            .map(|_| ())
+    };
+    assert_eq!(
+        solve(ClusterValidationPolicy::ValidateAllInputs),
+        Err(SolverError::NonFiniteInput)
+    );
+    assert_eq!(
+        solve(ClusterValidationPolicy::TrustedByCaller(trust)),
+        Err(SolverError::NumericalDomain)
+    );
+}
+
 fn cache_evidence(scope: ValidationScope) -> CachedValidationEvidence {
     CachedValidationEvidence {
         model_checked_scope: scope,

@@ -67,8 +67,9 @@ a solve is `Converged` after one iteration at `(0, 1e-6)`; the minimizer is
 `(0, 100)`. A smaller value is a stricter test, and still no bound. In the
 constrained kernel, `projection_tolerance` is what a projection's last sweep
 must meet (no coordinate and no multiplier changed by more, no constraint
-violated by more) and what a stationary point's constraint violation is checked
-against, both for its status and for the infeasibility hint.
+violated by more) and what the constraint violation is checked against once the
+outer step is within `tolerance`, both for the status and for the infeasibility
+hint.
 
 **4. Call, then read the status.** This is the part most worth internalizing:
 
@@ -106,7 +107,7 @@ What differs from the box-only solve:
   instantiation: it uses `solve_projected_first_order`.
 - **The step scale is an argument**, since the contract carries no execution
   parameter. `Q` must be symmetric positive semidefinite, which is not verified.
-  The step is only partly checked: a provably divergent step is rejected, and
+  The step is only partly checked: a step at or above `2/L` is rejected, and
   nothing else about it is verified (see **Choosing the step** below).
 - **There are two caps and two tolerances.** `ConstrainedSolveConfig` adds
   `projection_max_sweeps` and `projection_tolerance` to the outer
@@ -117,31 +118,39 @@ What differs from the box-only solve:
   iterations whose projection hit its cap, and `max_constraint_violation` is
   `max(0, max_i(a_i . x - b_i))` at the returned iterate. A cap hit is not an
   error, and the returned point may then be only feasible-approximate: read both
-  fields before trusting the answer.
+  fields before trusting the answer. A projection that was cut off can still show
+  a violation of `0`.
 
-**Read the status as three claims.** `Converged` requires all of: the final
-iterate satisfies every constraint within `projection_tolerance` (feasible, RFC 027
-Amendment 5); the outer step is within `tolerance` at the **final** iteration
-(stationary, RFC 029 — under `ConstantIteration` a run that dipped within tolerance
-and then diverged is `NotConverged`); and the projection that produced it was
-**exact** — the final outer iteration's projection returned without hitting
-`projection_max_sweeps` (RFC 033). `NotConverged` with
+**Read the status as three claims.** `Converged` requires all of: the constraint
+violation, **as computed**, is within `projection_tolerance` (RFC 027 Amendment
+5); the outer step is within `tolerance` at the **final** iteration (RFC 029 —
+under `ConstantIteration` a run that dipped within tolerance and then diverged is
+`NotConverged`); and the final outer iteration's projection returned without
+hitting `projection_max_sweeps` (RFC 033). `NotConverged` with
 `TerminationReason::NoProgress` means the iterate stopped moving but one of those
 failed: on a constrained solve, an infeasible polyhedron or a projection that hit
 its cap. The last iterate is still returned. `projection_cap_hits` counts every
-capped projection, early ones included; only the *final* one decides the status,
-because an early cap with a clean final projection leaves the answer exact. On
-hard geometry — nearly parallel constraint normals — a point that is feasible and
-within tolerance can therefore still read `NotConverged`: the kernel will not
-claim an exact projection it did not compute.
+capped projection, early ones included; only the *final* one decides the status.
+On hard geometry — nearly parallel constraint normals — a point that is feasible
+and within tolerance can therefore still read `NotConverged`.
+
+**Those three claims are all there is.** They do not make the point a minimum.
+The projection stops on how little one sweep moved, so it can meet its test far
+from the true projection: with `Q = I`, `c = (-1, 0)`, the rows `x₂ <= 0` and
+`1e-11 x₁ <= x₂`, a start of `(1, 0)`, a step of `1` and tolerances of `1e-10`,
+a solve is `Converged` at `(1, 1e-11)`, and the minimum is `(0, 0)`. Over `f32`
+and `f64` the violation is computed in rounded arithmetic, which can hide one
+that is small beside a row's terms: `x₁ + x₂ <= 1e9` at `(1e9, 1e-8)` computes as
+met. Over `Q32` each row is rounded up.
 
 **Reading `infeasibility_evidence` (RFC 034) — a heuristic, wrong in both
-directions.** The report's `infeasibility_evidence()` is `true` only at a stationary
-outer step whose final projection hit `projection_max_sweeps`, when that cap is at
+directions.** The report's `infeasibility_evidence()` is `true` only at an outer
+step within `tolerance` whose final projection hit `projection_max_sweeps`, when that cap is at
 least 64 sweeps, the largest Hildreth multiplier at the final sweep is at least 1.9
 times its value at the midpoint sweep, and the terminal violation is not shrinking
 (at least 0.99 of its midpoint value) and exceeds `projection_tolerance`. The status
-is untouched: an infeasible polyhedron is `NotConverged` / `NoProgress` either way,
+is untouched: a set infeasible by more than `projection_tolerance` is
+`NotConverged` either way,
 and there is deliberately **no** `Infeasible` status, because a status is a claim and
 this is an observation. Do not use it for control flow. Measured, on random problems
 (`Q = I`, step 1; the tests in `loeres-cluster` reproduce these):
@@ -167,8 +176,8 @@ the cap. (The cluster batch path carries the hint too, under the same warning �
 **Limits of this kernel** (RFC 027 §11.6):
 
 - **LP is expressible (`Q = 0`), without a convergence guarantee** (RFC 039).
-  A point that a step leaves exactly where it was is optimal, but `Converged`
-  says only that no coordinate moved by more than `tolerance`. With `Q = 0`,
+  `Converged` says only that no coordinate moved by more than `tolerance`, and
+  even no movement at all is not proof: `1 + 1e-20` is `1`. With `Q = 0`,
   `c = (-1e-6, -1e-6)`, a box of `±1000`, a start of `(0, 0)`, a step of `1` and
   a tolerance of `1e-6`, a solve is `Converged` after one step at
   `(1e-6, 1e-6)`; the optimum is `(1000, 1000)`. At a tolerance of `1e-10`, on
@@ -181,9 +190,10 @@ the cap. (The cluster batch path carries the hint too, under the same warning �
   cap hits. The iteration count in that case is about
   `extent / (step_scale · |c|)`; the remedy is to scale the step to the
   problem's extent, not to raise `max_iterations` indefinitely.
-- Infeasibility is not detected as a status. It is reported as `NotConverged` /
-  `NoProgress` with a positive violation that does not shrink as
-  `projection_max_sweeps` is raised; it is never an error. The `infeasibility_evidence`
+- Infeasibility is not detected as a status. A set with no point that meets every
+  row within `projection_tolerance` is reported as `NotConverged` / `NoProgress`
+  with a positive violation that does not shrink as `projection_max_sweeps` is
+  raised; it is never an error. One that is empty by less can read `Converged`. The `infeasibility_evidence`
   hint is heuristic and wrong in both directions; see **Reading
   `infeasibility_evidence`** above.
 - The projection is inexact by design. Its rate is set by the angles between
@@ -195,9 +205,9 @@ the cap. (The cluster batch path carries the hint too, under the same warning �
 - Device and cluster results agree within tolerance, not bitwise.
 
 **Choosing the step (RFC 032).** The kernels take `step_scale` as an argument and
-never choose it. For symmetric positive semidefinite `Q`, projected gradient
-converges only for a step below `2 / lambda_max(Q)`, which the library does not
-compute. It gives you two cheap bounds instead, from
+never choose it. For symmetric positive semidefinite `Q`, projected gradient with
+an exact projection converges, in exact arithmetic, for a step below
+`2 / lambda_max(Q)`, which the library does not compute. It gives you two cheap bounds instead, from
 `QuadraticProgram::curvature_bounds()`:
 
 | Bound | Value | Guarantees |
@@ -207,12 +217,17 @@ compute. It gives you two cheap bounds instead, from
 
 | Your step `a` | What is known | What the kernel does |
 |---|---|---|
-| `a < 2 / U` | provably convergent | accepts |
+| `a < 2 / U` | converges, **when the projection is exact** | accepts |
 | `2 / U <= a < 2 / L` | **indeterminate**: it holds steps that converge and steps that do not | **accepts, and makes no claim** |
-| `a >= 2 / L` | provably divergent | rejects as `InvalidInput` |
+| `a >= 2 / L` | can diverge | rejects as `InvalidInput` |
 
-`suggested_step_scale()` returns `1 / U`, which is always in the first row: safe,
-never optimal (`U` overestimates `lambda_max`). **Nothing calls it for you** —
+A projection onto a box is exact. The projection onto linear inequalities is not,
+so over those **no convergence claim is made**. At or above `2 / L` the step is
+rejected also where a bound would have held it. Over `f32` and `f64`, `U` and `L`
+are computed in rounded arithmetic.
+
+`suggested_step_scale()` returns `1 / U`, which is in the first row, and is never
+optimal (`U` overestimates `lambda_max`). **Nothing calls it for you** —
 substituting a step silently would change results — so pass it yourself. If you
 know `lambda_max`, or have measured your own step, use that. Both bounds are
 **meaningless unless `Q` is symmetric positive semidefinite**, which is your
@@ -229,8 +244,8 @@ curvature to overshoot, a linear objective has **no stability upper bound** on
 `max(|1 - a*lambda_min|, |1 - a*lambda_max|)`. The library computes neither
 eigenvalue, so it states this *form* and its dependence on `lambda_min`, not a
 number; for a merely semidefinite `Q` no rate is claimed. The inexact projection
-is a separate matter (see the limits above). Choosing the safe step does **not**
-make the projection exact: the nearly-parallel-constraint fixtures in the
+is a separate matter (see the limits above). Choosing the suggested step does
+**not** make the projection exact: the nearly-parallel-constraint fixtures in the
 adversarial conformance suite fail *at* the suggested step.
 
 The cluster counterpart, with a runnable example, is in the

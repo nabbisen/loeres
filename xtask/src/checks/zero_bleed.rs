@@ -2,7 +2,8 @@
 //!
 //! Encodes the forbidden edges from roadmap §5.5. `std`/`alloc` leakage is not
 //! checked here (those are sysroot crates and never appear in `cargo tree`);
-//! the `no-std` gate covers them by building for a bare-metal target.
+//! the `no-std` gate covers `std` by building for a bare-metal target. No gate
+//! covers `alloc`.
 
 use super::util::cargo_stdout;
 

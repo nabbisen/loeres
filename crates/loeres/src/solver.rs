@@ -39,9 +39,10 @@ pub enum SolveStatus {
     ///
     /// For the projected first-order kernels the criterion is about movement:
     /// the last step moved no coordinate by more than `tolerance`. A constrained
-    /// kernel also requires every constraint to hold within
+    /// kernel also requires the constraint violation, as computed, to be within
     /// `projection_tolerance`, and that the last projection met its criterion
-    /// within its sweep cap.
+    /// within its sweep cap. That criterion is about movement too, so the point
+    /// can be far from the true projection.
     ///
     /// **This is no bound on the distance to the minimizer, nor on the objective
     /// gap.** With `Q = diag(1, 1e-8)`, `c = (0, -1e-6)`, a box of `±1000`, a

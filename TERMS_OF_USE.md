@@ -63,7 +63,8 @@ constrained (quadratic-program) kernels are:
 - **LP is expressible (`Q = 0`), without a convergence guarantee, and a
   `Converged` result need not be optimal.** `Converged` says that the last step
   moved no coordinate by more than `tolerance`, which a small step meets far
-  from the optimum. At a tolerance of `1e-10`, measured on 298-300 of 300 random
+  from the optimum, and a step that rounds away meets without moving at all. At
+  a tolerance of `1e-10`, measured on 298-300 of 300 random
   instances: zero sub-optimal, worst deviation `6.08e-10` (RFC 039).
   Convergence is not guaranteed, for two distinct reasons
   distinguishable by `projection_cap_hits`: the projection's sweep cap can bind
@@ -73,11 +74,13 @@ constrained (quadratic-program) kernels are:
   small step scale exhausts `max_iterations` with **zero** cap hits. The remedy
   for the second is to scale the step to the problem's extent.
 - **Infeasibility is not detected as a status — there is a heuristic hint, and it
-  is wrong in both directions.** An infeasible polyhedron is reported as
-  `NotConverged` with `NoProgress` and a positive `max_constraint_violation`
-  that does not shrink as the projection cap is raised; it is never an error.
-  The solve record additionally carries `infeasibility_evidence`, set only at a
-  stationary outer step whose final projection hit its sweep cap, when the cap is
+  is wrong in both directions.** A polyhedron with no point that meets every row
+  within `projection_tolerance` is reported as `NotConverged`, with a positive
+  `max_constraint_violation` that does not shrink as the projection cap is
+  raised; it is never an error. **One that is empty by less than that can read
+  `Converged`.**
+  The solve record additionally carries `infeasibility_evidence`, set only at an
+  outer step within `tolerance` whose final projection hit its sweep cap, when the cap is
   at least 64 sweeps, the largest Hildreth multiplier at the final sweep is at
   least 1.9 times its midpoint value, and the violation is not shrinking and
   exceeds `projection_tolerance` (RFC 034). Measured on random problems: it is
@@ -91,27 +94,38 @@ constrained (quadratic-program) kernels are:
   linear inequalities, under the same warning — never for control flow, wrong
   in both directions.
   `Converged` on a constrained solve requires **three things together**: the
-  returned iterate is **feasible** within `projection_tolerance` (RFC 027
-  Amendment 5); it is **stationary**, the outer step being within `tolerance`, at
-  the *final* iteration (RFC 029); and the projection that produced it was
-  **exact**, that is the final outer iteration's projection returned without
-  hitting `projection_max_sweeps` (RFC 033). A solve missing any of them reports
-  `NotConverged` and still returns its last iterate. On hard geometry (nearly
-  parallel constraint normals) a solve that used to report `Converged` with a
-  feasible but inexact point now reports `NotConverged`; no answer changed.
+  constraint violation at the returned iterate, **as computed**, is within
+  `projection_tolerance` (RFC 027 Amendment 5); the outer step is within
+  `tolerance` at the *final* iteration (RFC 029); and the final outer
+  iteration's projection met its stopping test without hitting
+  `projection_max_sweeps` (RFC 033). A solve missing any of them reports
+  `NotConverged` and still returns its last iterate.
+- **Those three do not make the point a minimum, or the projection exact.** The
+  projection's stopping test is on how little one sweep moved, so it can be met
+  far from the true projection. With `Q = I`, `c = (-1, 0)`, the rows `x₂ <= 0`
+  and `1e-11 x₁ <= x₂`, a start of `(1, 0)`, a step of `1` and tolerances of
+  `1e-10`, a solve is `Converged` at `(1, 1e-11)`; the minimum is `(0, 0)`.
+- **A violation can be hidden by rounding.** Over `f32` and `f64` the row sums
+  are rounded to nearest, so a violation that is small beside a row's terms can
+  compute as `0`: `x₁ + x₂ <= 1e9` at `(1e9, 1e-8)` does. Over `Q32` each row is
+  rounded up. The tolerance is absolute, in the row's own units.
 - **The projection is inexact by design.** It converges linearly at a rate set
   by the angles between constraint normals, and nearly parallel constraints can
   make the inner cap bind routinely. A cap hit is not an error: read
   `projection_cap_hits` and `max_constraint_violation` on the typed entrypoint.
+  A projection that was cut off can still show a violation of `0`.
 - **The step size is bounded, not chosen for you.** For symmetric positive
   semidefinite `Q`, `curvature_bounds()` returns `U = max_i sum_j |Q_ij|`
-  (`U >= lambda_max`) and `L = max_i Q_ii` (`L <= lambda_max`). A step
-  `step_scale < 2 / U` is **provably convergent**; a step `step_scale >= 2 / L` is
-  **provably divergent** and both constrained kernels reject it as
-  `InvalidInput`; the band `2 / U <= step_scale < 2 / L` is **accepted and no
-  claim is made** (it holds steps that converge and steps that do not).
-  `suggested_step_scale()` returns `1 / U`: always safe, never optimal, and
-  **nothing calls it on your behalf**. Both bounds are meaningless unless `Q` is
+  (`U >= lambda_max`) and `L = max_i Q_ii` (`L <= lambda_max`), each up to
+  rounding over `f32` and `f64`. A step `step_scale < 2 / U` converges, in exact
+  arithmetic, **when the projection is exact**: over a box alone it is, and over
+  linear inequalities it is not, so **no convergence claim is made there**. A
+  step `step_scale >= 2 / L` **can diverge**, and both constrained kernels reject
+  it as `InvalidInput`, also where a bound would have held it. The band
+  `2 / U <= step_scale < 2 / L` is **accepted and no claim is made** (it holds
+  steps that converge and steps that do not). `suggested_step_scale()` returns
+  `1 / U`: never optimal, and **nothing calls it on your behalf**. Both bounds
+  are meaningless unless `Q` is
   symmetric positive semidefinite. **None of this applies to an LP (`Q = 0`)**:
   `U = 0`, so `suggested_step_scale()` returns `NumericalDomain` rather than a
   number, correctly — there is no curvature-derived step to offer. That is not
@@ -123,7 +137,9 @@ constrained (quadratic-program) kernels are:
   library computes neither `lambda_min` nor `lambda_max`, so it gives no numeric
   rate; for a merely semidefinite `Q` no rate is claimed.
 - **`Q` must be symmetric positive semidefinite.** That is a documented caller
-  precondition; it is not verified, because verifying it needs a factorization.
+  precondition; the kernels do not verify it, because verifying it needs a
+  factorization. The opt-in check, which the command line also runs, has a
+  tolerance: a `Q` indefinite by less than it passes.
 - **Device and cluster agree within tolerance, not bitwise** (RFC 013).
 
 Conformance evidence is a **bounded smoke corpus** — small, fixed dimension.

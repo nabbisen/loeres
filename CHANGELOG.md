@@ -136,9 +136,20 @@ oracle you write; or full accuracy for constraint rows much smaller than one.
 step's movement and not on the distance to the minimizer or the objective gap. No behaviour
 changes.
 
-**A claim is withdrawn:** that a `Converged` linear program (`Q = 0`) is optimal. It holds only of
-a step that moves nothing. With a positive `tolerance` a solve can be `Converged` far from the
-optimum.
+### Claims the documents no longer make
+
+**A claim is withdrawn:** that a `Converged` linear program (`Q = 0`) is optimal. No step that moves
+little, or nothing, is proof.
+
+**Other documents promised more than the code does, and are corrected (RFC 080).** `Converged` does
+not mean that the projection was exact, or that the point is a minimum; a step below `2/U` converges
+only with an exact projection; a step of `2/L` or more can diverge, and is not proven to; the
+definiteness check has a tolerance; a set empty by less than `projection_tolerance` can converge;
+over `f32` and `f64` rounding can hide a violation; a cut-off projection can show none;
+`TrustedByCaller` skips the scan of the current iterate; the dense element limit does not bound
+memory; no gate asserts determinism or the absence of `alloc`. Two messages of the command line
+change: a constraint row too small to square is named as such, and no longer said to be too large,
+and a refused step is one that can diverge. No result, exit status or signature changes.
 
 ### Checks on this repository
 

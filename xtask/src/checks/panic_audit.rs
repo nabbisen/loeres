@@ -1,4 +1,4 @@
-//! `panic-audit` — static panic/alloc/logging scan of the panic-averse crates.
+//! `panic-audit` — static panic/logging scan of the panic-averse crates.
 //!
 //! RFC 006 §6.2 requires `xtask` to scan the kernel and hot path for panicking
 //! and non-`no_std` constructs. This gate scans the `no_std` production crates

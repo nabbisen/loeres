@@ -48,7 +48,7 @@ directory, so run the command above from the repository root and pass no `../`.
 
 ```sh
 cargo xtask zero-bleed       # no forbidden server <-> edge dependency edge exists
-cargo xtask no-std           # edge crates build for thumbv7em-none-eabihf (no std/alloc)
+cargo xtask no-std           # edge crates build for thumbv7em-none-eabihf (no std)
 cargo xtask doc-currency     # bounded RFC 020/024 apex metadata/lifecycle/navigation assertions
 cargo xtask review-evidence  # RFC 022 architecture-review citation and provenance integrity
 cargo xtask supply-chain     # RFC 026 dependency advisories, licenses, bans, sources
