@@ -1,7 +1,7 @@
 # Implementation handoff — RFC 079 (`0.33.0` slice S4)
 
-**Architect, 2026-12-24. Not in force until the owner approves Amendment 1.** The owner accepted RFC
-079 on 2026-12-24, before that amendment; the RFC is at
+**Architect, 2026-12-24. In force:** the owner accepted RFC 079 on 2026-12-24 and then approved its
+Amendment 1. The RFC is at
 `rfcs/accepted/079-the-command-line-says-what-happened.md`. **Read Amendment 1 first.**
 
 **Read first:** the RFC whole; `docs/src/cli.md`; RFC 064; RFC 072 §2 and its amendments (the

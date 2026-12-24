@@ -5,8 +5,9 @@ in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-24 (*"Yes. Accepted. Verify
 carefully it matches my fundamental philosophy."*). That verification, run against the built binary,
-failed parts of the accepted text, which Amendment 1 corrects. **The owner had not seen Amendment 1
-when accepting.** The test is
+failed parts of the accepted text, which Amendment 1 corrects. The owner had not seen Amendment 1 when
+accepting, and approved it the same day (*"Yes. Approved."*), including the 8 MiB file limit and the
+new status lines. The test is
 `rfcs/handoffs/079-the-command-line-says-what-happened/philosophy-test.md`.
 
 **Author.** Architect, 2026-12-24.
