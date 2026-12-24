@@ -225,13 +225,13 @@ fn mismatched_lower_and_upper_lengths_carry_both_numbers() {
         linear = [0.0, 0.0]
     "#;
     let error = read(source).expect_err("disagreeing lengths must be refused");
-    let ReadError::Dimension { what, lhs, rhs } = error else {
+    let ReadError::Dimension { key, actual, needs } = error else {
         panic!("expected a Dimension error, got {error:?}");
     };
-    assert_eq!(what, "upper");
-    assert_eq!((lhs, rhs), (1, 2));
+    assert_eq!(key, "upper");
+    assert_eq!((actual, needs), (1, Needs::PerVariable { n: 2 }));
     assert_eq!(
-        ReadError::Dimension { what, lhs, rhs }.as_solver_error(),
+        error.as_solver_error(),
         SolverError::DimensionMismatch { lhs: 1, rhs: 2 }
     );
 }

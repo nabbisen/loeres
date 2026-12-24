@@ -1807,3 +1807,90 @@ fn rfc_079_a_file_that_is_not_utf_8_is_still_operational() {
         "{stderr}"
     );
 }
+
+/// RFC 079 §3.5 (U5s): a shape error says where the number it needs comes
+/// from, for every length the door checks.
+#[test]
+fn rfc_079_a_shape_error_says_where_the_number_comes_from() {
+    let good = [
+        ("lower", "[0, 0]"),
+        ("upper", "[1, 1]"),
+        ("quadratic", "[1, 0, 0, 1]"),
+        ("linear", "[0, 0]"),
+        ("constraint_matrix", "[1, 1, 1, 0]"),
+        ("constraint_rhs", "[1, 1]"),
+        ("initial", "[0, 0]"),
+    ];
+    let sugar = [
+        ("lower", "[0, 0]"),
+        ("upper", "[1, 1]"),
+        ("quadratic_diag", "[1, 1]"),
+        ("center", "[0, 0]"),
+    ];
+    let n = "n = 2 is the length of `lower`";
+    let per_variable = format!("needs 2: one per variable, where {n}");
+    let cases = [
+        (&good[..], "upper", per_variable.clone()),
+        (&good[..], "linear", per_variable.clone()),
+        (&good[..], "initial", per_variable.clone()),
+        (&sugar[..], "quadratic_diag", per_variable.clone()),
+        (&sugar[..], "center", per_variable),
+        (&good[..], "quadratic", format!("needs 4: n × n, where {n}")),
+        (
+            &good[..],
+            "constraint_matrix",
+            format!("needs 4: m × n, where m = 2 is the length of `constraint_rhs` and {n}"),
+        ),
+    ];
+    for (file, short, needs) in cases {
+        let body: String = file
+            .iter()
+            .map(|(key, value)| {
+                let value = if *key == short { "[1]" } else { value };
+                format!("{key} = {value}\n")
+            })
+            .collect();
+        let (code, stderr) = refusal_of("rfc079-shape", &format!("[problem]\n{body}"));
+        assert_eq!(code, Some(3), "{short}: {stderr}");
+        assert_eq!(
+            stderr.trim_end(),
+            format!("loeres: refused: `{short}` has 1 entry and {needs}"),
+            "{short}"
+        );
+    }
+}
+
+/// RFC 079 §3.9 (U10): messages use the file's words, not this code's.
+#[test]
+fn rfc_079_messages_name_no_rust_identifier() {
+    let problem = "[problem]\nlower = [-1]\nupper = [1]\nquadratic = [1]\nlinear = [0]\n";
+
+    let path = write_problem("rfc079-words", problem);
+    let out = output(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains(
+            "step_scale = 1 (computed from the problem; set `[config].step_scale` to choose your \
+             own)\n"
+        ),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("initial = [0] (from the default: 0, moved inside [lower, upper])\n"),
+        "{stdout}"
+    );
+
+    for count in ["-1", "4294967296", "1.5"] {
+        let (code, stderr) = refusal_of(
+            "rfc079-count",
+            &format!("{problem}[config]\nmax_iterations = {count}\n"),
+        );
+        assert_eq!(code, Some(3), "{count}: {stderr}");
+        assert_eq!(
+            stderr.trim_end(),
+            "loeres: refused: `max_iterations`: must be a whole number from 1 to 4294967295",
+            "{count}"
+        );
+    }
+}

@@ -16,8 +16,9 @@ use crate::read::{Config, Problem};
 
 /// `step_scale`'s origin, printed beside its value (RFC 064 §3.2: "the user
 /// is never left to infer which step produced their answer").
-pub const STEP_SCALE_FROM_FILE: &str = "the file's `[config].step_scale`";
-pub const STEP_SCALE_SUGGESTED: &str = "`suggested_step_scale` (no `step_scale` in `[config]`)";
+pub const STEP_SCALE_FROM_FILE: &str = "from the file's `[config].step_scale`";
+pub const STEP_SCALE_SUGGESTED: &str =
+    "computed from the problem; set `[config].step_scale` to choose your own";
 
 /// RFC 064 D-c: an all-zero objective has no curvature-derived step, and
 /// guessing one would make a linear objective either fail to converge or

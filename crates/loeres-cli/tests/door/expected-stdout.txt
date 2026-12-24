@@ -1,9 +1,9 @@
-step_scale = 0.25 (from `suggested_step_scale` (no `step_scale` in `[config]`))
+step_scale = 0.25 (computed from the problem; set `[config].step_scale` to choose your own)
 max_iterations = 5000
 tolerance = 1e-10
 projection_max_sweeps = 100000
 projection_tolerance = 1e-10
-initial = [0, 0] (from the default: clamp(0, lower, upper))
+initial = [0, 0] (from the default: 0, moved inside [lower, upper])
 max_constraint_violation = 0
 x = [0.49999999997089617, 0]
 iterations_executed = 17

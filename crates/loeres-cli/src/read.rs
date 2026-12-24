@@ -138,11 +138,44 @@ pub enum ReadError {
     },
     /// More than [`MAX_VARIABLES`].
     TooManyVariables(usize),
+    /// `key` holds `actual` numbers where `needs` says how many.
     Dimension {
-        what: &'static str,
-        lhs: u32,
-        rhs: u32,
+        key: &'static str,
+        actual: usize,
+        needs: Needs,
     },
+}
+
+/// The length a key must have, in terms of the two the file fixes: `n`, the
+/// length of `lower`, and `m`, the length of `constraint_rhs` (RFC 079 §3.5).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Needs {
+    PerVariable { n: usize },
+    Square { n: usize },
+    PerRowAndVariable { m: usize, n: usize },
+}
+
+impl Needs {
+    fn count(self) -> usize {
+        match self {
+            Self::PerVariable { n } => n,
+            Self::Square { n } => n.saturating_mul(n),
+            Self::PerRowAndVariable { m, n } => m.saturating_mul(n),
+        }
+    }
+
+    fn explanation(self) -> String {
+        match self {
+            Self::PerVariable { n } => {
+                format!("one per variable, where n = {n} is the length of `lower`")
+            }
+            Self::Square { n } => format!("n × n, where n = {n} is the length of `lower`"),
+            Self::PerRowAndVariable { m, n } => format!(
+                "m × n, where m = {m} is the length of `constraint_rhs` and n = {n} is the \
+                 length of `lower`"
+            ),
+        }
+    }
 }
 
 impl ReadError {
@@ -157,9 +190,9 @@ impl ReadError {
     #[must_use]
     pub fn as_solver_error(&self) -> SolverError {
         match self {
-            Self::Dimension { lhs, rhs, .. } => SolverError::DimensionMismatch {
-                lhs: *lhs,
-                rhs: *rhs,
+            Self::Dimension { actual, needs, .. } => SolverError::DimensionMismatch {
+                lhs: u32::try_from(*actual).unwrap_or(u32::MAX),
+                rhs: u32::try_from(needs.count()).unwrap_or(u32::MAX),
             },
             Self::BothObjectiveForms | Self::NeitherObjectiveForm => {
                 SolverError::UnsupportedProblemStructure
@@ -230,8 +263,13 @@ impl ReadError {
                 "`[problem]` describes {n} variables (the length of `lower`), and this door \
                  takes at most {MAX_VARIABLES}; solve a larger problem with the `loeres` library"
             ),
-            Self::Dimension { what, lhs, rhs } => {
-                format!("{what}: length {lhs} does not match the expected {rhs}")
+            Self::Dimension { key, actual, needs } => {
+                let entries = if *actual == 1 { "entry" } else { "entries" };
+                format!(
+                    "`{key}` has {actual} {entries} and needs {}: {}",
+                    needs.count(),
+                    needs.explanation()
+                )
             }
         }
     }
@@ -323,28 +361,25 @@ fn f64_scalar(table: &Map<String, Value>, key: &str) -> Result<Option<f64>, Read
     }
 }
 
+/// What a count in `[config]` may be (RFC 079 §3.9). `0` parses and is
+/// refused with its own sentence where the solve is configured.
+const COUNT_RANGE: &str = "must be a whole number from 1 to 4294967295";
+
 fn u32_scalar(table: &Map<String, Value>, key: &str) -> Result<Option<u32>, ReadError> {
     match table.get(key) {
         None => Ok(None),
         Some(Value::Integer(i)) => u32::try_from(*i)
             .map(Some)
-            .map_err(|_| ReadError::InvalidValue(key.to_owned(), "must fit in a u32")),
-        Some(_) => Err(ReadError::InvalidValue(
-            key.to_owned(),
-            "must be an integer",
-        )),
+            .map_err(|_| ReadError::InvalidValue(key.to_owned(), COUNT_RANGE)),
+        Some(_) => Err(ReadError::InvalidValue(key.to_owned(), COUNT_RANGE)),
     }
 }
 
-fn require_len(what: &'static str, actual: usize, expected: usize) -> Result<(), ReadError> {
-    if actual == expected {
+fn require_len(key: &'static str, actual: usize, needs: Needs) -> Result<(), ReadError> {
+    if actual == needs.count() {
         Ok(())
     } else {
-        Err(ReadError::Dimension {
-            what,
-            lhs: u32::try_from(actual).unwrap_or(u32::MAX),
-            rhs: u32::try_from(expected).unwrap_or(u32::MAX),
-        })
+        Err(ReadError::Dimension { key, actual, needs })
     }
 }
 
@@ -356,7 +391,7 @@ fn build_problem(table: &Map<String, Value>) -> Result<Problem, ReadError> {
     if n > MAX_VARIABLES {
         return Err(ReadError::TooManyVariables(n));
     }
-    require_len("upper", upper.len(), n)?;
+    require_len("upper", upper.len(), Needs::PerVariable { n })?;
 
     let quadratic_general = vec_f64(table, "quadratic")?;
     let linear_general = vec_f64(table, "linear")?;
@@ -377,8 +412,8 @@ fn build_problem(table: &Map<String, Value>) -> Result<Problem, ReadError> {
             "the general objective form needs both `quadratic` and `linear`; `quadratic` is \
              present but `linear` is not",
         ))?;
-        require_len("quadratic", quadratic.len(), n * n)?;
-        require_len("linear", linear.len(), n)?;
+        require_len("quadratic", quadratic.len(), Needs::Square { n })?;
+        require_len("linear", linear.len(), Needs::PerVariable { n })?;
         (quadratic, linear, None)
     } else if sugar_present {
         let diag = quadratic_diag.ok_or(ReadError::IncompleteObjectiveForm(
@@ -389,8 +424,8 @@ fn build_problem(table: &Map<String, Value>) -> Result<Problem, ReadError> {
             "the sugar objective form needs both `quadratic_diag` and `center`; \
              `quadratic_diag` is present but `center` is not",
         ))?;
-        require_len("quadratic_diag", diag.len(), n)?;
-        require_len("center", center.len(), n)?;
+        require_len("quadratic_diag", diag.len(), Needs::PerVariable { n })?;
+        require_len("center", center.len(), Needs::PerVariable { n })?;
         // RFC 058 S1: Q = diag(quadratic_diag), c = -(quadratic_diag ⊙ center).
         let mut quadratic = vec![0.0_f64; n * n];
         let mut linear = vec![0.0_f64; n];
@@ -423,7 +458,8 @@ fn build_problem(table: &Map<String, Value>) -> Result<Problem, ReadError> {
     let (constraint_matrix, constraint_rhs) = match (constraint_matrix_raw, constraint_rhs_raw) {
         (None, None) => (Vec::new(), Vec::new()),
         (Some(matrix), Some(rhs)) => {
-            require_len("constraint_matrix", matrix.len(), rhs.len() * n)?;
+            let needs = Needs::PerRowAndVariable { m: rhs.len(), n };
+            require_len("constraint_matrix", matrix.len(), needs)?;
             (matrix, rhs)
         }
         _ => return Err(ReadError::ConstraintKeysPartial),
@@ -433,7 +469,7 @@ fn build_problem(table: &Map<String, Value>) -> Result<Problem, ReadError> {
     let initial_raw = vec_f64(table, "initial")?;
     let (initial, initial_is_default) = match initial_raw {
         Some(values) => {
-            require_len("initial", values.len(), n)?;
+            require_len("initial", values.len(), Needs::PerVariable { n })?;
             (values, false)
         }
         None => {

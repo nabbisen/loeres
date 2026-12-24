@@ -402,7 +402,7 @@ fn print_solved<W: Write>(
 fn print_settings<W: Write>(report: &Report, out: &mut W) -> io::Result<()> {
     writeln!(
         out,
-        "step_scale = {} (from {})",
+        "step_scale = {} ({})",
         render_f64_by_magnitude(report.step_scale),
         report.step_scale_origin
     )?;
@@ -427,7 +427,7 @@ fn print_settings<W: Write>(report: &Report, out: &mut W) -> io::Result<()> {
         "initial = {} (from {})",
         render(&VectorView::from_slice(&report.initial)),
         if report.initial_is_default {
-            "the default: clamp(0, lower, upper)"
+            "the default: 0, moved inside [lower, upper]"
         } else {
             "the file's `[problem].initial`"
         }

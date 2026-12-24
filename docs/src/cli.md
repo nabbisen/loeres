@@ -105,8 +105,8 @@ constraint_rhs = [10.0]
 
   Supplying `step_scale` yourself avoids both: this door never derives
   `quadratic`'s curvature bound when the file already states a step.
-- `initial` — optional. Its default is the componentwise clamp of the zero
-  vector into `[lower, upper]`. The default need not satisfy
+- `initial` — optional. Its default is `0`, moved inside `[lower, upper]`
+  for each variable. The default need not satisfy
   `constraint_matrix · x ≤ constraint_rhs`; the solve's projection is what
   makes an infeasible start feasible.
 
@@ -179,12 +179,12 @@ prints every setting used, including where `step_scale` came from, and the
 solution:
 
 ```text
-step_scale = 0.25 (from `suggested_step_scale` (no `step_scale` in `[config]`))
+step_scale = 0.25 (computed from the problem; set `[config].step_scale` to choose your own)
 max_iterations = 5000
 tolerance = 1e-10
 projection_max_sweeps = 100000
 projection_tolerance = 1e-10
-initial = [0, 0] (from the default: clamp(0, lower, upper))
+initial = [0, 0] (from the default: 0, moved inside [lower, upper])
 max_constraint_violation = 0
 x = [0.49999999997089617, 0]
 iterations_executed = 17
@@ -215,7 +215,7 @@ has no `Default` impl):
 | `tolerance` | `1e-10` |
 | `projection_max_sweeps` | `100000` |
 | `projection_tolerance` | `1e-10` |
-| `step_scale` | not a number: `suggested_step_scale`, computed from the problem |
+| `step_scale` | not a number: computed from the problem |
 
 Each of these five keys also carries a range this door enforces, refusing a
 file outside it (status `3`; see §5) rather than running a solve that
@@ -257,7 +257,7 @@ names what is wrong:
   change, not their product.
 
 `step_scale` is a convergence knob a newcomer has no basis to choose. When
-it is absent, the door calls `suggested_step_scale` and prints the number
+it is absent, the door computes one from `quadratic` and prints the number
 together with the fact that it was computed, not supplied. If your
 objective has no curvature, the door refuses rather than guess a step,
 naming what is wrong: this objective has no curvature (`quadratic` or
