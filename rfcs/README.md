@@ -19,11 +19,7 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-Drafted and awaiting the owner's acceptance.
-
-| RFC | Title | Status | Notes |
-|---:|---|---|---|
-| [080](proposed/080-a-converged-linear-program-is-not-a-proven-optimum.md) | A Converged Linear Program Is Not a Proven Optimum | Proposed | `0.33.0`. Withdraws a claim RFC 039 required: that a `Converged` result for `Q = 0` is optimal. Already in the tree (`3bf33ac`). |
+None currently.
 
 ## Accepted RFCs
 
@@ -41,6 +37,7 @@ behavior is not yet claimed.
 | [077](accepted/077-a-saturated-value-is-not-an-answer.md) | A Saturated Value Is Not An Answer | Accepted (design frozen 2026-12-24). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule. | `0.33.0` slice S2. A fixed-point value is clamped only where clamping is the mathematics; anywhere else a result that does not fit is an error. **Amendment 1** (review 213): a satisfied row whose multiplier quotient does not fit takes a zero multiplier instead of refusing. |
 | [078](accepted/078-a-claim-is-made-only-about-what-was-checked.md) | A Claim Is Made Only About What Was Checked | Accepted (design frozen 2026-12-24). Amendments 1 and 2 were made while Accepted, under RFC 000's in-place-amendment rule. | `0.33.0` slice S3. `Ok`, `Converged`, `Checked` and a documented mode mean that the thing was done. **Amendment 1** follows the owner-requested philosophy test: coverage accessors return `Option`, a cache hit is recorded as `Cached`, every kernel leaves `x` alike after an error, and constant iteration skips no row. |
 | [079](accepted/079-the-command-line-says-what-happened.md) | The Command Line Says What Happened | Accepted (design frozen 2026-12-24). Amendments 1 and 2 were made while Accepted, under RFC 000's in-place-amendment rule. | `0.33.0` slice S4. What is printed is true of this run, in the words of the file the user wrote. **Amendment 1** follows the owner-requested philosophy test, run against the binary: a lower file limit, the status lines, the formula in `--help`, and a bare `overflow` on `main`. **Amendment 2** corrects the memory figure for reading a file (review 219). |
+| [080](accepted/080-guarantees-the-code-does-not-give.md) | Guarantees the Code Does Not Give | Accepted (design frozen 2026-12-24). Amendment 1 was made while Accepted, under RFC 000's in-place-amendment rule. | `0.33.0`. **Amendment 1, not authorized until the owner approves it,** follows the owner-requested philosophy test before the cut: thirteen claims and two messages that promise more than the code does. |
 
 ## Done RFCs
 
