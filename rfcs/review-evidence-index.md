@@ -294,6 +294,7 @@ separate, reviewed pass.
 | `210` | 2026-12-23 | cycle directory naming s1 architect review | `7ce29401b60db5b20a0f01244cd2efe38bc19dcefa39e5cda73faccf7db27104` | `architect` |  |
 | `211` | 2026-12-23 | register closure checks s1 architect review | `d79da3b99378b6d819a3571818987e6effe110225ab0b32109fa187c0d79a0a0` | `architect` | ✓ |
 | `212` | 2026-12-23 | 0.33.0 s0 s1 architect review | `ccdd327441494de77f2357fb08f731b697ebea2f374c68b50df5822bf2c33c49` | `architect` |  |
+| `213` | 2026-12-24 | 0.33.0 s2 architect review | `3fc62e2c6a4839fdf2718144710dd69b04a76529801d5c48a5b90625e8170472` | `architect` | ✓ |
 | `—` | — | loeres rfc009 architect design review v1 | `d80d14533252eae46b7198abcaeceeb1e9dec1389cb0becc61118b03f027bedc` | `unrecorded` |  |
 | `—` | — | loeres rfc009 impl decision and patch review v1 | `80908d7680c8d5ce14be6553b7c25e0e7ab51f96c5817a54591ef908073f16ca` | `unrecorded` |  |
 | `—` | — | loeres rfc010 xtask verification governance review v0.1 | `d017955a2f268118a1d2457c89178d1400f6061ba15d06f52c95f2ac081cdc20` | `unrecorded` |  |

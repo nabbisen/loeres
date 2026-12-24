@@ -352,7 +352,7 @@ Feature flags must not collapse the server/edge boundary. In particular, no feat
 |---|---:|---|---|
 | _none_ | yes | Baseline `no_std` / no-`alloc` contract surface | Must compile on all supported device targets |
 | `libm` | no | Enables optional no-`std` implementations for advanced scalar capability adapters where needed | Must not enable `std` or `alloc` |
-| `fixed-point-hooks` | no | Exposes `scalar::Q32<FRAC_BITS>`, a saturating `i32` fixed-point scalar (RFC 041) | No external fixed-point crate; `no_std`, no `alloc` |
+| `fixed-point-hooks` | no | Exposes `scalar::Q32<FRAC_BITS>`, an `i32` fixed-point scalar (RFC 041) whose single operations saturate and over which the kernels return `Overflow` for a value that does not fit (RFC 077), and `require_positive_semidefinite_fixed` | No external fixed-point crate; `no_std`, no `alloc` |
 
 No `loeres` feature may change core error layout in a way that breaks device ABI expectations inside the same semver line.
 
@@ -542,6 +542,8 @@ The external scalar families are:
 | `DivisibleScalar` | Algorithms that need guarded division or inverse-like operations | checked division, denominator validation, reciprocal category | opt-in |
 | `MetricScalar` | Tolerances, residuals, convergence metrics | absolute magnitude, epsilon/tolerance comparison, norm component category | opt-in by convergence-checking solvers |
 | `AdvancedNumericalScalar` | Expensive or specialized numerical functions | square root, logarithm, exponential, powers, barrier-method support | strictly opt-in |
+| `AccumulateScalar` | Sums of products with no lost intermediate value, and overflow reported rather than clamped (RFC 077) | wide accumulator; narrowing to within, above, or below the range; no default implementation | required by solve kernels, gradient evaluation, and curvature bounds |
+| `FloatScalar` | Marks a scalar whose step is relative to magnitude, for error analysis that assumes it (RFC 077) | marker | required by the floating-point semidefiniteness check |
 | `FixedPointScalar` | Fixed-point integration category | scale metadata, saturation/checked conversion category | optional extension |
 
 The base scalar family must not require ordering, division, square root, logarithms, exponentials, powers, heap allocation, or string formatting. Ordering, extrema, and `clamp` live on `OrderedScalar`.
@@ -561,6 +563,9 @@ Examples:
 | Public floating-point input validation | `BaseScalar + FiniteScalar` |
 | Residual tolerance comparison | `BaseScalar + MetricScalar` |
 | Algorithms requiring division | `BaseScalar + DivisibleScalar` |
+| Box-constrained projected first-order kernels | `FiniteScalar + MetricScalar + AccumulateScalar` |
+| Linear-inequality constrained kernels | `FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar` |
+| Floating-point semidefiniteness check | `FloatScalar` |
 | Interior-point-style barrier families | `BaseScalar + DivisibleScalar + MetricScalar + AdvancedNumericalScalar` |
 
 `loeres` must not force every backend to implement `AdvancedNumericalScalar` just because one future algorithm may need it.
@@ -1327,7 +1332,7 @@ Rationale: Storage belongs to backends. Core must remain shared and no-alloc.
 
 ### ED-004: Scalar Capabilities Are Stratified
 
-Decision: Scalar requirements are split into `BaseScalar`, `OrderedScalar`, `FiniteScalar`, `DivisibleScalar`, `MetricScalar`, and `AdvancedNumericalScalar`. `BaseScalar` excludes ordering; `OrderedScalar` owns comparison, `min`, `max`, and `clamp`. Fixed-point support remains an optional extension topic, not a baseline scalar tier.
+Decision: Scalar requirements are split into `BaseScalar`, `OrderedScalar`, `FiniteScalar`, `DivisibleScalar`, `MetricScalar`, and `AdvancedNumericalScalar`. `BaseScalar` excludes ordering; `OrderedScalar` owns comparison, `min`, `max`, and `clamp`. Overflow detection is its own capability, `AccumulateScalar`, and `FloatScalar` marks relative-step scalars (RFC 077). Fixed-point support remains an optional extension, not a baseline scalar tier.
 
 Rationale: Edge solvers should not be forced to support expensive or unavailable numerical operations unless the selected solver requires them. Keeping ordering out of the base tier also lets storage/access contracts use arithmetic values without imposing projection or comparison semantics.
 

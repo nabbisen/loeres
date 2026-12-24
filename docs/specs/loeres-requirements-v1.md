@@ -401,7 +401,8 @@ The scalar model must be stratified:
 | Division | Division must be explicit and checked where numerical domain violations matter. It must not be implicit in the base scalar contract unless justified by RFC. |
 | Square root | Square root must be an optional capability for algorithms that need it. |
 | Powers/transcendentals | These must be optional and solver-specific, not part of the base scalar requirement. |
-| Fixed-point | Optional, never a default. `Q32<FRAC_BITS>`, a saturating `i32` scalar, ships behind `fixed-point-hooks` (RFC 041). |
+| Overflow detection | A separate capability from base arithmetic. A solve kernel must not report a result computed from a value it clamped, except where clamping is the mathematics (projection onto the box, `max(0, ·)`); a value that does not fit is an error (RFC 077). |
+| Fixed-point | Optional, never a default. `Q32<FRAC_BITS>`, an `i32` scalar whose single operations saturate, ships behind `fixed-point-hooks` (RFC 041). |
 
 #### Vector and matrix base requirements
 

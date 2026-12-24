@@ -1,6 +1,7 @@
 # RFC 077 — A Saturated Value Is Not An Answer
 
-**Status.** Accepted (design frozen 2026-12-24).
+**Status.** Accepted (design frozen 2026-12-24). Amendment 1 was made while Accepted, under RFC 000's
+in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-24 (*"Yes. Accepted."*), answering
 a question that named the three breaking changes of §6 beyond the already-authorized `from_f64` one.
@@ -9,6 +10,27 @@ a question that named the three breaking changes of §6 beyond the already-autho
 
 **Governing scoping.** `rfcs/handoffs/0.33.0-scope/release-plan-proposal.md`, slice S2, authorized by
 the project owner on 2026-12-23.
+
+## 0.1 Amendment 1 — a row that does not bind must not be refused (2026-12-24)
+
+**Defect, and it is the architect's.** §4.2 skips a satisfied row only when its residual is below the
+whole range. A row satisfied by less than that, with small coefficients, still reaches
+`residual / ‖a‖²`, which does not fit, and the solve returns `Overflow`. Measured in review 213 over
+`Q32<16>`: the row `0.01·x₀ + 0.01·x₁ ≤ b` never binds on the box `[-1,1]²`, and the solve converges
+for `b = 5` and is refused for every `b` from `7` up. `0.32.1` refuses these too, so this is not a
+regression; it is a refusal the rule of §1 does not justify.
+
+**Change.** In the projection sweep, a residual `r < 0` whose quotient by the row norm does not fit
+gives the new multiplier **zero**. It is exact: the quotient is then below the smallest representable
+value, a multiplier is at most the largest, so `λ + r/‖a‖² < 0` and `max(0, ·)` is `0`. This is
+clamping that is the mathematics. A quotient that does not fit with `r > 0` stays `Overflow`, and a
+residual below the whole range with `λ > 0` stays `Overflow`.
+
+`f32` and `f64` change only where they returned `Overflow` for an infinite negative quotient.
+
+**Also.** `narrow` and `narrow_up` on `Q32` force the `FRAC_BITS` assertion of RFC 044, like every
+other way to obtain a value. And §6 item 4's remedy is corrected: *smaller rows* helps a row norm
+that overflows and hurts a multiplier, so it reads *rows scaled to coefficients of order one*.
 
 ## 1. Summary
 
@@ -98,6 +120,7 @@ overflow; it must report `Above` or `Below`, never clamp.
 | constrained kernels' outer candidate | `xⱼ − α·gⱼ` | `Overflow`: projecting a clamped point gives a different projection |
 | row norm `‖aᵢ‖²` | `Σ aᵢⱼ²` | `Overflow`; a non-zero row whose norm rounds to zero is `NumericalDomain`, not "an all-zero row" |
 | projection residual | `Σ aᵢⱼxⱼ − bᵢ` | `Below` with `λᵢ = 0`: the row is satisfied, skip it. Otherwise `Overflow` |
+| residual over row norm | `r / ‖aᵢ‖²` | with `r < 0` the new multiplier is `0` (Amendment 1); otherwise `Overflow` |
 | multiplier | `max(0, λᵢ + step)` | `Below` is `0`; `Above` is `Overflow` |
 | point shift, box target and increment | `x − Δλ·a`, `x + inc`, `target − projected` | `Overflow` |
 | constraint violation | `Σ aᵢⱼxⱼ − bᵢ`, `narrow_up` | `Below` is satisfied; `Above` is `Overflow` |
@@ -167,7 +190,8 @@ rows much smaller than one, whose norms keep few significant bits.
 2. The kernels, `gradient_into` and the curvature methods require `AccumulateScalar`.
 3. `require_positive_semidefinite` requires `FloatScalar`; `Q32` callers use the `_fixed` function.
 4. `Q32` results change in the last bits, and some solves that returned a report now return
-   `Overflow`. The remedy is fewer fraction bits or smaller rows.
+   `Overflow`. The remedy is fewer fraction bits, or rows scaled to coefficients of order one
+   (Amendment 1).
 
 ## 7. Alternatives
 
