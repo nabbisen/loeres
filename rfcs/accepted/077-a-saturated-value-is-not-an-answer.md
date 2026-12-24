@@ -137,7 +137,9 @@ overflow; it must report `Above` or `Below`, never clamp.
 
 Over floats, *not representable* means *not finite*. A constrained kernel's site that had no
 `is_finite` guard gets one; the box correction had none (review 216). `gradient_into` is the exception:
-it does not judge finiteness, and the kernels do.
+it does not judge finiteness, and the kernels do. The box step is exact when `α·gᵢ` is finite; when
+that product overflows by itself, a float result is the bound even if `xᵢ − α·gᵢ` is inside the box.
+The sign is kept, so no point becomes stationary that was not (review 217).
 
 The iterate-change measures keep saturating subtraction: it can only overstate a change.
 

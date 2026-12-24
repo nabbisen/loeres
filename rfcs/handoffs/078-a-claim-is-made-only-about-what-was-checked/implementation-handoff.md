@@ -4,7 +4,7 @@
 `rfcs/accepted/078-a-claim-is-made-only-about-what-was-checked.md`. **Read Amendment 1 first:** it
 changes §3.3 to §3.6.
 
-**Start after** `rework-handoff-3.md` of RFC 077 is reviewed Go.
+**Start now:** RFC 077's slice is done (review 217).
 
 **Read first:** the RFC whole; RFC 029; RFC 015's policy table; RFC 061 and its amendments.
 
@@ -21,7 +21,9 @@ changes §3.3 to §3.6.
    outer steps.
 7. F9, the policy and `Cached` (§3.6).
 8. **Documents and evidence:** rustdoc and crate READMEs for §3.4 to §3.6, `CHANGELOG.md` naming
-   §4's eight, the RFC 077 float baseline, the size figure.
+   §4's eight, the float baseline, the size figure. Compare floats with
+   `.git-exclude/review-requests/0.33.0-S2/baseline/float-after-review-216.txt`, not with
+   `float-before.txt`.
 
 Before pushing: `panic-audit`, and clippy over `xtask`.
 

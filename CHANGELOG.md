@@ -60,7 +60,8 @@ conformance corpus.
   violation of `0.0` for a row violated by `1e308`.
 - A constrained solve whose box correction does not fit the type is `Overflow`. `0.32.1` kept an
   infinite value and could report `Converged` at a point that was not the projection. Only values
-  near the type's limit are affected.
+  near the type's limit are affected. In the cluster kernel some of these were already refused, as
+  `NumericalDomain`; they are `Overflow` now.
 
 ### What `Converged` means over `Q32`
 
