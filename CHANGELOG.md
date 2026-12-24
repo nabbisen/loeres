@@ -51,9 +51,10 @@ conformance corpus.
   iterate or the initial guess. It could leave a candidate that had not been projected.
 - A constraint row that is not zero, but whose squared norm rounds to zero, is
   `NumericalDomain`. It was reported as `InvalidInput`, the answer for an all-zero row.
-- A row satisfied by a wide margin no longer refuses the solve. Where its residual over its
-  squared norm fell below the range, the solve returned `Overflow`; the row now takes a zero
-  multiplier. With small coefficients this happens over `Q32` far inside the range.
+- A satisfied row whose residual over its squared norm is below the scalar's range takes a zero
+  multiplier; the solve returned `Overflow`. Over `Q32` with small coefficients this happens at
+  ordinary values. Over `f32` and `f64` it needs an infinite quotient, so ordinary problems are
+  unaffected.
 
 ### What `Converged` means over `Q32`
 

@@ -26,7 +26,9 @@ value, a multiplier is at most the largest, so `λ + r/‖a‖² < 0` and `max(0
 clamping that is the mathematics. A quotient that does not fit with `r > 0` stays `Overflow`, and a
 residual below the whole range with `λ > 0` stays `Overflow`.
 
-`f32` and `f64` change only where they returned `Overflow` for an infinite negative quotient.
+`f32` and `f64` change only where they returned `Overflow` for an infinite negative quotient. The
+argument assumes a finite residual. A floating residual can itself overflow to `-inf`, and then it
+does not show that `λ + r/‖a‖² < 0` (review 214). That is a claim over `f64`, and goes to RFC 078.
 
 **Also.** `narrow` and `narrow_up` on `Q32` force the `FRAC_BITS` assertion of RFC 044, like every
 other way to obtain a value. And §6 item 4's remedy is corrected: *smaller rows* helps a row norm
