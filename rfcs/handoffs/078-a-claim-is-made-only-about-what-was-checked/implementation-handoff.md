@@ -1,7 +1,8 @@
 # Implementation handoff — RFC 078 (`0.33.0` slice S3)
 
-**Architect, 2026-12-24. Not in force until the owner accepts RFC 078** and it has moved to
-`rfcs/accepted/`. If it is still in `rfcs/proposed/`, stop.
+**Architect, 2026-12-24. In force:** the owner accepted RFC 078 on 2026-12-24, and it is at
+`rfcs/accepted/078-a-claim-is-made-only-about-what-was-checked.md`. **Read Amendment 1 first:** it
+changes §3.3 to §3.6.
 
 **Start after** `rework-handoff-2.md` of RFC 077 is reviewed Go.
 
@@ -11,14 +12,16 @@
 
 1. **Failing tests** for every row of §2, kept with the commit that fixes each.
 2. F2, the check (§3.1). Device and cluster users of `FloatScalar` follow from the supertrait.
-3. F4, coverage (§3.3).
+3. F4, coverage (§3.3), with the `Option` accessors and `ValidationScope`'s `Debug`.
 4. F3, the device box kernel (§3.2).
 5. F7, constant iteration (§3.4). Compute all three parts of the criterion at the final sweep; a
    short-circuit would leave the work data-dependent.
-6. F8, cancellation (§3.5). Test a cancellation raised during a sweep, not only between outer steps.
-7. F9, the policy (§3.6).
+6. F8, `x` after an error (§3.5): cancellation in the cluster constrained kernel, and the check before
+   the first write in both box kernels. Test a cancellation raised during a sweep, not only between
+   outer steps.
+7. F9, the policy and `Cached` (§3.6).
 8. **Documents and evidence:** rustdoc and crate READMEs for §3.4 to §3.6, `CHANGELOG.md` naming
-   §4's six, the RFC 077 float baseline, the size figure.
+   §4's eight, the RFC 077 float baseline, the size figure.
 
 Before pushing: `panic-audit`, and clippy over `xtask`.
 

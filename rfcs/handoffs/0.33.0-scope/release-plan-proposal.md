@@ -68,7 +68,9 @@ both user guides. Changing the criterion is `0.34.0`'s design question.
 **Out, and where it goes.** To `0.34.0`: the convergence criterion; a `loeres-device` without `owned-arrays` offering no solve kernel and no message that says why; time budgets that stop a running
 job; `max_parallelism` defaulting to one thread under `Parallel`; first-solve ergonomics
 (constructors, a ready-made problem type, missing derives and accessors); inert features and dead
-public surface; crate pages with tested examples. Not scheduled: new problem classes. The
+public surface; crate pages with tested examples; from the RFC 078 philosophy test, the name
+`BatchItemOutcome::Solved` for an item that may not have converged, and a `NotApplicable` record that
+satisfies no required scope. Not scheduled: new problem classes. The
 destination sequence's own deferred phases keep their triggers. No register trigger has fired.
 
 ## 4. Order, roles and exit criteria
