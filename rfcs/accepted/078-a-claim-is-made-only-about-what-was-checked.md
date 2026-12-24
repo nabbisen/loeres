@@ -5,8 +5,8 @@ in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-24 (*"Yes. Accepted. Verify
 carefully it matches my fundamental philosophy."*). That verification failed four parts of the
-accepted text, which Amendment 1 corrects. **The owner had not seen Amendment 1 when accepting.** The
-test is `rfcs/handoffs/078-a-claim-is-made-only-about-what-was-checked/philosophy-test.md`.
+accepted text, which Amendment 1 corrects. **The owner had not seen Amendment 1 when accepting**, and
+on 2026-12-24 approved its two breaking changes (*"Yes. Approved."*). The test is `rfcs/handoffs/078-a-claim-is-made-only-about-what-was-checked/philosophy-test.md`.
 
 **Author.** Architect, 2026-12-24.
 
@@ -21,9 +21,9 @@ design.
 1. **§3.3: a record claimed what nobody checked.** `ValidationCoverage::new` reports
    `SymmetryCoverage::NotApplicable`, which means *asymmetry is unrepresentable for this `Q`*, when
    nothing was looked at. The accepted text would have done the same for semidefiniteness. Both
-   accessors now return `Option`. **A breaking change the acceptance did not cover.**
+   accessors now return `Option`. **A breaking change, approved after acceptance.**
 2. **§3.6: a solve recorded a scan it did not run.** A cache hit was recorded as `Scanned`. It is now
-   `Cached`. **A breaking change the acceptance did not cover.**
+   `Cached`. **A breaking change, approved after acceptance.**
 3. **§3.5: kernels disagreed about `x`.** Constrained kernels restored it after an error and box
    kernels could leave it half updated. Now one rule holds for all.
 4. **§3.4: constant iteration still skipped work** for a row satisfied past the range.

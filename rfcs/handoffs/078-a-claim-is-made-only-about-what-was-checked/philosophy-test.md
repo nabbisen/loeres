@@ -20,7 +20,8 @@ would they believe after reading it, and is that so?
 | §3.6 cached evidence | **failed** | `Scanned` for a scan this solve did not run and Loeres cannot verify. Documenting it is not enough for a record whose purpose is to say what happened. |
 
 All failures are corrected in Amendment 1. Two of the corrections are breaking changes, which the
-acceptance did not cover: `symmetry()` returning `Option`, and the `Cached` variant.
+acceptance did not cover: `symmetry()` returning `Option`, and the `Cached` variant. The owner
+approved both on 2026-12-24.
 
 ## Found and not fixed here
 
