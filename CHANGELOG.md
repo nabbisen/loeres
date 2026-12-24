@@ -64,9 +64,9 @@ refuses its one case with an inverted bound.
 6. **A semidefiniteness check that passed may now refuse, or report `NonFiniteInput`.** It passed
    matrices whose row bound underflowed and matrices with non-finite elements, and its verdict
    could depend on the units of the data. It now scales the matrix first, and never answers
-   `Overflow` for a finite one. In the command line, a quadratic matrix with a non-finite entry
-   is reported as non-finite input, not as out of scope. *Remedy:* none where the matrix is
-   semidefinite; otherwise the refusal is the correct answer.
+   `Overflow` for a finite one. The command line now names a non-finite entry of `quadratic`;
+   it called some such matrices not positive semidefinite. The exit status is `4` as before.
+   *Remedy:* none where the matrix is semidefinite; otherwise the refusal is the correct answer.
 7. **A device box solve with an inverted or non-finite bound is an error.** It could return `Ok`
    with a value outside any box. It was never an answer. *Remedy:* correct the bounds.
 8. **`ValidationCoverage::new(ValidationScope::ALL, …)` no longer records semidefiniteness.**
