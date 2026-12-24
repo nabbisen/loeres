@@ -35,7 +35,9 @@ positive semidefinite, and every bound finite.";
 
 /// A problem file that solves, with every key of the grammar. It is the
 /// file the book's §2 shows and `tests/door_chapter.rs` runs.
-pub const EXAMPLE_PROBLEM: &str = include_str!("../tests/door/problem.toml");
+///
+/// It lives under `src/`: what the binary prints is part of the binary.
+pub const EXAMPLE_PROBLEM: &str = include_str!("cli/example-problem.toml");
 
 /// What `--help` adds to `-h`. `clap` does not wrap it here, so its lines
 /// are broken by hand.

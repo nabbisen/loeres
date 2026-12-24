@@ -2018,11 +2018,12 @@ const DOOR_README_PATH: &str = "crates/loeres-cli/README.md";
 /// either of the other two.
 const DOOR_ROOT_README_PATH: &str = "README.md";
 /// RFC 066 S2: the fixture pair `crates/loeres-cli/tests/door_chapter.rs` runs
-/// the real binary against, inside the package. The chapter's own `## 2` and
+/// the real binary against, inside the package. The problem file is also what
+/// `--help` prints, so it lives under `src/`. The chapter's own `## 2` and
 /// `## 3` fences must byte-equal these (`door_fixture_findings`) -- that,
 /// together with the in-package test's `binary == fixture`, gives
 /// `chapter == binary` without a second implementation of either.
-const DOOR_PROBLEM_FIXTURE_PATH: &str = "crates/loeres-cli/tests/door/problem.toml";
+const DOOR_PROBLEM_FIXTURE_PATH: &str = "crates/loeres-cli/src/cli/example-problem.toml";
 const DOOR_EXPECTED_STDOUT_FIXTURE_PATH: &str = "crates/loeres-cli/tests/door/expected-stdout.txt";
 
 /// RFC 067 Amendment 1 A1.1: the reader's convenience command's own chapter.

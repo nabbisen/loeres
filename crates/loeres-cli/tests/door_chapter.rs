@@ -1,7 +1,7 @@
 //! RFC 066 S2 (§3): replaces RFC 065 S1's chapter-reading test.
 //! `binary == fixture` is asserted here, against a fixture pair
-//! (`tests/door/problem.toml`, `tests/door/expected-stdout.txt`) that is
-//! *inside the package*, so this test runs from a clone, from the source
+//! (`src/cli/example-problem.toml`, which `--help` prints, and
+//! `tests/door/expected-stdout.txt`) that is *inside the package*, so this test runs from a clone, from the source
 //! archive, and from the published `.crate` -- which `docs/src/cli.md`
 //! never is (C1). `doc-currency` asserts `chapter == fixture`,
 //! repository-only; together the two give `chapter == binary`, the claim
@@ -23,9 +23,7 @@ use loeres::{BoxBounds, LinearInequalities, QuadraticObjective, QuadraticProgram
 use loeres_cli::contract::DOOR_EXIT_TRAITS;
 
 fn fixture_path(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/door")
-        .join(name)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(name)
 }
 
 fn read_fixture(name: &str) -> String {
@@ -51,8 +49,8 @@ fn the_fixture_problem_prints_the_fixture_stdout() {
     // one of the seven sites `0.32.0` slice 1 repaired, not all seven.
     // `exit_statuses.rs`'s `c1_report_renders_*` tests pin the rest, with
     // values chosen so the two rules disagree.
-    let problem_path = fixture_path("problem.toml");
-    let expected = read_fixture("expected-stdout.txt");
+    let problem_path = fixture_path("src/cli/example-problem.toml");
+    let expected = read_fixture("tests/door/expected-stdout.txt");
 
     let output = run_door(&problem_path);
 

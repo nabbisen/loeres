@@ -55,6 +55,12 @@ pub fn run() -> ExitCode {
     ExitCode::from(status as u8)
 }
 
+/// The size a refusal of an over-long file states: the file's own, and only when
+/// that is over the limit. A file under `/proc` reports `0` while holding more.
+fn size_to_report(length: u64) -> Option<u64> {
+    (length > read::MAX_PROBLEM_FILE_BYTES).then_some(length)
+}
+
 /// The file's text, reading no more than the limit and one byte (RFC 079
 /// §3.4): a device file has no end. `Ok(Err(_))` is a file over the limit.
 fn read_bounded(path: &Path) -> io::Result<Result<String, read::ReadError>> {
@@ -63,7 +69,7 @@ fn read_bounded(path: &Path) -> io::Result<Result<String, read::ReadError>> {
         .metadata()
         .ok()
         .filter(fs::Metadata::is_file)
-        .map(|metadata| metadata.len());
+        .and_then(|metadata| size_to_report(metadata.len()));
     let mut bytes = Vec::new();
     file.take(read::MAX_PROBLEM_FILE_BYTES + 1)
         .read_to_end(&mut bytes)?;
@@ -273,9 +279,14 @@ impl Status {
                 "the point stopped moving; this does not prove it is the minimum".to_owned()
             }
             StatusLabel::NotConverged { max_iterations } => {
+                let iterations = if max_iterations == 1 {
+                    "iteration"
+                } else {
+                    "iterations"
+                };
                 let mut parts = vec![format!(
                     "the point was still moving after `[config].max_iterations` = \
-                     {max_iterations} iterations"
+                     {max_iterations} {iterations}"
                 )];
                 parts.extend(self.failed_checks.iter().cloned());
                 parts.join("; ")

@@ -1470,7 +1470,8 @@ fn c11_closed_pipe_exit_code() -> i32 {
     use std::io::Read;
     use std::process::Stdio;
 
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/door/problem.toml");
+    let path =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/cli/example-problem.toml");
     let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_loeres"))
         .arg(&path)
         .stdout(Stdio::piped())
@@ -1970,4 +1971,20 @@ fn rfc_079_help_and_readme_carry_one_statement_and_one_file() {
     let short = String::from_utf8_lossy(&output(&["-h"]).stdout).into_owned();
     assert!(!short.contains("[problem]\n"), "{short}");
     assert!(short.lines().count() < 15, "{short}");
+}
+
+/// Review 219 N3: one iteration is not "iterations".
+#[test]
+fn rfc_079_one_iteration_is_singular() {
+    let (code, line) = status_line(
+        "rfc079-one-iteration",
+        "[problem]\nlower = [-10]\nupper = [10]\nquadratic = [1]\nlinear = [-1]\n\
+         [config]\nmax_iterations = 1\nstep_scale = 0.5\n",
+    );
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        line,
+        "status = 1 (not converged): the point was still moving after \
+         `[config].max_iterations` = 1 iteration"
+    );
 }

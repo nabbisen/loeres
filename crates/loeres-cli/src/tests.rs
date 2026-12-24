@@ -170,3 +170,14 @@ fn every_error_code_is_printed_with_a_sentence() {
         }
     }
 }
+
+/// Review 219 N1: a file under `/proc` reports `0` bytes while holding more
+/// than the limit, so a size at or under the limit is never stated.
+#[test]
+fn a_size_is_stated_only_when_it_is_over_the_limit() {
+    let limit = read::MAX_PROBLEM_FILE_BYTES;
+    for length in [0, 1, limit] {
+        assert_eq!(size_to_report(length), None, "{length}");
+    }
+    assert_eq!(size_to_report(limit + 1), Some(limit + 1));
+}
