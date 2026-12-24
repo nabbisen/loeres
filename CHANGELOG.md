@@ -103,6 +103,25 @@ refuses its one case with an inverted bound.
   `NumericalDomain`; they are `Overflow` now.
 - `ValidationScope` prints the names of its bits in `Debug` output, where it printed a number.
 
+### The command line
+
+`loeres --help` now states what is solved and prints a problem file that solves. A script that
+reads the binary's output should check these five (RFC 079).
+
+1. **The status `0` line says `converged`, not `solved`,** and that this does not prove the point
+   is the minimum: on a badly scaled problem it can stop moving far from it. *Remedy:* match
+   `converged`, or read the exit status, which is unchanged.
+2. **`x` and `initial` are printed in full.** They were rounded to six places, so `3e-7` printed
+   as `0.000000`. *Remedy:* parse them as numbers.
+3. **The status `1` label `converged, but refused` is now `not accepted`,** as is a run that
+   stopped and failed a check, which said `not converged` and blamed `max_iterations`.
+   `not converged` now means the iteration cap was reached. Other message texts change, the
+   notes on the `step_scale` and `initial` lines among them. *Remedy:* match the exit status.
+4. **A problem of more than 4096 variables, or a file of more than 8 MiB, is refused** with status
+   `3`. A small file in the sugar form could ask for 20 GB and abort. *Remedy:* use the library.
+5. **A file with a non-finite entry, which is also refused for what its values are,** is refused
+   for the entry, with status `4`. *Remedy:* correct the entry.
+
 ### What `Converged` means over `Q32`
 
 Every box bound holds exactly, no linear constraint is exceeded by more than
