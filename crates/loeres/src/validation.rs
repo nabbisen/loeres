@@ -15,8 +15,11 @@
 ///
 /// A `repr(transparent)` newtype over `u8`, one bit per dimension. Structural
 /// dimensions / bounds are construction-owned and are not bits here.
+///
+/// `Debug` prints the names of the bits, so that a refusal says which check is
+/// missing.
 #[repr(transparent)]
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[derive(Copy, Clone, Eq, PartialEq)]
 pub struct ValidationScope(u8);
 
 impl ValidationScope {
@@ -64,6 +67,34 @@ impl ValidationScope {
     }
 }
 
+impl core::fmt::Debug for ValidationScope {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        const NAMES: [(ValidationScope, &str); 5] = [
+            (ValidationScope::FINITE, "FINITE"),
+            (ValidationScope::PROBLEM_CONFIG, "PROBLEM_CONFIG"),
+            (ValidationScope::PRELOOP, "PRELOOP"),
+            (ValidationScope::SYMMETRY, "SYMMETRY"),
+            (
+                ValidationScope::POSITIVE_SEMIDEFINITE,
+                "POSITIVE_SEMIDEFINITE",
+            ),
+        ];
+        f.write_str("ValidationScope(")?;
+        let mut separator = "";
+        for (bit, name) in NAMES {
+            if self.contains(bit) {
+                f.write_str(separator)?;
+                f.write_str(name)?;
+                separator = " | ";
+            }
+        }
+        if separator.is_empty() {
+            f.write_str("EMPTY")?;
+        }
+        f.write_str(")")
+    }
+}
+
 impl core::ops::BitOr for ValidationScope {
     type Output = Self;
     fn bitor(self, rhs: Self) -> Self {
@@ -107,6 +138,22 @@ pub enum SymmetryCoverage {
     NotApplicable,
 }
 
+/// Whether a positive-semidefiniteness check of `Q` ran or was not applicable
+/// (RFC 078 §3.3).
+///
+/// Nothing recorded is `None` in
+/// [`ValidationCoverage::positive_semidefinite`], not either of these.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum SemidefinitenessCoverage {
+    /// A semidefiniteness check ran
+    /// ([`require_positive_semidefinite`](crate::access::require_positive_semidefinite),
+    /// or its fixed-point form) and passed.
+    Checked,
+    /// This `Q` cannot fail to be positive semidefinite, by construction: a
+    /// diagonal with non-negative entries, for example.
+    NotApplicable,
+}
+
 /// The kind of trusted responsibility transfer.
 ///
 /// `#[non_exhaustive]` so later RFCs (e.g. RFC 008 pipeline trust) can add
@@ -144,18 +191,22 @@ impl TrustToken {
 /// Coherent by construction: every `ValidationCoverage` addresses finite
 /// coverage (via [`finite`](ValidationCoverage::finite)), so [`new`] normalizes
 /// the scope to always include [`ValidationScope::FINITE`]; the scope bit and
-/// the `finite` field can never contradict. [`with_symmetry`] holds the same
-/// invariant for [`ValidationScope::SYMMETRY`] (RFC 058 S2). Fields are private
-/// so the invariant cannot be bypassed by a struct literal — read via the
-/// accessors.
+/// the `finite` field can never contradict. [`with_symmetry`] and
+/// [`with_positive_semidefinite`] hold the same invariant for
+/// [`ValidationScope::SYMMETRY`] (RFC 058 S2) and
+/// [`ValidationScope::POSITIVE_SEMIDEFINITE`] (RFC 078 §3.3). Fields are
+/// private so the invariant cannot be bypassed by a struct literal — read via
+/// the accessors.
 ///
 /// [`new`]: ValidationCoverage::new
 /// [`with_symmetry`]: ValidationCoverage::with_symmetry
+/// [`with_positive_semidefinite`]: ValidationCoverage::with_positive_semidefinite
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct ValidationCoverage {
     scope: ValidationScope,
     finite: FiniteCoverage,
-    symmetry: SymmetryCoverage,
+    symmetry: Option<SymmetryCoverage>,
+    positive_semidefinite: Option<SemidefinitenessCoverage>,
 }
 
 impl ValidationCoverage {
@@ -164,24 +215,27 @@ impl ValidationCoverage {
     ///
     /// `scope` is normalized to include [`ValidationScope::FINITE`] (finite is
     /// always addressed — by `finite`) and to **exclude**
-    /// [`ValidationScope::SYMMETRY`] regardless of what `scope` carries — a
-    /// `new` call alone has no check behind that bit, so it always starts
-    /// [`SymmetryCoverage::NotApplicable`] (a caller who does not request
-    /// symmetry coverage sees no change, including a caller who passes
-    /// [`ValidationScope::ALL`]); see [`with_symmetry`] to record a check
-    /// that did run.
+    /// [`ValidationScope::SYMMETRY`] and
+    /// [`ValidationScope::POSITIVE_SEMIDEFINITE`] regardless of what `scope`
+    /// carries, [`ValidationScope::ALL`] included: a `new` call alone has no
+    /// check behind either bit, and records nothing about either property. A
+    /// check that ran, or a property that holds by construction, is recorded
+    /// with [`with_symmetry`] or [`with_positive_semidefinite`].
     ///
     /// [`with_symmetry`]: ValidationCoverage::with_symmetry
+    /// [`with_positive_semidefinite`]: ValidationCoverage::with_positive_semidefinite
     pub const fn new(scope: ValidationScope, finite: FiniteCoverage) -> Self {
         let scope = scope.union(ValidationScope::FINITE);
+        let unchecked = ValidationScope::SYMMETRY.union(ValidationScope::POSITIVE_SEMIDEFINITE);
         Self {
-            scope: ValidationScope(scope.0 & !ValidationScope::SYMMETRY.0),
+            scope: ValidationScope(scope.0 & !unchecked.0),
             finite,
-            symmetry: SymmetryCoverage::NotApplicable,
+            symmetry: None,
+            positive_semidefinite: None,
         }
     }
 
-    /// Record symmetry coverage on top of [`new`](Self::new)'s result.
+    /// Record symmetry coverage.
     ///
     /// `Checked` normalizes the scope to include [`ValidationScope::SYMMETRY`];
     /// `NotApplicable` normalizes it to exclude that bit, so the scope bit and
@@ -197,8 +251,33 @@ impl ValidationCoverage {
         };
         Self {
             scope,
-            finite: self.finite,
-            symmetry,
+            symmetry: Some(symmetry),
+            ..self
+        }
+    }
+
+    /// Record positive-semidefiniteness coverage.
+    ///
+    /// `Checked` normalizes the scope to include
+    /// [`ValidationScope::POSITIVE_SEMIDEFINITE`]; `NotApplicable` normalizes
+    /// it to exclude that bit.
+    ///
+    /// The check means something only for a symmetric `Q`, and does not test
+    /// that itself: record [`with_symmetry`](Self::with_symmetry) as well.
+    #[must_use]
+    pub const fn with_positive_semidefinite(self, value: SemidefinitenessCoverage) -> Self {
+        let scope = match value {
+            SemidefinitenessCoverage::Checked => {
+                self.scope.union(ValidationScope::POSITIVE_SEMIDEFINITE)
+            }
+            SemidefinitenessCoverage::NotApplicable => {
+                ValidationScope(self.scope.0 & !ValidationScope::POSITIVE_SEMIDEFINITE.0)
+            }
+        };
+        Self {
+            scope,
+            positive_semidefinite: Some(value),
+            ..self
         }
     }
 
@@ -212,9 +291,16 @@ impl ValidationCoverage {
         self.finite
     }
 
-    /// How the symmetry invariant was addressed.
-    pub const fn symmetry(self) -> SymmetryCoverage {
+    /// How the symmetry invariant was addressed, or `None` if nothing was
+    /// recorded.
+    pub const fn symmetry(self) -> Option<SymmetryCoverage> {
         self.symmetry
+    }
+
+    /// How positive semidefiniteness was addressed, or `None` if nothing was
+    /// recorded.
+    pub const fn positive_semidefinite(self) -> Option<SemidefinitenessCoverage> {
+        self.positive_semidefinite
     }
 }
 

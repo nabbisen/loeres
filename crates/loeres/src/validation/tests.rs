@@ -1,8 +1,8 @@
 //! Tests for the validation-state vocabulary (RFC 012).
 
 use super::{
-    FiniteCoverage, SymmetryCoverage, TrustKind, TrustToken, TrustedByCaller, ValidationCoverage,
-    ValidationScope, ValidationState,
+    FiniteCoverage, SemidefinitenessCoverage, SymmetryCoverage, TrustKind, TrustToken,
+    TrustedByCaller, ValidationCoverage, ValidationScope, ValidationState,
 };
 
 #[test]
@@ -106,9 +106,9 @@ fn symmetry_coverage_is_distinct() {
 }
 
 #[test]
-fn new_defaults_symmetry_to_not_applicable_so_a_caller_who_does_not_ask_sees_no_change() {
+fn new_records_nothing_about_symmetry() {
     let c = ValidationCoverage::new(ValidationScope::ALL, FiniteCoverage::Checked);
-    assert_eq!(c.symmetry(), SymmetryCoverage::NotApplicable);
+    assert_eq!(c.symmetry(), None);
     assert!(!c.scope().contains(ValidationScope::SYMMETRY));
 }
 
@@ -116,17 +116,84 @@ fn new_defaults_symmetry_to_not_applicable_so_a_caller_who_does_not_ask_sees_no_
 fn with_symmetry_normalizes_the_scope_bit_in_both_directions() {
     let checked = ValidationCoverage::new(ValidationScope::EMPTY, FiniteCoverage::Checked)
         .with_symmetry(SymmetryCoverage::Checked);
-    assert_eq!(checked.symmetry(), SymmetryCoverage::Checked);
+    assert_eq!(checked.symmetry(), Some(SymmetryCoverage::Checked));
     assert!(checked.scope().contains(ValidationScope::SYMMETRY));
 
     // Round-tripping back to NotApplicable clears the bit again — the scope
     // bit and the `symmetry` field can never contradict, the same way `new`
     // holds for `finite`.
     let cleared = checked.with_symmetry(SymmetryCoverage::NotApplicable);
-    assert_eq!(cleared.symmetry(), SymmetryCoverage::NotApplicable);
+    assert_eq!(cleared.symmetry(), Some(SymmetryCoverage::NotApplicable));
     assert!(!cleared.scope().contains(ValidationScope::SYMMETRY));
     // finite is untouched by with_symmetry.
     assert_eq!(cleared.finite(), FiniteCoverage::Checked);
+}
+
+#[test]
+fn new_records_no_check_for_semidefiniteness() {
+    let c = ValidationCoverage::new(ValidationScope::ALL, FiniteCoverage::Checked);
+    assert!(!c.scope().contains(ValidationScope::POSITIVE_SEMIDEFINITE));
+    assert_eq!(c.positive_semidefinite(), None);
+}
+
+#[test]
+fn a_recorded_semidefiniteness_check_sets_its_bit_and_nothing_else() {
+    let base = ValidationCoverage::new(ValidationScope::ALL, FiniteCoverage::Checked)
+        .with_symmetry(SymmetryCoverage::Checked);
+    let checked = base.with_positive_semidefinite(SemidefinitenessCoverage::Checked);
+    assert_eq!(
+        checked.positive_semidefinite(),
+        Some(SemidefinitenessCoverage::Checked)
+    );
+    assert_eq!(checked.scope(), ValidationScope::ALL);
+    assert_eq!(checked.symmetry(), Some(SymmetryCoverage::Checked));
+
+    let by_construction =
+        checked.with_positive_semidefinite(SemidefinitenessCoverage::NotApplicable);
+    assert_eq!(
+        by_construction.positive_semidefinite(),
+        Some(SemidefinitenessCoverage::NotApplicable)
+    );
+    assert_eq!(by_construction.scope(), base.scope());
+}
+
+/// Collects `Debug` output without an allocator.
+struct Text {
+    bytes: [u8; 128],
+    len: usize,
+}
+
+impl core::fmt::Write for Text {
+    fn write_str(&mut self, part: &str) -> core::fmt::Result {
+        let end = self.len + part.len();
+        let slot = self.bytes.get_mut(self.len..end).ok_or(core::fmt::Error)?;
+        slot.copy_from_slice(part.as_bytes());
+        self.len = end;
+        Ok(())
+    }
+}
+
+fn printed(scope: ValidationScope, expected: &str) {
+    use core::fmt::Write as _;
+    let mut text = Text {
+        bytes: [0; 128],
+        len: 0,
+    };
+    assert!(write!(text, "{scope:?}").is_ok());
+    assert_eq!(text.bytes.get(..text.len), Some(expected.as_bytes()));
+}
+
+#[test]
+fn a_scope_prints_the_names_of_its_bits() {
+    printed(ValidationScope::EMPTY, "ValidationScope(EMPTY)");
+    printed(
+        ValidationScope::POSITIVE_SEMIDEFINITE,
+        "ValidationScope(POSITIVE_SEMIDEFINITE)",
+    );
+    printed(
+        ValidationScope::ALL,
+        "ValidationScope(FINITE | PROBLEM_CONFIG | PRELOOP | SYMMETRY | POSITIVE_SEMIDEFINITE)",
+    );
 }
 
 #[test]
