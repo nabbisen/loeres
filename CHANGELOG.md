@@ -12,9 +12,34 @@ two are independent: a release can be distributed and not published. Release-sta
 from `0.20.2` onward say which of the two hold. One earlier entry, `0.10.2`, also carries
 one: it names a version that was never tagged or published, and the line says so.
 
-## [0.33.0] — 2026-12-25 — Converged, checked and solved mean what they say
+## [0.34.0] — unreleased
 
 **Release status:** unreleased
+
+Nothing has landed yet. The cycle's record is
+`rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
+
+## [0.33.0] — 2026-12-25 — Converged, checked and solved mean what they say
+
+**Release status:** released (tagged 2026-12-25, distributed 2026-12-25); published to crates.io
+
+**Published artifact identity.** RFC 066 S1. Two SHA-256 digests per published crate, measured
+on 2026-12-26 from a detached worktree at this tag, packaged with cargo 1.101.0: the package
+digest (the `.crate` file a `cargo install` or registry download receives) and the content digest
+(the manifest of `sha256  path` lines over every extracted file, sorted bytewise by path, with
+the `<name>-<version>/` root prefix stripped). Each package digest below was also compared,
+before this block was written, against the sparse index's own `cksum` for the version it names —
+six comparisons, six matches, `yanked=false` on all six. A reader verifies these against a
+downloaded `.crate` with no clone and no tag, as `docs/src/verification.md` documents.
+
+| crate | package SHA-256 | content SHA-256 |
+| --- | --- | --- |
+| `loeres` | `831aa78e3f7731de1f1ddeb0a7618242b7e060ef35c4018c95e2ee07ae08e5cd` | `bac842efb3387cfc89dbd9b08fafcfd5ac4e1c4db12e37db2b194c73e0a56b27` |
+| `loeres-backend-static` | `566311b26731ed581d11d066ab5d4c45d72044cf692f60fafc325433a834baac` | `49e6f43cd8d6a5b15b2ba15b013b02fcec012e1502a0fc528a434e6f0ceadbc4` |
+| `loeres-backend-std` | `a3ca829986c84e579e8466274a731db5b7eaba7656bca877ffdda952ac6066ef` | `7453704599f9988b1318a6d645c72a272baf53dc7063fb8f10bf6e4faff43809` |
+| `loeres-device` | `0d422b95e302a6e801c60779c77306709a4be2fb20b270decaf07421ba9fc67b` | `d75e8ad04ac10fc5d3795e76c90d70a64c1bd503f40bd9f2caa8b13566d47fa9` |
+| `loeres-cluster` | `8394f353f00b47b0894d39d0ac21f9074317b87e66285ac916e6c1aaf07338a1` | `6a9448090700efd093587acd9766b3182d9795e6129be07640b19eca4d774f60` |
+| `loeres-cli` | `953840a69e85c5d1740163383086eb7c4f4f7061d491b1f8a9640a48ea553a0f` | `145126509163400f85c14ae7f2cf113ad1088c898dbbad32426a89321429f592` |
 
 **Read this first if you use `ConstantIteration`: a constrained solve in that mode now does much
 more work.** It runs `max_iterations × projection_max_sweeps` sweeps, every time. The longest
@@ -4999,6 +5024,7 @@ workflow once the remaining design rounds land.
   terminology, no milestone-style RFC numbering, and no folder-scheme drift
   outside RFC 014's explanatory prose.
 
+[0.33.0]: https://github.com/nabbisen/loeres/releases/tag/0.33.0
 [0.32.2]: https://github.com/nabbisen/loeres/releases/tag/0.32.2
 [0.32.1]: https://github.com/nabbisen/loeres/releases/tag/0.32.1
 [0.32.0]: https://github.com/nabbisen/loeres/releases/tag/0.32.0

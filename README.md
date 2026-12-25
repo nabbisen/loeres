@@ -32,16 +32,16 @@ The dependency snippet for each:
 
 ```toml
 # Cluster / server user
-loeres                = { version = "0.32" }
-loeres-cluster        = { version = "0.32", features = ["parallel-rayon"] }
-loeres-backend-std    = { version = "0.32", features = ["dense"] }
+loeres                = { version = "0.33" }
+loeres-cluster        = { version = "0.33", features = ["parallel-rayon"] }
+loeres-backend-std    = { version = "0.33", features = ["dense"] }
 ```
 
 ```toml
 # Device / edge user
-loeres                = { version = "0.32", default-features = false }
-loeres-device         = { version = "0.32", default-features = false, features = ["owned-arrays"] }
-loeres-backend-static = { version = "0.32", default-features = false, features = ["owned-arrays"] }
+loeres                = { version = "0.33", default-features = false }
+loeres-device         = { version = "0.33", default-features = false, features = ["owned-arrays"] }
+loeres-backend-static = { version = "0.33", default-features = false, features = ["owned-arrays"] }
 ```
 
 At `0.y`, the minor is the compatibility unit, so this requirement names one deliberately rather than accepting the next.

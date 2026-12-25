@@ -14,8 +14,8 @@ contributors edit those documents directly; readers can browse them here.
 This is the one home for release currency. The README links here (RFC 035 §3.3).
 
 > **Release currency metadata.**
-> This tree: **0.33.0**.
-> Last reconciled repository release: **0.32.2**.
+> This tree: **0.34.0**.
+> Last reconciled repository release: **0.33.0**.
 > Implemented scope: **RFCs 001-046, 048-068, 071-072, 074-080**.
 >
 
@@ -58,6 +58,7 @@ This is the one home for release currency. The README links here (RFC 035 §3.3)
 | `0.32.0` | 2026-12-20 | 001-046, 048-068, 071-072 |
 | `0.32.1` | 2026-12-21 | 001-046, 048-068, 071-072 |
 | `0.32.2` | 2026-12-22 | 001-046, 048-068, 071-072, 074 |
+| `0.33.0` | 2026-12-25 | 001-046, 048-068, 071-072, 074-080 |
 
 **What a version number meant before 2026-12-19.** Releases in the table above dated before
 that day were numbered under a narrower test, one that asked only whether a change added public
@@ -68,9 +69,15 @@ rename — and each shipped as a patch under that test. Nothing is yanked and no
 withdrawn; the artifacts named above are correct, and what was wrong is the signal a patch
 number sends. The test was corrected on 2026-12-19 and applies from `0.32.0` forward.
 
-**What is on crates.io.** The newest published version of every Loeres crate is `0.32.1`,
-published on 2026-12-21, carrying RFCs 001-046, 048-068, 071-072. `0.32.1` moves nothing a user
-can type: no public API, no printed output and no exit status changes. It repairs four checks that
+**What is on crates.io.** The newest published version of every Loeres crate is `0.33.0`,
+published on 2026-12-26, carrying RFCs 001-046, 048-068, 071-072, 074-080. `0.33.0` corrects
+places where the library or the binary reported a success, or a check, that was not so, and
+withdraws promises the code does not keep. A `Q32` solve no longer returns an answer computed
+from a clamped value, and the command line prints a small number as small rather than as zero.
+`converged` does not mean that the point is close to the optimum. The release has breaking
+changes: read its `CHANGELOG.md` entry before upgrading. `0.32.2` was not published.
+`0.32.1` before it moves nothing a user can type: no public API, no printed output and no exit
+status changes. It repairs four checks that
 reported on something other than what they were named for, the most visible of which let `0.32.0`
 be tagged while its own changelog heading still read `unreleased`, so that release's page
 published the word as its title. `0.32.0` before it gives the report one rule for printing every

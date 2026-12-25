@@ -422,7 +422,8 @@ and that gate is required of every slice. The gate cannot run until the workspac
 the release the slice's content forces.
 
 What `main` carries between releases is a **placeholder, not a prediction**: the next patch,
-set by the post-release commit. Which release it actually becomes follows from the slices:
+set by the post-release commit, or the next minor where the owner has already authorized one
+(see below). Which release it actually becomes follows from the slices:
 
 | The slice | Next release | Who bumps |
 | --- | --- | --- |
@@ -518,6 +519,10 @@ released version itself is set authoritatively only in the release's own
 finalization revision, which is what gets tagged; it is never edited into an
 already-tagged commit. See RFC 024 for the apex-currency mechanics this
 convention keeps green.
+
+**Where the owner has already authorized a next minor, the post-release commit declares that
+minor instead** (first after `0.33.0`, declaring `0.34.0`), so that the manifest, the apex
+blocks, the changelog heading and the scope directory name one version.
 
 **The scope directory cannot lag the bump.** Since `0.32.0` slice A,
 `check_deferral_register_confirmed_this_cycle`
