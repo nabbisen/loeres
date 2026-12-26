@@ -1,7 +1,7 @@
 # `0.34.0` — scope and release plan
 
-**Architect, 2026-12-26. Status: proposed, not yet authorized.** Nothing here is designed or started
-until the owner decides §6.
+**Architect, 2026-12-26. Status: authorized by the owner the same day, except the measure in §6.1,
+which failed verification and is back with the owner (§8).**
 
 ## 1. Summary
 
@@ -121,8 +121,9 @@ and again with two constraints. *Solved* means `converged` with the bound at mos
 | 100 or 10,000 | **0 of 20** | **20 of 20**; median 134 and 78 |
 
 This is the favourable case: the difficulty in these problems came only from units. It will not help
-where variables are strongly coupled. The bound is in objective units, so rescaling cannot make a
-wrong answer pass it.
+where variables are strongly coupled. *Corrected after approval:* rescaling a **variable** leaves the
+bound unchanged, but writing the **objective** in smaller units shrinks it, and a fixed threshold then
+passes the wrong answer (§8).
 
 ## 4. Proposed content
 
@@ -183,8 +184,9 @@ so scripts keep working.
 fixed sooner, and users migrate twice.
 
 **6.4 A patch release for the safety faults first.**
-*Recommended:* no. None is critical, the exit status stays non-zero in A3 and A4, and a patch needs
-a branch from the tag now that `main` reads `0.34.0`.
+*Recommended:* no. None is critical, and a patch needs a branch from the tag now that `main` reads
+`0.34.0`. *Corrected after approval:* this said the exit status stays non-zero in A3 and A4. It does
+for A3. For A4 it need not: `quadratic_diag = [1.0, 1e-400]` exits `0` (§8).
 *Alternative:* `0.33.1` with S1 only.
 
 **6.5 A step per variable.**
@@ -204,3 +206,81 @@ a branch from the tag now that `main` reads `0.34.0`.
 and cluster agree; no result changes on the existing corpus unless the slice names it.
 
 No dates, per this project's calendar policy.
+
+## 8. Authorization, and the verification the owner asked for
+
+The owner approved the plan and all five recommendations on 2026-12-26, and asked that each be
+checked against the project's philosophy. Each was attacked with prototypes (Python, on a copy of the
+kernel's iteration) and with the published `0.33.0` binary.
+
+| decision | verdict |
+|---|---|
+| 6.1 what `converged` means | **fails as written** |
+| 6.2 an `infeasible` status | holds, with a rounding allowance |
+| 6.3 one release | holds |
+| 6.4 no patch release | holds |
+| 6.5 a step per variable | holds, with a matching projection |
+
+### 8.1 A fixed limit on the objective bound is the wrong test
+
+The bound is in whatever units the objective was written in. The example of §1, written three ways
+with the same right answer `[0.5, 50]`; the binary prints `converged` at `x2 = 1e-10` for all three:
+
+| `quadratic_diag` | bound at that point | against a limit of `1e-6` |
+|---|---|---|
+| `[1e2, 1e-10]` | `5e-7` | **accepted: the wrong answer passes** |
+| `[1e6, 1e-6]` | `5e-3` | refused |
+| `[1e14, 1e2]` | `5e5` | refused |
+
+It fails the other way too: on 40 well-conditioned problems with the objective multiplied by `1e8`,
+it refused 27 correct answers.
+
+**Proposed instead.** `converged` means: **no variable could be moved by itself to a better value by
+more than `tolerance`**, in that variable's own units, with the other variables and the constraint
+prices held, and every priced constraint sits at its limit. The bound is still computed and reported,
+and a caller may require a largest bound as well.
+
+| 40 problems each | today's rule | bound `<= 1e-6` | per variable |
+|---|---|---|---|
+| well conditioned, objective x `1e-8`, `1`, `1e8` | 120 right | 93 right | 120 right |
+| step 100 times too small | **40 wrong** | 12 right, 0 wrong | 8 right, 0 wrong |
+
+*Right* and *wrong* count `converged` verdicts against exact solutions. The prototype took the prices
+from the projection and did not test that priced constraints sit at their limits; RFC 081 must. On
+linear programs it also needs an allowance for rounding, without which it refused 7 of 17 correct
+answers.
+
+**It is not a proof of distance, and neither is the bound.** With
+`quadratic = [1, 0.999999999999, 0.999999999999, 1]`, `linear = [-3e-12, 3e-12]` and a box of `±5`,
+the binary stops after one iteration at about `[0, 0]`; the minimum is `[3, -3]`. The objective
+differs by `9e-12`, and both tests accept the point. Where variables nearly cancel, the objective is
+settled and the point is not. That must be said wherever `converged` is described.
+
+### 8.2 `infeasible` needs an allowance that scales
+
+On 20,000 systems per case built to be feasible or infeasible only by rounding, checked in exact
+arithmetic: with no allowance the test "proved" up to 6,014 falsely; with a fixed `1e-10` still up to
+5,981, at coefficients near `1e8`; with an allowance proportional to the sizes of the numbers summed,
+none. Detection stays high: 166 of 167 random and 200 of 200 near-parallel systems. What the
+allowance gives up are systems infeasible only by rounding, which then read `not converged`.
+RFC 081 derives the allowance. The message says *no point within your bounds satisfies the
+constraints*, because the proof depends on the box.
+
+### 8.3 A step per variable needs the projection to match
+
+- With a step per variable and today's projection, 28 of 29 solves stopped at a **wrong point**. The
+  projection must be weighted by the same steps. RFC 081 treats the two as one change.
+- `1/(n * Q_jj)` is a safe step for every convex `Q`, needs no square root, and so works on a device.
+  It is slower than a row-sum rule that does need one (median 258 against 159 iterations on equal
+  units), and more so as `n` grows. A variable with `Q_jj = 0` needs its own rule.
+- It does not cure coupling: with units `1,000` apart and correlation `0.99`, about 7,000 iterations
+  were needed, above the default `5,000`. The result reads `not converged`, which is honest.
+
+### 8.4 One release, and no patch
+
+6.3 holds: users migrate once, and the safety fixes land first. 6.4 holds: each fault needs a crafted
+or absurd input; none runs code or damages data. The underflow case in §6.4 is as wrong with `1e-300`,
+which is a representable number and is A1 itself: a patch would not cure it.
+
+One finding is added: the device workspaces' `diagnostic()` is reported to be always empty. RFC 082
+decides it.

@@ -8,8 +8,8 @@ starts.
 **Already decided.** The owner authorized on 2026-12-23 that `0.34.0` takes the meaning of
 `tolerance` and the usability of the API (`../0.33.0-scope/release-plan-proposal.md` §1, §6.1).
 
-**The plan is `release-plan-proposal.md` beside this file**, proposed the same day and not yet
-authorized. It adds findings that §3 below does not list.
+**The plan is `release-plan-proposal.md` beside this file**, authorized by the owner the same day,
+except the test for `converged` in its §6.1, which is open (its §8). It adds findings that §3 below does not list.
 
 **Cut trigger — `0.34.0` is cut when each slice of the release plan the owner authorizes for it is
 reviewed Go, and the revision's `ci` runs and the release gate pass.**
