@@ -1,13 +1,14 @@
 # RFC 082: One Problem, One Report, Errors That Name the Input
 
-**Status.** Accepted (design frozen 2026-12-26). Amendment 1 was made the same day, under RFC 000's
-in-place-amendment rule, and awaits the owner.
+**Status.** Accepted (design frozen 2026-12-26). Amendment 1 is approved. Amendment 2 was made the
+same day, under RFC 000's in-place-amendment rule, and awaits the owner.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted. Verify
 carefully it matches my fundamental philosophy."*). The verification found that the first text let a
-solve ignore a problem's inequalities, and other defects. **The owner had not seen Amendment 1 when
-accepting.** No handoff is in force until it is approved. What was run is in
-`rfcs/handoffs/0.34.0-scope/rfc082-verification.md`.
+solve ignore a problem's inequalities, and other defects; the owner approved Amendment 1, which
+repairs them (*"Yes. Approved."*). Amendment 2 came from writing the S2 handoff against every site
+that raises an input error. **The handoff is not in force until Amendment 2 is approved.** What was
+run is in `rfcs/handoffs/0.34.0-scope/rfc082-verification.md`.
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slices S2 and S3.
@@ -40,6 +41,18 @@ constrained configs, reports and workspace constructors. RFC 042: `ConstrainedBa
 8. **The error did not fit its own size limit**, and the fault list missed four cases (§3.5).
 9. **`Display` in `loeres` reverses a recorded decision**, without saying so. It now says so, with the
    reason and a measured condition (§3.5).
+
+## 0.2 Amendment 2 — the error names, against every site that raises one (2026-12-26)
+
+1. **The fault list could not say two things the code refuses**: a matrix that is not square, and a
+   size too large to hold. Both are added. A size of zero is *not positive*.
+2. **Two faults had nothing behind them.** *Not symmetric* and *not semidefinite* go: those refusals
+   are `UnsupportedProblemStructure` (RFC 058), which carries no detail and stays as it is, with the
+   tool's messages.
+3. **A size mismatch could not say which size.** `DimensionMismatch` gains `extent`: length, row
+   count, column count, variable count or constraint count.
+4. **`Input` also names `Point`**, the point a caller hands to a gradient directly. `Start` is the
+   start of a solve.
 
 ## 1. Summary
 
@@ -209,17 +222,17 @@ The variants that reject input say which input, and what rule it broke:
 SolverError::InvalidInput(InputFault)
 SolverError::NonFiniteInput(InputFault)
 SolverError::InvalidDimension(InputFault)
-SolverError::DimensionMismatch { input: Input, expected: u32, actual: u32 }
+SolverError::DimensionMismatch { input: Input, extent: Extent, expected: u32, actual: u32 }
 ```
 
-- `Input` names what the caller supplied: each problem part, the start, each config field, the
-  workspace, an oracle's output, validation evidence, and `matrix`, `vector` or `unspecified` for a
-  backend that cannot know the role.
+- `Input` names what the caller supplied: each problem part, the start, a point, each config field,
+  the workspace, an oracle's output, validation evidence, and `matrix`, `vector` or `unspecified`
+  for a backend that cannot know the role.
 - `InputFault` has `input()`, `fault()` (not finite, lower above upper, not positive, negative, zero
-  row, step at or above `2/L`, not symmetric, not semidefinite, over an element limit, duplicate
-  entry, index out of range, evidence does not match, rejected without detail) and `position()`, a
-  row and column where there is one. Its fields are private, and it has a public constructor, for
-  backends and for a problem's `validate`.
+  row, step at or above `2/L`, not square, too large, over an element limit, duplicate entry, index
+  out of range, evidence does not match, rejected without detail) and `position()`, an element, a
+  row, or a row and column, where there is one. Its fields are private, and it has a public
+  constructor, for backends and for a problem's `validate`.
 - Both enums are `#[non_exhaustive]`. `size_of::<SolverError>() <= 16` stays asserted. The position
   is stored as a row, a column and a tag; nested `Option`s would make the error 20 bytes.
 - The other variants are unchanged, so an oracle still returns `SolverError::Overflow`.
