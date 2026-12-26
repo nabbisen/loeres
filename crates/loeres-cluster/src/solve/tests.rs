@@ -1,6 +1,8 @@
 use super::*;
 use crate::batch::ClusterSolution;
-use crate::runtime::{BatchExecutionPolicy, ClusterValidationPolicy};
+#[cfg(feature = "parallel-rayon")]
+use crate::runtime::BatchExecutionPolicy;
+use crate::runtime::ClusterValidationPolicy;
 use loeres::validation::{FiniteCoverage, ValidationCoverage, ValidationScope, ValidationState};
 use loeres::{Fault, Input, InputFault, SolveReport, SolverError};
 use loeres_backend_std::DenseVector;
