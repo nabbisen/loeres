@@ -4,14 +4,11 @@ Deterministic, bounded-iteration, panic-averse edge solver entrypoints with call
 
 - **Environment:** `#![no_std]`, no `alloc`
 - **Depends on:** `loeres`, `loeres-backend-static`
-- **Status:** Active. RFC 005 supplies configuration/workspace lifecycle
-  contracts; RFC 006 implements the bounded device PFO kernel; RFC 027 (in the
-  `0.21.1` release) adds a constrained quadratic-program kernel.
 
 ## Public surface
 
-- `problem` behind `owned-arrays`: fixed-size `ProjectedFirstOrderProblem` over
-  box bounds.
+- `problem` (feature `owned-arrays`): `ProjectedFirstOrderProblem`, a
+  box-bounded problem of a size fixed at compile time.
 - `solve`: `solve_projected_first_order`, `DeviceSolveReport`, and the
   caller-owned `ProjectedFirstOrderWorkspace`, all behind `owned-arrays`.
 - `solve` (constrained, RFC 027): `solve_constrained_projected_first_order`, for
@@ -28,10 +25,9 @@ Deterministic, bounded-iteration, panic-averse edge solver entrypoints with call
   visits every row and coordinate. Every solve therefore runs
   `max_iterations × projection_max_sweeps` sweeps: size both for the time you
   have. An error still returns at once.
-- `workspace`: overwrite-on-entry reusable workspace lifecycle,
-  `DeviceWorkspaceDiagnostic`, and compact core `DiagnosticSnapshot` access.
-- `diagnostic`: reserved empty namespace for richer future device diagnostics;
-  it currently exports no public items.
+- `workspace`: `DeviceWorkspace` (overwritten on entry and reused),
+  `DeviceWorkspaceDiagnostic` and `WorkspaceFor`. The built-in workspaces'
+  diagnostic snapshot carries nothing.
 
 The shipped scope is one projected-first-order family — over a box, and over a
 box with linear inequalities — not broad LP/SOCP parity. Determinism and

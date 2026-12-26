@@ -1,22 +1,13 @@
-//! `loeres-cli` -- the command-line front door (RFC 064).
+//! `loeres-cli` — the `loeres` command: read a problem file, solve it, print the
+//! answer and every setting used.
 //!
-//! A library target beside the `loeres` binary so `xtask`'s gates can assert
-//! the book and the conformance corpus against the strings and numbers this
-//! crate actually carries ([`contract`]), rather than against a resemblance of
-//! them (RFC 047 §3.1, RFC 064 I6 item 3). `zero-bleed`'s forbidden-edge list keeps every *production*
-//! crate (`loeres`, `loeres-backend-std`, `loeres-backend-static`,
-//! `loeres-cluster`, `loeres-device`) from ever depending on this one; `xtask`
-//! is not in that list, and reading this crate for its own gates is the same
-//! role it already plays for every other published crate.
+//! This library target exists for the binary and for this repository's own checks,
+//! which hold the documentation to the strings and defaults the tool really has
+//! ([`contract`]). Its published surface is [`run`] and [`contract`]. It is **not
+//! a supported library API**, and before `1.0` none of it is promised to stay
+//! stable.
 //!
-//! The published surface is [`run`] and [`contract`] -- one function and the
-//! door's own contract constants -- not the three modules that used to back
-//! them: `cargo add loeres-cli` offered a stranger `read::read`,
-//! `solve::solve` and `cli::command` as ordinary public API when nothing
-//! outside this crate ever called them (0.29.0 item A). `cli`, `read` and
-//! `solve` are now private; the binary is this crate's entire purpose, and
-//! pre-1.0 nothing here beyond `contract` is promised to stay stable
-//! (architect review 152 §9).
+//! No other published Loeres crate may depend on this one.
 
 mod cli;
 pub mod contract;

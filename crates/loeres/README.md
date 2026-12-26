@@ -11,12 +11,17 @@ contract exists.
 
 - **Environment:** `#![no_std]`, no `alloc`
 - **Depends on:** nothing (defines contracts only)
-- **Status:** Active. Implemented core surfaces: `scalar` (RFC 001, six capability
-  tiers), `access` / `dimension` (RFC 002, storage-agnostic vector/matrix
-  contracts + views), `error` / `diagnostic` (RFC 003, allocation-free error
-  topology), `solver` (RFC 014, outcome/status taxonomy), and `validation`
-  (RFC 012, the validation-state vocabulary). `problem` (RFC 027) defines the
-  quadratic-program contract.
+
+## Public surface
+
+- `scalar`: six capability tiers for number types, and overflow-reporting
+  accumulation.
+- `access` / `dimension`: storage-agnostic vector and matrix contracts, borrowed
+  views, and dimension descriptors.
+- `error` / `diagnostic`: allocation-free errors and numeric diagnostic types.
+- `solver`: the outcome and status types.
+- `validation`: a record of which input checks have been performed.
+- `problem`: the quadratic-program contract.
 
 The contract names *what* a quadratic program is, never how it is stored or
 solved. `Q` symmetric positive semidefinite is a caller precondition and is not

@@ -1,6 +1,6 @@
 [package]
 name = "loeres-backend-std"
-description = "Loeres dynamic dense/sparse storage and server numerical adapters. std, heap-backed; server-only."
+description = "Loeres dynamic dense and sparse storage for the server. std, heap-backed; server-only."
 version.workspace       = true
 edition.workspace       = true
 rust-version.workspace  = true

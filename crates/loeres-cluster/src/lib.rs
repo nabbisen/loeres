@@ -1,38 +1,28 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
-//! `loeres-cluster` — the server-side developer interface.
+//! `loeres-cluster` — server-side solving.
 //!
-//! Environment: `std`, heap allocation, and optional async/parallel integration
-//! behind feature gates. Optimizes for ergonomics, dynamic problem sizes,
-//! throughput, and integration. Server-only: it must never be depended on by
-//! edge-facing crates, and its dynamic-dispatch conveniences must not leak into
-//! `loeres` contracts used by device code. The shipped gateway surface is safe
-//! boundary categories plus [`gateway::MockGatewayJob`]; `ffi-gateway` is an
-//! inert, default-off activation gate reserved for a future separately reviewed
-//! native/legacy adapter.
+//! `std`, heap allocation, and parallel or async execution behind features.
+//! Server-only: edge crates must never depend on it, and its dynamic dispatch must
+//! not leak into the `loeres` contracts that device code uses.
 //!
-//! Public module topography (external design §1.5):
-//! `model`, `solve`, `batch`, `runtime`, `observe`, `gateway`,
-//! `validation_cache`.
-//!
-//! RFC 008 (v0.13.0) populates the orchestration foundation in `batch`,
-//! `runtime`, and `solve`: the per-item batch contract, a runtime-agnostic
-//! configuration / cancellation / executor layer (with `parallel-rayon` and
-//! `async-tokio` backends behind feature gates), and the hybrid dispatch
-//! barrier ([`ClusterJob`]). It consumes the RFC 012 validation vocabulary at
-//! the orchestration boundary.
-//!
-//! RFC 016 (v0.14.0) adds the first std-side numerical kernel: a dynamic
-//! box/bound-constrained projected first-order solver over `DenseVector`
-//! ([`model`] types plus [`solve_projected_first_order_dyn`] and its
-//! [`ClusterProjectedFirstOrderJob`] adapter), plugged into the `ClusterJob`
-//! seam. RFC 009 adds cluster-only
-//! metadata observability and the safe gateway boundary. RFC 015 adds the
-//! cluster-only validation evidence cache for model-owned scans. RFC 027 adds
-//! [`solve_constrained_projected_first_order_dyn`], the same method over a box
-//! and linear inequalities `Ax <= b` for a [`loeres::QuadraticProgram`], with its
-//! [`ClusterConstrainedJob`] adapter. Through the batch seam a
-//! [`BatchItemOutcome::Solved`] item carries the solution, the report and, for a
-//! problem with inequalities, a [`batch::ConstrainedBatchDetail`].
+//! - [`model`] and [`solve`]: two kernels over dynamic storage. A projected
+//!   first-order method over a box ([`solve_projected_first_order_dyn`]), and the
+//!   same method over a box with linear inequalities `Ax <= b`, for a
+//!   [`loeres::QuadraticProgram`]
+//!   ([`solve_constrained_projected_first_order_dyn`]).
+//! - [`solve`] and [`batch`]: batches of [`ClusterJob`]s, each item with its own
+//!   outcome, so that one failure does not fail the batch. A
+//!   [`BatchItemOutcome::Solved`] item carries the solution and the report, and,
+//!   for a problem with inequalities, a [`batch::ConstrainedBatchDetail`].
+//! - [`runtime`]: batch configuration, cancellation and validation policy. The
+//!   `parallel-rayon` feature runs a batch on a thread pool, and `async-tokio`
+//!   adds `solve_batch_async`.
+//! - [`observe`]: per-item telemetry events made of bounded categories only.
+//! - [`validation_cache`]: evidence that a model's data has been checked, so that
+//!   a later box solve need not scan it again.
+//! - [`gateway`]: categories for a boundary to other solvers, and
+//!   [`gateway::MockGatewayJob`]. No adapter to a native solver ships, and the
+//!   `ffi-gateway` feature is reserved and adds nothing.
 #![forbid(unsafe_code)]
 
 pub mod batch;

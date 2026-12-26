@@ -1,22 +1,25 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 //! `loeres` — the shared mathematical vocabulary of the Loeres family.
 //!
-//! Environment: `#![no_std]`, no `alloc`. It owns no storage, runtime, or OS
-//! assumptions. Besides contracts it ships the symmetry and semidefiniteness
-//! checks ([`require_symmetric`], [`require_positive_semidefinite`]) and, under
-//! the `fixed-point-hooks` feature, the `Q32` scalar. Both the server (`loeres-cluster` /
-//! `loeres-backend-std`) and edge (`loeres-device` / `loeres-backend-static`)
-//! halves implement these same contracts without importing each other.
+//! `#![no_std]`, no `alloc`, no dependencies. It owns no storage, runtime or OS
+//! assumptions. The server crates (`loeres-cluster`, `loeres-backend-std`) and the
+//! edge crates (`loeres-device`, `loeres-backend-static`) both build on these
+//! contracts, and the edge crates never depend on the server ones.
 //!
-//! Public module topography (external design §1.5):
-//! `scalar`, `access`, `problem`, `solver`, `error`, `diagnostic`, `dimension`,
-//! `validation`.
-//!
-//! Milestone 1: the [`scalar`] capability tiers (RFC 001), the [`error`] and
-//! [`diagnostic`] topologies (RFC 003), the [`solver`] outcome/status taxonomy
-//! (RFC 014), and the [`access`] / [`dimension`] storage-agnostic contracts
-//! (RFC 002) are implemented. RFC 027 fills [`problem`] with the storage-agnostic
-//! quadratic-program contract.
+//! - [`scalar`]: capability tiers for number types, and, with the
+//!   `fixed-point-hooks` feature, the `Q32` fixed-point type.
+//! - [`access`]: vector and matrix access, borrowed views over caller-owned
+//!   memory, and the opt-in checks [`require_symmetric`] and
+//!   [`require_positive_semidefinite`].
+//! - [`dimension`]: a row and column pair, and whether an extent is fixed at
+//!   compile time or at run time.
+//! - [`problem`]: a quadratic program, as traits that say what it is and not how
+//!   it is stored or solved.
+//! - [`solver`]: status, termination and report types.
+//! - [`error`]: [`SolverError`] and the classification of refusals.
+//! - [`diagnostic`]: compact numeric diagnostic types.
+//! - [`validation`]: a record of which input checks have been performed. It runs
+//!   none itself.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 

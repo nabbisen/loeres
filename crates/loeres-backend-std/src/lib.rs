@@ -1,18 +1,17 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 //! `loeres-backend-std` — dynamic, heap-backed storage for the server.
 //!
-//! Environment: `std`, dynamic allocation. Provides dense/sparse storage
-//! adapters, all implementing the
-//! `loeres` access contracts. Server-only: it must never be depended on
-//! by `loeres-device` or `loeres-backend-static`.
+//! `std`. Server-only: `loeres-device` and `loeres-backend-static` must never
+//! depend on it.
 //!
-//! Public module topography (external design §1.5): `dense`, `sparse`.
+//! - `dense` (feature `dense`, on by default): `DenseVector` and a row-major
+//!   `DenseMatrix`, each made from a `Vec` you supply.
+//! - `sparse` (feature `sparse`): `SparseMatrix`, compressed sparse rows, built
+//!   from triplets.
 //!
-//! RFC 007 (v0.11.0) populates `dense` (behind the default `dense` feature) and
-//! `sparse` (behind `sparse`) with row-major `Vec`-backed dense adapters and a
-//! CSR sparse matrix, all implementing the RFC 002 access contracts. Validation
-//! state is RFC 012-owned; this crate provides only ordinary construction
-//! checks and finite-scan helpers.
+//! All of them implement the `loeres` access contracts. Constructors check shape,
+//! and, for triplets, range and duplicates. Finiteness is checked when you call
+//! `validate_finite`.
 #![forbid(unsafe_code)]
 
 #[cfg(feature = "dense")]

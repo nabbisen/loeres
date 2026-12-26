@@ -7,33 +7,23 @@ reserved for a future separately reviewed native/legacy adapter. **Server-only.*
 
 - **Environment:** `std`
 - **Depends on:** `loeres`, `loeres-backend-std`
-- **Status:** RFC 008 (v0.13.0) populates the orchestration foundation in `batch`,
-  `runtime`, and `solve`; RFC 016 (v0.14.0) adds the first std-side numerical kernel in
-  `model` and `solve`; RFC 009 (v0.15.0) adds metadata observability and the safe
-  gateway boundary in `observe` and `gateway`; RFC 015 (v0.19.0) adds the
-  process-local validation evidence cache; RFC 027 (`0.21.1` release)
-  adds the constrained quadratic-program kernel in `solve`.
 
-## What's implemented
-
-RFC 008 (v0.13.0) delivered the orchestration foundation; RFC 016 (v0.14.0) added the
-first production std-side numerical kernel plugged into the `ClusterJob` seam, so the
-cluster now does real solving (not only orchestration of deterministic test jobs). RFC 009
-(v0.15.0) adds redacted observability and a safe gateway boundary without changing that seam.
+## Public surface
 
 - `batch` — the per-item outcome contract: `BatchItemOutcome` (`Solved` / `Failed` /
   `Cancelled` / `Panicked`, preserving the RFC 014 status/error split — a non-converged
   but terminal solve is `Solved`, never `Failed`), `ClusterSolution`, `BatchSolveReport`,
   and an explicit-count `BatchSummary`.
-- `runtime` — `ClusterSolveConfig`, `BatchExecutionPolicy`, a reserved-but-inert
-  `DispatchPolicy`, `ClusterValidationPolicy` (consuming the RFC 012 validation
+- `runtime` — `ClusterSolveConfig`, `BatchExecutionPolicy`, `DispatchPolicy`
+  (reserved: it changes nothing), `ClusterValidationPolicy` (consuming the RFC 012 validation
   vocabulary; `resolve` performs no scans — it resolves policy against recorded
   evidence), the cluster-owned `ClusterCancellationToken`, and a small `ClusterError`.
 - `solve` — the `ClusterJob` hybrid-dispatch seam, `ClusterExecutionContext`,
   `solve_batch`, and (behind `async-tokio`) `solve_batch_async`.
 - `observe` — metadata-only `SolveTelemetryEvent` categories, bounded static labels,
   the total `SolverError` / `BatchItemOutcome` classifiers, `SolveObserver` /
-  `NoopObserver`, `observe_batch_report`, and `solve_batch_observed`.
+  `NoopObserver`, `observe_batch_report`, and `solve_batch_observed`. A panic in
+  an observer is caught, under `panic = "unwind"`.
 - `gateway` — safe gateway boundary categories (`GatewayBackendKind`,
   `GatewayThreadSafety`, `GatewayFailureKind`) plus a pure Rust `MockGatewayJob`
   exercising status/error mapping and adapter-side rejection of unwrapped
@@ -43,20 +33,15 @@ cluster now does real solving (not only orchestration of deterministic test jobs
   cached `f64` PFO solve path. Evidence is process-local and model-carrier
   scoped; wrong identity/stale epoch fails closed.
 
-### RFC 016 (v0.14.0) — std-side projected first-order kernel
+## Box-constrained kernel
 
-- `model` — the typed problem surface: `ClusterProjectedFirstOrderProblem` (first-order
-  oracle over box bounds), the reusable single-scratch `ClusterProjectedFirstOrderWorkspace`,
-  `ProjectedFirstOrderConfig`, and `ProjectedFirstOrderSolveRecord` (the terminal report
-  plus honest validation evidence: a `checked_scope` and a `ProjectedFirstOrderFiniteEvidence`
-  naming whether finiteness was `Scanned`, `Cached`, `Trusted(..)`, or `DomainInapplicable`).
 - `solve` — `solve_projected_first_order_dyn` (typed in/out-iterate entrypoint) and the
   `&self`-safe `ClusterProjectedFirstOrderJob` adapter onto `ClusterJob`. Dynamic
   box/bound-constrained projected first-order over `DenseVector`, step-norm convergence
   aligned with RFC 006; non-convergence at the cap is a *solved* `NotConverged`, never a
   failure; in-loop non-finite maps to `NumericalDomain` even under trust.
 
-### RFC 027 (`0.21.1`) — constrained projected first-order kernel
+## Kernel with linear inequalities
 
 - `solve` — `solve_constrained_projected_first_order_dyn` (the typed entrypoint) for
   any `loeres::QuadraticProgram` over dynamic storage: `min ½xᵀQx + cᵀx` over a

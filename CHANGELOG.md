@@ -34,6 +34,13 @@ The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
 - `solve_batch_async` polled outside a Tokio runtime returns `ClusterError::ExecutorInit` instead of
   panicking.
 
+### Documentation
+
+- Crate documentation and READMEs describe what the crates do now, not what each release added. A
+  `diagnostic` module of `loeres-device`, placeholder modules and third-party adapters of
+  `loeres-backend-std` were described and do not exist. Its crates.io description no longer
+  promises adapters.
+
 ## [0.33.0] — 2026-12-25 — Converged, checked and solved mean what they say
 
 **Release status:** released (tagged 2026-12-25, distributed 2026-12-25); published to crates.io

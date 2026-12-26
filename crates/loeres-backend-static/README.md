@@ -4,20 +4,19 @@ Fixed-size, allocation-free storage and borrowed views over caller-owned memory 
 
 - **Environment:** `#![no_std]`, no `alloc`
 - **Depends on:** `loeres`
-- **Status:** Active through v0.20.0. RFC 004 implements fixed-size storage and
-  contiguous views; RFC 005 implements workspace footprint support.
 
 ## Public surface
 
-- `array` behind `owned-arrays`: `FixedVector` and `FixedMatrix` with static
-  dimension invariants and RFC 002 access/contiguous traits.
-- `view`: baseline contiguous borrowed vector/matrix views over caller memory.
-- `dimension`: static dimension descriptors.
-- `workspace`: the allocation-free `WorkspaceFootprint` contract.
+- `array` (feature `owned-arrays`): `FixedVector` and `FixedMatrix`, whose sizes
+  are part of their types, implementing the `loeres` access contracts, the
+  contiguous ones included.
+- `view`: borrowed contiguous vector and matrix views over caller-owned memory.
+- `dimension`: the dimension descriptors.
+- `workspace`: `WorkspaceFootprint`, the size of a block of storage in bytes,
+  implemented by the owned arrays.
 
-Advanced strided/row/column/sub-matrix `static-views` and richer
-`diagnostic-snapshot` behavior remain deferred. No feature enables `std`,
-`alloc`, server storage, async, logging, or FFI.
+There are no strided, column or sub-matrix views. No feature enables `std`,
+`alloc`, server storage, async, logging or FFI.
 
 ## Features
 

@@ -1,15 +1,13 @@
 # loeres-backend-std
 
-Dynamic dense/sparse storage and optional third-party numerical adapters for the server. **Server-only.**
+Dynamic dense and sparse storage for the server. **Server-only.**
 
 - **Environment:** `std`, heap-backed
 - **Depends on:** `loeres`
-- **Status:** Active (RFC 007, v0.11.0). Dynamic storage adapters implementing
-  the `loeres` access contracts; canonical validation state is RFC 012-owned.
 
-## Public surface (v0.11.0)
+## Public surface
 
-- `dense` (feature `dense`, default): `DenseVector<S>` (row-major `Vec<S>`) with
+- `dense` (feature `dense`, default): `DenseVector<S>` (a `Vec<S>`) with
   `VectorAccess` / `VectorAccessMut` / `ContiguousVectorAccess` /
   `ContiguousVectorAccessMut`; `DenseMatrix<S>` (row-major) with `MatrixAccess` /
   `MatrixAccessMut` / `ContiguousMatrixAccess`. Constructors `from_vec` /
@@ -19,9 +17,9 @@ Dynamic dense/sparse storage and optional third-party numerical adapters for the
   `MatrixAccess::get`, a `try_get_stored` stored-vs-implicit extension, `nnz`,
   `from_triplets` ingestion (`SparseIngestOptions`, duplicate rejection), and
   `validate_finite`.
-- Adapter features `serde`, `adapter-ndarray`, `adapter-nalgebra`,
-  `native-linalg` are off by default and inert pending later RFCs; `view` /
-  `batch` / `adapter` are placeholders.
+
+There are no adapters to third-party numerical libraries: the features that
+name them are reserved and add nothing.
 
 ## Features
 

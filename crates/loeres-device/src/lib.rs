@@ -1,28 +1,21 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
-//! `loeres-device` — deterministic edge-side solver entrypoints.
+//! `loeres-device` — bounded, allocation-free solving at the edge.
 //!
-//! Environment: `#![no_std]`, no `alloc`. Optimizes for bounded iteration,
-//! fixed memory, small binaries, and analyzable, panic-averse solve paths.
-//! Depends on `loeres` and `loeres-backend-static` only — never on
-//! `loeres-cluster`, `loeres-backend-std`, async runtimes, threads, logging,
-//! or FFI gateways.
+//! `#![no_std]`, no `alloc`. Bounded iteration, fixed memory and panic-averse
+//! solve paths. It depends on `loeres`, and for the kernels on
+//! `loeres-backend-static`; never on `loeres-cluster`, `loeres-backend-std`, an
+//! async runtime, threads, logging or FFI.
 //!
-//! Public module topography (external design §1.5):
-//! `problem`, `solve`, `config`, `workspace`.
+//! - [`config`]: the iteration cap, tolerance and [`config::TimingMode`] a solve
+//!   runs under.
+//! - [`workspace`]: the lifecycle of a workspace the caller owns.
+//! - [`problem`] and [`solve`]: a projected first-order kernel over a box
+//!   (`solve_projected_first_order`), and the same method over a box with `M >= 1`
+//!   linear inequalities `Ax <= b`, for a [`loeres::QuadraticProgram`]
+//!   (`solve_constrained_projected_first_order`).
 //!
-//! Milestone 2 is complete. RFC 005 provides `config` (runtime
-//! `DeviceSolveConfig` / `TimingMode` policy and structural validation) and
-//! `workspace` (the caller-owned `DeviceWorkspace` / `DeviceWorkspaceDiagnostic`
-//! / `WorkspaceFor` lifecycle contracts). RFC 006 (v0.10.0) adds the baseline
-//! box/bound-constrained projected first-order kernel: `problem`
-//! (`ProjectedFirstOrderProblem`) and `solve` (`solve_projected_first_order`,
-//! the `DeviceSolveReport` outcome over the RFC 014 `SolveReport`, and the
-//! caller-owned `ProjectedFirstOrderWorkspace` scratch). The `problem`/`solve`
-//! kernel surface is gated behind `owned-arrays`, since the primal/gradient
-//! work vectors are RFC 004 `FixedVector<S, N>`. RFC 027 adds
-//! [`solve::solve_constrained_projected_first_order`], the same method over a
-//! box with `M >= 1` linear inequalities `Ax <= b` for a
-//! [`loeres::QuadraticProgram`].
+//! **The kernels need the `owned-arrays` feature**: their workspaces are fixed
+//! arrays.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
