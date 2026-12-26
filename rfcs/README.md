@@ -19,7 +19,11 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-None currently.
+Open for review. Implementation is not authorized.
+
+| RFC | Title | Status | Notes |
+|---:|---|---|---|
+| [082](proposed/082-one-problem-one-report-errors-that-name-the-input.md) | One Problem, One Report, Errors That Name the Input | Proposed | `0.34.0` slices S2 and S3: one problem description for every kernel, shared configs and reports, errors that say which input, no computed number changed. |
 
 ## Accepted RFCs
 
