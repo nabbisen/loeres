@@ -30,9 +30,10 @@ use loeres_cluster::ConstrainedSolveRecord;
 
 use solve::{Outcome, Refusal, SecondClause, Solved};
 
-/// Run the door: parse `argv` via `cli::parse`, read and solve the named
-/// file, print the answer and every setting used, and return the exit code
-/// RFC 064 §3.3 assigns it. The crate's one public function (0.29.0 item A).
+/// Run the `loeres` command: read the process arguments, then read and solve
+/// the problem file they name, print the answer and every setting used, and
+/// return the exit status RFC 064 §3.3 assigns. Arguments that name no solve,
+/// as `--help` and `--version`, are answered without one.
 pub fn run() -> ExitCode {
     let matches = match cli::parse(std::env::args_os()) {
         Ok(matches) => matches,
