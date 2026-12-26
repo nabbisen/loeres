@@ -1,11 +1,15 @@
 use super::*;
+use loeres::{Fault, Input, InputFault};
 
 #[test]
 fn workspace_rejects_zero_dimension() {
-    assert!(matches!(
-        ClusterProjectedFirstOrderWorkspace::<f64>::new(0),
-        Err(SolverError::InvalidDimension)
-    ));
+    assert_eq!(
+        ClusterProjectedFirstOrderWorkspace::<f64>::new(0).err(),
+        Some(SolverError::InvalidDimension(InputFault::new(
+            Input::Variables,
+            Fault::NotPositive
+        )))
+    );
 }
 
 #[test]
@@ -27,7 +31,13 @@ fn config_rejects_zero_iterations() {
         max_iterations: 0,
         tolerance: 1e-6_f64,
     };
-    assert!(matches!(c.validate(), Err(SolverError::InvalidInput)));
+    assert_eq!(
+        c.validate(),
+        Err(SolverError::InvalidInput(InputFault::new(
+            Input::MaxIterations,
+            Fault::NotPositive
+        )))
+    );
 }
 
 #[test]
@@ -36,7 +46,13 @@ fn config_rejects_non_finite_tolerance() {
         max_iterations: 10,
         tolerance: f64::NAN,
     };
-    assert!(matches!(c.validate(), Err(SolverError::NonFiniteInput)));
+    assert_eq!(
+        c.validate(),
+        Err(SolverError::NonFiniteInput(InputFault::new(
+            Input::Tolerance,
+            Fault::NotFinite
+        )))
+    );
 }
 
 #[test]
@@ -45,12 +61,24 @@ fn config_rejects_non_positive_tolerance() {
         max_iterations: 10,
         tolerance: 0.0_f64,
     };
-    assert!(matches!(zero.validate(), Err(SolverError::InvalidInput)));
+    assert_eq!(
+        zero.validate(),
+        Err(SolverError::InvalidInput(InputFault::new(
+            Input::Tolerance,
+            Fault::NotPositive
+        )))
+    );
     let neg = ProjectedFirstOrderConfig {
         max_iterations: 10,
         tolerance: -1.0_f64,
     };
-    assert!(matches!(neg.validate(), Err(SolverError::InvalidInput)));
+    assert_eq!(
+        neg.validate(),
+        Err(SolverError::InvalidInput(InputFault::new(
+            Input::Tolerance,
+            Fault::NotPositive
+        )))
+    );
 }
 
 #[test]
@@ -71,8 +99,8 @@ fn config_accepts_valid() {
 
 mod quadratic_program_contract {
     use loeres::{
-        BoxBounds, ContiguousVectorAccess, LinearInequalities, MatrixView, QuadraticObjective,
-        QuadraticProgram, SolverError, VectorView,
+        BoxBounds, ContiguousVectorAccess, Fault, Input, InputFault, LinearInequalities,
+        MatrixView, QuadraticObjective, QuadraticProgram, SolverError, VectorView,
     };
     use loeres_backend_std::{DenseMatrix, DenseVector};
 
@@ -157,7 +185,10 @@ mod quadratic_program_contract {
     fn a_dense_matrix_cannot_hold_zero_constraints() {
         assert_eq!(
             DenseMatrix::<f64>::from_row_major_vec(0, 2, Vec::new()).err(),
-            Some(SolverError::InvalidDimension)
+            Some(SolverError::InvalidDimension(InputFault::new(
+                Input::Matrix,
+                Fault::NotPositive
+            )))
         );
     }
 
@@ -220,9 +251,12 @@ mod quadratic_program_contract {
 #[test]
 fn a_workspace_too_large_to_allocate_is_an_error_not_a_panic() {
     for dimension in [usize::MAX / 2, usize::MAX] {
-        assert!(matches!(
-            ClusterProjectedFirstOrderWorkspace::<f64>::new(dimension),
-            Err(SolverError::InvalidDimension)
-        ));
+        assert_eq!(
+            ClusterProjectedFirstOrderWorkspace::<f64>::new(dimension).err(),
+            Some(SolverError::InvalidDimension(InputFault::new(
+                Input::Workspace,
+                Fault::TooLarge
+            )))
+        );
     }
 }

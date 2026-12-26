@@ -19,9 +19,9 @@
 //! `QuadraticProgram` to a kernel is this function itself).
 
 use loeres::{
-    AccumulateScalar, AsCoreReport, DivisibleScalar, FiniteScalar, MatrixAccess, MetricScalar,
-    Narrowed, QuadraticProgram, SolveReport, SolveStatus, SolverError, VectorAccess,
-    VectorAccessMut,
+    AccumulateScalar, AsCoreReport, DivisibleScalar, Extent, Fault, FiniteScalar, Input,
+    InputFault, MatrixAccess, MetricScalar, Narrowed, QuadraticProgram, SolveReport, SolveStatus,
+    SolverError, VectorAccess, VectorAccessMut,
 };
 use loeres_backend_static::array::FixedVector;
 use loeres_backend_static::workspace::WorkspaceFootprint;
@@ -29,23 +29,37 @@ use loeres_backend_static::workspace::WorkspaceFootprint;
 use crate::config::TimingMode;
 use crate::workspace::{DeviceWorkspace, DeviceWorkspaceDiagnostic};
 
-/// Checked `usize -> u32` for dimension error payloads, mirroring
-/// `loeres_backend_static::dimension::dim_u32` and `solve.rs`'s own copy —
-/// each crate/module owns this tiny helper rather than sharing a `pub(crate)`
-/// one across a crate boundary.
-fn dim_u32(value: usize) -> Result<u32, SolverError> {
-    u32::try_from(value).map_err(|_| SolverError::InvalidDimension)
+/// The workspace, and `x` with it, are built for the program's size, or this is
+/// a [`SolverError::DimensionMismatch`]; where a size does not fit the
+/// payload's `u32`, it is too large. Never truncated.
+fn require_built(extent: Extent, required: usize, built: usize) -> Result<(), SolverError> {
+    if built == required {
+        return Ok(());
+    }
+    match (u32::try_from(required), u32::try_from(built)) {
+        (Ok(expected), Ok(actual)) => Err(SolverError::DimensionMismatch {
+            input: Input::Workspace,
+            extent,
+            expected,
+            actual,
+        }),
+        _ => Err(SolverError::InvalidDimension(InputFault::new(
+            Input::Workspace,
+            Fault::TooLarge,
+        ))),
+    }
 }
 
-fn require_len(actual: usize, expected: usize) -> Result<(), SolverError> {
-    if actual == expected {
-        Ok(())
-    } else {
-        Err(SolverError::DimensionMismatch {
-            lhs: dim_u32(actual)?,
-            rhs: dim_u32(expected)?,
-        })
-    }
+/// An input of `fault`'s kind that breaks a rule.
+#[inline]
+const fn invalid(input: Input, fault: Fault) -> SolverError {
+    SolverError::InvalidInput(InputFault::new(input, fault))
+}
+
+/// A value of `input` that is not finite, before the solve.
+#[inline]
+const fn non_finite(input: Input) -> InputFault {
+    InputFault::new(input, Fault::NotFinite)
 }
 
 /// The value, or [`SolverError::Overflow`] if it is outside the scalar's range.
@@ -103,22 +117,23 @@ impl<S: FiniteScalar + MetricScalar> ConstrainedSolveConfig<S> {
     /// tolerance is meaningful is a caller concern, not rejected here.
     pub fn validate(&self) -> Result<(), SolverError> {
         if self.max_iterations == 0 {
-            return Err(SolverError::InvalidInput);
+            return Err(invalid(Input::MaxIterations, Fault::NotPositive));
         }
         if !self.tolerance.is_finite() {
-            return Err(SolverError::NonFiniteInput);
+            return Err(SolverError::NonFiniteInput(non_finite(Input::Tolerance)));
         }
         if self.tolerance < S::zero() {
-            return Err(SolverError::InvalidInput);
+            return Err(invalid(Input::Tolerance, Fault::Negative));
         }
         if self.projection_max_sweeps == 0 {
-            return Err(SolverError::InvalidInput);
+            return Err(invalid(Input::ProjectionMaxSweeps, Fault::NotPositive));
         }
         if !self.projection_tolerance.is_finite() {
-            return Err(SolverError::NonFiniteInput);
+            let fault = non_finite(Input::ProjectionTolerance);
+            return Err(SolverError::NonFiniteInput(fault));
         }
         if self.projection_tolerance < S::zero() {
-            return Err(SolverError::InvalidInput);
+            return Err(invalid(Input::ProjectionTolerance, Fault::Negative));
         }
         Ok(())
     }
@@ -373,14 +388,14 @@ where
     config.validate()?;
 
     let shape = problem.shape()?;
-    require_len(shape.variables, N)?;
-    require_len(shape.constraints, M)?;
+    require_built(Extent::Variables, shape.variables, N)?;
+    require_built(Extent::Constraints, shape.constraints, M)?;
 
     if !step_scale.is_finite() {
-        return Err(SolverError::NonFiniteInput);
+        return Err(SolverError::NonFiniteInput(non_finite(Input::Step)));
     }
     if step_scale <= S::zero() {
-        return Err(SolverError::InvalidInput);
+        return Err(invalid(Input::Step, Fault::NotPositive));
     }
     reject_step_over_two_over_l(problem, step_scale, N)?;
 
@@ -389,11 +404,15 @@ where
     for j in 0..N {
         let loj = lo.get(j)?;
         let hij = hi.get(j)?;
-        if !loj.is_finite() || !hij.is_finite() {
-            return Err(SolverError::NonFiniteInput);
+        for (input, value) in [(Input::LowerBound, loj), (Input::UpperBound, hij)] {
+            if !value.is_finite() {
+                let fault = non_finite(input).at_element(j);
+                return Err(SolverError::NonFiniteInput(fault));
+            }
         }
         if loj > hij {
-            return Err(SolverError::InvalidInput);
+            let fault = InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(j);
+            return Err(SolverError::InvalidInput(fault));
         }
     }
 
@@ -405,7 +424,8 @@ where
         for j in 0..N {
             let aij = a.get(i, j)?;
             if !aij.is_finite() {
-                return Err(SolverError::NonFiniteInput);
+                let fault = non_finite(Input::ConstraintMatrix).at_entry(i, j);
+                return Err(SolverError::NonFiniteInput(fault));
             }
             all_zero &= aij.is_zero();
             accumulated = S::wide_add_product(accumulated, aij, aij);
@@ -420,7 +440,8 @@ where
         // zero-*row matrix* (m = 0) is a different, valid case this kernel
         // never sees (M >= 1 is const-asserted).
         if all_zero {
-            return Err(SolverError::InvalidInput);
+            let fault = InputFault::new(Input::ConstraintMatrix, Fault::ZeroRow).at_row(i);
+            return Err(SolverError::InvalidInput(fault));
         }
         // A row that is not zero, whose norm rounds to zero, cannot be
         // projected onto (RFC 077 §4.2).
@@ -467,7 +488,7 @@ where
         Narrowed::Above => false,
     };
     if divergent {
-        return Err(SolverError::InvalidInput);
+        return Err(invalid(Input::Step, Fault::StepTooLarge));
     }
     Ok(())
 }
@@ -708,7 +729,8 @@ where
             }
             let bi = b.get(i)?;
             if !bi.is_finite() {
-                return Err(SolverError::NonFiniteInput);
+                let fault = non_finite(Input::ConstraintRhs).at_element(i);
+                return Err(SolverError::NonFiniteInput(fault));
             }
             let old_lambda = workspace.multipliers.get(i)?;
             let residual = match S::narrow(S::wide_sub(dot, bi)) {
@@ -884,7 +906,8 @@ where
     for j in 0..N {
         let gj = gradient.get(j)?;
         if !gj.is_finite() {
-            return Err(SolverError::NonFiniteInput);
+            let fault = non_finite(Input::Gradient).at_element(j);
+            return Err(SolverError::NonFiniteInput(fault));
         }
         let candidate_j = within(S::narrow(S::wide_sub_product(
             x.get(j)?.widen(),
@@ -1000,9 +1023,10 @@ where
     workspace.reset_for_entry();
     validate_boundary(problem, step_scale, config, workspace)?;
 
-    for xi in x.as_slice() {
+    for (j, xi) in x.as_slice().iter().enumerate() {
         if !xi.is_finite() {
-            return Err(SolverError::NonFiniteInput);
+            let fault = non_finite(Input::Start).at_element(j);
+            return Err(SolverError::NonFiniteInput(fault));
         }
     }
 

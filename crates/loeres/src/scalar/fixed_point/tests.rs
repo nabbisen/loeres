@@ -1,5 +1,5 @@
 use super::Q32;
-use crate::error::SolverError;
+use crate::error::{Fault, Input, InputFault, SolverError};
 use crate::scalar::{BaseScalar, DivisibleScalar, FiniteScalar, MetricScalar, OrderedScalar};
 
 type Q = Q32<16>;
@@ -170,7 +170,13 @@ fn metric_scalar_epsilon_is_the_smallest_representable_positive_step() {
 #[test]
 fn from_f64_refuses_what_it_cannot_represent() {
     for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-        assert_eq!(Q32::<16>::from_f64(value), Err(SolverError::NonFiniteInput));
+        assert_eq!(
+            Q32::<16>::from_f64(value),
+            Err(SolverError::NonFiniteInput(InputFault::new(
+                Input::Unspecified,
+                Fault::NotFinite
+            )))
+        );
     }
     for value in [1e9, -1e9, f64::MAX, f64::MIN] {
         assert_eq!(Q32::<16>::from_f64(value), Err(SolverError::Overflow));

@@ -2,7 +2,7 @@ use super::*;
 use crate::batch::ClusterSolution;
 use crate::runtime::{BatchExecutionPolicy, ClusterValidationPolicy};
 use loeres::validation::{FiniteCoverage, ValidationCoverage, ValidationScope, ValidationState};
-use loeres::{SolveReport, SolverError};
+use loeres::{Fault, Input, InputFault, SolveReport, SolverError};
 use loeres_backend_std::DenseVector;
 
 fn solved(converged: bool) -> BatchItemOutcome<f64> {
@@ -52,7 +52,10 @@ impl ClusterJob<f64> for ValidatingJob {
         {
             Ok(_) => solved(true),
             Err(_) => BatchItemOutcome::Failed {
-                error: SolverError::InvalidInput,
+                error: SolverError::InvalidInput(InputFault::new(
+                    Input::Unspecified,
+                    Fault::Rejected,
+                )),
             },
         }
     }
@@ -183,7 +186,7 @@ fn respect_backend_policy_rejects_uncovered_item() {
     assert!(matches!(
         report.outcomes[0],
         BatchItemOutcome::Failed {
-            error: SolverError::InvalidInput
+            error: SolverError::InvalidInput(_)
         }
     ));
 }

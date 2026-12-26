@@ -4,10 +4,11 @@
 //! used to exercise gateway status/error mapping. It does not link a native
 //! library and contains no unsafe code.
 
-use loeres::{BaseScalar, SolveReport, SolverError};
+use loeres::{BaseScalar, Fault, Input, SolveReport, SolverError};
 use loeres_backend_std::DenseVector;
 
 use crate::batch::{BatchItemOutcome, ClusterSolution};
+use crate::fault::invalid;
 use crate::solve::{ClusterExecutionContext, ClusterJob};
 
 /// Coarse gateway backend category.
@@ -66,7 +67,7 @@ pub const fn solver_error_from_gateway_failure(failure: GatewayFailureKind) -> S
         GatewayFailureKind::BackendUnavailable | GatewayFailureKind::ForeignPanicOrAbort => {
             SolverError::BackendUnavailable
         }
-        GatewayFailureKind::InvalidModel => SolverError::InvalidInput,
+        GatewayFailureKind::InvalidModel => invalid(Input::Unspecified, Fault::Rejected),
         GatewayFailureKind::NumericalFailure => SolverError::NumericalDomain,
         GatewayFailureKind::Timeout | GatewayFailureKind::Cancelled => SolverError::Cancelled,
         GatewayFailureKind::ContractViolation => SolverError::InternalInvariantViolation,

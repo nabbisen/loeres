@@ -1,8 +1,18 @@
 use super::*;
 use loeres::{
     ContiguousMatrixAccess, ContiguousVectorAccess, ContiguousVectorAccessMut, DimensionKind,
-    MatrixAccess, MatrixAccessMut, SolverError, VectorAccess, VectorAccessMut,
+    Extent, Input, MatrixAccess, MatrixAccessMut, SolverError, VectorAccess, VectorAccessMut,
 };
+
+/// The mismatch an operation is expected to report.
+fn mismatch(input: Input, extent: Extent, expected: u32, actual: u32) -> SolverError {
+    SolverError::DimensionMismatch {
+        input,
+        extent,
+        expected,
+        actual,
+    }
+}
 
 #[test]
 fn static_vector_view_reads() {
@@ -12,10 +22,7 @@ fn static_vector_view_reads() {
     assert_eq!(v.get(1).unwrap(), 2.0);
     assert!(matches!(v.dimension_kind(), DimensionKind::Static));
     assert_eq!(v.as_contiguous(), Some(&[1.0, 2.0, 3.0][..]));
-    assert!(matches!(
-        v.get(3),
-        Err(SolverError::DimensionMismatch { lhs: 3, rhs: 3 })
-    ));
+    assert_eq!(v.get(3), Err(mismatch(Input::Vector, Extent::Length, 3, 3)));
 }
 
 #[test]
@@ -43,10 +50,10 @@ fn static_matrix_view_reads() {
     assert!(matches!(m.dimension_kind(), DimensionKind::Static));
     assert_eq!(m.get(1, 2).unwrap(), 6.0);
     assert_eq!(m.as_row_major(), Some(&data[..]));
-    assert!(matches!(
+    assert_eq!(
         m.get(2, 0),
-        Err(SolverError::DimensionMismatch { lhs: 2, rhs: 2 })
-    ));
+        Err(mismatch(Input::Matrix, Extent::Rows, 2, 2))
+    );
 }
 
 #[test]
@@ -57,10 +64,10 @@ fn static_matrix_view_mut_round_trip() {
         m.set(0, 1, 4.0).unwrap();
         assert_eq!(m.get(0, 1).unwrap(), 4.0);
         assert!(matches!(m.dimension_kind(), DimensionKind::Static));
-        assert!(matches!(
+        assert_eq!(
             m.set(9, 0, 0.0),
-            Err(SolverError::DimensionMismatch { lhs: 9, rhs: 2 })
-        ));
+            Err(mismatch(Input::Matrix, Extent::Rows, 2, 9))
+        );
     }
     assert_eq!(data[1], 4.0);
 }

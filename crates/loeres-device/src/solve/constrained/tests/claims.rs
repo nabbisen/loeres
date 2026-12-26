@@ -7,7 +7,7 @@ use super::super::{
 };
 use super::{Qp2x1, Qp2x2, identity_2x2, workspace_2x1, workspace_2x2};
 use crate::config::TimingMode;
-use loeres::{QuadraticProgram, SolveStatus, SolverError};
+use loeres::{Fault, Input, InputFault, QuadraticProgram, SolveStatus, SolverError};
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 
 /// The command line's defaults, with the given projection cap.
@@ -110,8 +110,9 @@ fn a_step_below_two_over_u_with_an_inexact_projection_converges_off_the_minimum(
 fn a_step_over_two_over_l_is_refused_even_where_a_bound_would_hold_it() {
     let problem = loose_row(1.0, [-10.0, 0.0], [0.0, 0.0], [1.0, 1.0]);
     let refused = one_row(&problem, 3.0, [0.0, 0.0], 100_000);
+    let fault = InputFault::new(Input::Step, Fault::StepTooLarge);
     assert!(
-        matches!(refused, Err(SolverError::InvalidInput)),
+        matches!(refused, Err(SolverError::InvalidInput(f)) if f == fault),
         "{refused:?}"
     );
     let smaller = one_row(&problem, 1.0, [0.0, 0.0], 100_000);

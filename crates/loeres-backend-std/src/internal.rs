@@ -1,14 +1,38 @@
 //! Internal helpers shared by the dynamic storage adapters.
 
-use loeres::SolverError;
+use loeres::{Extent, Fault, Input, InputFault, SolverError};
 
-/// The dimension error for a mismatch between `lhs` and `rhs`, applying the
-/// checked `u32` payload-fallback rule (RFC 007 §3.2, Correction 2): if both
-/// values fit `u32`, `DimensionMismatch { lhs, rhs }`; otherwise the non-payload
-/// `InvalidDimension`. Never truncates.
-pub(crate) fn dimension_mismatch(lhs: usize, rhs: usize) -> SolverError {
-    match (u32::try_from(lhs), u32::try_from(rhs)) {
-        (Ok(lhs), Ok(rhs)) => SolverError::DimensionMismatch { lhs, rhs },
-        _ => SolverError::InvalidDimension,
+/// The error for two sizes that disagree, applying the checked `u32`
+/// payload-fallback rule (RFC 007 §3.2, Correction 2): where either number does
+/// not fit `u32`, the size is too large (`InvalidDimension`). Never truncates.
+pub(crate) fn mismatch(
+    input: Input,
+    extent: Extent,
+    expected: usize,
+    actual: usize,
+) -> SolverError {
+    match (u32::try_from(expected), u32::try_from(actual)) {
+        (Ok(expected), Ok(actual)) => SolverError::DimensionMismatch {
+            input,
+            extent,
+            expected,
+            actual,
+        },
+        _ => too_large(input),
     }
+}
+
+/// A size of zero.
+pub(crate) const fn empty(input: Input) -> SolverError {
+    SolverError::InvalidDimension(InputFault::new(input, Fault::NotPositive))
+}
+
+/// A size that does not fit, or cannot be reserved.
+pub(crate) const fn too_large(input: Input) -> SolverError {
+    SolverError::InvalidDimension(InputFault::new(input, Fault::TooLarge))
+}
+
+/// More elements than the caller allows.
+pub(crate) const fn over_limit(input: Input) -> SolverError {
+    SolverError::InvalidInput(InputFault::new(input, Fault::OverElementLimit))
 }

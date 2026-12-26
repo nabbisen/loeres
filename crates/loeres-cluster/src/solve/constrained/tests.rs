@@ -4,6 +4,7 @@ mod after_error;
 mod box_correction;
 mod claims;
 mod fixed_point;
+mod mismatch;
 mod non_finite;
 mod tolerance;
 
@@ -16,8 +17,8 @@ use crate::runtime::{ClusterCancellationToken, ClusterSolveConfig};
 use crate::solve::{solve_batch, solve_projected_first_order_dyn};
 use loeres::validation::{TrustToken, TrustedByCaller};
 use loeres::{
-    BoxBounds, LinearInequalities, MatrixView, QuadraticObjective, SolveStatus, TerminationReason,
-    VectorView,
+    BoxBounds, Extent, Fault, Input, InputFault, LinearInequalities, MatrixView,
+    QuadraticObjective, SolveStatus, TerminationReason, VectorView,
 };
 use loeres::{Dim2, DimensionKind};
 use loeres_backend_std::{DenseMatrix, SparseIngestOptions, SparseMatrix};
@@ -232,7 +233,12 @@ impl MatrixAccess for Triplets {
     }
     fn get(&self, row: usize, col: usize) -> Result<f64, SolverError> {
         if row >= self.rows || col >= self.cols {
-            return Err(SolverError::DimensionMismatch { lhs: 0, rhs: 0 });
+            return Err(SolverError::DimensionMismatch {
+                input: Input::Vector,
+                extent: Extent::Length,
+                expected: 0,
+                actual: 0,
+            });
         }
         Ok(self
             .entries
@@ -940,7 +946,10 @@ fn a_step_at_exactly_two_over_l_is_rejected() {
                 ClusterValidationPolicy::ValidateAllInputs
             )
             .map(|_| ()),
-            Err(SolverError::InvalidInput),
+            Err(SolverError::InvalidInput(InputFault::new(
+                Input::Step,
+                Fault::StepTooLarge
+            ))),
             "step {step}"
         );
     }
@@ -963,7 +972,10 @@ fn the_step_rule_is_not_skippable_under_trust() {
             ClusterValidationPolicy::TrustedByCaller(trust)
         )
         .map(|_| ()),
-        Err(SolverError::InvalidInput)
+        Err(SolverError::InvalidInput(InputFault::new(
+            Input::Step,
+            Fault::StepTooLarge
+        )))
     );
 }
 
@@ -1469,7 +1481,9 @@ fn an_all_zero_constraint_row_is_invalid_input() {
             ClusterValidationPolicy::ValidateAllInputs
         )
         .unwrap_err(),
-        SolverError::InvalidInput
+        SolverError::InvalidInput(
+            InputFault::new(Input::ConstraintMatrix, Fault::ZeroRow).at_row(0)
+        )
     );
 }
 
@@ -1501,7 +1515,9 @@ fn inverted_finite_bounds_are_invalid_input() {
             ClusterValidationPolicy::ValidateAllInputs
         )
         .unwrap_err(),
-        SolverError::InvalidInput
+        SolverError::InvalidInput(
+            InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(0)
+        )
     );
 }
 
@@ -1511,30 +1527,53 @@ fn step_scale_config_and_dimension_are_validated_structurally() {
     let policy = ClusterValidationPolicy::ValidateAllInputs;
     assert_eq!(
         run(&problem, f64::NAN, &[0.0, 0.0], policy).unwrap_err(),
-        SolverError::NonFiniteInput
+        SolverError::NonFiniteInput(InputFault::new(Input::Step, Fault::NotFinite))
     );
     for alpha in [0.0, -1.0] {
         assert_eq!(
             run(&problem, alpha, &[0.0, 0.0], policy).unwrap_err(),
-            SolverError::InvalidInput
+            SolverError::InvalidInput(InputFault::new(Input::Step, Fault::NotPositive))
         );
     }
-    assert!(matches!(
+    assert_eq!(
         run(&problem, 0.5, &[0.0, 0.0, 0.0], policy).unwrap_err(),
-        SolverError::DimensionMismatch { .. }
-    ));
+        SolverError::DimensionMismatch {
+            input: Input::Start,
+            extent: Extent::Length,
+            expected: 2,
+            actual: 3,
+        }
+    );
     let mut bad = cfg(1e-12, 100);
     bad.projection_max_sweeps = 0;
-    assert_eq!(bad.validate(), Err(SolverError::InvalidInput));
+    assert_eq!(
+        bad.validate(),
+        Err(SolverError::InvalidInput(InputFault::new(
+            Input::ProjectionMaxSweeps,
+            Fault::NotPositive
+        )))
+    );
     bad = cfg(1e-12, 100);
     bad.projection_tolerance = f64::INFINITY;
-    assert_eq!(bad.validate(), Err(SolverError::NonFiniteInput));
+    assert_eq!(
+        bad.validate(),
+        Err(SolverError::NonFiniteInput(InputFault::new(
+            Input::ProjectionTolerance,
+            Fault::NotFinite
+        )))
+    );
     bad = cfg(1e-12, 100);
     bad.tolerance = 0.0;
-    assert_eq!(bad.validate(), Err(SolverError::InvalidInput));
+    assert_eq!(
+        bad.validate(),
+        Err(SolverError::InvalidInput(InputFault::new(
+            Input::Tolerance,
+            Fault::NotPositive
+        )))
+    );
     assert_eq!(
         ClusterConstrainedWorkspace::<f64>::new(0, 1).unwrap_err(),
-        SolverError::InvalidDimension
+        SolverError::InvalidDimension(InputFault::new(Input::Variables, Fault::NotPositive))
     );
 }
 
@@ -1552,41 +1591,50 @@ fn a_workspace_of_the_wrong_size_is_a_dimension_mismatch() {
         &scan(),
     )
     .unwrap_err();
-    assert!(matches!(err, SolverError::DimensionMismatch { .. }));
+    assert_eq!(
+        err,
+        SolverError::DimensionMismatch {
+            input: Input::Workspace,
+            extent: Extent::Constraints,
+            expected: 1,
+            actual: 2,
+        }
+    );
 }
 
 /// Finite scans cover `Q, c, A, b, lo, hi, x₀` and are skippable under trust.
 #[test]
 fn finite_scans_cover_every_input_and_are_skippable_under_trust() {
     let scanning = ClusterValidationPolicy::ValidateAllInputs;
-    type Mutation = (&'static str, fn(&mut Dense));
+    type Mutation = (InputFault, fn(&mut Dense));
+    let found = |input| InputFault::new(input, Fault::NotFinite);
     let mutations: [Mutation; 5] = [
-        ("c", |p| p.c = dv(&[f64::NAN, 0.0])),
-        ("q", |p| {
+        (found(Input::LinearTerm).at_element(0), |p| {
+            p.c = dv(&[f64::NAN, 0.0])
+        }),
+        (found(Input::Hessian).at_entry(0, 1), |p| {
             p.q = DenseMatrix::from_row_major_vec(2, 2, vec![1.0, f64::NAN, 0.0, 1.0]).unwrap()
         }),
-        ("hi", |p| p.hi = dv(&[f64::INFINITY, 1.0])),
-        ("a", |p| {
+        (found(Input::UpperBound).at_element(0), |p| {
+            p.hi = dv(&[f64::INFINITY, 1.0])
+        }),
+        (found(Input::ConstraintMatrix).at_entry(0, 1), |p| {
             p.a = DenseMatrix::from_row_major_vec(1, 2, vec![1.0, f64::NAN]).unwrap()
         }),
-        ("b", |p| p.b = dv(&[f64::NAN])),
+        (found(Input::ConstraintRhs).at_element(0), |p| {
+            p.b = dv(&[f64::NAN])
+        }),
     ];
-    for (name, mutate) in mutations {
+    for (fault, mutate) in mutations {
         let mut problem = valid();
         mutate(&mut problem);
         let err = run(&problem, 0.5, &[0.0, 0.0], scanning).unwrap_err();
-        assert!(
-            matches!(
-                err,
-                SolverError::NonFiniteInput | SolverError::NumericalDomain
-            ),
-            "{name}: {err:?}"
-        );
+        assert_eq!(err, SolverError::NonFiniteInput(fault));
     }
     // x0 scan
     assert_eq!(
         run(&valid(), 0.5, &[f64::NAN, 0.0], scanning).unwrap_err(),
-        SolverError::NonFiniteInput
+        SolverError::NonFiniteInput(InputFault::new(Input::Start, Fault::NotFinite).at_element(0))
     );
 
     // Under trust the pre-loop scan is skipped and the record says so; a NaN
@@ -1629,7 +1677,9 @@ fn structural_checks_run_under_trust() {
             ClusterValidationPolicy::TrustedByCaller(trust)
         )
         .unwrap_err(),
-        SolverError::InvalidInput
+        SolverError::InvalidInput(
+            InputFault::new(Input::ConstraintMatrix, Fault::ZeroRow).at_row(0)
+        )
     );
 }
 
@@ -1733,9 +1783,12 @@ fn a_constrained_workspace_too_large_to_allocate_is_an_error_not_a_panic() {
         (1, usize::MAX / 2),
         (1, usize::MAX),
     ] {
-        assert!(matches!(
-            ClusterConstrainedWorkspace::<f64>::new(variables, constraints),
-            Err(SolverError::InvalidDimension)
-        ));
+        assert_eq!(
+            ClusterConstrainedWorkspace::<f64>::new(variables, constraints).err(),
+            Some(SolverError::InvalidDimension(InputFault::new(
+                Input::Workspace,
+                Fault::TooLarge
+            )))
+        );
     }
 }

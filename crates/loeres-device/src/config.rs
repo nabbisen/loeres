@@ -5,7 +5,7 @@
 //! *solver-specific* validation (e.g. whether a kernel forbids zero tolerance)
 //! is RFC 006-owned.
 
-use loeres::{FiniteScalar, OrderedScalar, SolverError};
+use loeres::{Fault, FiniteScalar, Input, InputFault, OrderedScalar, SolverError};
 
 /// Execution timing policy.
 ///
@@ -54,13 +54,16 @@ impl<S: FiniteScalar + OrderedScalar> DeviceSolveConfig<S> {
     /// [`SolverError`]; never panics.
     pub fn validate(&self) -> Result<(), SolverError> {
         if self.max_iterations == 0 {
-            return Err(SolverError::InvalidInput);
+            let fault = InputFault::new(Input::MaxIterations, Fault::NotPositive);
+            return Err(SolverError::InvalidInput(fault));
         }
         if !self.tolerance.is_finite() {
-            return Err(SolverError::NonFiniteInput);
+            let fault = InputFault::new(Input::Tolerance, Fault::NotFinite);
+            return Err(SolverError::NonFiniteInput(fault));
         }
         if self.tolerance < S::zero() {
-            return Err(SolverError::InvalidInput);
+            let fault = InputFault::new(Input::Tolerance, Fault::Negative);
+            return Err(SolverError::InvalidInput(fault));
         }
         Ok(())
     }

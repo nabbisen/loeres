@@ -6,8 +6,18 @@
 #[cfg(feature = "fixed-point-hooks")]
 mod fixed_point;
 
+/// The mismatch an operation is expected to report.
+fn mismatch(input: Input, extent: Extent, expected: u32, actual: u32) -> SolverError {
+    SolverError::DimensionMismatch {
+        input,
+        extent,
+        expected,
+        actual,
+    }
+}
+
 use crate::access::{MatrixView, VectorView, VectorViewMut};
-use crate::error::SolverError;
+use crate::error::{Extent, Fault, Input, InputFault, SolverError};
 use crate::problem::{
     BoxBounds, LinearInequalities, ProgramShape, QuadraticObjective, QuadraticProgram,
 };
@@ -151,7 +161,7 @@ fn gradient_rejects_mismatched_iterate_and_output_lengths() {
             &VectorView::from_slice(&short),
             &mut VectorViewMut::from_slice_mut(&mut grad)
         ),
-        Err(SolverError::DimensionMismatch { lhs: 1, rhs: 2 })
+        Err(mismatch(Input::Point, Extent::Length, 2, 1))
     );
 
     let x = [0.0_f64; 2];
@@ -161,7 +171,7 @@ fn gradient_rejects_mismatched_iterate_and_output_lengths() {
             &VectorView::from_slice(&x),
             &mut VectorViewMut::from_slice_mut(&mut long)
         ),
-        Err(SolverError::DimensionMismatch { lhs: 3, rhs: 2 })
+        Err(mismatch(Input::Gradient, Extent::Length, 2, 3))
     );
 }
 
@@ -178,7 +188,7 @@ fn gradient_rejects_a_non_square_hessian() {
             &VectorView::from_slice(&x),
             &mut VectorViewMut::from_slice_mut(&mut grad)
         ),
-        Err(SolverError::DimensionMismatch { lhs: 3, rhs: 2 })
+        Err(mismatch(Input::Hessian, Extent::Columns, 2, 3))
     );
 }
 
@@ -238,7 +248,13 @@ fn shape_rejects_a_program_with_no_variables() {
         a: MatrixView::from_row_major(&empty, 0, 0).expect("0x0"),
         b: VectorView::from_slice(&empty),
     };
-    assert_eq!(p.shape(), Err(SolverError::InvalidDimension));
+    assert_eq!(
+        p.shape(),
+        Err(SolverError::InvalidDimension(InputFault::new(
+            Input::Variables,
+            Fault::NotPositive
+        )))
+    );
 }
 
 #[test]
@@ -253,7 +269,7 @@ fn shape_rejects_every_disagreeing_extent() {
     p.q = MatrixView::from_row_major(&q3, 3, 2).expect("3x2");
     assert_eq!(
         p.shape(),
-        Err(SolverError::DimensionMismatch { lhs: 3, rhs: 2 }),
+        Err(mismatch(Input::Hessian, Extent::Rows, 2, 3)),
         "Q rows"
     );
 
@@ -261,7 +277,7 @@ fn shape_rejects_every_disagreeing_extent() {
     p.q = MatrixView::from_row_major(&q3, 2, 3).expect("2x3");
     assert_eq!(
         p.shape(),
-        Err(SolverError::DimensionMismatch { lhs: 3, rhs: 2 }),
+        Err(mismatch(Input::Hessian, Extent::Columns, 2, 3)),
         "Q cols"
     );
 
@@ -269,7 +285,7 @@ fn shape_rejects_every_disagreeing_extent() {
     p.lo = VectorView::from_slice(&one);
     assert_eq!(
         p.shape(),
-        Err(SolverError::DimensionMismatch { lhs: 1, rhs: 2 }),
+        Err(mismatch(Input::LowerBound, Extent::Length, 2, 1)),
         "lo"
     );
 
@@ -277,7 +293,7 @@ fn shape_rejects_every_disagreeing_extent() {
     p.hi = VectorView::from_slice(&three);
     assert_eq!(
         p.shape(),
-        Err(SolverError::DimensionMismatch { lhs: 3, rhs: 2 }),
+        Err(mismatch(Input::UpperBound, Extent::Length, 2, 3)),
         "hi"
     );
 
@@ -285,7 +301,7 @@ fn shape_rejects_every_disagreeing_extent() {
     p.a = MatrixView::from_row_major(&a3, 1, 3).expect("1x3");
     assert_eq!(
         p.shape(),
-        Err(SolverError::DimensionMismatch { lhs: 3, rhs: 2 }),
+        Err(mismatch(Input::ConstraintMatrix, Extent::Columns, 2, 3)),
         "A cols"
     );
 
@@ -293,7 +309,7 @@ fn shape_rejects_every_disagreeing_extent() {
     p.b = VectorView::from_slice(&three);
     assert_eq!(
         p.shape(),
-        Err(SolverError::DimensionMismatch { lhs: 3, rhs: 1 }),
+        Err(mismatch(Input::ConstraintRhs, Extent::Length, 1, 3)),
         "b"
     );
 }
@@ -377,19 +393,26 @@ fn the_bounds_reject_malformed_or_non_finite_curvature() {
     assert_eq!(
         with_hessian(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 2, 3, |p| p
             .curvature_bounds()),
-        Err(SolverError::DimensionMismatch { lhs: 3, rhs: 2 })
+        Err(mismatch(Input::Hessian, Extent::Columns, 2, 3))
     );
     assert_eq!(
         with_hessian(&[], 0, 0, |p| p.curvature_bounds()),
-        Err(SolverError::InvalidDimension)
+        Err(SolverError::InvalidDimension(InputFault::new(
+            Input::Variables,
+            Fault::NotPositive
+        )))
     );
     assert_eq!(
         bounds_of(&[1.0, f64::NAN, 0.0, 1.0], 2),
-        Err(SolverError::NonFiniteInput)
+        Err(SolverError::NonFiniteInput(
+            InputFault::new(Input::Hessian, Fault::NotFinite).at_entry(0, 1)
+        ))
     );
     assert_eq!(
         bounds_of(&[1.0, 0.0, f64::INFINITY, 1.0], 2),
-        Err(SolverError::NonFiniteInput)
+        Err(SolverError::NonFiniteInput(
+            InputFault::new(Input::Hessian, Fault::NotFinite).at_entry(1, 0)
+        ))
     );
     // Finite elements whose magnitudes sum past the range are an overflow, not a
     // silently infinite bound.

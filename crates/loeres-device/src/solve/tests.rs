@@ -2,6 +2,7 @@
 
 mod after_error;
 mod fixed_point;
+mod mismatch;
 mod own_box;
 mod tolerance;
 
@@ -9,7 +10,10 @@ use super::{DeviceSolveReport, ProjectedFirstOrderWorkspace, solve_projected_fir
 use crate::config::TimingMode;
 use crate::problem::ProjectedFirstOrderProblem;
 use crate::workspace::{DeviceWorkspaceDiagnostic, WorkspaceFor};
-use loeres::{AsCoreReport, DiagnosticSnapshot, SolveStatus, SolverError, TerminationReason};
+use loeres::{
+    AsCoreReport, DiagnosticSnapshot, Extent, Fault, Input, InputFault, SolveStatus, SolverError,
+    TerminationReason,
+};
 use loeres_backend_static::array::FixedVector;
 
 mod fixtures;
@@ -82,7 +86,12 @@ fn inverted_bounds_rejected() {
     let cfg = config(10, 1e-9, TimingMode::EarlyExitAllowed);
 
     let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
-    assert_eq!(err, SolverError::InvalidInput);
+    assert_eq!(
+        err,
+        SolverError::InvalidInput(
+            InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(0)
+        )
+    );
 }
 
 #[test]
@@ -93,7 +102,10 @@ fn non_finite_tolerance_rejected() {
     let cfg = config(10, f64::NAN, TimingMode::EarlyExitAllowed);
 
     let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
-    assert_eq!(err, SolverError::NonFiniteInput);
+    assert_eq!(
+        err,
+        SolverError::NonFiniteInput(InputFault::new(Input::Tolerance, Fault::NotFinite))
+    );
 }
 
 #[test]
@@ -107,7 +119,15 @@ fn dimension_mismatch_detected() {
     let cfg = config(10, 1e-9, TimingMode::EarlyExitAllowed);
 
     let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
-    assert_eq!(err, SolverError::DimensionMismatch { lhs: 3, rhs: 2 });
+    assert_eq!(
+        err,
+        SolverError::DimensionMismatch {
+            input: Input::LowerBound,
+            extent: Extent::Length,
+            expected: 3,
+            actual: 2,
+        }
+    );
 }
 
 #[test]
@@ -345,7 +365,10 @@ fn zero_step_scale_rejected() {
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
     let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
-    assert_eq!(err, SolverError::InvalidInput);
+    assert_eq!(
+        err,
+        SolverError::InvalidInput(InputFault::new(Input::Step, Fault::NotPositive))
+    );
 }
 
 #[test]
@@ -355,7 +378,10 @@ fn negative_step_scale_rejected() {
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
     let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
-    assert_eq!(err, SolverError::InvalidInput);
+    assert_eq!(
+        err,
+        SolverError::InvalidInput(InputFault::new(Input::Step, Fault::NotPositive))
+    );
 }
 
 #[test]
@@ -365,7 +391,10 @@ fn nan_step_scale_rejected() {
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
     let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
-    assert_eq!(err, SolverError::NonFiniteInput);
+    assert_eq!(
+        err,
+        SolverError::NonFiniteInput(InputFault::new(Input::Step, Fault::NotFinite))
+    );
 }
 
 #[test]
@@ -375,7 +404,10 @@ fn infinite_step_scale_rejected() {
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
     let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
-    assert_eq!(err, SolverError::NonFiniteInput);
+    assert_eq!(
+        err,
+        SolverError::NonFiniteInput(InputFault::new(Input::Step, Fault::NotFinite))
+    );
 }
 
 #[test]
@@ -385,7 +417,10 @@ fn non_finite_initial_x_rejected() {
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
     let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
-    assert_eq!(err, SolverError::NonFiniteInput);
+    assert_eq!(
+        err,
+        SolverError::NonFiniteInput(InputFault::new(Input::Start, Fault::NotFinite).at_element(0))
+    );
 }
 
 #[test]
@@ -398,7 +433,10 @@ fn non_finite_gradient_output_rejected() {
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
     let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
-    assert_eq!(err, SolverError::NonFiniteInput);
+    assert_eq!(
+        err,
+        SolverError::NonFiniteInput(InputFault::new(Input::Gradient, Fault::NotFinite))
+    );
 }
 
 #[test]
@@ -411,5 +449,10 @@ fn non_finite_bound_rejected_by_kernel() {
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
     let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
-    assert_eq!(err, SolverError::NonFiniteInput);
+    assert_eq!(
+        err,
+        SolverError::NonFiniteInput(
+            InputFault::new(Input::LowerBound, Fault::NotFinite).at_element(0)
+        )
+    );
 }

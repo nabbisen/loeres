@@ -12,9 +12,9 @@ mod psd_fixed;
 #[cfg(feature = "fixed-point-hooks")]
 pub use psd_fixed::require_positive_semidefinite_fixed;
 
-use super::dim_u32;
+use super::mismatch;
 use crate::dimension::{Dim2, DimensionKind};
-use crate::error::SolverError;
+use crate::error::{Extent, Fault, Input, InputFault, SolverError};
 use crate::scalar::{BaseScalar, FloatScalar};
 
 /// Read access to a two-dimensional array of scalars, independent of layout.
@@ -33,10 +33,9 @@ pub trait MatrixAccess {
     fn dimension_kind(&self) -> DimensionKind;
 
     /// The element at `(row, col)`, or [`SolverError::DimensionMismatch`] if the
-    /// coordinate is out of range. Bounds are checked row first, then column: a
-    /// row violation reports `{ lhs: row, rhs: rows }`, a column violation
-    /// reports `{ lhs: col, rhs: cols }`. The payload does not encode which axis
-    /// failed; the caller distinguishes that from the access context.
+    /// coordinate is out of range. Bounds are checked row first, then column: the
+    /// payload's `extent` is `Rows` or `Columns`, `expected` the number of them
+    /// and `actual` the coordinate.
     fn get(&self, row: usize, col: usize) -> Result<Self::Scalar, SolverError>;
 }
 
@@ -55,6 +54,14 @@ pub trait ContiguousMatrixAccess: MatrixAccess {
     fn as_row_major(&self) -> Option<&[Self::Scalar]>;
 }
 
+/// A matrix that had to be square and is not.
+const NOT_SQUARE: SolverError =
+    SolverError::InvalidDimension(InputFault::new(Input::Matrix, Fault::NotSquare));
+
+/// A declared shape whose element count does not fit `usize`.
+const TOO_LARGE: SolverError =
+    SolverError::InvalidDimension(InputFault::new(Input::Matrix, Fault::TooLarge));
+
 /// Validate a row-major backing for the declared shape (RFC 002 §3.6, A1).
 ///
 /// `rows * cols` is computed with overflow checking; an overflow is an invalid
@@ -63,14 +70,9 @@ pub trait ContiguousMatrixAccess: MatrixAccess {
 /// at construction rather than silently becoming a prefix window.
 #[inline]
 fn validate_row_major(len: usize, rows: usize, cols: usize) -> Result<(), SolverError> {
-    let required = rows
-        .checked_mul(cols)
-        .ok_or(SolverError::InvalidDimension)?;
+    let required = rows.checked_mul(cols).ok_or(TOO_LARGE)?;
     if len != required {
-        return Err(SolverError::DimensionMismatch {
-            lhs: dim_u32(len)?,
-            rhs: dim_u32(required)?,
-        });
+        return Err(mismatch(Input::Matrix, Extent::Length, required, len));
     }
     Ok(())
 }
@@ -86,16 +88,10 @@ fn validate_row_major(len: usize, rows: usize, cols: usize) -> Result<(), Solver
 #[inline]
 fn checked_offset(row: usize, col: usize, rows: usize, cols: usize) -> Result<usize, SolverError> {
     if row >= rows {
-        return Err(SolverError::DimensionMismatch {
-            lhs: dim_u32(row)?,
-            rhs: dim_u32(rows)?,
-        });
+        return Err(mismatch(Input::Matrix, Extent::Rows, rows, row));
     }
     if col >= cols {
-        return Err(SolverError::DimensionMismatch {
-            lhs: dim_u32(col)?,
-            rhs: dim_u32(cols)?,
-        });
+        return Err(mismatch(Input::Matrix, Extent::Columns, cols, col));
     }
     row.checked_mul(cols)
         .and_then(|base| base.checked_add(col))
@@ -118,7 +114,7 @@ pub fn require_symmetric<M: MatrixAccess>(m: &M) -> Result<(), SolverError> {
     let dims = m.dims();
     let (rows, cols) = (dims.rows, dims.cols);
     if rows != cols {
-        return Err(SolverError::InvalidDimension);
+        return Err(NOT_SQUARE);
     }
     for i in 0..rows {
         for j in (i + 1)..cols {
@@ -313,10 +309,10 @@ where
     let dims = m.dims();
     let (rows, cols) = (dims.rows, dims.cols);
     if rows != cols {
-        return Err(SolverError::InvalidDimension);
+        return Err(NOT_SQUARE);
     }
     let n = rows;
-    let required = n.checked_mul(n).ok_or(SolverError::InvalidDimension)?;
+    let required = n.checked_mul(n).ok_or(TOO_LARGE)?;
     if workspace.len() < required {
         return Err(SolverError::WorkspaceTooSmall);
     }
@@ -325,7 +321,8 @@ where
         for j in 0..n {
             let value = m.get(i, j)?;
             if !value.is_finite() {
-                return Err(SolverError::NonFiniteInput);
+                let fault = InputFault::new(Input::Matrix, Fault::NotFinite).at_entry(i, j);
+                return Err(SolverError::NonFiniteInput(fault));
             }
             flat_set(a, i, j, n, value)?;
         }

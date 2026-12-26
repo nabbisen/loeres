@@ -557,7 +557,7 @@ fn measure_cases_at<const F: u32>(
                 s.classes.refused += 1;
                 continue;
             }
-            Err(SolverError::InvalidInput) => {
+            Err(SolverError::InvalidInput(_)) => {
                 s.q32_invalid_input += 1;
                 s.classes.refused += 1;
                 continue;

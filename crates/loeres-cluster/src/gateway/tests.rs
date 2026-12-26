@@ -1,7 +1,7 @@
 use super::*;
 use crate::runtime::{ClusterCancellationToken, ClusterSolveConfig};
 use crate::solve::solve_batch;
-use loeres::SolveReport;
+use loeres::{Fault, Input, InputFault, SolveReport};
 
 fn solution() -> DenseVector<f64> {
     DenseVector::from_vec(vec![1.0, 2.0]).unwrap()
@@ -22,7 +22,7 @@ fn gateway_failure_mapping_uses_existing_solver_errors() {
     );
     assert_eq!(
         solver_error_from_gateway_failure(GatewayFailureKind::InvalidModel),
-        SolverError::InvalidInput
+        SolverError::InvalidInput(InputFault::new(Input::Unspecified, Fault::Rejected))
     );
     assert_eq!(
         solver_error_from_gateway_failure(GatewayFailureKind::NumericalFailure),
@@ -111,7 +111,7 @@ fn mock_gateway_maps_failures_and_cancellation() {
     assert!(matches!(
         report.outcomes[1],
         BatchItemOutcome::Failed {
-            error: SolverError::InvalidInput
+            error: SolverError::InvalidInput(_)
         }
     ));
     assert!(matches!(

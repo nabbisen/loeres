@@ -1,5 +1,7 @@
 use super::*;
-use loeres::SolverError;
+use loeres::{Extent, Fault, Input, InputFault, SolverError};
+
+const UNNAMED: InputFault = InputFault::new(Input::Unspecified, Fault::Rejected);
 
 fn trivial_problem() -> read::Problem {
     read::Problem {
@@ -143,10 +145,15 @@ fn every_error_code_is_printed_with_a_sentence() {
     let problem = trivial_problem();
     let config = trivial_config();
     for error in [
-        SolverError::DimensionMismatch { lhs: 1, rhs: 2 },
-        SolverError::InvalidDimension,
-        SolverError::InvalidInput,
-        SolverError::NonFiniteInput,
+        SolverError::DimensionMismatch {
+            input: Input::Unspecified,
+            extent: Extent::Length,
+            expected: 2,
+            actual: 1,
+        },
+        SolverError::InvalidDimension(UNNAMED),
+        SolverError::InvalidInput(UNNAMED),
+        SolverError::NonFiniteInput(UNNAMED),
         SolverError::UnsupportedProblemStructure,
         SolverError::SingularMatrix,
         SolverError::IllConditioned,

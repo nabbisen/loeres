@@ -166,7 +166,7 @@
 
 use core::cmp::Ordering;
 
-use crate::error::SolverError;
+use crate::error::{Fault, Input, InputFault, SolverError};
 use crate::scalar::{BaseScalar, DivisibleScalar, FiniteScalar, MetricScalar, OrderedScalar};
 
 /// A signed `Q`-format fixed-point number: the raw `i32` `r` represents the
@@ -231,7 +231,8 @@ impl<const FRAC_BITS: u32> Q32<FRAC_BITS> {
     pub fn from_f64(value: f64) -> Result<Self, SolverError> {
         let () = Self::VALID_FRAC_BITS;
         if !value.is_finite() {
-            return Err(SolverError::NonFiniteInput);
+            let fault = InputFault::new(Input::Unspecified, Fault::NotFinite);
+            return Err(SolverError::NonFiniteInput(fault));
         }
         let scaled = value * (Self::SCALE as f64);
         // `f64::round` needs `std`/`libm`; round half away from zero with only

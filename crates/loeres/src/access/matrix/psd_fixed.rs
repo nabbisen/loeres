@@ -41,10 +41,10 @@ where
 {
     let dims = m.dims();
     if dims.rows != dims.cols {
-        return Err(SolverError::InvalidDimension);
+        return Err(super::NOT_SQUARE);
     }
     let n = dims.rows;
-    let required = n.checked_mul(n).ok_or(SolverError::InvalidDimension)?;
+    let required = n.checked_mul(n).ok_or(super::TOO_LARGE)?;
     let a = workspace
         .get_mut(..required)
         .ok_or(SolverError::WorkspaceTooSmall)?;

@@ -26,6 +26,7 @@
 #![forbid(unsafe_code)]
 
 pub mod batch;
+mod fault;
 pub mod gateway;
 pub mod model;
 pub mod observe;

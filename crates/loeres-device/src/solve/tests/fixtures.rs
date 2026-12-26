@@ -4,7 +4,7 @@ use crate::config::{DeviceSolveConfig, TimingMode};
 use crate::problem::ProjectedFirstOrderProblem;
 use crate::solve::ProjectedFirstOrderWorkspace;
 use crate::workspace::WorkspaceFor;
-use loeres::SolverError;
+use loeres::{Fault, Input, InputFault, SolverError};
 use loeres_backend_static::array::FixedVector;
 
 pub(super) struct Quadratic<const N: usize> {
@@ -18,15 +18,7 @@ impl<const N: usize> ProjectedFirstOrderProblem<f64, N> for Quadratic<N> {
     type Bounds = FixedVector<f64, N>;
 
     fn validate_boundary(&self) -> Result<(), SolverError> {
-        for (l, h) in self.lo.as_slice().iter().zip(self.hi.as_slice()) {
-            if !l.is_finite() || !h.is_finite() {
-                return Err(SolverError::NonFiniteInput);
-            }
-            if *l > *h {
-                return Err(SolverError::InvalidInput);
-            }
-        }
-        Ok(())
+        check_bounds(self.lo.as_slice(), self.hi.as_slice())
     }
 
     fn lower_bound(&self) -> &FixedVector<f64, N> {
@@ -93,15 +85,7 @@ impl<const N: usize> ProjectedFirstOrderProblem<f64, N> for ScaledQuadratic<N> {
     type Bounds = FixedVector<f64, N>;
 
     fn validate_boundary(&self) -> Result<(), SolverError> {
-        for (l, h) in self.lo.as_slice().iter().zip(self.hi.as_slice()) {
-            if !l.is_finite() || !h.is_finite() {
-                return Err(SolverError::NonFiniteInput);
-            }
-            if *l > *h {
-                return Err(SolverError::InvalidInput);
-            }
-        }
-        Ok(())
+        check_bounds(self.lo.as_slice(), self.hi.as_slice())
     }
 
     fn lower_bound(&self) -> &FixedVector<f64, N> {
@@ -282,4 +266,21 @@ impl ProjectedFirstOrderProblem<f64, 2> for LaxNanBounds {
     fn objective_at(&self, _x: &FixedVector<f64, 2>) -> Result<f64, SolverError> {
         Ok(0.0)
     }
+}
+
+/// A fixture's own look at its box, naming what the kernel would name.
+fn check_bounds(lo: &[f64], hi: &[f64]) -> Result<(), SolverError> {
+    for (i, (l, h)) in lo.iter().zip(hi).enumerate() {
+        for (input, bound) in [(Input::LowerBound, l), (Input::UpperBound, h)] {
+            if !bound.is_finite() {
+                let fault = InputFault::new(input, Fault::NotFinite).at_element(i);
+                return Err(SolverError::NonFiniteInput(fault));
+            }
+        }
+        if l > h {
+            let fault = InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(i);
+            return Err(SolverError::InvalidInput(fault));
+        }
+    }
+    Ok(())
 }

@@ -31,8 +31,9 @@ mod tests;
 #[cfg(feature = "owned-arrays")]
 mod owned {
     use loeres::{
-        AccumulateScalar, AsCoreReport, ContiguousVectorAccess, DiagnosticSnapshot, FiniteScalar,
-        MetricScalar, Narrowed, SolveReport, SolveStatus, SolverError,
+        AccumulateScalar, AsCoreReport, ContiguousVectorAccess, DiagnosticSnapshot, Extent, Fault,
+        FiniteScalar, Input, InputFault, MetricScalar, Narrowed, SolveReport, SolveStatus,
+        SolverError,
     };
     use loeres_backend_static::array::FixedVector;
 
@@ -40,12 +41,18 @@ mod owned {
     use crate::problem::ProjectedFirstOrderProblem;
     use crate::workspace::{DeviceWorkspace, DeviceWorkspaceDiagnostic};
 
-    /// Checked `usize -> u32` for dimension error payloads (B1).
-    ///
-    /// Mirrors `loeres_backend_static::dimension::dim_u32`: never truncates;
-    /// returns [`SolverError::InvalidDimension`] if the extent exceeds `u32`.
-    fn dim_u32(value: usize) -> Result<u32, SolverError> {
-        u32::try_from(value).map_err(|_| SolverError::InvalidDimension)
+    /// A vector of the wrong length (B1). Never truncated: where either length
+    /// does not fit the payload's `u32`, the size is too large.
+    fn wrong_length(input: Input, expected: usize, actual: usize) -> SolverError {
+        match (u32::try_from(expected), u32::try_from(actual)) {
+            (Ok(expected), Ok(actual)) => SolverError::DimensionMismatch {
+                input,
+                extent: Extent::Length,
+                expected,
+                actual,
+            },
+            _ => SolverError::InvalidDimension(InputFault::new(input, Fault::TooLarge)),
+        }
     }
 
     /// Device-side solve outcome.
@@ -156,7 +163,8 @@ mod owned {
         S: FiniteScalar + MetricScalar + AccumulateScalar,
     {
         if !gi.is_finite() || !loi.is_finite() || !hii.is_finite() {
-            return Err(SolverError::NonFiniteInput);
+            let fault = InputFault::new(Input::Gradient, Fault::NotFinite);
+            return Err(SolverError::NonFiniteInput(fault));
         }
         let projected = match S::narrow(S::wide_sub_product(xi.widen(), alpha, gi)) {
             Narrowed::Within(step) => step.clamp(loi, hii),
@@ -195,16 +203,10 @@ mod owned {
         // `grad` shares `N` with `x` by type, so only the run-time bound lengths
         // can disagree.
         if lo.len() != n {
-            return Err(SolverError::DimensionMismatch {
-                lhs: dim_u32(n)?,
-                rhs: dim_u32(lo.len())?,
-            });
+            return Err(wrong_length(Input::LowerBound, n, lo.len()));
         }
         if hi.len() != n {
-            return Err(SolverError::DimensionMismatch {
-                lhs: dim_u32(n)?,
-                rhs: dim_u32(hi.len())?,
-            });
+            return Err(wrong_length(Input::UpperBound, n, hi.len()));
         }
 
         let grad_slice = grad.as_slice();
@@ -261,21 +263,23 @@ mod owned {
         S: FiniteScalar + MetricScalar,
         B: ContiguousVectorAccess<Scalar = S>,
     {
-        for len in [lo.len(), hi.len()] {
+        for (input, len) in [(Input::LowerBound, lo.len()), (Input::UpperBound, hi.len())] {
             if len != n {
-                return Err(SolverError::DimensionMismatch {
-                    lhs: dim_u32(n)?,
-                    rhs: dim_u32(len)?,
-                });
+                return Err(wrong_length(input, n, len));
             }
         }
         for i in 0..n {
             let (loi, hii) = (lo.get(i)?, hi.get(i)?);
-            if !loi.is_finite() || !hii.is_finite() {
-                return Err(SolverError::NonFiniteInput);
+            for (input, value) in [(Input::LowerBound, loi), (Input::UpperBound, hii)] {
+                if !value.is_finite() {
+                    let fault = InputFault::new(input, Fault::NotFinite).at_element(i);
+                    return Err(SolverError::NonFiniteInput(fault));
+                }
             }
             if loi > hii {
-                return Err(SolverError::InvalidInput);
+                let fault =
+                    InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(i);
+                return Err(SolverError::InvalidInput(fault));
             }
         }
         Ok(())
@@ -324,17 +328,20 @@ mod owned {
         // positive. A zero scale produces zero iterate change (false
         // convergence); a negative scale inverts the descent direction.
         if !alpha.is_finite() {
-            return Err(SolverError::NonFiniteInput);
+            let fault = InputFault::new(Input::Step, Fault::NotFinite);
+            return Err(SolverError::NonFiniteInput(fault));
         }
         if alpha <= S::zero() {
-            return Err(SolverError::InvalidInput);
+            let fault = InputFault::new(Input::Step, Fault::NotPositive);
+            return Err(SolverError::InvalidInput(fault));
         }
         // B3: reject a non-finite initial iterate up front. Gradient and bound
         // coordinates are checked per step in `project_one`; with those finite
         // and `alpha` finite, the projected iterate stays finite by induction.
-        for xi in x.as_slice() {
+        for (i, xi) in x.as_slice().iter().enumerate() {
             if !xi.is_finite() {
-                return Err(SolverError::NonFiniteInput);
+                let fault = InputFault::new(Input::Start, Fault::NotFinite).at_element(i);
+                return Err(SolverError::NonFiniteInput(fault));
             }
         }
         check_box(problem.lower_bound(), problem.upper_bound(), N)?;

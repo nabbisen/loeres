@@ -358,7 +358,10 @@ mod owned_arrays {
     };
     use std::fs;
 
-    use loeres::{BoxBounds, LinearInequalities, QuadraticObjective, SolveStatus, SolverError};
+    use loeres::{
+        BoxBounds, Fault, Input, InputFault, LinearInequalities, QuadraticObjective, SolveStatus,
+        SolverError, error_code_to_str,
+    };
     use loeres_backend_static::array::{FixedMatrix, FixedVector};
     use loeres_device::config::{DeviceSolveConfig, TimingMode};
     use loeres_device::problem::ProjectedFirstOrderProblem;
@@ -490,10 +493,12 @@ mod owned_arrays {
         fn validate_boundary(&self) -> Result<(), SolverError> {
             for (&lo, &hi) in self.lower.as_slice().iter().zip(self.upper.as_slice()) {
                 if !lo.is_finite() || !hi.is_finite() {
-                    return Err(SolverError::NonFiniteInput);
+                    let fault = InputFault::new(Input::LowerBound, Fault::NotFinite);
+                    return Err(SolverError::NonFiniteInput(fault));
                 }
                 if lo > hi {
-                    return Err(SolverError::InvalidInput);
+                    let fault = InputFault::new(Input::LowerBound, Fault::LowerAboveUpper);
+                    return Err(SolverError::InvalidInput(fault));
                 }
             }
             Ok(())
@@ -561,11 +566,11 @@ mod owned_arrays {
 
             if fixture.error != "none" {
                 let expected_error = match fixture.error.as_str() {
-                    "invalid-input" => SolverError::InvalidInput,
+                    "invalid-input" => "invalid_input",
                     other => panic!("{}: unknown expected error `{other}`", fixture.fixture_id),
                 };
                 match result {
-                    Err(error) if error == expected_error => {}
+                    Err(error) if error_code_to_str(error) == expected_error => {}
                     other => failures.push(format!(
                         "{}: expected error {expected_error:?}, got {other:?}",
                         fixture.fixture_id
@@ -918,13 +923,13 @@ mod owned_arrays {
 
             if fixture.error != "none" {
                 let expected_error = match fixture.error.as_str() {
-                    "numerical-domain" => SolverError::NumericalDomain,
-                    "invalid-input" => SolverError::InvalidInput,
-                    "non-finite-input" => SolverError::NonFiniteInput,
+                    "numerical-domain" => "numerical_domain",
+                    "invalid-input" => "invalid_input",
+                    "non-finite-input" => "non_finite_input",
                     other => panic!("{}: unknown expected error `{other}`", fixture.fixture_id),
                 };
                 match result {
-                    Err(error) if error == expected_error => {}
+                    Err(error) if error_code_to_str(error) == expected_error => {}
                     other => failures.push(format!(
                         "{}: expected error {expected_error:?}, got {other:?}",
                         fixture.fixture_id

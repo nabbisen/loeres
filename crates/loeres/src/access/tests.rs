@@ -5,6 +5,16 @@
 
 mod psd;
 
+/// The mismatch an operation is expected to report.
+fn mismatch(input: Input, extent: Extent, expected: u32, actual: u32) -> SolverError {
+    SolverError::DimensionMismatch {
+        input,
+        extent,
+        expected,
+        actual,
+    }
+}
+
 use crate::access::{
     ContiguousMatrixAccess, ContiguousVectorAccess, ContiguousVectorAccessMut, MatrixAccess,
     MatrixAccessMut, MatrixView, MatrixViewMut, VectorAccess, VectorAccessMut, VectorView,
@@ -12,6 +22,7 @@ use crate::access::{
 };
 use crate::dimension::{Dim2, DimensionKind};
 use crate::error::SolverError;
+use crate::error::{Extent, Fault, Input, InputFault};
 
 // ---------------------------------------------------------------------------
 // Vector views
@@ -38,13 +49,10 @@ fn vector_view_dimension_kind_is_dynamic() {
 fn vector_view_index_out_of_bounds_is_dimension_mismatch() {
     let data = [1.0_f64, 2.0, 3.0];
     let v = VectorView::from_slice(&data);
-    assert_eq!(
-        v.get(3),
-        Err(SolverError::DimensionMismatch { lhs: 3, rhs: 3 })
-    );
+    assert_eq!(v.get(3), Err(mismatch(Input::Vector, Extent::Length, 3, 3)));
     assert_eq!(
         v.get(10),
-        Err(SolverError::DimensionMismatch { lhs: 10, rhs: 3 })
+        Err(mismatch(Input::Vector, Extent::Length, 3, 10))
     );
 }
 
@@ -69,7 +77,7 @@ fn vector_view_mut_set_out_of_bounds() {
     let mut v = VectorViewMut::from_slice_mut(&mut data);
     assert_eq!(
         v.set(5, 0.0),
-        Err(SolverError::DimensionMismatch { lhs: 5, rhs: 2 })
+        Err(mismatch(Input::Vector, Extent::Length, 2, 5))
     );
 }
 
@@ -98,7 +106,13 @@ fn vector_index_exceeding_u32_is_not_truncated() {
     let data = [1.0_f64, 2.0, 3.0];
     let v = VectorView::from_slice(&data);
     let oversized = (u32::MAX as usize) + 1;
-    assert_eq!(v.get(oversized), Err(SolverError::InvalidDimension));
+    assert_eq!(
+        v.get(oversized),
+        Err(SolverError::InvalidDimension(InputFault::new(
+            Input::Vector,
+            Fault::TooLarge
+        )))
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -129,7 +143,7 @@ fn matrix_view_construction_rejects_too_small_slice() {
     let data = [1.0_f64; 5]; // needs 6
     assert_eq!(
         MatrixView::from_row_major(&data, 2, 3).unwrap_err(),
-        SolverError::DimensionMismatch { lhs: 5, rhs: 6 }
+        mismatch(Input::Matrix, Extent::Length, 6, 5)
     );
 }
 
@@ -139,7 +153,7 @@ fn matrix_view_construction_rejects_too_large_slice() {
     let data = [1.0_f64; 7]; // needs 6
     assert_eq!(
         MatrixView::from_row_major(&data, 2, 3).unwrap_err(),
-        SolverError::DimensionMismatch { lhs: 7, rhs: 6 }
+        mismatch(Input::Matrix, Extent::Length, 6, 7)
     );
 }
 
@@ -150,7 +164,7 @@ fn matrix_view_construction_rejects_dimension_overflow() {
     let data = [1.0_f64; 1];
     assert_eq!(
         MatrixView::from_row_major(&data, usize::MAX, 2).unwrap_err(),
-        SolverError::InvalidDimension
+        SolverError::InvalidDimension(InputFault::new(Input::Matrix, Fault::TooLarge))
     );
 }
 
@@ -172,7 +186,7 @@ fn matrix_view_row_out_of_range_reports_row_axis() {
     let m = MatrixView::from_row_major(&data, 2, 3).expect("valid");
     assert_eq!(
         m.get(2, 0),
-        Err(SolverError::DimensionMismatch { lhs: 2, rhs: 2 })
+        Err(mismatch(Input::Matrix, Extent::Rows, 2, 2))
     );
 }
 
@@ -182,7 +196,7 @@ fn matrix_view_col_out_of_range_reports_col_axis() {
     let m = MatrixView::from_row_major(&data, 2, 3).expect("valid");
     assert_eq!(
         m.get(0, 3),
-        Err(SolverError::DimensionMismatch { lhs: 3, rhs: 3 })
+        Err(mismatch(Input::Matrix, Extent::Columns, 3, 3))
     );
 }
 
@@ -193,23 +207,25 @@ fn matrix_view_both_out_of_range_reports_row_first() {
     // row=5 (bound 2) and col=9 (bound 3) both invalid; row is reported.
     assert_eq!(
         m.get(5, 9),
-        Err(SolverError::DimensionMismatch { lhs: 5, rhs: 2 })
+        Err(mismatch(Input::Matrix, Extent::Rows, 2, 5))
     );
 }
 
 #[test]
-fn matrix_view_square_payload_does_not_encode_axis() {
-    // Documented B1 limitation: on a square matrix a row and a column violation
-    // can produce identical payloads; the axis is distinguished by context.
+fn matrix_view_square_payload_says_which_axis() {
+    // RFC 082: on a square matrix the two violations used to read the same.
     let data = [1.0_f64; 4];
     let m = MatrixView::from_row_major(&data, 2, 2).expect("valid");
     let row_violation = m.get(5, 0);
     let col_violation = m.get(0, 5);
     assert_eq!(
         row_violation,
-        Err(SolverError::DimensionMismatch { lhs: 5, rhs: 2 })
+        Err(mismatch(Input::Matrix, Extent::Rows, 2, 5))
     );
-    assert_eq!(row_violation, col_violation);
+    assert_eq!(
+        col_violation,
+        Err(mismatch(Input::Matrix, Extent::Columns, 2, 5))
+    );
 }
 
 #[test]
@@ -239,7 +255,7 @@ fn matrix_view_mut_set_out_of_bounds() {
     let mut m = MatrixViewMut::from_row_major_mut(&mut data, 2, 3).expect("valid");
     assert_eq!(
         m.set(2, 0, 1.0),
-        Err(SolverError::DimensionMismatch { lhs: 2, rhs: 2 })
+        Err(mismatch(Input::Matrix, Extent::Rows, 2, 2))
     );
 }
 
@@ -280,7 +296,7 @@ impl VectorAccess for NonContiguousVec<'_> {
     fn get(&self, index: usize) -> Result<f64, SolverError> {
         match self.data.get(index) {
             Some(&v) => Ok(v),
-            None => Err(SolverError::DimensionMismatch { lhs: 0, rhs: 0 }),
+            None => Err(mismatch(Input::Vector, Extent::Length, 0, 0)),
         }
     }
 }
@@ -375,7 +391,13 @@ fn require_symmetric_accepts_a_diagonal_matrix() {
 fn require_symmetric_refuses_a_non_square_matrix() {
     let q = [1.0_f64, 2.0, 3.0, 4.0, 5.0, 6.0];
     let v = MatrixView::from_row_major(&q, 2, 3).unwrap();
-    assert_eq!(require_symmetric(&v), Err(SolverError::InvalidDimension));
+    assert_eq!(
+        require_symmetric(&v),
+        Err(SolverError::InvalidDimension(InputFault::new(
+            Input::Matrix,
+            Fault::NotSquare
+        )))
+    );
 }
 
 #[test]
@@ -484,7 +506,10 @@ fn require_positive_semidefinite_refuses_a_non_square_matrix() {
     let mut ws = [0.0_f64; 36];
     assert_eq!(
         require_positive_semidefinite(&v, &mut ws),
-        Err(SolverError::InvalidDimension)
+        Err(SolverError::InvalidDimension(InputFault::new(
+            Input::Matrix,
+            Fault::NotSquare
+        )))
     );
 }
 

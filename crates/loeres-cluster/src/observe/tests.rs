@@ -2,8 +2,17 @@ use std::sync::Mutex;
 
 use super::*;
 use crate::batch::ClusterSolution;
-use loeres::SolveReport;
+use loeres::{Extent, Fault, Input, InputFault, SolveReport};
 use loeres_backend_std::DenseVector;
+
+const UNNAMED: InputFault = InputFault::new(Input::Unspecified, Fault::Rejected);
+
+const MISMATCH: SolverError = SolverError::DimensionMismatch {
+    input: Input::Unspecified,
+    extent: Extent::Length,
+    expected: 1,
+    actual: 2,
+};
 
 fn dense(v: &[f64]) -> ClusterSolution<f64> {
     ClusterSolution::DenseVector(DenseVector::from_vec(v.to_vec()).unwrap())
@@ -50,13 +59,19 @@ impl SolveObserver for RecordingObserver {
 #[test]
 fn solver_error_mapping_is_total_for_current_variants() {
     let cases = [
+        (MISMATCH, OutcomeKind::InvalidInput),
         (
-            SolverError::DimensionMismatch { lhs: 1, rhs: 2 },
+            SolverError::InvalidDimension(UNNAMED),
             OutcomeKind::InvalidInput,
         ),
-        (SolverError::InvalidDimension, OutcomeKind::InvalidInput),
-        (SolverError::InvalidInput, OutcomeKind::InvalidInput),
-        (SolverError::NonFiniteInput, OutcomeKind::InvalidInput),
+        (
+            SolverError::InvalidInput(UNNAMED),
+            OutcomeKind::InvalidInput,
+        ),
+        (
+            SolverError::NonFiniteInput(UNNAMED),
+            OutcomeKind::InvalidInput,
+        ),
         (
             SolverError::UnsupportedProblemStructure,
             OutcomeKind::InvalidInput,

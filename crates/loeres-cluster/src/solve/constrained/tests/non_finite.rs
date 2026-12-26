@@ -8,7 +8,7 @@ use super::super::{
     solve_constrained_projected_first_order_dyn,
 };
 use super::{Dense, dv, scan};
-use loeres::{SolveStatus, SolverError, VectorAccess};
+use loeres::{Fault, Input, InputFault, SolveStatus, SolverError, VectorAccess};
 use loeres_backend_std::DenseMatrix;
 
 /// `x₀+x₁+x₂+x₃ ≤ 0`. Its true value here is `+1e308`; the sum reaches `-inf` at
@@ -43,7 +43,13 @@ fn solve(
     let q = DenseMatrix::from_row_major_vec(4, 4, vec![0.0; 16]);
     let a = DenseMatrix::from_row_major_vec(b.len(), 4, a.to_vec());
     let (Ok(q), Ok(a)) = (q, a) else {
-        return (Err(SolverError::InvalidDimension), Vec::new());
+        return (
+            Err(SolverError::InvalidDimension(InputFault::new(
+                Input::Matrix,
+                Fault::Rejected,
+            ))),
+            Vec::new(),
+        );
     };
     let problem = Dense {
         q,

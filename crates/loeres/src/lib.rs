@@ -42,7 +42,8 @@ pub use access::{
 pub use diagnostic::{DiagnosticCode, DiagnosticSnapshot};
 pub use dimension::{Dim2, DimensionKind};
 pub use error::{
-    RefusalClass, SolverError, error_code_to_str, refusal_class, refusal_vocabulary_case,
+    Extent, Fault, Input, InputFault, Position, RefusalClass, SolverError, error_code_to_str,
+    refusal_class, refusal_vocabulary_case,
 };
 pub use problem::{
     BoxBounds, CurvatureBounds, LinearInequalities, ProgramShape, QuadraticObjective,

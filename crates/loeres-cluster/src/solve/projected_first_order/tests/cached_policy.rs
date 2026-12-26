@@ -2,6 +2,7 @@
 //! `RespectBackendValidationState`, and a solve that relied on it says so.
 
 use super::*;
+use loeres::{Fault, Input, InputFault};
 
 type Problem = CacheableProjectedFirstOrderProblem<Quadratic>;
 
@@ -67,7 +68,9 @@ fn evidence_skips_no_scan_under_the_other_policies() {
             let scanned = ProjectedFirstOrderFiniteEvidence::Scanned;
             assert_eq!(
                 solve(&problem(f64::NAN), scanned, through_cache, policy).map(|_| ()),
-                Err(SolverError::NonFiniteInput),
+                Err(SolverError::NonFiniteInput(
+                    InputFault::new(Input::UpperBound, Fault::NotFinite).at_element(0)
+                )),
                 "{policy:?}, through cache = {through_cache}"
             );
             assert_eq!(
@@ -148,7 +151,10 @@ fn evidence_for_another_model_is_refused_under_every_policy() {
         );
         assert_eq!(
             record.map(|_| ()),
-            Err(SolverError::InvalidInput),
+            Err(SolverError::InvalidInput(InputFault::new(
+                Input::ValidationEvidence,
+                Fault::EvidenceMismatch
+            ))),
             "{policy:?}"
         );
     }

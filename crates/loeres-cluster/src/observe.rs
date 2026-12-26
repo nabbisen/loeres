@@ -321,9 +321,9 @@ impl SolveObserver for NoopObserver {
 pub const fn outcome_kind_from_solver_error(error: SolverError) -> OutcomeKind {
     match error {
         SolverError::DimensionMismatch { .. }
-        | SolverError::InvalidDimension
-        | SolverError::InvalidInput
-        | SolverError::NonFiniteInput
+        | SolverError::InvalidDimension(_)
+        | SolverError::InvalidInput(_)
+        | SolverError::NonFiniteInput(_)
         | SolverError::UnsupportedProblemStructure
         | SolverError::WorkspaceTooSmall => OutcomeKind::InvalidInput,
         SolverError::SingularMatrix

@@ -27,8 +27,8 @@
 #![cfg(test)]
 
 use loeres::{
-    BaseScalar, DivisibleScalar, FiniteScalar, OrderedScalar, SolverError, VectorAccess,
-    VectorAccessMut,
+    BaseScalar, DivisibleScalar, Fault, FiniteScalar, Input, InputFault, OrderedScalar,
+    SolverError, VectorAccess, VectorAccessMut,
 };
 use loeres_backend_static::array::FixedVector;
 use loeres_device::problem::ProjectedFirstOrderProblem;
@@ -58,10 +58,12 @@ impl<S: BaseScalar + FiniteScalar + OrderedScalar + DivisibleScalar>
             let lo = self.lower.get(i)?;
             let hi = self.upper.get(i)?;
             if !lo.is_finite() || !hi.is_finite() {
-                return Err(SolverError::NonFiniteInput);
+                let fault = InputFault::new(Input::LowerBound, Fault::NotFinite);
+                return Err(SolverError::NonFiniteInput(fault));
             }
             if lo > hi {
-                return Err(SolverError::InvalidInput);
+                let fault = InputFault::new(Input::LowerBound, Fault::LowerAboveUpper);
+                return Err(SolverError::InvalidInput(fault));
             }
         }
         Ok(())

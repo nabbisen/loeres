@@ -1,7 +1,17 @@
 //! Tests for the dynamic sparse adapters (RFC 007).
 
 use super::{SparseIngestOptions, SparseMatrix};
-use loeres::{DimensionKind, MatrixAccess, SolverError};
+use loeres::{DimensionKind, Extent, Fault, Input, InputFault, MatrixAccess, SolverError};
+
+/// The mismatch an operation is expected to report.
+fn mismatch(input: Input, extent: Extent, expected: u32, actual: u32) -> SolverError {
+    SolverError::DimensionMismatch {
+        input,
+        extent,
+        expected,
+        actual,
+    }
+}
 
 fn sample() -> SparseMatrix<f64> {
     // 3x3 with stored entries at (0,0)=1, (0,2)=2, (2,1)=3, plus an explicit
@@ -40,11 +50,11 @@ fn sparse_get_out_of_bounds() {
     let m = sample();
     assert_eq!(
         m.get(3, 0).unwrap_err(),
-        SolverError::DimensionMismatch { lhs: 3, rhs: 3 }
+        mismatch(Input::Matrix, Extent::Rows, 3, 3)
     );
     assert_eq!(
         m.get(0, 7).unwrap_err(),
-        SolverError::DimensionMismatch { lhs: 7, rhs: 3 }
+        mismatch(Input::Matrix, Extent::Columns, 3, 7)
     );
 }
 
@@ -60,7 +70,7 @@ fn sparse_try_get_stored_distinguishes_stored_zero() {
     // out-of-bounds
     assert_eq!(
         m.try_get_stored(9, 0).unwrap_err(),
-        SolverError::DimensionMismatch { lhs: 9, rhs: 3 }
+        mismatch(Input::Matrix, Extent::Rows, 3, 9)
     );
 }
 
@@ -73,7 +83,12 @@ fn sparse_rejects_duplicates() {
         SparseIngestOptions::default(),
     )
     .unwrap_err();
-    assert_eq!(err, SolverError::InvalidInput);
+    assert_eq!(
+        err,
+        SolverError::InvalidInput(
+            InputFault::new(Input::Matrix, Fault::DuplicateEntry).at_entry(0, 0)
+        )
+    );
 }
 
 #[test]
@@ -85,14 +100,14 @@ fn sparse_rejects_out_of_bounds_triplet() {
         SparseIngestOptions::default(),
     )
     .unwrap_err();
-    assert_eq!(err, SolverError::DimensionMismatch { lhs: 5, rhs: 2 });
+    assert_eq!(err, mismatch(Input::Matrix, Extent::Rows, 2, 5));
 }
 
 #[test]
 fn sparse_rejects_zero_dimensions() {
     assert_eq!(
         SparseMatrix::<f64>::from_triplets(0, 2, &[], SparseIngestOptions::default()).unwrap_err(),
-        SolverError::InvalidDimension
+        SolverError::InvalidDimension(InputFault::new(Input::Matrix, Fault::NotPositive))
     );
 }
 
@@ -102,7 +117,7 @@ fn sparse_rejects_overflow_rows() {
     assert_eq!(
         SparseMatrix::<f64>::from_triplets(usize::MAX, 1, &[], SparseIngestOptions::default())
             .unwrap_err(),
-        SolverError::InvalidDimension
+        SolverError::InvalidDimension(InputFault::new(Input::Matrix, Fault::TooLarge))
     );
 }
 
@@ -114,7 +129,10 @@ fn sparse_max_rows_limit() {
     };
     // rows = 5 exceeds max_rows = 3 -> rejected before allocation
     let err = SparseMatrix::from_triplets(5, 2, &[(0, 0, 1.0)], opts).unwrap_err();
-    assert_eq!(err, SolverError::InvalidInput);
+    assert_eq!(
+        err,
+        SolverError::InvalidInput(InputFault::new(Input::Matrix, Fault::OverElementLimit))
+    );
     // rows = 3 is within the cap
     assert!(SparseMatrix::from_triplets(3, 2, &[(0, 0, 1.0)], opts).is_ok());
 }
@@ -126,7 +144,10 @@ fn sparse_memory_limit() {
         max_rows: None,
     };
     let err = SparseMatrix::from_triplets(2, 2, &[(0, 0, 1.0), (1, 1, 2.0)], opts).unwrap_err();
-    assert_eq!(err, SolverError::InvalidInput);
+    assert_eq!(
+        err,
+        SolverError::InvalidInput(InputFault::new(Input::Matrix, Fault::OverElementLimit))
+    );
     assert!(SparseMatrix::from_triplets(2, 2, &[(0, 0, 1.0)], opts).is_ok());
 }
 
@@ -139,6 +160,27 @@ fn sparse_validate_finite_scans_stored_only() {
             .unwrap();
     assert_eq!(
         bad.validate_finite().unwrap_err(),
-        SolverError::NonFiniteInput
+        SolverError::NonFiniteInput(
+            InputFault::new(Input::Matrix, Fault::NotFinite).at_entry(0, 0)
+        )
+    );
+}
+
+#[test]
+fn sparse_scan_names_the_stored_entry_by_row_and_column() {
+    let triplets = [(0, 0, 1.0), (2, 0, 1.0), (2, 2, f64::INFINITY)];
+    let m = SparseMatrix::from_triplets(3, 3, &triplets, SparseIngestOptions::default()).unwrap();
+    let fault = InputFault::new(Input::Matrix, Fault::NotFinite).at_entry(2, 2);
+    assert_eq!(m.validate_finite(), Err(SolverError::NonFiniteInput(fault)));
+}
+
+#[test]
+fn sparse_reservation_that_fails_is_too_large() {
+    // `rows + 1` still fits `usize`, but no buffer of that length exists.
+    let rows = usize::MAX - 1;
+    assert_eq!(
+        SparseMatrix::<f64>::from_triplets(rows, 1, &[], SparseIngestOptions::default())
+            .unwrap_err(),
+        SolverError::InvalidDimension(InputFault::new(Input::Matrix, Fault::TooLarge))
     );
 }

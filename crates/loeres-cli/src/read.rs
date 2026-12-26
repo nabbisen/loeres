@@ -6,7 +6,7 @@
 //! disagree) and the [`SolverError`] it is honestly classified as — the only
 //! thing [`loeres::refusal_class`] needs to decide the exit status.
 
-use loeres::SolverError;
+use loeres::{Extent, Fault, Input, InputFault, SolverError};
 use toml::Value;
 use toml::map::Map;
 
@@ -201,13 +201,16 @@ impl ReadError {
     /// mutually-exclusive-objective-form cases are the file-level properties
     /// RFC 058 S1 assigns to [`SolverError::UnsupportedProblemStructure`];
     /// everything else is a malformed or out-of-scope file,
-    /// [`SolverError::InvalidInput`].
+    /// [`SolverError::InvalidInput`] with no closer name than *unspecified,
+    /// rejected*: [`detail`](Self::detail) is what says what is wrong.
     #[must_use]
     pub fn as_solver_error(&self) -> SolverError {
         match self {
-            Self::Dimension { actual, needs, .. } => SolverError::DimensionMismatch {
-                lhs: u32::try_from(*actual).unwrap_or(u32::MAX),
-                rhs: u32::try_from(needs.count()).unwrap_or(u32::MAX),
+            Self::Dimension { key, actual, needs } => SolverError::DimensionMismatch {
+                input: input_of_key(key),
+                extent: Extent::Length,
+                expected: u32::try_from(needs.count()).unwrap_or(u32::MAX),
+                actual: u32::try_from(*actual).unwrap_or(u32::MAX),
             },
             Self::BothObjectiveForms | Self::NeitherObjectiveForm => {
                 SolverError::UnsupportedProblemStructure
@@ -226,7 +229,9 @@ impl ReadError {
             | Self::IncompleteObjectiveForm(_)
             | Self::ConstraintKeysPartial
             | Self::FileTooLarge { .. }
-            | Self::TooManyVariables(_) => SolverError::InvalidInput,
+            | Self::TooManyVariables(_) => {
+                SolverError::InvalidInput(InputFault::new(Input::Unspecified, Fault::Rejected))
+            }
         }
     }
 
@@ -410,6 +415,23 @@ fn u32_scalar(table: &Map<String, Value>, key: &str) -> Result<Option<u32>, Read
             .map(Some)
             .map_err(|_| ReadError::InvalidValue(key.to_owned(), COUNT_RANGE)),
         Some(_) => Err(ReadError::InvalidValue(key.to_owned(), COUNT_RANGE)),
+    }
+}
+
+/// The part of the problem a key of the file describes.
+pub(crate) fn input_of_key(key: &str) -> Input {
+    match key {
+        "[config].step_scale" => Input::Step,
+        "[config].tolerance" => Input::Tolerance,
+        "[config].projection_tolerance" => Input::ProjectionTolerance,
+        "lower" => Input::LowerBound,
+        "upper" => Input::UpperBound,
+        "quadratic" | "quadratic_diag" => Input::Hessian,
+        "linear" | "center" => Input::LinearTerm,
+        "constraint_matrix" => Input::ConstraintMatrix,
+        "constraint_rhs" => Input::ConstraintRhs,
+        "initial" => Input::Start,
+        _ => Input::Unspecified,
     }
 }
 

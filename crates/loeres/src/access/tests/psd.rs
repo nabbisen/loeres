@@ -2,7 +2,7 @@
 //! its verdict does not depend on the units `Q` is written in.
 
 use crate::access::{MatrixView, require_positive_semidefinite};
-use crate::error::SolverError;
+use crate::error::{Fault, Input, InputFault, SolverError};
 use crate::scalar::FloatScalar;
 
 const MAX_N: usize = 5;
@@ -23,18 +23,20 @@ fn a_matrix_whose_row_bound_underflows_is_refused() {
 
 #[test]
 fn a_non_finite_element_is_refused_as_non_finite() {
-    for q in [
-        [f64::INFINITY, 0.0, 0.0, -5.0],
-        [1.0, f64::NEG_INFINITY, f64::NEG_INFINITY, 1.0],
-        [1.0, 0.0, 0.0, f64::NAN],
+    let at = |row, column| {
+        let fault = InputFault::new(Input::Matrix, Fault::NotFinite);
+        SolverError::NonFiniteInput(fault.at_entry(row, column))
+    };
+    // The first offending entry, row by row.
+    for (q, row, column) in [
+        ([f64::INFINITY, 0.0, 0.0, -5.0], 0, 0),
+        ([1.0, f64::NEG_INFINITY, f64::NEG_INFINITY, 1.0], 0, 1),
+        ([1.0, 0.0, 0.0, f64::NAN], 1, 1),
     ] {
-        assert_eq!(verdict(&q, 2), Err(SolverError::NonFiniteInput), "{q:?}");
+        assert_eq!(verdict(&q, 2), Err(at(row, column)), "{q:?}");
     }
-    assert_eq!(verdict(&[f64::NAN], 1), Err(SolverError::NonFiniteInput));
-    assert_eq!(
-        verdict(&[f32::INFINITY], 1),
-        Err(SolverError::NonFiniteInput)
-    );
+    assert_eq!(verdict(&[f64::NAN], 1), Err(at(0, 0)));
+    assert_eq!(verdict(&[f32::INFINITY], 1), Err(at(0, 0)));
 }
 
 /// An elimination that would leave the range is a verdict, not `Overflow`.

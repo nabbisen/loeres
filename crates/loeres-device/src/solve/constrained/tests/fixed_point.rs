@@ -11,7 +11,8 @@ use super::super::{
 use crate::config::TimingMode;
 use loeres::scalar::Q32;
 use loeres::{
-    BaseScalar, BoxBounds, LinearInequalities, QuadraticObjective, SolveStatus, SolverError,
+    BaseScalar, BoxBounds, Fault, Input, InputFault, LinearInequalities, QuadraticObjective,
+    SolveStatus, SolverError,
 };
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 
@@ -176,7 +177,12 @@ fn a_row_whose_norm_rounds_to_zero_is_not_called_all_zero() {
     };
     assert_eq!(error_of(beyond).0, Some(SolverError::NumericalDomain));
     let all_zero = Setup { a: [0.0], ..beyond };
-    assert_eq!(error_of(all_zero).0, Some(SolverError::InvalidInput));
+    assert_eq!(
+        error_of(all_zero).0,
+        Some(SolverError::InvalidInput(
+            InputFault::new(Input::ConstraintMatrix, Fault::ZeroRow).at_row(0)
+        ))
+    );
 }
 
 /// Two variables and one row `7x₀ + 7x₁ ≤ b`; its norm, `98`, fits.
@@ -383,7 +389,13 @@ fn the_divergent_step_test_is_exact_where_two_does_not_fit() {
         step: 1.5,
         ..base
     });
-    assert_eq!(result.err(), Some(SolverError::InvalidInput));
+    assert_eq!(
+        result.err(),
+        Some(SolverError::InvalidInput(InputFault::new(
+            Input::Step,
+            Fault::StepTooLarge
+        )))
+    );
 
     let largest = Q32::<30>::from_raw(i32::MAX).to_f64();
     let (result, _) = solve::<30, 1, 1, 1, 1>(Setup {

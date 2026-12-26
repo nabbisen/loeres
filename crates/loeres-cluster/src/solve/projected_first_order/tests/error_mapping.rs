@@ -1,4 +1,5 @@
 use super::*;
+use loeres::{Fault, Input, InputFault};
 
 #[test]
 fn non_finite_initial_x_under_validate_all_inputs() {
@@ -19,7 +20,10 @@ fn non_finite_initial_x_under_validate_all_inputs() {
         &ctx(ClusterValidationPolicy::ValidateAllInputs),
     )
     .unwrap_err();
-    assert!(matches!(err, SolverError::NonFiniteInput));
+    assert_eq!(
+        err,
+        SolverError::NonFiniteInput(InputFault::new(Input::Start, Fault::NotFinite).at_element(0))
+    );
 }
 
 #[test]
@@ -41,7 +45,12 @@ fn non_finite_bound_under_validate_all_inputs() {
         &ctx(ClusterValidationPolicy::ValidateAllInputs),
     )
     .unwrap_err();
-    assert!(matches!(err, SolverError::NonFiniteInput));
+    assert_eq!(
+        err,
+        SolverError::NonFiniteInput(
+            InputFault::new(Input::UpperBound, Fault::NotFinite).at_element(0)
+        )
+    );
 }
 
 #[test]
@@ -88,7 +97,10 @@ fn non_finite_step_scale_is_non_finite_input() {
         &ctx(ClusterValidationPolicy::ValidateAllInputs),
     )
     .unwrap_err();
-    assert!(matches!(err, SolverError::NonFiniteInput));
+    assert_eq!(
+        err,
+        SolverError::NonFiniteInput(InputFault::new(Input::Step, Fault::NotFinite))
+    );
 }
 
 #[test]
@@ -110,7 +122,10 @@ fn non_positive_step_scale_is_invalid_input() {
         &ctx(ClusterValidationPolicy::ValidateAllInputs),
     )
     .unwrap_err();
-    assert!(matches!(err, SolverError::InvalidInput));
+    assert_eq!(
+        err,
+        SolverError::InvalidInput(InputFault::new(Input::Step, Fault::NotPositive))
+    );
 }
 
 #[test]

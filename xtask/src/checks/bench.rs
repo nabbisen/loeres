@@ -162,11 +162,11 @@ impl Program {
 }
 
 fn matrix(rows: usize, cols: usize, data: Vec<f64>) -> Result<DenseMatrix<f64>, SolverError> {
-    DenseMatrix::from_row_major_vec(rows, cols, data).map_err(|_| SolverError::InvalidDimension)
+    DenseMatrix::from_row_major_vec(rows, cols, data)
 }
 
 fn vector(values: Vec<f64>) -> Result<DenseVector<f64>, SolverError> {
-    DenseVector::from_vec(values).map_err(|_| SolverError::InvalidDimension)
+    DenseVector::from_vec(values)
 }
 
 impl QuadraticObjective<f64> for Program {

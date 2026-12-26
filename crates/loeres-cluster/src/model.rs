@@ -10,8 +10,12 @@
 //! Server-only (`loeres-cluster`); never reachable from edge crates (zero-bleed).
 
 use loeres::validation::{TrustedByCaller, ValidationScope};
-use loeres::{ContiguousVectorAccessMut, FiniteScalar, MetricScalar, SolveReport, SolverError};
+use loeres::{
+    ContiguousVectorAccessMut, Fault, FiniteScalar, Input, MetricScalar, SolveReport, SolverError,
+};
 use loeres_backend_std::DenseVector;
+
+use crate::fault::{bad_size, invalid, non_finite};
 
 /// A box/bound-constrained first-order oracle over dynamic dense storage.
 ///
@@ -65,7 +69,7 @@ where
     let mut zeros = Vec::new();
     zeros
         .try_reserve_exact(len)
-        .map_err(|_| SolverError::InvalidDimension)?;
+        .map_err(|_| bad_size(Input::Workspace, Fault::TooLarge))?;
     zeros.resize(len, S::zero());
     Ok(zeros)
 }
@@ -89,7 +93,7 @@ impl<S: FiniteScalar + MetricScalar> ClusterProjectedFirstOrderWorkspace<S> {
     /// much cannot be allocated.
     pub fn new(dimension: usize) -> Result<Self, SolverError> {
         if dimension == 0 {
-            return Err(SolverError::InvalidDimension);
+            return Err(bad_size(Input::Variables, Fault::NotPositive));
         }
         let gradient = DenseVector::from_vec(try_zeros(dimension)?)?;
         Ok(Self { gradient })
@@ -143,13 +147,13 @@ impl<S: FiniteScalar + MetricScalar> ProjectedFirstOrderConfig<S> {
     /// `tolerance`; [`SolverError::NonFiniteInput`] for non-finite `tolerance`.
     pub fn validate(&self) -> Result<(), SolverError> {
         if self.max_iterations == 0 {
-            return Err(SolverError::InvalidInput);
+            return Err(invalid(Input::MaxIterations, Fault::NotPositive));
         }
         if !self.tolerance.is_finite() {
-            return Err(SolverError::NonFiniteInput);
+            return Err(SolverError::NonFiniteInput(non_finite(Input::Tolerance)));
         }
         if self.tolerance <= S::zero() {
-            return Err(SolverError::InvalidInput);
+            return Err(invalid(Input::Tolerance, Fault::NotPositive));
         }
         Ok(())
     }

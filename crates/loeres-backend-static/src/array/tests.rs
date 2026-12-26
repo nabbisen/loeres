@@ -1,8 +1,18 @@
 use super::*;
 use loeres::{
     ContiguousMatrixAccess, ContiguousVectorAccess, ContiguousVectorAccessMut, DimensionKind,
-    MatrixAccess, MatrixAccessMut, SolverError, VectorAccess, VectorAccessMut,
+    Extent, Input, MatrixAccess, MatrixAccessMut, SolverError, VectorAccess, VectorAccessMut,
 };
+
+/// The mismatch an operation is expected to report.
+fn mismatch(input: Input, extent: Extent, expected: u32, actual: u32) -> SolverError {
+    SolverError::DimensionMismatch {
+        input,
+        extent,
+        expected,
+        actual,
+    }
+}
 
 #[test]
 fn fixed_vector_reads_and_consts() {
@@ -18,10 +28,7 @@ fn fixed_vector_reads_and_consts() {
 #[test]
 fn fixed_vector_oob_is_dimension_mismatch() {
     let v = FixedVector::from_array([1.0_f64, 2.0]);
-    assert!(matches!(
-        v.get(2),
-        Err(SolverError::DimensionMismatch { lhs: 2, rhs: 2 })
-    ));
+    assert_eq!(v.get(2), Err(mismatch(Input::Vector, Extent::Length, 2, 2)));
 }
 
 #[test]
@@ -29,10 +36,10 @@ fn fixed_vector_mutate_then_read() {
     let mut v = FixedVector::from_array([0.0_f64; 3]);
     v.set(1, 5.0).unwrap();
     assert_eq!(v.get(1).unwrap(), 5.0);
-    assert!(matches!(
+    assert_eq!(
         v.set(9, 0.0),
-        Err(SolverError::DimensionMismatch { lhs: 9, rhs: 3 })
-    ));
+        Err(mismatch(Input::Vector, Extent::Length, 3, 9))
+    );
 }
 
 #[test]
@@ -62,14 +69,14 @@ fn fixed_matrix_reads_and_consts() {
 #[test]
 fn fixed_matrix_per_axis_bounds() {
     let m = FixedMatrix::<f64, 2, 3, 6>::from_row_major_array([0.0; 6]);
-    assert!(matches!(
+    assert_eq!(
         m.get(2, 9),
-        Err(SolverError::DimensionMismatch { lhs: 2, rhs: 2 })
-    ));
-    assert!(matches!(
+        Err(mismatch(Input::Matrix, Extent::Rows, 2, 2))
+    );
+    assert_eq!(
         m.get(0, 3),
-        Err(SolverError::DimensionMismatch { lhs: 3, rhs: 3 })
-    ));
+        Err(mismatch(Input::Matrix, Extent::Columns, 3, 3))
+    );
 }
 
 #[test]
@@ -78,8 +85,8 @@ fn fixed_matrix_mutate_and_contiguous() {
     m.set(1, 2, 7.0).unwrap();
     assert_eq!(m.get(1, 2).unwrap(), 7.0);
     assert_eq!(m.as_row_major(), Some(&[0.0, 0.0, 0.0, 0.0, 0.0, 7.0][..]));
-    assert!(matches!(
+    assert_eq!(
         m.set(5, 5, 0.0),
-        Err(SolverError::DimensionMismatch { lhs: 5, rhs: 2 })
-    ));
+        Err(mismatch(Input::Matrix, Extent::Rows, 2, 5))
+    );
 }

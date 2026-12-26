@@ -5,6 +5,7 @@ mod claims;
 #[cfg(feature = "constant-iteration")]
 mod constant_iteration;
 mod fixed_point;
+mod mismatch;
 mod non_finite;
 mod tolerance;
 
@@ -17,8 +18,8 @@ use crate::problem::ProjectedFirstOrderProblem;
 use crate::solve::{ProjectedFirstOrderWorkspace, solve_projected_first_order};
 use crate::workspace::{DeviceWorkspace, DeviceWorkspaceDiagnostic};
 use loeres::{
-    BoxBounds, LinearInequalities, QuadraticObjective, QuadraticProgram, SolveStatus, SolverError,
-    TerminationReason,
+    BoxBounds, Fault, Input, InputFault, LinearInequalities, QuadraticObjective, QuadraticProgram,
+    SolveStatus, SolverError, TerminationReason,
 };
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 use loeres_backend_static::workspace::WorkspaceFootprint;
@@ -335,7 +336,9 @@ fn an_all_zero_constraint_row_is_invalid_input() {
             &mut ws,
             &box_only_config(100, 1e-9),
         ),
-        Err(SolverError::InvalidInput)
+        Err(SolverError::InvalidInput(
+            InputFault::new(Input::ConstraintMatrix, Fault::ZeroRow).at_row(0)
+        ))
     );
 }
 
@@ -354,7 +357,9 @@ fn inverted_box_bounds_are_invalid_input() {
             &mut ws,
             &box_only_config(100, 1e-9),
         ),
-        Err(SolverError::InvalidInput)
+        Err(SolverError::InvalidInput(
+            InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(0)
+        ))
     );
 }
 
@@ -372,7 +377,9 @@ fn non_finite_box_bound_is_non_finite_input() {
             &mut ws,
             &box_only_config(100, 1e-9),
         ),
-        Err(SolverError::NonFiniteInput)
+        Err(SolverError::NonFiniteInput(
+            InputFault::new(Input::UpperBound, Fault::NotFinite).at_element(0)
+        ))
     );
 }
 
@@ -389,7 +396,10 @@ fn non_finite_step_scale_is_non_finite_input() {
             &mut ws,
             &box_only_config(100, 1e-9),
         ),
-        Err(SolverError::NonFiniteInput)
+        Err(SolverError::NonFiniteInput(InputFault::new(
+            Input::Step,
+            Fault::NotFinite
+        )))
     );
 }
 
@@ -407,7 +417,10 @@ fn non_positive_step_scale_is_invalid_input() {
                 &mut ws,
                 &box_only_config(100, 1e-9),
             ),
-            Err(SolverError::InvalidInput),
+            Err(SolverError::InvalidInput(InputFault::new(
+                Input::Step,
+                Fault::NotPositive
+            ))),
             "alpha = {alpha}"
         );
     }
@@ -426,7 +439,10 @@ fn zero_max_iterations_is_invalid_input() {
             &mut ws,
             &box_only_config(0, 1e-9),
         ),
-        Err(SolverError::InvalidInput)
+        Err(SolverError::InvalidInput(InputFault::new(
+            Input::MaxIterations,
+            Fault::NotPositive
+        )))
     );
 }
 
@@ -439,8 +455,43 @@ fn zero_projection_max_sweeps_is_invalid_input() {
     cfg.projection_max_sweeps = 0;
     assert_eq!(
         solve_constrained_projected_first_order(&problem, 0.5, &mut x, &mut ws, &cfg),
-        Err(SolverError::InvalidInput)
+        Err(SolverError::InvalidInput(InputFault::new(
+            Input::ProjectionMaxSweeps,
+            Fault::NotPositive
+        )))
     );
+}
+
+#[test]
+fn a_projection_tolerance_that_is_negative_or_not_finite_is_named() {
+    let problem = valid_problem();
+    for (value, expected) in [
+        (
+            -1e-9,
+            SolverError::InvalidInput(InputFault::new(Input::ProjectionTolerance, Fault::Negative)),
+        ),
+        (
+            f64::NAN,
+            SolverError::NonFiniteInput(InputFault::new(
+                Input::ProjectionTolerance,
+                Fault::NotFinite,
+            )),
+        ),
+    ] {
+        let mut x = FixedVector::from_array([0.0_f64, 0.0]);
+        let mut cfg = box_only_config(100, 1e-9);
+        cfg.projection_tolerance = value;
+        assert_eq!(
+            solve_constrained_projected_first_order(
+                &problem,
+                0.5,
+                &mut x,
+                &mut workspace_2x1(),
+                &cfg
+            ),
+            Err(expected)
+        );
+    }
 }
 
 #[test]
@@ -456,7 +507,9 @@ fn non_finite_initial_iterate_is_non_finite_input() {
             &mut ws,
             &box_only_config(100, 1e-9),
         ),
-        Err(SolverError::NonFiniteInput)
+        Err(SolverError::NonFiniteInput(
+            InputFault::new(Input::Start, Fault::NotFinite).at_element(0)
+        ))
     );
 }
 
@@ -751,7 +804,10 @@ fn the_pre_rfc_032_divergent_configurations_are_now_rejected_up_front() {
         assert_eq!(
             solve_constrained_projected_first_order(&problem, step, &mut x, &mut ws, &cfg)
                 .map(|_| ()),
-            Err(SolverError::InvalidInput)
+            Err(SolverError::InvalidInput(InputFault::new(
+                Input::Step,
+                Fault::StepTooLarge
+            )))
         );
     }
 }
@@ -1208,11 +1264,17 @@ fn a_step_at_exactly_two_over_l_is_rejected() {
     // 2/L = 2/4 = 0.5 exactly.
     assert_eq!(
         solve_with_step(&problem, 0.5, 100).map(|_| ()),
-        Err(SolverError::InvalidInput)
+        Err(SolverError::InvalidInput(InputFault::new(
+            Input::Step,
+            Fault::StepTooLarge
+        )))
     );
     assert_eq!(
         solve_with_step(&problem, 0.75, 100).map(|_| ()),
-        Err(SolverError::InvalidInput)
+        Err(SolverError::InvalidInput(InputFault::new(
+            Input::Step,
+            Fault::StepTooLarge
+        )))
     );
 }
 

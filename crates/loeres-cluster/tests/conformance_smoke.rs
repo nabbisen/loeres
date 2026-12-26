@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use loeres::validation::{TrustToken, TrustedByCaller, ValidationScope};
 use loeres::{
     BoxBounds, ContiguousVectorAccess, LinearInequalities, QuadraticObjective, SolveStatus,
-    SolverError,
+    SolverError, error_code_to_str,
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
@@ -183,13 +183,13 @@ fn check_diagonal_outcome(
 ) {
     if fixture.expected.error != "none" {
         let expected_error = match fixture.expected.error.as_str() {
-            "invalid-input" => SolverError::InvalidInput,
-            "non-finite-input" => SolverError::NonFiniteInput,
-            "numerical-domain" => SolverError::NumericalDomain,
+            "invalid-input" => "invalid_input",
+            "non-finite-input" => "non_finite_input",
+            "numerical-domain" => "numerical_domain",
             other => panic!("{}: unknown expected error `{other}`", fixture.fixture_id),
         };
         match result {
-            Err(error) if error == expected_error => {}
+            Err(error) if error_code_to_str(error) == expected_error => {}
             other => failures.push(format!(
                 "{}: expected error {expected_error:?}, got {:?}",
                 fixture.fixture_id,
@@ -446,11 +446,11 @@ fn cache_insert_fixtures_match_their_expectations() {
             other => panic!("{}: unknown evidence_state `{other}`", fixture.fixture_id),
         };
         let expected_error = match fixture.expected.error.as_str() {
-            "invalid-input" => SolverError::InvalidInput,
+            "invalid-input" => "invalid_input",
             other => panic!("{}: unknown expected error `{other}`", fixture.fixture_id),
         };
         match result {
-            Err(error) if error == expected_error => {}
+            Err(error) if error_code_to_str(error) == expected_error => {}
             other => failures.push(format!(
                 "{}: expected error {expected_error:?}, got {other:?}",
                 fixture.fixture_id
@@ -676,13 +676,13 @@ fn constrained_fixtures_match_their_expectations() {
 
         if fixture.expected.error != "none" {
             let expected_error = match fixture.expected.error.as_str() {
-                "numerical-domain" => SolverError::NumericalDomain,
-                "invalid-input" => SolverError::InvalidInput,
-                "non-finite-input" => SolverError::NonFiniteInput,
+                "numerical-domain" => "numerical_domain",
+                "invalid-input" => "invalid_input",
+                "non-finite-input" => "non_finite_input",
                 other => panic!("{}: unknown expected error `{other}`", fixture.fixture_id),
             };
             match result {
-                Err(error) if error == expected_error => {}
+                Err(error) if error_code_to_str(error) == expected_error => {}
                 Ok(_) => failures.push(format!(
                     "{}: expected error {expected_error:?}, solve succeeded",
                     fixture.fixture_id

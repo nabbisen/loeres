@@ -9,7 +9,7 @@
 
 pub use loeres::{Dim2, DimensionKind};
 
-use loeres::{BaseScalar, SolverError};
+use loeres::{BaseScalar, Extent, Fault, Input, InputFault, SolverError};
 
 /// Every owned fixed-size type and const-sized static view in this crate has
 /// compile-time extents and therefore reports [`DimensionKind::Static`]. The
@@ -22,12 +22,25 @@ pub const fn static_dim2<const R: usize, const C: usize>() -> Dim2 {
     Dim2::new(R, C)
 }
 
-/// Convert an extent or index into the `u32` error payload **without
-/// truncation** (RFC 002 §5.1 / ADR-020): a value that does not fit maps to
-/// [`SolverError::InvalidDimension`], never a wrapped payload.
+/// Two sizes that disagree, **without truncation** (RFC 002 §5.1 / ADR-020):
+/// where either number does not fit the payload's `u32`, the size is too large
+/// ([`SolverError::InvalidDimension`]), never a wrapped payload.
 #[inline]
-pub(crate) fn dim_u32(value: usize) -> Result<u32, SolverError> {
-    u32::try_from(value).map_err(|_| SolverError::InvalidDimension)
+pub(crate) fn mismatch(
+    input: Input,
+    extent: Extent,
+    expected: usize,
+    actual: usize,
+) -> SolverError {
+    match (u32::try_from(expected), u32::try_from(actual)) {
+        (Ok(expected), Ok(actual)) => SolverError::DimensionMismatch {
+            input,
+            extent,
+            expected,
+            actual,
+        },
+        _ => SolverError::InvalidDimension(InputFault::new(input, Fault::TooLarge)),
+    }
 }
 
 /// Bounds-checked read of a one-dimensional sequence.
@@ -35,10 +48,7 @@ pub(crate) fn dim_u32(value: usize) -> Result<u32, SolverError> {
 pub(crate) fn vector_get<S: BaseScalar>(data: &[S], index: usize) -> Result<S, SolverError> {
     match data.get(index) {
         Some(&value) => Ok(value),
-        None => Err(SolverError::DimensionMismatch {
-            lhs: dim_u32(index)?,
-            rhs: dim_u32(data.len())?,
-        }),
+        None => Err(mismatch(Input::Vector, Extent::Length, data.len(), index)),
     }
 }
 
@@ -55,10 +65,7 @@ pub(crate) fn vector_set<S: BaseScalar>(
             *slot = value;
             Ok(())
         }
-        None => Err(SolverError::DimensionMismatch {
-            lhs: dim_u32(index)?,
-            rhs: dim_u32(len)?,
-        }),
+        None => Err(mismatch(Input::Vector, Extent::Length, len, index)),
     }
 }
 
@@ -76,16 +83,10 @@ pub(crate) fn checked_offset(
     cols: usize,
 ) -> Result<usize, SolverError> {
     if row >= rows {
-        return Err(SolverError::DimensionMismatch {
-            lhs: dim_u32(row)?,
-            rhs: dim_u32(rows)?,
-        });
+        return Err(mismatch(Input::Matrix, Extent::Rows, rows, row));
     }
     if col >= cols {
-        return Err(SolverError::DimensionMismatch {
-            lhs: dim_u32(col)?,
-            rhs: dim_u32(cols)?,
-        });
+        return Err(mismatch(Input::Matrix, Extent::Columns, cols, col));
     }
     row.checked_mul(cols)
         .and_then(|base| base.checked_add(col))

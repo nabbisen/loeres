@@ -18,6 +18,25 @@ one: it names a version that was never tagged or published, and the line says so
 
 The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
 
+### Errors name the input
+
+**Breaking.** Four variants of `SolverError` now carry what was wrong (RFC 082). `Input`, `Fault`,
+`Extent`, `Position` and `InputFault` are new, exported by `loeres` and `#[non_exhaustive]`.
+
+| `0.33.0` | `0.34.0` |
+|---|---|
+| `DimensionMismatch { lhs, rhs }` | `DimensionMismatch { input, extent, expected, actual }` |
+| `InvalidDimension` | `InvalidDimension(InputFault)` |
+| `InvalidInput` | `InvalidInput(InputFault)` |
+| `NonFiniteInput` | `NonFiniteInput(InputFault)` |
+
+- `expected` is what the program's size requires and `actual` what was given. `0.33.0`'s two kernel
+  families filled `lhs` and `rhs` in opposite orders.
+- A match on a unit variant needs `(_)`. `error_code_to_str`, `refusal_class` and the tool's exit
+  statuses and messages are what they were.
+- A sparse matrix whose storage cannot be reserved is `InvalidDimension` (too large); it was
+  `Overflow`.
+
 ### Safety fixes
 
 - The command line no longer prints a key, a parser excerpt, a path or an argument as it was given:

@@ -1,9 +1,9 @@
 //! The step the file does not state, and the solve itself (RFC 064 §3.2/§3.3).
 
 use loeres::{
-    BoxBounds, LinearInequalities, MatrixAccess, MatrixView, QuadraticObjective, QuadraticProgram,
-    RefusalClass, SolveStatus, SolverError, VectorView, refusal_class,
-    require_positive_semidefinite, require_symmetric,
+    BoxBounds, Fault, Input, InputFault, LinearInequalities, MatrixAccess, MatrixView,
+    QuadraticObjective, QuadraticProgram, RefusalClass, SolveStatus, SolverError, VectorView,
+    refusal_class, require_positive_semidefinite, require_symmetric,
 };
 use loeres_backend_std::DenseVector;
 use loeres_cluster::{
@@ -12,7 +12,7 @@ use loeres_cluster::{
     solve_constrained_projected_first_order_dyn,
 };
 
-use crate::read::{Config, Problem};
+use crate::read::{Config, Problem, input_of_key};
 
 /// `step_scale`'s origin, printed beside its value (RFC 064 §3.2: "the user
 /// is never left to infer which step produced their answer").
@@ -422,7 +422,7 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
     // about what the values are.
     if let Some(clause) = first_non_finite(problem, config) {
         return Outcome::Refused(Refusal {
-            error: SolverError::NonFiniteInput,
+            error: SolverError::NonFiniteInput(non_finite_fault(&clause, problem.n)),
             detail: Some(NON_FINITE_ENTRY_DETAIL),
             second_clause: Some(clause),
         });
@@ -589,9 +589,9 @@ fn diagnose(
     step_scale: Option<(f64, &'static str)>,
 ) -> (Option<&'static str>, Option<SecondClause>) {
     match error {
-        SolverError::InvalidInput => diagnose_invalid_input(problem, config, step_scale),
-        SolverError::InvalidDimension => diagnose_invalid_dimension(problem),
-        SolverError::NonFiniteInput => diagnose_non_finite_input(problem),
+        SolverError::InvalidInput(_) => diagnose_invalid_input(problem, config, step_scale),
+        SolverError::InvalidDimension(_) => diagnose_invalid_dimension(problem),
+        SolverError::NonFiniteInput(_) => diagnose_non_finite_input(problem),
         SolverError::Overflow => diagnose_overflow(problem, step_scale),
         SolverError::NumericalDomain => diagnose_numerical_domain(problem),
         _ => (None, None),
@@ -741,6 +741,21 @@ fn quadratic_non_finite_entry(problem: &Problem) -> Option<SecondClause> {
         key: "quadratic",
         index: Some(flat),
     })
+}
+
+/// The input and place a [`SecondClause::NonFiniteEntry`] names, for the
+/// error. The file gives a matrix as one flat array of `n` columns.
+fn non_finite_fault(clause: &SecondClause, n: usize) -> InputFault {
+    let SecondClause::NonFiniteEntry { key, index } = *clause else {
+        return InputFault::new(Input::Unspecified, Fault::NotFinite);
+    };
+    let fault = InputFault::new(input_of_key(key), Fault::NotFinite);
+    let Some(index) = index else { return fault };
+    match key {
+        "quadratic" | "constraint_matrix" => fault.at_entry(index / n, index % n),
+        "quadratic_diag" => fault.at_entry(index, index),
+        _ => fault.at_element(index),
+    }
 }
 
 /// The first number of `[problem]` or `[config]` that is not finite, under the

@@ -9,7 +9,7 @@ use super::super::{
 use super::{Qp, dv, run, scan, valid};
 use crate::runtime::ClusterValidationPolicy;
 use loeres::validation::{TrustToken, TrustedByCaller, ValidationScope};
-use loeres::{QuadraticProgram, SolveStatus, SolverError, VectorAccess};
+use loeres::{Fault, Input, InputFault, QuadraticProgram, SolveStatus, SolverError, VectorAccess};
 use loeres_backend_std::{DenseMatrix, DenseVector};
 
 type Program = Qp<DenseMatrix<f64>, DenseVector<f64>>;
@@ -99,8 +99,9 @@ fn a_step_below_two_over_u_with_an_inexact_projection_converges_off_the_minimum(
 fn a_step_over_two_over_l_is_refused_even_where_a_bound_would_hold_it() {
     let problem = loose_row(1.0, [-10.0, 0.0], [0.0, 0.0], [1.0, 1.0]);
     let refused = solve(&problem, 3.0, [0.0, 0.0], 100_000);
+    let fault = InputFault::new(Input::Step, Fault::StepTooLarge);
     assert!(
-        matches!(refused, Err(SolverError::InvalidInput)),
+        matches!(refused, Err(SolverError::InvalidInput(f)) if f == fault),
         "{refused:?}"
     );
     let smaller = solve(&problem, 1.0, [0.0, 0.0], 100_000);
@@ -187,7 +188,12 @@ fn trust_skips_the_scan_of_the_current_iterate() {
         &start,
         ClusterValidationPolicy::ValidateAllInputs,
     );
-    assert_eq!(scanned.map(|_| ()), Err(SolverError::NonFiniteInput));
+    assert_eq!(
+        scanned.map(|_| ()),
+        Err(SolverError::NonFiniteInput(
+            InputFault::new(Input::Start, Fault::NotFinite).at_element(0)
+        ))
+    );
     let trusted = ClusterValidationPolicy::TrustedByCaller(trust);
     let skipped = run(&valid(), 0.5, &start, trusted);
     assert_eq!(skipped.map(|_| ()), Err(SolverError::NumericalDomain));

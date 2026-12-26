@@ -19,7 +19,9 @@
 //! `cargo xtask examples` asserts against the resolved graph rather than
 //! against the manifest.
 
-use loeres::{SolveStatus, SolverError, VectorAccess, VectorAccessMut};
+use loeres::{
+    Fault, Input, InputFault, SolveStatus, SolverError, VectorAccess, VectorAccessMut,
+};
 use loeres_backend_static::array::FixedVector;
 use loeres_device::config::{DeviceSolveConfig, TimingMode};
 use loeres_device::problem::ProjectedFirstOrderProblem;
@@ -46,12 +48,18 @@ impl ProjectedFirstOrderProblem<f64, N> for BoxQuadratic {
     type Bounds = FixedVector<f64, N>;
 
     fn validate_boundary(&self) -> Result<(), SolverError> {
-        for (&lo, &hi) in self.lower.as_slice().iter().zip(self.upper.as_slice()) {
-            if !lo.is_finite() || !hi.is_finite() {
-                return Err(SolverError::NonFiniteInput);
+        let bounds = self.lower.as_slice().iter().zip(self.upper.as_slice());
+        for (i, (lo, hi)) in bounds.enumerate() {
+            for (input, bound) in [(Input::LowerBound, lo), (Input::UpperBound, hi)] {
+                if !bound.is_finite() {
+                    let fault = InputFault::new(input, Fault::NotFinite).at_element(i);
+                    return Err(SolverError::NonFiniteInput(fault));
+                }
             }
             if lo > hi {
-                return Err(SolverError::InvalidInput);
+                let fault =
+                    InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(i);
+                return Err(SolverError::InvalidInput(fault));
             }
         }
         Ok(())

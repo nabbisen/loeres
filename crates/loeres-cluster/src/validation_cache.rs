@@ -8,9 +8,10 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use loeres::validation::ValidationScope;
-use loeres::{FiniteScalar, MetricScalar, SolverError};
+use loeres::{Fault, FiniteScalar, Input, MetricScalar, SolverError};
 use loeres_backend_std::DenseVector;
 
+use crate::fault::invalid;
 use crate::model::{ClusterProjectedFirstOrderProblem, ProjectedFirstOrderFiniteEvidence};
 
 static NEXT_MODEL_ID: AtomicU64 = AtomicU64::new(1);
@@ -146,8 +147,9 @@ impl CachedValidationEvidence {
         &self,
         key: &ValidationEvidenceKey,
     ) -> Result<(), SolverError> {
+        const MISMATCH: SolverError = invalid(Input::ValidationEvidence, Fault::EvidenceMismatch);
         if key.model_identity == ModelIdentity::NON_CACHEABLE {
-            return Err(SolverError::InvalidInput);
+            return Err(MISMATCH);
         }
         if key.scalar_family != ScalarFamilyId::Float64 {
             return Err(SolverError::UnsupportedProblemStructure);
@@ -155,8 +157,8 @@ impl CachedValidationEvidence {
         match self.finite {
             ProjectedFirstOrderFiniteEvidence::Scanned
             | ProjectedFirstOrderFiniteEvidence::Cached => Ok(()),
-            ProjectedFirstOrderFiniteEvidence::Trusted(_) => Err(SolverError::InvalidInput),
-            ProjectedFirstOrderFiniteEvidence::DomainInapplicable => Err(SolverError::InvalidInput),
+            ProjectedFirstOrderFiniteEvidence::Trusted(_) => Err(MISMATCH),
+            ProjectedFirstOrderFiniteEvidence::DomainInapplicable => Err(MISMATCH),
         }
     }
 }

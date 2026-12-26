@@ -46,8 +46,8 @@
 //!
 //! Contracts only — no modeling DSL, no expression parsing (external design §2.7).
 
-use crate::access::{MatrixAccess, VectorAccess, VectorAccessMut, dim_u32};
-use crate::error::SolverError;
+use crate::access::{MatrixAccess, VectorAccess, VectorAccessMut, mismatch};
+use crate::error::{Extent, Fault, Input, InputFault, SolverError};
 use crate::scalar::{
     AccumulateScalar, BaseScalar, DivisibleScalar, FiniteScalar, MetricScalar, Narrowed,
 };
@@ -108,10 +108,10 @@ pub trait QuadraticObjective<S: BaseScalar> {
         let linear = self.linear_term();
         let n = linear.len();
         let dims = hessian.dims();
-        require_len(dims.rows, n)?;
-        require_len(dims.cols, n)?;
-        require_len(x.len(), n)?;
-        require_len(grad.len(), n)?;
+        require_len(Input::Hessian, Extent::Rows, n, dims.rows)?;
+        require_len(Input::Hessian, Extent::Columns, n, dims.cols)?;
+        require_len(Input::Point, Extent::Length, n, x.len())?;
+        require_len(Input::Gradient, Extent::Length, n, grad.len())?;
 
         for i in 0..n {
             let mut accumulated = linear.get(i)?.widen();
@@ -205,24 +205,34 @@ pub trait QuadraticProgram<S: BaseScalar>:
     /// # Errors
     ///
     /// [`SolverError::InvalidDimension`] when `n` is zero;
-    /// [`SolverError::DimensionMismatch`] when any other extent disagrees, with the
-    /// actual extent as `lhs` and the expected one as `rhs`.
+    /// [`SolverError::DimensionMismatch`] when any other extent disagrees, naming
+    /// the part of the problem, with the size the program requires as `expected`
+    /// and the size given as `actual`.
     fn shape(&self) -> Result<ProgramShape, SolverError> {
         let variables = self.linear_term().len();
         if variables == 0 {
-            return Err(SolverError::InvalidDimension);
+            return Err(NO_VARIABLES);
         }
+        let n = variables;
         let hessian = self.hessian().dims();
-        require_len(hessian.rows, variables)?;
-        require_len(hessian.cols, variables)?;
-        require_len(self.lower_bounds().len(), variables)?;
-        require_len(self.upper_bounds().len(), variables)?;
+        require_len(Input::Hessian, Extent::Rows, n, hessian.rows)?;
+        require_len(Input::Hessian, Extent::Columns, n, hessian.cols)?;
+        let lower = self.lower_bounds().len();
+        require_len(Input::LowerBound, Extent::Length, n, lower)?;
+        let upper = self.upper_bounds().len();
+        require_len(Input::UpperBound, Extent::Length, n, upper)?;
 
         let constraints = self.constraint_matrix().dims();
         if constraints.rows > 0 {
-            require_len(constraints.cols, variables)?;
+            require_len(
+                Input::ConstraintMatrix,
+                Extent::Columns,
+                n,
+                constraints.cols,
+            )?;
         }
-        require_len(self.constraint_rhs().len(), constraints.rows)?;
+        let rhs = self.constraint_rhs().len();
+        require_len(Input::ConstraintRhs, Extent::Length, constraints.rows, rhs)?;
 
         Ok(ProgramShape {
             variables,
@@ -273,9 +283,9 @@ pub trait QuadraticProgram<S: BaseScalar>:
         let hessian = self.hessian();
         let dims = hessian.dims();
         if dims.rows == 0 {
-            return Err(SolverError::InvalidDimension);
+            return Err(NO_VARIABLES);
         }
-        require_len(dims.cols, dims.rows)?;
+        require_len(Input::Hessian, Extent::Columns, dims.rows, dims.cols)?;
 
         let mut upper = S::zero();
         let mut lower = S::zero();
@@ -285,7 +295,8 @@ pub trait QuadraticProgram<S: BaseScalar>:
             for j in 0..dims.cols {
                 let element = hessian.get(i, j)?;
                 if !element.is_finite() {
-                    return Err(SolverError::NonFiniteInput);
+                    let fault = InputFault::new(Input::Hessian, Fault::NotFinite).at_entry(i, j);
+                    return Err(SolverError::NonFiniteInput(fault));
                 }
                 accumulated = if element >= S::zero() {
                     S::wide_add(accumulated, element)
@@ -363,16 +374,22 @@ fn within<S>(narrowed: Narrowed<S>) -> Result<S, SolverError> {
     }
 }
 
+/// A program of no variables.
+const NO_VARIABLES: SolverError =
+    SolverError::InvalidDimension(InputFault::new(Input::Variables, Fault::NotPositive));
+
 /// `actual == expected`, or a [`SolverError::DimensionMismatch`] carrying both.
 #[inline]
-fn require_len(actual: usize, expected: usize) -> Result<(), SolverError> {
+fn require_len(
+    input: Input,
+    extent: Extent,
+    expected: usize,
+    actual: usize,
+) -> Result<(), SolverError> {
     if actual == expected {
         Ok(())
     } else {
-        Err(SolverError::DimensionMismatch {
-            lhs: dim_u32(actual)?,
-            rhs: dim_u32(expected)?,
-        })
+        Err(mismatch(input, extent, expected, actual))
     }
 }
 

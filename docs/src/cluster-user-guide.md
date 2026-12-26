@@ -91,7 +91,7 @@ Match with a catch-all arm.
 interior optimum:          converged in 93 iteration(s); x = [1.4999999999999998, -2.0, 3.999999996114662]
 bounds active:             converged in 2 iteration(s); x = [1.0, -1.0]
 cap reached:               not converged (cap reached) in 5 iteration(s); x = [0.4410895508999999, 0.4410895508999999]
-inverted bounds:           failed: InvalidInput
+inverted bounds:           failed: InvalidInput(InputFault { input: LowerBound, fault: LowerAboveUpper, position: Some(Element(0)) })
 
 4 item(s): 2 converged, 1 not converged, 1 failed, 0 cancelled, 0 panicked
 ```

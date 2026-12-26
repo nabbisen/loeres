@@ -7,7 +7,7 @@ use super::super::solve_projected_first_order;
 use super::fixtures::{config, workspace};
 use crate::config::TimingMode;
 use crate::problem::ProjectedFirstOrderProblem;
-use loeres::SolverError;
+use loeres::{Fault, Input, InputFault, SolverError};
 use loeres_backend_static::array::FixedVector;
 
 /// Validates nothing, and counts the oracle calls.
@@ -63,19 +63,29 @@ fn solve(lo: [f64; 2], hi: [f64; 2]) -> (Result<(), SolverError>, u32, [f64; 2])
 #[test]
 fn a_box_with_no_points_is_refused_before_the_oracle() {
     let outcome = solve([-1.0, 5.0], [1.0, -5.0]);
-    assert_eq!(outcome, (Err(SolverError::InvalidInput), 0, [0.25, 0.25]));
+    assert_eq!(
+        outcome,
+        (
+            Err(SolverError::InvalidInput(
+                InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(1)
+            )),
+            0,
+            [0.25, 0.25]
+        )
+    );
 }
 
 #[test]
 fn a_bound_that_is_not_finite_is_refused_before_the_oracle() {
-    for (lo, hi) in [
-        ([-1.0, f64::NAN], [1.0, 1.0]),
-        ([-1.0, -1.0], [f64::INFINITY, 1.0]),
-        ([f64::NEG_INFINITY, -1.0], [1.0, 1.0]),
+    for (lo, hi, input, element) in [
+        ([-1.0, f64::NAN], [1.0, 1.0], Input::LowerBound, 1),
+        ([-1.0, -1.0], [f64::INFINITY, 1.0], Input::UpperBound, 0),
+        ([f64::NEG_INFINITY, -1.0], [1.0, 1.0], Input::LowerBound, 0),
     ] {
+        let fault = InputFault::new(input, Fault::NotFinite).at_element(element);
         assert_eq!(
             solve(lo, hi),
-            (Err(SolverError::NonFiniteInput), 0, [0.25, 0.25]),
+            (Err(SolverError::NonFiniteInput(fault)), 0, [0.25, 0.25]),
             "{lo:?} {hi:?}"
         );
     }

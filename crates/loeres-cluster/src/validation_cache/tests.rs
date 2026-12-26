@@ -1,5 +1,6 @@
 use super::*;
 use loeres::validation::{TrustToken, TrustedByCaller};
+use loeres::{Fault, Input, InputFault};
 
 fn key(identity: ModelIdentity, epoch: MutationEpoch) -> ValidationEvidenceKey {
     ValidationEvidenceKey {
@@ -55,29 +56,38 @@ fn cache_rejects_trusted_and_domain_inapplicable_for_float64() {
         model_checked_scope: ValidationScope::FINITE,
         finite: ProjectedFirstOrderFiniteEvidence::Trusted(trust),
     };
-    assert!(matches!(
-        cache.insert(k, trusted),
-        Err(SolverError::InvalidInput)
-    ));
+    assert_eq!(
+        cache.insert(k, trusted).err(),
+        Some(SolverError::InvalidInput(InputFault::new(
+            Input::ValidationEvidence,
+            Fault::EvidenceMismatch
+        )))
+    );
 
     let domain_inapplicable = CachedValidationEvidence {
         model_checked_scope: ValidationScope::FINITE,
         finite: ProjectedFirstOrderFiniteEvidence::DomainInapplicable,
     };
-    assert!(matches!(
-        cache.insert(k, domain_inapplicable),
-        Err(SolverError::InvalidInput)
-    ));
+    assert_eq!(
+        cache.insert(k, domain_inapplicable).err(),
+        Some(SolverError::InvalidInput(InputFault::new(
+            Input::ValidationEvidence,
+            Fault::EvidenceMismatch
+        )))
+    );
 }
 
 #[test]
 fn cache_rejects_non_cacheable_sentinel_identity() {
     let mut cache = ValidationEvidenceCache::new();
     let k = key(ModelIdentity::NON_CACHEABLE, MutationEpoch::INITIAL);
-    assert!(matches!(
-        cache.insert(k, scanned(ValidationScope::FINITE)),
-        Err(SolverError::InvalidInput)
-    ));
+    assert_eq!(
+        cache.insert(k, scanned(ValidationScope::FINITE)).err(),
+        Some(SolverError::InvalidInput(InputFault::new(
+            Input::ValidationEvidence,
+            Fault::EvidenceMismatch
+        )))
+    );
 }
 
 #[test]
@@ -200,11 +210,17 @@ fn carrier_mutate_advances_epoch_before_returned_error() {
     let err = carrier
         .mutate(|inner| {
             inner.hi = DenseVector::from_vec(vec![f64::NAN])?;
-            Err(SolverError::InvalidInput)
+            Err(SolverError::InvalidInput(InputFault::new(
+                Input::Unspecified,
+                Fault::Rejected,
+            )))
         })
         .unwrap_err();
 
-    assert!(matches!(err, SolverError::InvalidInput));
+    assert_eq!(
+        err,
+        SolverError::InvalidInput(InputFault::new(Input::Unspecified, Fault::Rejected))
+    );
     assert_eq!(carrier.mutation_epoch(), MutationEpoch(1));
     assert_ne!(carrier.projected_first_order_key(), old_key);
     assert!(cache.get(&carrier.projected_first_order_lookup()).is_none());

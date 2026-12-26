@@ -5,9 +5,12 @@
 //! reads as `S::zero()`. Stored-vs-implicit is distinguished by the
 //! `try_get_stored` extension. Server-only (`loeres-backend-std`).
 
-use loeres::{BaseScalar, Dim2, DimensionKind, FiniteScalar, MatrixAccess, SolverError};
+use loeres::{
+    BaseScalar, Dim2, DimensionKind, Extent, Fault, FiniteScalar, Input, InputFault, MatrixAccess,
+    SolverError,
+};
 
-use crate::internal::dimension_mismatch;
+use crate::internal::{empty, mismatch, over_limit, too_large};
 
 /// Pre-allocation memory limits for sparse ingestion (RFC 007 §3.5).
 ///
@@ -47,29 +50,29 @@ impl<S: BaseScalar> SparseMatrix<S> {
         options: SparseIngestOptions,
     ) -> Result<Self, SolverError> {
         if rows == 0 || cols == 0 {
-            return Err(SolverError::InvalidDimension);
+            return Err(empty(Input::Matrix));
         }
         // CSR `row_ptr` has `rows + 1` entries; reject a `rows` that would
         // overflow that length before any allocation (RFC 007 guardrail 6).
-        let row_ptr_len = rows.checked_add(1).ok_or(SolverError::InvalidDimension)?;
+        let row_ptr_len = rows.checked_add(1).ok_or(too_large(Input::Matrix))?;
         // Pre-allocation policy caps (checked before any preparation or storage):
         // `max_rows` bounds the `row_ptr` buffer, `max_entries` the entry buffers.
         if let Some(max) = options.max_rows {
             if rows > max {
-                return Err(SolverError::InvalidInput);
+                return Err(over_limit(Input::Matrix));
             }
         }
         if let Some(max) = options.max_entries {
             if triplets.len() > max {
-                return Err(SolverError::InvalidInput);
+                return Err(over_limit(Input::Matrix));
             }
         }
         for &(row, col, _) in triplets {
             if row >= rows {
-                return Err(dimension_mismatch(row, rows));
+                return Err(mismatch(Input::Matrix, Extent::Rows, rows, row));
             }
             if col >= cols {
-                return Err(dimension_mismatch(col, cols));
+                return Err(mismatch(Input::Matrix, Extent::Columns, cols, col));
             }
         }
 
@@ -78,16 +81,18 @@ impl<S: BaseScalar> SparseMatrix<S> {
         entries.sort_by_key(|entry| (entry.0, entry.1));
         for pair in entries.windows(2) {
             if pair[0].0 == pair[1].0 && pair[0].1 == pair[1].1 {
-                return Err(SolverError::InvalidInput);
+                let fault = InputFault::new(Input::Matrix, Fault::DuplicateEntry)
+                    .at_entry(pair[0].0, pair[0].1);
+                return Err(SolverError::InvalidInput(fault));
             }
         }
 
         // Final storage: fallible allocation for each CSR buffer as
-        // defense-in-depth; an unexpected capacity failure maps to `Overflow`.
+        // defense-in-depth; a failed reservation is a matrix too large to hold.
         let mut row_ptr: Vec<usize> = Vec::new();
         row_ptr
             .try_reserve_exact(row_ptr_len)
-            .map_err(|_| SolverError::Overflow)?;
+            .map_err(|_| too_large(Input::Matrix))?;
         row_ptr.resize(row_ptr_len, 0usize);
         for &(row, _, _) in &entries {
             row_ptr[row + 1] += 1;
@@ -100,11 +105,11 @@ impl<S: BaseScalar> SparseMatrix<S> {
         let mut col_idx: Vec<usize> = Vec::new();
         col_idx
             .try_reserve_exact(entries.len())
-            .map_err(|_| SolverError::Overflow)?;
+            .map_err(|_| too_large(Input::Matrix))?;
         let mut values: Vec<S> = Vec::new();
         values
             .try_reserve_exact(entries.len())
-            .map_err(|_| SolverError::Overflow)?;
+            .map_err(|_| too_large(Input::Matrix))?;
         for (_, col, value) in entries {
             col_idx.push(col);
             values.push(value);
@@ -133,10 +138,10 @@ impl<S: BaseScalar> SparseMatrix<S> {
     /// (implicit zero). Out-of-bounds returns `DimensionMismatch`.
     pub fn try_get_stored(&self, row: usize, col: usize) -> Result<Option<S>, SolverError> {
         if row >= self.rows {
-            return Err(dimension_mismatch(row, self.rows));
+            return Err(mismatch(Input::Matrix, Extent::Rows, self.rows, row));
         }
         if col >= self.cols {
-            return Err(dimension_mismatch(col, self.cols));
+            return Err(mismatch(Input::Matrix, Extent::Columns, self.cols, col));
         }
         Ok(self.lookup(row, col))
     }
@@ -156,9 +161,18 @@ impl<S: FiniteScalar> SparseMatrix<S> {
     /// Scan stored values for non-finite entries, returning `NonFiniteInput` on
     /// the first. Implicit (absent) zeros need no scan.
     pub fn validate_finite(&self) -> Result<(), SolverError> {
-        for value in &self.values {
-            if !value.is_finite() {
-                return Err(SolverError::NonFiniteInput);
+        for (row, bounds) in self.row_ptr.windows(2).enumerate() {
+            let &[start, end] = bounds else {
+                return Err(SolverError::InternalInvariantViolation);
+            };
+            for (&col, value) in self.col_idx[start..end]
+                .iter()
+                .zip(&self.values[start..end])
+            {
+                if !value.is_finite() {
+                    let fault = InputFault::new(Input::Matrix, Fault::NotFinite).at_entry(row, col);
+                    return Err(SolverError::NonFiniteInput(fault));
+                }
             }
         }
         Ok(())
@@ -178,10 +192,10 @@ impl<S: BaseScalar> MatrixAccess for SparseMatrix<S> {
 
     fn get(&self, row: usize, col: usize) -> Result<S, SolverError> {
         if row >= self.rows {
-            return Err(dimension_mismatch(row, self.rows));
+            return Err(mismatch(Input::Matrix, Extent::Rows, self.rows, row));
         }
         if col >= self.cols {
-            return Err(dimension_mismatch(col, self.cols));
+            return Err(mismatch(Input::Matrix, Extent::Columns, self.cols, col));
         }
         Ok(self.lookup(row, col).unwrap_or_else(S::zero))
     }

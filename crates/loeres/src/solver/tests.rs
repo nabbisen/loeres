@@ -5,7 +5,7 @@
 //! combinations and the unconstructability of the invalid ones (§3.3/§6.2), the
 //! `AsCoreReport` round-trip (§6.4), and the RFC 003 reconciliation (§6.6).
 
-use crate::error::{SolverError, error_code_to_str};
+use crate::error::{Extent, Fault, Input, InputFault, SolverError, error_code_to_str};
 use crate::solver::{
     AsCoreReport, IterationReport, SolveReport, SolveStatus, StepOutcome, TerminationReason,
 };
@@ -135,10 +135,15 @@ fn non_convergence_is_a_status_not_an_error() {
 
     // And the canonical error set carries no non-convergence category.
     let error_codes: Vec<&str> = [
-        SolverError::DimensionMismatch { lhs: 1, rhs: 2 },
-        SolverError::InvalidDimension,
-        SolverError::InvalidInput,
-        SolverError::NonFiniteInput,
+        SolverError::DimensionMismatch {
+            input: Input::Start,
+            extent: Extent::Length,
+            expected: 2,
+            actual: 1,
+        },
+        SolverError::InvalidDimension(InputFault::new(Input::Variables, Fault::NotPositive)),
+        SolverError::InvalidInput(InputFault::new(Input::Step, Fault::NotPositive)),
+        SolverError::NonFiniteInput(InputFault::new(Input::Start, Fault::NotFinite)),
         SolverError::UnsupportedProblemStructure,
         SolverError::SingularMatrix,
         SolverError::IllConditioned,

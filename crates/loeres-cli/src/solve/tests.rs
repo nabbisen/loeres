@@ -1,4 +1,4 @@
-use loeres::{RefusalClass, SolverError, VectorAccess};
+use loeres::{Extent, Fault, Input, InputFault, RefusalClass, SolverError, VectorAccess};
 
 use super::*;
 use crate::read::Config;
@@ -251,7 +251,12 @@ fn an_indefinite_quadratic_with_a_non_finite_bound_is_refused_for_the_bound() {
     let config = default_config();
     match solve(&problem, &config) {
         Outcome::Refused(refusal) => {
-            assert_eq!(refusal.error, SolverError::NonFiniteInput);
+            assert_eq!(
+                refusal.error,
+                SolverError::NonFiniteInput(
+                    InputFault::new(Input::LowerBound, Fault::NotFinite).at_element(0)
+                )
+            );
             assert_eq!(exit_status_for_error(refusal.error), EXIT_PRECISION);
             assert_eq!(refusal.detail, Some(NON_FINITE_ENTRY_DETAIL));
             assert_eq!(
@@ -290,7 +295,12 @@ fn a_non_finite_quadratic_entry_is_named_and_not_called_indefinite() {
         };
         match solve(&problem, &default_config()) {
             Outcome::Refused(refusal) => {
-                assert_eq!(refusal.error, SolverError::NonFiniteInput);
+                assert_eq!(
+                    refusal.error,
+                    SolverError::NonFiniteInput(
+                        InputFault::new(Input::Hessian, Fault::NotFinite).at_entry(0, 0)
+                    )
+                );
                 assert_eq!(refusal.detail, Some(NON_FINITE_ENTRY_DETAIL));
             }
             Outcome::Solved(_) => panic!("a non-finite quadratic must be refused"),
@@ -358,7 +368,12 @@ fn crossed_bounds_is_refused_naming_the_first_offending_pair() {
     let config = default_config();
     match solve(&problem, &config) {
         Outcome::Refused(refusal) => {
-            assert_eq!(refusal.error, SolverError::InvalidInput);
+            assert_eq!(
+                refusal.error,
+                SolverError::InvalidInput(
+                    InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(0)
+                )
+            );
             assert_eq!(exit_status_for_error(refusal.error), EXIT_SCOPE);
             assert_eq!(refusal.detail, Some(CROSSED_BOUNDS_DETAIL));
             assert_eq!(
@@ -382,7 +397,13 @@ fn zero_max_iterations_is_refused() {
     config.max_iterations = 0;
     match solve(&problem, &config) {
         Outcome::Refused(refusal) => {
-            assert_eq!(refusal.error, SolverError::InvalidInput);
+            assert_eq!(
+                refusal.error,
+                SolverError::InvalidInput(InputFault::new(
+                    Input::MaxIterations,
+                    Fault::NotPositive
+                ))
+            );
             assert_eq!(refusal.detail, Some(ZERO_MAX_ITERATIONS_DETAIL));
             assert_eq!(refusal.second_clause, None);
         }
@@ -400,7 +421,13 @@ fn non_positive_tolerance_is_refused() {
         config.tolerance = tolerance;
         match solve(&problem, &config) {
             Outcome::Refused(refusal) => {
-                assert_eq!(refusal.error, SolverError::InvalidInput);
+                assert_eq!(
+                    refusal.error,
+                    SolverError::InvalidInput(InputFault::new(
+                        Input::Tolerance,
+                        Fault::NotPositive
+                    ))
+                );
                 assert_eq!(refusal.detail, Some(NON_POSITIVE_TOLERANCE_DETAIL));
                 assert_eq!(refusal.second_clause, None);
             }
@@ -419,7 +446,10 @@ fn non_positive_file_step_scale_is_refused() {
         config.step_scale = Some(step_scale);
         match solve(&problem, &config) {
             Outcome::Refused(refusal) => {
-                assert_eq!(refusal.error, SolverError::InvalidInput);
+                assert_eq!(
+                    refusal.error,
+                    SolverError::InvalidInput(InputFault::new(Input::Step, Fault::NotPositive))
+                );
                 assert_eq!(refusal.detail, Some(NON_POSITIVE_STEP_SCALE_DETAIL));
                 assert_eq!(refusal.second_clause, None);
             }
@@ -438,7 +468,13 @@ fn zero_projection_max_sweeps_is_refused() {
     config.projection_max_sweeps = 0;
     match solve(&problem, &config) {
         Outcome::Refused(refusal) => {
-            assert_eq!(refusal.error, SolverError::InvalidInput);
+            assert_eq!(
+                refusal.error,
+                SolverError::InvalidInput(InputFault::new(
+                    Input::ProjectionMaxSweeps,
+                    Fault::NotPositive
+                ))
+            );
             assert_eq!(refusal.detail, Some(ZERO_PROJECTION_MAX_SWEEPS_DETAIL));
             assert_eq!(refusal.second_clause, None);
         }
@@ -457,7 +493,13 @@ fn non_positive_projection_tolerance_is_refused() {
         config.projection_tolerance = projection_tolerance;
         match solve(&problem, &config) {
             Outcome::Refused(refusal) => {
-                assert_eq!(refusal.error, SolverError::InvalidInput);
+                assert_eq!(
+                    refusal.error,
+                    SolverError::InvalidInput(InputFault::new(
+                        Input::ProjectionTolerance,
+                        Fault::NotPositive
+                    ))
+                );
                 assert_eq!(
                     refusal.detail,
                     Some(NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL)
@@ -482,7 +524,10 @@ fn divergent_file_step_scale_is_refused_naming_both_numbers() {
     config.step_scale = Some(2.0); // 2.0 * 2.0 = 4.0 >= 2
     match solve(&problem, &config) {
         Outcome::Refused(refusal) => {
-            assert_eq!(refusal.error, SolverError::InvalidInput);
+            assert_eq!(
+                refusal.error,
+                SolverError::InvalidInput(InputFault::new(Input::Step, Fault::StepTooLarge))
+            );
             assert_eq!(refusal.detail, Some(DIVERGENT_STEP_SCALE_DETAIL));
             assert_eq!(
                 refusal.second_clause,
@@ -526,7 +571,12 @@ fn an_all_zero_constraint_row_is_refused_naming_its_index() {
     let config = default_config();
     match solve(&problem, &config) {
         Outcome::Refused(refusal) => {
-            assert_eq!(refusal.error, SolverError::InvalidInput);
+            assert_eq!(
+                refusal.error,
+                SolverError::InvalidInput(
+                    InputFault::new(Input::ConstraintMatrix, Fault::ZeroRow).at_row(0)
+                )
+            );
             assert_eq!(refusal.detail, Some(ZERO_CONSTRAINT_ROW_DETAIL));
             assert_eq!(
                 refusal.second_clause,
@@ -712,7 +762,12 @@ fn diagnose_falls_back_to_none_for_every_error_this_project_does_not_recognise()
     // returns 0 hits, so unlike every variant above, its site is not
     // file-driven at all.
     for error in [
-        SolverError::DimensionMismatch { lhs: 1, rhs: 2 },
+        SolverError::DimensionMismatch {
+            input: Input::Unspecified,
+            extent: Extent::Length,
+            expected: 2,
+            actual: 1,
+        },
         SolverError::UnsupportedProblemStructure,
         SolverError::SingularMatrix,
         SolverError::IllConditioned,
@@ -746,4 +801,45 @@ fn exit_status_for_class_is_exhaustive_and_matches_rfc_064_s3() {
         ),
         (0, 1, 3, 4, 5)
     );
+}
+
+/// RFC 082 §3.5: the refusal names the input and the place, from the key the
+/// file wrote. A matrix is one flat array in the file, a row and a column in
+/// the error.
+#[test]
+fn a_non_finite_number_is_named_by_input_and_place() {
+    let entry = |key, index| non_finite_fault(&SecondClause::NonFiniteEntry { key, index }, 2);
+    let found = |input| InputFault::new(input, Fault::NotFinite);
+    for (key, index, expected) in [
+        ("[config].step_scale", None, found(Input::Step)),
+        ("[config].tolerance", None, found(Input::Tolerance)),
+        (
+            "[config].projection_tolerance",
+            None,
+            found(Input::ProjectionTolerance),
+        ),
+        ("linear", Some(1), found(Input::LinearTerm).at_element(1)),
+        ("center", Some(1), found(Input::LinearTerm).at_element(1)),
+        ("quadratic", Some(2), found(Input::Hessian).at_entry(1, 0)),
+        (
+            "quadratic_diag",
+            Some(1),
+            found(Input::Hessian).at_entry(1, 1),
+        ),
+        ("lower", Some(1), found(Input::LowerBound).at_element(1)),
+        ("upper", Some(0), found(Input::UpperBound).at_element(0)),
+        (
+            "constraint_matrix",
+            Some(3),
+            found(Input::ConstraintMatrix).at_entry(1, 1),
+        ),
+        (
+            "constraint_rhs",
+            Some(0),
+            found(Input::ConstraintRhs).at_element(0),
+        ),
+        ("initial", Some(1), found(Input::Start).at_element(1)),
+    ] {
+        assert_eq!(entry(key, index), expected, "{key}");
+    }
 }

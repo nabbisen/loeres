@@ -6,7 +6,17 @@
 
 use crate::diagnostic::{DiagnosticCode, DiagnosticSnapshot};
 use crate::error::{
-    RefusalClass, SolverError, error_code_to_str, refusal_class, refusal_vocabulary_case,
+    Extent, Fault, Input, InputFault, RefusalClass, SolverError, error_code_to_str, refusal_class,
+    refusal_vocabulary_case,
+};
+
+const UNNAMED: InputFault = InputFault::new(Input::Unspecified, Fault::Rejected);
+
+const MISMATCH: SolverError = SolverError::DimensionMismatch {
+    input: Input::Unspecified,
+    extent: Extent::Length,
+    expected: 3,
+    actual: 4,
 };
 
 /// The canonical RFC 003 error set. Pins the public surface: a stray variant
@@ -14,10 +24,10 @@ use crate::error::{
 /// fail the `error_code_to_str` exhaustiveness check inside the crate.
 fn all_errors() -> [SolverError; 13] {
     [
-        SolverError::DimensionMismatch { lhs: 3, rhs: 4 },
-        SolverError::InvalidDimension,
-        SolverError::InvalidInput,
-        SolverError::NonFiniteInput,
+        MISMATCH,
+        SolverError::InvalidDimension(UNNAMED),
+        SolverError::InvalidInput(UNNAMED),
+        SolverError::NonFiniteInput(UNNAMED),
         SolverError::UnsupportedProblemStructure,
         SolverError::SingularMatrix,
         SolverError::IllConditioned,
@@ -75,13 +85,10 @@ fn error_codes_are_unique() {
 fn error_codes_are_stable() {
     // Pin representative strings so a rename is a conscious, reviewed change.
     assert_eq!(
-        error_code_to_str(SolverError::NonFiniteInput),
+        error_code_to_str(SolverError::NonFiniteInput(UNNAMED)),
         "non_finite_input"
     );
-    assert_eq!(
-        error_code_to_str(SolverError::DimensionMismatch { lhs: 1, rhs: 2 }),
-        "dimension_mismatch"
-    );
+    assert_eq!(error_code_to_str(MISMATCH), "dimension_mismatch");
     assert_eq!(
         error_code_to_str(SolverError::InternalInvariantViolation),
         "internal_invariant_violation"
@@ -90,11 +97,23 @@ fn error_codes_are_stable() {
 
 #[test]
 fn dimension_mismatch_preserves_payload() {
-    let e = SolverError::DimensionMismatch { lhs: 7, rhs: 9 };
-    let SolverError::DimensionMismatch { lhs, rhs } = e else {
+    let e = SolverError::DimensionMismatch {
+        input: Input::LowerBound,
+        extent: Extent::Length,
+        expected: 7,
+        actual: 9,
+    };
+    let SolverError::DimensionMismatch {
+        input,
+        extent,
+        expected,
+        actual,
+    } = e
+    else {
         panic!("unexpected variant: {e:?}");
     };
-    assert_eq!((lhs, rhs), (7, 9));
+    assert_eq!((input, extent), (Input::LowerBound, Extent::Length));
+    assert_eq!((expected, actual), (7, 9));
 }
 
 #[test]
@@ -114,8 +133,8 @@ fn classification_helpers_are_mutually_exclusive() {
 
 #[test]
 fn classification_groups_match_spec_intent() {
-    assert!(SolverError::NonFiniteInput.is_input_error());
-    assert!(SolverError::DimensionMismatch { lhs: 0, rhs: 1 }.is_input_error());
+    assert!(SolverError::NonFiniteInput(UNNAMED).is_input_error());
+    assert!(MISMATCH.is_input_error());
     assert!(SolverError::SingularMatrix.is_numerical_error());
     assert!(SolverError::Overflow.is_numerical_error());
     assert!(SolverError::WorkspaceTooSmall.is_resource_error());

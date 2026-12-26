@@ -6,8 +6,16 @@
 //! paths and inflates device binaries, so human-facing presentation belongs to
 //! `loeres-cluster` or host-side tooling, not the edge baseline.
 //!
+//! A variant that rejects input says which input was wrong and how: an
+//! [`InputFault`], or, for two sizes that disagree, the input, the extent and
+//! both numbers (RFC 082 §3.5).
+//!
 //! Non-convergence is **not** an error here. A bounded loop that reaches its
 //! iteration cap returns `Ok` with `SolveStatus::NotConverged` (RFC 014).
+
+mod input;
+
+pub use input::{Extent, Fault, Input, InputFault, Position};
 
 /// Allocation-free, copyable error categories shared across every Loeres crate.
 ///
@@ -16,19 +24,25 @@
 #[non_exhaustive]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum SolverError {
-    /// Two shapes that had to agree did not. Payloads are the mismatched extents.
+    /// Two sizes that had to agree did not.
     DimensionMismatch {
-        /// Left-hand extent.
-        lhs: u32,
-        /// Right-hand extent.
-        rhs: u32,
+        /// The input that was given with the wrong size.
+        input: Input,
+        /// Which of its sizes.
+        extent: Extent,
+        /// What the program's size requires.
+        expected: u32,
+        /// What was given.
+        actual: u32,
     },
-    /// A single dimension was itself invalid (e.g. zero where positive required).
-    InvalidDimension,
+    /// A size was itself invalid: zero, too large to hold, or a matrix that had
+    /// to be square and is not.
+    InvalidDimension(InputFault),
     /// Input violated a declared domain or problem contract.
-    InvalidInput,
-    /// A floating-like input was NaN or infinite.
-    NonFiniteInput,
+    InvalidInput(InputFault),
+    /// An input was NaN or infinite before the solve began. A value found
+    /// non-finite during the loop is [`NumericalDomain`](Self::NumericalDomain).
+    NonFiniteInput(InputFault),
     /// The problem is well-formed but unsupported by the selected solver/profile.
     UnsupportedProblemStructure,
     /// The system matrix was singular under the selected solver.
@@ -64,9 +78,9 @@ impl SolverError {
         matches!(
             self,
             Self::DimensionMismatch { .. }
-                | Self::InvalidDimension
-                | Self::InvalidInput
-                | Self::NonFiniteInput
+                | Self::InvalidDimension(_)
+                | Self::InvalidInput(_)
+                | Self::NonFiniteInput(_)
         )
     }
 
@@ -100,9 +114,9 @@ impl SolverError {
 pub const fn error_code_to_str(err: SolverError) -> &'static str {
     match err {
         SolverError::DimensionMismatch { .. } => "dimension_mismatch",
-        SolverError::InvalidDimension => "invalid_dimension",
-        SolverError::InvalidInput => "invalid_input",
-        SolverError::NonFiniteInput => "non_finite_input",
+        SolverError::InvalidDimension(_) => "invalid_dimension",
+        SolverError::InvalidInput(_) => "invalid_input",
+        SolverError::NonFiniteInput(_) => "non_finite_input",
         SolverError::UnsupportedProblemStructure => "unsupported_problem_structure",
         SolverError::SingularMatrix => "singular_matrix",
         SolverError::IllConditioned => "ill_conditioned",
@@ -134,15 +148,15 @@ pub const fn error_code_to_str(err: SolverError) -> &'static str {
 #[must_use]
 pub const fn refusal_vocabulary_case(err: SolverError) -> &'static str {
     match err {
-        SolverError::InvalidInput => "an out-of-scope file",
+        SolverError::InvalidInput(_) => "an out-of-scope file",
         SolverError::DimensionMismatch { .. } => {
             "an out-of-scope file: a declared shape the data does not match"
         }
-        SolverError::InvalidDimension => "an out-of-scope file: an invalid dimension",
+        SolverError::InvalidDimension(_) => "an out-of-scope file: an invalid dimension",
         SolverError::UnsupportedProblemStructure => {
             "both objective forms present, or an asymmetric Q, or a problem outside this class"
         }
-        SolverError::NonFiniteInput => "an unrepresentable precision",
+        SolverError::NonFiniteInput(_) => "an unrepresentable precision",
         SolverError::NumericalDomain => "an unrepresentable precision",
         SolverError::Overflow => "an unrepresentable precision",
         SolverError::SingularMatrix => {
@@ -192,11 +206,11 @@ pub enum RefusalClass {
 #[must_use]
 pub const fn refusal_class(err: SolverError) -> RefusalClass {
     match err {
-        SolverError::InvalidInput
+        SolverError::InvalidInput(_)
         | SolverError::DimensionMismatch { .. }
-        | SolverError::InvalidDimension
+        | SolverError::InvalidDimension(_)
         | SolverError::UnsupportedProblemStructure => RefusalClass::Scope,
-        SolverError::NonFiniteInput
+        SolverError::NonFiniteInput(_)
         | SolverError::NumericalDomain
         | SolverError::Overflow
         | SolverError::SingularMatrix

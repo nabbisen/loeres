@@ -1,5 +1,5 @@
 use super::{DeviceSolveConfig, TimingMode};
-use loeres::SolverError;
+use loeres::{Fault, Input, InputFault, SolverError};
 
 fn cfg(max: u32, tol: f64, mode: TimingMode) -> DeviceSolveConfig<f64> {
     DeviceSolveConfig {
@@ -30,30 +30,42 @@ fn zero_tolerance_allowed_at_rfc005_level() {
 
 #[test]
 fn zero_max_iterations_rejected() {
-    assert!(matches!(
+    assert_eq!(
         cfg(0, 1e-6, TimingMode::EarlyExitAllowed).validate(),
-        Err(SolverError::InvalidInput)
-    ));
+        Err(SolverError::InvalidInput(InputFault::new(
+            Input::MaxIterations,
+            Fault::NotPositive
+        )))
+    );
 }
 
 #[test]
 fn negative_tolerance_rejected() {
-    assert!(matches!(
+    assert_eq!(
         cfg(10, -1e-6, TimingMode::EarlyExitAllowed).validate(),
-        Err(SolverError::InvalidInput)
-    ));
+        Err(SolverError::InvalidInput(InputFault::new(
+            Input::Tolerance,
+            Fault::Negative
+        )))
+    );
 }
 
 #[test]
 fn non_finite_tolerance_rejected() {
-    assert!(matches!(
+    assert_eq!(
         cfg(10, f64::NAN, TimingMode::EarlyExitAllowed).validate(),
-        Err(SolverError::NonFiniteInput)
-    ));
-    assert!(matches!(
+        Err(SolverError::NonFiniteInput(InputFault::new(
+            Input::Tolerance,
+            Fault::NotFinite
+        )))
+    );
+    assert_eq!(
         cfg(10, f64::INFINITY, TimingMode::EarlyExitAllowed).validate(),
-        Err(SolverError::NonFiniteInput)
-    ));
+        Err(SolverError::NonFiniteInput(InputFault::new(
+            Input::Tolerance,
+            Fault::NotFinite
+        )))
+    );
 }
 
 #[test]

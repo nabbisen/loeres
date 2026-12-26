@@ -5,7 +5,10 @@ use std::path::{Path, PathBuf};
 
 use difficulty::{DifficultySummary, PathDifficulty};
 use loeres::validation::{SymmetryCoverage, TrustToken, TrustedByCaller, ValidationScope};
-use loeres::{ContiguousVectorAccess, SolveStatus, SolverError, TerminationReason};
+use loeres::{
+    ContiguousVectorAccess, Fault, Input, InputFault, SolveStatus, SolverError, TerminationReason,
+    error_code_to_str,
+};
 use loeres_backend_static::array::FixedVector;
 use loeres_backend_std::DenseVector;
 use loeres_cluster::{
@@ -1761,10 +1764,12 @@ impl ProjectedFirstOrderProblem<f64, 2> for DeviceDiagonalProblem {
     fn validate_boundary(&self) -> Result<(), SolverError> {
         for (&lo, &hi) in self.lower.as_slice().iter().zip(self.upper.as_slice()) {
             if !lo.is_finite() || !hi.is_finite() {
-                return Err(SolverError::NonFiniteInput);
+                let fault = InputFault::new(Input::LowerBound, Fault::NotFinite);
+                return Err(SolverError::NonFiniteInput(fault));
             }
             if lo > hi {
-                return Err(SolverError::InvalidInput);
+                let fault = InputFault::new(Input::LowerBound, Fault::LowerAboveUpper);
+                return Err(SolverError::InvalidInput(fault));
             }
         }
         Ok(())
@@ -1940,14 +1945,14 @@ fn compare_failure(fixture: &Fixture, outcomes: &[(&str, &RunOutcome)]) -> Categ
         return CategoryResult::NotApplicable;
     }
     let expected = match fixture.expected.error.as_str() {
-        "invalid-input" => SolverError::InvalidInput,
-        "non-finite-input" => SolverError::NonFiniteInput,
-        "numerical-domain" => SolverError::NumericalDomain,
+        "invalid-input" => "invalid_input",
+        "non-finite-input" => "non_finite_input",
+        "numerical-domain" => "numerical_domain",
         other => return CategoryResult::Fail(format!("unknown expected error `{other}`")),
     };
     for (name, outcome) in outcomes {
         match outcome.error {
-            Some(error) if error == expected => {}
+            Some(error) if error_code_to_str(error) == expected => {}
             Some(error) => {
                 return CategoryResult::Fail(format!(
                     "{name} error={error:?}, expected={expected:?}"

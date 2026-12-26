@@ -10,12 +10,14 @@
 
 use loeres::validation::ValidationScope;
 use loeres::{
-    AccumulateScalar, ContiguousVectorAccess, ContiguousVectorAccessMut, FiniteScalar,
-    MetricScalar, Narrowed, SolveReport, SolverError, VectorAccess,
+    AccumulateScalar, ContiguousVectorAccess, ContiguousVectorAccessMut, Extent, Fault,
+    FiniteScalar, Input, InputFault, MetricScalar, Narrowed, SolveReport, SolverError,
+    VectorAccess,
 };
 use loeres_backend_std::DenseVector;
 
 use crate::batch::{BatchItemOutcome, ClusterSolution};
+use crate::fault::{bad_size, invalid, named, non_finite, require_size};
 use crate::model::{
     ClusterProjectedFirstOrderProblem, ClusterProjectedFirstOrderWorkspace,
     ProjectedFirstOrderConfig, ProjectedFirstOrderFiniteEvidence, ProjectedFirstOrderSolveRecord,
@@ -26,12 +28,6 @@ use crate::validation_cache::{
     CacheableProjectedFirstOrderProblem, ProvidedValidationEvidence, ValidationEvidenceCache,
     ValidationEvidenceLookup,
 };
-
-/// Checked `usize -> u32` for `DimensionMismatch` payloads (I7); overflow folds
-/// to [`SolverError::InvalidDimension`].
-fn dim_u32(n: usize) -> Result<u32, SolverError> {
-    u32::try_from(n).map_err(|_| SolverError::InvalidDimension)
-}
 
 /// One coordinate of the step: `clamp(xi − α·gi, loi, hii)`. A non-finite
 /// gradient, bound or result is [`SolverError::NumericalDomain`] (F4/C3) —
@@ -124,7 +120,7 @@ fn model_finite_cache_from_options(
 ) -> Result<ModelFiniteCache, SolverError> {
     if let Some(provided) = options.provided_evidence {
         if provided.key != lookup.key {
-            return Err(SolverError::InvalidInput);
+            return Err(invalid(Input::ValidationEvidence, Fault::EvidenceMismatch));
         }
         provided.evidence.validate_cacheable(&provided.key)?;
         return Ok(ModelFiniteCache {
@@ -164,25 +160,26 @@ where
     // (a) Structural checks — always run, never skippable (F3/F6).
     let n = problem.dimension();
     if n == 0 {
-        return Err(SolverError::InvalidDimension);
+        return Err(bad_size(Input::Variables, Fault::NotPositive));
     }
     {
         let (lo, hi) = problem.bounds();
-        for len in [x.len(), workspace.dimension(), lo.len(), hi.len()] {
-            if len != n {
-                return Err(SolverError::DimensionMismatch {
-                    lhs: dim_u32(n)?,
-                    rhs: dim_u32(len)?,
-                });
-            }
-        }
+        require_size(Input::Start, Extent::Length, n, x.len())?;
+        require_size(
+            Input::Workspace,
+            Extent::Variables,
+            n,
+            workspace.dimension(),
+        )?;
+        require_size(Input::LowerBound, Extent::Length, n, lo.len())?;
+        require_size(Input::UpperBound, Extent::Length, n, hi.len())?;
     }
     let alpha = problem.step_scale();
     if !alpha.is_finite() {
-        return Err(SolverError::NonFiniteInput);
+        return Err(SolverError::NonFiniteInput(non_finite(Input::Step)));
     }
     if alpha <= S::zero() {
-        return Err(SolverError::InvalidInput);
+        return Err(invalid(Input::Step, Fault::NotPositive));
     }
 
     // (b) Finite-value scans — policy-governed (C2: step_scale is structural above).
@@ -207,10 +204,12 @@ where
         let (lo, hi) = problem.bounds();
         if !finite_trusted {
             if finite_evidence != ProjectedFirstOrderFiniteEvidence::Cached {
-                lo.validate_finite()?;
-                hi.validate_finite()?;
+                lo.validate_finite()
+                    .map_err(|e| named(e, Input::LowerBound))?;
+                hi.validate_finite()
+                    .map_err(|e| named(e, Input::UpperBound))?;
             }
-            x.validate_finite()?;
+            x.validate_finite().map_err(|e| named(e, Input::Start))?;
         }
         // Structural ordering: classify only finite lo > hi as InvalidInput (C3).
         // Non-finite bounds were caught above under scanning policies; under
@@ -219,7 +218,9 @@ where
             let l = lo.get(i)?;
             let h = hi.get(i)?;
             if l.is_finite() && h.is_finite() && l > h {
-                return Err(SolverError::InvalidInput);
+                let fault =
+                    InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(i);
+                return Err(SolverError::InvalidInput(fault));
             }
         }
     }
@@ -330,7 +331,7 @@ where
     let model_cache = if problem.is_cacheable() {
         model_finite_cache_from_options(problem.projected_first_order_lookup(), options)?
     } else if options.provided_evidence.is_some() {
-        return Err(SolverError::InvalidInput);
+        return Err(invalid(Input::ValidationEvidence, Fault::EvidenceMismatch));
     } else {
         ModelFiniteCache::default()
     };

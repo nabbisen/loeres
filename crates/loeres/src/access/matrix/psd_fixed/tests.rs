@@ -1,6 +1,6 @@
 use super::require_positive_semidefinite_fixed;
 use crate::access::MatrixView;
-use crate::error::SolverError;
+use crate::error::{Fault, Input, InputFault, SolverError};
 use crate::scalar::Q32;
 
 fn verdict<const F: u32>(values: &[f64], n: usize) -> Result<(), SolverError> {
@@ -48,7 +48,10 @@ fn shape_and_workspace_are_checked() {
     let oblong = MatrixView::from_row_major(&data, 2, 3).unwrap();
     assert_eq!(
         require_positive_semidefinite_fixed(&oblong, &mut [0.0; 9]),
-        Err(SolverError::InvalidDimension)
+        Err(SolverError::InvalidDimension(InputFault::new(
+            Input::Matrix,
+            Fault::NotSquare
+        )))
     );
     let square = MatrixView::from_row_major(&data[..4], 2, 2).unwrap();
     assert_eq!(

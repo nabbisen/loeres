@@ -1,10 +1,32 @@
 use super::*;
-use loeres::SolverError;
+use loeres::{Extent, Fault, Input, InputFault, SolverError};
+
+/// The mismatch an operation is expected to report.
+fn reported(input: Input, extent: Extent, expected: u32, actual: u32) -> SolverError {
+    SolverError::DimensionMismatch {
+        input,
+        extent,
+        expected,
+        actual,
+    }
+}
 
 #[test]
-fn dim_u32_converts_small_values() {
-    assert_eq!(dim_u32(0).unwrap(), 0);
-    assert_eq!(dim_u32(7).unwrap(), 7);
+fn a_mismatch_carries_both_sizes_or_is_too_large() {
+    assert_eq!(
+        mismatch(Input::Vector, Extent::Length, 7, 0),
+        SolverError::DimensionMismatch {
+            input: Input::Vector,
+            extent: Extent::Length,
+            expected: 7,
+            actual: 0,
+        }
+    );
+    #[cfg(target_pointer_width = "64")]
+    assert_eq!(
+        mismatch(Input::Vector, Extent::Length, u32::MAX as usize + 1, 0),
+        SolverError::InvalidDimension(InputFault::new(Input::Vector, Fault::TooLarge))
+    );
 }
 
 #[test]
@@ -28,10 +50,10 @@ fn vector_get_in_bounds() {
 #[test]
 fn vector_get_oob_maps_dimension_mismatch() {
     let data = [1.0_f64, 2.0, 3.0];
-    assert!(matches!(
+    assert_eq!(
         vector_get(&data, 3),
-        Err(SolverError::DimensionMismatch { lhs: 3, rhs: 3 })
-    ));
+        Err(reported(Input::Vector, Extent::Length, 3, 3))
+    );
 }
 
 #[test]
@@ -39,10 +61,10 @@ fn vector_set_round_trip_and_oob() {
     let mut data = [1.0_f64, 2.0, 3.0];
     vector_set(&mut data, 0, 9.0).unwrap();
     assert_eq!(data[0], 9.0);
-    assert!(matches!(
+    assert_eq!(
         vector_set(&mut data, 5, 0.0),
-        Err(SolverError::DimensionMismatch { lhs: 5, rhs: 3 })
-    ));
+        Err(reported(Input::Vector, Extent::Length, 3, 5))
+    );
 }
 
 #[test]
@@ -55,14 +77,14 @@ fn checked_offset_row_major() {
 fn checked_offset_row_checked_before_col() {
     // RFC 002 B1: row axis is checked first; a bad row reports {row, rows}
     // even when the column is also out of range.
-    assert!(matches!(
+    assert_eq!(
         checked_offset(2, 9, 2, 3),
-        Err(SolverError::DimensionMismatch { lhs: 2, rhs: 2 })
-    ));
-    assert!(matches!(
+        Err(reported(Input::Matrix, Extent::Rows, 2, 2))
+    );
+    assert_eq!(
         checked_offset(0, 3, 2, 3),
-        Err(SolverError::DimensionMismatch { lhs: 3, rhs: 3 })
-    ));
+        Err(reported(Input::Matrix, Extent::Columns, 3, 3))
+    );
 }
 
 #[test]

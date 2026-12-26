@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use loeres::{RefusalClass, SolverError, refusal_class};
+use loeres::{Extent, Fault, Input, InputFault, RefusalClass, SolverError, refusal_class};
 use loeres_cli::contract::{
     ALL_ZERO_OBJECTIVE_DETAIL, ASYMMETRIC_QUADRATIC_DETAIL, CROSSED_BOUNDS_DETAIL,
     DEFAULT_MAX_ITERATIONS, DEFAULT_PROJECTION_MAX_SWEEPS, DEFAULT_PROJECTION_TOLERANCE,
@@ -2036,11 +2036,18 @@ const DEVELOPMENT_PATH: &str = "docs/src/development.md";
 /// `all_errors()` rather than imported: that function is test-only and
 /// private to `loeres`, and this file already keeps its own literal problem
 /// corpora elsewhere (RFC 058's precedent for a bounded, hand-verified list).
+const UNNAMED: InputFault = InputFault::new(Input::Unspecified, Fault::Rejected);
+
 const ALL_SOLVER_ERRORS: [SolverError; 13] = [
-    SolverError::DimensionMismatch { lhs: 0, rhs: 0 },
-    SolverError::InvalidDimension,
-    SolverError::InvalidInput,
-    SolverError::NonFiniteInput,
+    SolverError::DimensionMismatch {
+        input: Input::Unspecified,
+        extent: Extent::Length,
+        expected: 0,
+        actual: 0,
+    },
+    SolverError::InvalidDimension(UNNAMED),
+    SolverError::InvalidInput(UNNAMED),
+    SolverError::NonFiniteInput(UNNAMED),
     SolverError::UnsupportedProblemStructure,
     SolverError::SingularMatrix,
     SolverError::IllConditioned,

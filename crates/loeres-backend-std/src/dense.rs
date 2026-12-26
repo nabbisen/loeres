@@ -6,10 +6,11 @@
 
 use loeres::{
     ContiguousMatrixAccess, ContiguousVectorAccess, ContiguousVectorAccessMut, Dim2, DimensionKind,
-    FiniteScalar, MatrixAccess, MatrixAccessMut, SolverError, VectorAccess, VectorAccessMut,
+    Extent, Fault, FiniteScalar, Input, InputFault, MatrixAccess, MatrixAccessMut, SolverError,
+    VectorAccess, VectorAccessMut,
 };
 
-use crate::internal::dimension_mismatch;
+use crate::internal::{empty, mismatch, over_limit, too_large};
 
 /// A limit on the elements a dense adapter accepts (RFC 007 §3.5).
 ///
@@ -38,18 +39,19 @@ impl<S: loeres::BaseScalar> DenseVector<S> {
     }
 
     /// Build from an owned `Vec<S>`, rejecting payloads over `max_elements`
-    /// with `SolverError::InvalidInput`. An empty vector is rejected with
-    /// `SolverError::InvalidDimension` (zero length), checked before the limit.
+    /// with `SolverError::InvalidInput` (over the element limit). An empty
+    /// vector is rejected with `SolverError::InvalidDimension` (zero length),
+    /// checked before the limit.
     pub fn from_vec_with_options(
         data: Vec<S>,
         options: DenseIngestOptions,
     ) -> Result<Self, SolverError> {
         if data.is_empty() {
-            return Err(SolverError::InvalidDimension);
+            return Err(empty(Input::Vector));
         }
         if let Some(max) = options.max_elements {
             if data.len() > max {
-                return Err(SolverError::InvalidInput);
+                return Err(over_limit(Input::Vector));
             }
         }
         Ok(Self { data })
@@ -70,9 +72,10 @@ impl<S: FiniteScalar> DenseVector<S> {
     /// Scan for non-finite elements, returning `NonFiniteInput` on the first
     /// one. Validation *state* is RFC 012-owned; this is a plain check helper.
     pub fn validate_finite(&self) -> Result<(), SolverError> {
-        for value in &self.data {
+        for (index, value) in self.data.iter().enumerate() {
             if !value.is_finite() {
-                return Err(SolverError::NonFiniteInput);
+                let fault = InputFault::new(Input::Vector, Fault::NotFinite).at_element(index);
+                return Err(SolverError::NonFiniteInput(fault));
             }
         }
         Ok(())
@@ -93,7 +96,12 @@ impl<S: loeres::BaseScalar> VectorAccess for DenseVector<S> {
     fn get(&self, index: usize) -> Result<S, SolverError> {
         match self.data.get(index) {
             Some(&value) => Ok(value),
-            None => Err(dimension_mismatch(index, self.data.len())),
+            None => Err(mismatch(
+                Input::Vector,
+                Extent::Length,
+                self.data.len(),
+                index,
+            )),
         }
     }
 }
@@ -106,7 +114,7 @@ impl<S: loeres::BaseScalar> VectorAccessMut for DenseVector<S> {
                 *slot = value;
                 Ok(())
             }
-            None => Err(dimension_mismatch(index, len)),
+            None => Err(mismatch(Input::Vector, Extent::Length, len, index)),
         }
     }
 }
@@ -146,18 +154,21 @@ impl<S: loeres::BaseScalar> DenseMatrix<S> {
         options: DenseIngestOptions,
     ) -> Result<Self, SolverError> {
         if rows == 0 || cols == 0 {
-            return Err(SolverError::InvalidDimension);
+            return Err(empty(Input::Matrix));
         }
-        let required = rows
-            .checked_mul(cols)
-            .ok_or(SolverError::InvalidDimension)?;
+        let required = rows.checked_mul(cols).ok_or(too_large(Input::Matrix))?;
         if let Some(max) = options.max_elements {
             if required > max {
-                return Err(SolverError::InvalidInput);
+                return Err(over_limit(Input::Matrix));
             }
         }
         if data.len() != required {
-            return Err(dimension_mismatch(data.len(), required));
+            return Err(mismatch(
+                Input::Matrix,
+                Extent::Length,
+                required,
+                data.len(),
+            ));
         }
         Ok(Self { rows, cols, data })
     }
@@ -171,9 +182,12 @@ impl<S: loeres::BaseScalar> DenseMatrix<S> {
 impl<S: FiniteScalar> DenseMatrix<S> {
     /// Scan for non-finite elements, returning `NonFiniteInput` on the first.
     pub fn validate_finite(&self) -> Result<(), SolverError> {
-        for value in &self.data {
+        for (index, value) in self.data.iter().enumerate() {
             if !value.is_finite() {
-                return Err(SolverError::NonFiniteInput);
+                // `cols` is not zero: the constructor refuses it.
+                let fault = InputFault::new(Input::Matrix, Fault::NotFinite)
+                    .at_entry(index / self.cols, index % self.cols);
+                return Err(SolverError::NonFiniteInput(fault));
             }
         }
         Ok(())
@@ -193,10 +207,10 @@ impl<S: loeres::BaseScalar> MatrixAccess for DenseMatrix<S> {
 
     fn get(&self, row: usize, col: usize) -> Result<S, SolverError> {
         if row >= self.rows {
-            return Err(dimension_mismatch(row, self.rows));
+            return Err(mismatch(Input::Matrix, Extent::Rows, self.rows, row));
         }
         if col >= self.cols {
-            return Err(dimension_mismatch(col, self.cols));
+            return Err(mismatch(Input::Matrix, Extent::Columns, self.cols, col));
         }
         // row < rows and col < cols, so row * cols + col is in bounds.
         let offset = row * self.cols + col;
@@ -210,10 +224,10 @@ impl<S: loeres::BaseScalar> MatrixAccess for DenseMatrix<S> {
 impl<S: loeres::BaseScalar> MatrixAccessMut for DenseMatrix<S> {
     fn set(&mut self, row: usize, col: usize, value: S) -> Result<(), SolverError> {
         if row >= self.rows {
-            return Err(dimension_mismatch(row, self.rows));
+            return Err(mismatch(Input::Matrix, Extent::Rows, self.rows, row));
         }
         if col >= self.cols {
-            return Err(dimension_mismatch(col, self.cols));
+            return Err(mismatch(Input::Matrix, Extent::Columns, self.cols, col));
         }
         let offset = row * self.cols + col;
         match self.data.get_mut(offset) {

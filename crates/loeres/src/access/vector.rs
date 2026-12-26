@@ -5,9 +5,9 @@
 //! [`ContiguousVectorAccessMut`]), and slice-backed reference views
 //! ([`VectorView`] / [`VectorViewMut`]). RFC 002 §3.3, §3.5, §3.8.
 
-use super::dim_u32;
+use super::mismatch;
 use crate::dimension::DimensionKind;
-use crate::error::SolverError;
+use crate::error::{Extent, Input, SolverError};
 use crate::scalar::BaseScalar;
 
 /// Read access to a one-dimensional sequence of scalars, independent of storage.
@@ -95,10 +95,12 @@ impl<S: BaseScalar> VectorAccess for VectorView<'_, S> {
     fn get(&self, index: usize) -> Result<S, SolverError> {
         match self.data.get(index) {
             Some(&value) => Ok(value),
-            None => Err(SolverError::DimensionMismatch {
-                lhs: dim_u32(index)?,
-                rhs: dim_u32(self.data.len())?,
-            }),
+            None => Err(mismatch(
+                Input::Vector,
+                Extent::Length,
+                self.data.len(),
+                index,
+            )),
         }
     }
 }
@@ -145,10 +147,12 @@ impl<S: BaseScalar> VectorAccess for VectorViewMut<'_, S> {
     fn get(&self, index: usize) -> Result<S, SolverError> {
         match self.data.get(index) {
             Some(&value) => Ok(value),
-            None => Err(SolverError::DimensionMismatch {
-                lhs: dim_u32(index)?,
-                rhs: dim_u32(self.data.len())?,
-            }),
+            None => Err(mismatch(
+                Input::Vector,
+                Extent::Length,
+                self.data.len(),
+                index,
+            )),
         }
     }
 }
@@ -162,10 +166,7 @@ impl<S: BaseScalar> VectorAccessMut for VectorViewMut<'_, S> {
                 *slot = value;
                 Ok(())
             }
-            None => Err(SolverError::DimensionMismatch {
-                lhs: dim_u32(index)?,
-                rhs: dim_u32(len)?,
-            }),
+            None => Err(mismatch(Input::Vector, Extent::Length, len, index)),
         }
     }
 }

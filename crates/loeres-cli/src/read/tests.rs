@@ -1,4 +1,4 @@
-use loeres::SolverError;
+use loeres::{Extent, Fault, Input, InputFault, SolverError};
 
 use super::*;
 
@@ -52,7 +52,10 @@ fn constraint_matrix_without_constraint_rhs_is_refused() {
     "#;
     let error = read(source).expect_err("one of the pair without the other must be refused");
     assert!(matches!(error, ReadError::ConstraintKeysPartial));
-    assert_eq!(error.as_solver_error(), SolverError::InvalidInput);
+    assert_eq!(
+        error.as_solver_error(),
+        SolverError::InvalidInput(InputFault::new(Input::Unspecified, Fault::Rejected))
+    );
 }
 
 #[test]
@@ -172,7 +175,10 @@ fn an_unknown_problem_key_is_refused_naming_it() {
     let error = read(source).expect_err("an unknown key must be refused");
     assert!(matches!(error, ReadError::UnknownProblemKey(ref key) if key == "typo_key"));
     assert!(error.detail().contains("typo_key"));
-    assert_eq!(error.as_solver_error(), SolverError::InvalidInput);
+    assert_eq!(
+        error.as_solver_error(),
+        SolverError::InvalidInput(InputFault::new(Input::Unspecified, Fault::Rejected))
+    );
 }
 
 #[test]
@@ -232,7 +238,12 @@ fn mismatched_lower_and_upper_lengths_carry_both_numbers() {
     assert_eq!((actual, needs), (1, Needs::PerVariable { n: 2 }));
     assert_eq!(
         error.as_solver_error(),
-        SolverError::DimensionMismatch { lhs: 1, rhs: 2 }
+        SolverError::DimensionMismatch {
+            input: Input::UpperBound,
+            extent: Extent::Length,
+            expected: 2,
+            actual: 1,
+        }
     );
 }
 
@@ -304,7 +315,10 @@ fn an_unknown_config_key_is_refused_naming_it() {
 fn malformed_toml_is_refused_not_panicked() {
     let error = read("this is not [ valid toml").expect_err("malformed syntax must be refused");
     assert!(matches!(error, ReadError::Toml(_)));
-    assert_eq!(error.as_solver_error(), SolverError::InvalidInput);
+    assert_eq!(
+        error.as_solver_error(),
+        SolverError::InvalidInput(InputFault::new(Input::Unspecified, Fault::Rejected))
+    );
 }
 
 #[test]
@@ -375,4 +389,35 @@ fn a_long_literal_is_cut() {
         shown.contains(&format!("`0.{}…`", "0".repeat(62))),
         "{shown:?}"
     );
+}
+
+#[test]
+fn a_wrong_length_names_the_part_of_the_problem_its_key_describes() {
+    for (key, input) in [
+        ("lower", Input::LowerBound),
+        ("upper", Input::UpperBound),
+        ("quadratic", Input::Hessian),
+        ("quadratic_diag", Input::Hessian),
+        ("linear", Input::LinearTerm),
+        ("center", Input::LinearTerm),
+        ("constraint_matrix", Input::ConstraintMatrix),
+        ("constraint_rhs", Input::ConstraintRhs),
+        ("initial", Input::Start),
+    ] {
+        let error = ReadError::Dimension {
+            key,
+            actual: 3,
+            needs: Needs::PerVariable { n: 2 },
+        };
+        assert_eq!(
+            error.as_solver_error(),
+            SolverError::DimensionMismatch {
+                input,
+                extent: Extent::Length,
+                expected: 2,
+                actual: 3,
+            },
+            "{key}"
+        );
+    }
 }

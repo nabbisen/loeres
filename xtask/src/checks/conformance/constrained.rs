@@ -19,7 +19,7 @@
 use loeres::validation::{TrustToken, TrustedByCaller, ValidationScope};
 use loeres::{
     BoxBounds, LinearInequalities, MatrixView, QuadraticObjective, SolveReport, SolveStatus,
-    SolverError, TerminationReason, VectorAccess, VectorAccessMut, VectorView,
+    SolverError, TerminationReason, VectorAccess, VectorAccessMut, VectorView, error_code_to_str,
 };
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 use loeres_backend_std::{DenseMatrix, DenseVector};
@@ -983,15 +983,15 @@ fn compare_solution(f: &ConstrainedFixture, paths: &[(&'static str, PathRun)]) -
 
 fn compare_failure(f: &ConstrainedFixture, paths: &[(&'static str, PathRun)]) -> CategoryResult {
     let expected = match f.expected.error.as_str() {
-        "invalid-input" => SolverError::InvalidInput,
-        "non-finite-input" => SolverError::NonFiniteInput,
-        "numerical-domain" => SolverError::NumericalDomain,
-        "overflow" => SolverError::Overflow,
+        "invalid-input" => "invalid_input",
+        "non-finite-input" => "non_finite_input",
+        "numerical-domain" => "numerical_domain",
+        "overflow" => "overflow",
         other => return CategoryResult::Fail(format!("unknown expected error `{other}`")),
     };
     for (name, run) in paths {
         match &run.result {
-            Err(e) if *e == expected => {}
+            Err(e) if error_code_to_str(*e) == expected => {}
             Err(e) => {
                 return CategoryResult::Fail(format!("{name} error={e:?}, expected={expected:?}"));
             }

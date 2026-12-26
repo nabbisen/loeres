@@ -36,16 +36,25 @@ pub use vector::{
     VectorViewMut,
 };
 
-use crate::error::SolverError;
+use crate::error::{Extent, Fault, Input, InputFault, SolverError};
 
-/// Convert a `usize` extent or index into the `u32` payload that RFC 003 error
-/// variants carry, **without silent truncation** (RFC 002 §5.1, patch B4).
-///
-/// A value that does not fit in `u32` maps to [`SolverError::InvalidDimension`]
-/// rather than wrapping to a misleading payload. This path is reachable only
-/// from caller-supplied indices or dimensions; library-internal overflow uses
-/// [`SolverError::InternalInvariantViolation`] at its own call site.
+/// Two sizes that disagree, **without silent truncation** (RFC 002 §5.1, patch
+/// B4): [`SolverError::DimensionMismatch`], or, where either number does not fit
+/// the payload's `u32`, [`SolverError::InvalidDimension`] as too large.
 #[inline]
-pub(crate) fn dim_u32(value: usize) -> Result<u32, SolverError> {
-    u32::try_from(value).map_err(|_| SolverError::InvalidDimension)
+pub(crate) fn mismatch(
+    input: Input,
+    extent: Extent,
+    expected: usize,
+    actual: usize,
+) -> SolverError {
+    match (u32::try_from(expected), u32::try_from(actual)) {
+        (Ok(expected), Ok(actual)) => SolverError::DimensionMismatch {
+            input,
+            extent,
+            expected,
+            actual,
+        },
+        _ => SolverError::InvalidDimension(InputFault::new(input, Fault::TooLarge)),
+    }
 }

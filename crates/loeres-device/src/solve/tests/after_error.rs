@@ -8,7 +8,9 @@ use super::super::solve_projected_first_order;
 use super::fixtures::{config, workspace};
 use crate::config::TimingMode;
 use crate::problem::ProjectedFirstOrderProblem;
-use loeres::{ContiguousVectorAccess, DimensionKind, SolverError, VectorAccess};
+use loeres::{
+    ContiguousVectorAccess, DimensionKind, Fault, Input, InputFault, SolverError, VectorAccess,
+};
 use loeres_backend_static::array::FixedVector;
 
 /// Bounds that are, or are not, offered as a slice: the step has a path for
@@ -100,7 +102,13 @@ fn a_step_that_fails_writes_no_coordinate() {
             let result = solve_projected_first_order(&problem, &mut x, &mut workspace::<2>(), &cfg);
             assert_eq!(
                 (result.map(|_| ()), x.as_slice()),
-                (Err(SolverError::NonFiniteInput), &completed[..]),
+                (
+                    Err(SolverError::NonFiniteInput(InputFault::new(
+                        Input::Gradient,
+                        Fault::NotFinite
+                    ))),
+                    &completed[..]
+                ),
                 "contiguous = {contiguous}, bad call = {bad}"
             );
         }

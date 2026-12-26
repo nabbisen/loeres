@@ -7,7 +7,7 @@ use crate::validation_cache::{
 };
 use crate::{ClusterCancellationToken, ClusterSolveConfig, solve_batch};
 use loeres::validation::{TrustToken, TrustedByCaller};
-use loeres::{VectorAccess, VectorAccessMut};
+use loeres::{Extent, Fault, Input, InputFault, VectorAccess, VectorAccessMut};
 
 /// Separable quadratic `f(x) = ½ Σ wᵢ (xᵢ − cᵢ)²`, gradient `wᵢ(xᵢ − cᵢ)`,
 /// unconstrained optimum `cᵢ`, box-constrained optimum `clamp(cᵢ, loᵢ, hiᵢ)`.
@@ -303,7 +303,12 @@ fn lo_greater_than_hi_is_invalid_input() {
         &ctx(ClusterValidationPolicy::ValidateAllInputs),
     )
     .unwrap_err();
-    assert!(matches!(err, SolverError::InvalidInput));
+    assert_eq!(
+        err,
+        SolverError::InvalidInput(
+            InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(0)
+        )
+    );
 }
 
 #[test]
@@ -325,7 +330,15 @@ fn dimension_mismatch_is_reported() {
         &ctx(ClusterValidationPolicy::ValidateAllInputs),
     )
     .unwrap_err();
-    assert!(matches!(err, SolverError::DimensionMismatch { .. }));
+    assert_eq!(
+        err,
+        SolverError::DimensionMismatch {
+            input: Input::Start,
+            extent: Extent::Length,
+            expected: 2,
+            actual: 1,
+        }
+    );
 }
 
 #[test]
@@ -398,7 +411,9 @@ fn trust_skips_the_scan_of_the_current_iterate() {
     };
     assert_eq!(
         solve(ClusterValidationPolicy::ValidateAllInputs),
-        Err(SolverError::NonFiniteInput)
+        Err(SolverError::NonFiniteInput(
+            InputFault::new(Input::Start, Fault::NotFinite).at_element(0)
+        ))
     );
     assert_eq!(
         solve(ClusterValidationPolicy::TrustedByCaller(trust)),
@@ -501,7 +516,12 @@ fn cache_miss_does_not_skip_non_finite_bounds_scan() {
         },
     )
     .unwrap_err();
-    assert!(matches!(err, SolverError::NonFiniteInput));
+    assert_eq!(
+        err,
+        SolverError::NonFiniteInput(
+            InputFault::new(Input::UpperBound, Fault::NotFinite).at_element(0)
+        )
+    );
 }
 
 #[test]
@@ -556,7 +576,12 @@ fn insufficient_scope_does_not_skip_non_finite_bounds_scan() {
         },
     )
     .unwrap_err();
-    assert!(matches!(err, SolverError::NonFiniteInput));
+    assert_eq!(
+        err,
+        SolverError::NonFiniteInput(
+            InputFault::new(Input::UpperBound, Fault::NotFinite).at_element(0)
+        )
+    );
 }
 
 #[test]
@@ -583,7 +608,13 @@ fn provided_wrong_identity_or_stale_epoch_is_invalid_input() {
         },
     )
     .unwrap_err();
-    assert!(matches!(err, SolverError::InvalidInput));
+    assert_eq!(
+        err,
+        SolverError::InvalidInput(InputFault::new(
+            Input::ValidationEvidence,
+            Fault::EvidenceMismatch
+        ))
+    );
 
     let mut p_stale = cacheable_quadratic();
     let old_key = p_stale.projected_first_order_key();
@@ -606,7 +637,13 @@ fn provided_wrong_identity_or_stale_epoch_is_invalid_input() {
         },
     )
     .unwrap_err();
-    assert!(matches!(err2, SolverError::InvalidInput));
+    assert_eq!(
+        err2,
+        SolverError::InvalidInput(InputFault::new(
+            Input::ValidationEvidence,
+            Fault::EvidenceMismatch
+        ))
+    );
 }
 
 #[test]
@@ -630,7 +667,10 @@ fn cached_evidence_does_not_skip_current_iterate_scan() {
         },
     )
     .unwrap_err();
-    assert!(matches!(err, SolverError::NonFiniteInput));
+    assert_eq!(
+        err,
+        SolverError::NonFiniteInput(InputFault::new(Input::Start, Fault::NotFinite).at_element(0))
+    );
 }
 
 #[test]
@@ -665,5 +705,6 @@ mod after_error;
 mod cached_policy;
 mod error_mapping;
 mod fixed_point;
+mod mismatch;
 mod orchestration;
 mod tolerance;

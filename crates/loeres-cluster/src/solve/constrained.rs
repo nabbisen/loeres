@@ -30,21 +30,18 @@
 
 use loeres::validation::ValidationScope;
 use loeres::{
-    AccumulateScalar, ContiguousVectorAccessMut, DivisibleScalar, FiniteScalar, MatrixAccess,
-    MetricScalar, Narrowed, QuadraticProgram, SolveReport, SolverError, VectorAccess,
-    VectorAccessMut,
+    AccumulateScalar, ContiguousVectorAccessMut, DivisibleScalar, Extent, Fault, FiniteScalar,
+    Input, InputFault, MatrixAccess, MetricScalar, Narrowed, QuadraticProgram, SolveReport,
+    SolverError, VectorAccess, VectorAccessMut,
 };
 use loeres_backend_std::DenseVector;
 
 use crate::batch::{BatchItemOutcome, ClusterSolution, ConstrainedBatchDetail};
+use crate::fault::{bad_size, invalid, non_finite, require_size};
 use crate::model::ProjectedFirstOrderFiniteEvidence;
 use crate::model::try_zeros;
 use crate::runtime::ClusterValidationPolicy;
 use crate::solve::{ClusterExecutionContext, ClusterJob};
-
-fn dim_u32(n: usize) -> Result<u32, SolverError> {
-    u32::try_from(n).map_err(|_| SolverError::InvalidDimension)
-}
 
 /// The value, or [`SolverError::Overflow`] if it is outside the scalar's range.
 #[inline]
@@ -52,17 +49,6 @@ fn within<S>(narrowed: Narrowed<S>) -> Result<S, SolverError> {
     match narrowed {
         Narrowed::Within(value) => Ok(value),
         Narrowed::Above | Narrowed::Below => Err(SolverError::Overflow),
-    }
-}
-
-fn require_len(actual: usize, expected: usize) -> Result<(), SolverError> {
-    if actual == expected {
-        Ok(())
-    } else {
-        Err(SolverError::DimensionMismatch {
-            lhs: dim_u32(actual)?,
-            rhs: dim_u32(expected)?,
-        })
     }
 }
 
@@ -124,15 +110,21 @@ impl<S: FiniteScalar + MetricScalar> ConstrainedProjectedConfig<S> {
     /// [`SolverError::InvalidInput`] for a zero cap or a non-positive tolerance;
     /// [`SolverError::NonFiniteInput`] for a non-finite tolerance.
     pub fn validate(&self) -> Result<(), SolverError> {
-        if self.max_iterations == 0 || self.projection_max_sweeps == 0 {
-            return Err(SolverError::InvalidInput);
+        if self.max_iterations == 0 {
+            return Err(invalid(Input::MaxIterations, Fault::NotPositive));
         }
-        for tolerance in [self.tolerance, self.projection_tolerance] {
+        if self.projection_max_sweeps == 0 {
+            return Err(invalid(Input::ProjectionMaxSweeps, Fault::NotPositive));
+        }
+        for (input, tolerance) in [
+            (Input::Tolerance, self.tolerance),
+            (Input::ProjectionTolerance, self.projection_tolerance),
+        ] {
             if !tolerance.is_finite() {
-                return Err(SolverError::NonFiniteInput);
+                return Err(SolverError::NonFiniteInput(non_finite(input)));
             }
             if tolerance <= S::zero() {
-                return Err(SolverError::InvalidInput);
+                return Err(invalid(input, Fault::NotPositive));
             }
         }
         Ok(())
@@ -167,7 +159,7 @@ impl<S: FiniteScalar + MetricScalar> ClusterConstrainedWorkspace<S> {
     /// size is too large to allocate. `constraints` may be zero.
     pub fn new(variables: usize, constraints: usize) -> Result<Self, SolverError> {
         if variables == 0 {
-            return Err(SolverError::InvalidDimension);
+            return Err(bad_size(Input::Variables, Fault::NotPositive));
         }
         let vector = || DenseVector::from_vec(try_zeros(variables)?);
         Ok(Self {
@@ -262,20 +254,21 @@ pub struct ConstrainedSolveRecord<S> {
     pub finite: ProjectedFirstOrderFiniteEvidence,
 }
 
-fn scan_vector<V>(vector: &V) -> Result<(), SolverError>
+fn scan_vector<V>(vector: &V, input: Input) -> Result<(), SolverError>
 where
     V: VectorAccess,
     V::Scalar: FiniteScalar,
 {
     for index in 0..vector.len() {
         if !vector.get(index)?.is_finite() {
-            return Err(SolverError::NonFiniteInput);
+            let fault = non_finite(input).at_element(index);
+            return Err(SolverError::NonFiniteInput(fault));
         }
     }
     Ok(())
 }
 
-fn scan_matrix<M>(matrix: &M) -> Result<(), SolverError>
+fn scan_matrix<M>(matrix: &M, input: Input) -> Result<(), SolverError>
 where
     M: MatrixAccess,
     M::Scalar: FiniteScalar,
@@ -284,7 +277,8 @@ where
     for row in 0..dims.rows {
         for col in 0..dims.cols {
             if !matrix.get(row, col)?.is_finite() {
-                return Err(SolverError::NonFiniteInput);
+                let fault = non_finite(input).at_entry(row, col);
+                return Err(SolverError::NonFiniteInput(fault));
             }
         }
     }
@@ -790,14 +784,24 @@ where
     // (a) Structural checks — always run, never skippable.
     let shape = problem.shape()?;
     let (n, m) = (shape.variables, shape.constraints);
-    require_len(x.len(), n)?;
-    require_len(workspace.variables(), n)?;
-    require_len(workspace.constraints(), m)?;
+    require_size(Input::Start, Extent::Length, n, x.len())?;
+    require_size(
+        Input::Workspace,
+        Extent::Variables,
+        n,
+        workspace.variables(),
+    )?;
+    require_size(
+        Input::Workspace,
+        Extent::Constraints,
+        m,
+        workspace.constraints(),
+    )?;
     if !step_scale.is_finite() {
-        return Err(SolverError::NonFiniteInput);
+        return Err(SolverError::NonFiniteInput(non_finite(Input::Step)));
     }
     if step_scale <= S::zero() {
-        return Err(SolverError::InvalidInput);
+        return Err(invalid(Input::Step, Fault::NotPositive));
     }
 
     // (b) Finite scans — policy-governed.
@@ -814,15 +818,15 @@ where
         ProjectedFirstOrderFiniteEvidence::Trusted(_)
     );
     if !finite_trusted {
-        scan_vector(problem.linear_term())?;
-        scan_matrix(problem.hessian())?;
-        scan_vector(problem.lower_bounds())?;
-        scan_vector(problem.upper_bounds())?;
+        scan_vector(problem.linear_term(), Input::LinearTerm)?;
+        scan_matrix(problem.hessian(), Input::Hessian)?;
+        scan_vector(problem.lower_bounds(), Input::LowerBound)?;
+        scan_vector(problem.upper_bounds(), Input::UpperBound)?;
         if m > 0 {
-            scan_matrix(problem.constraint_matrix())?;
-            scan_vector(problem.constraint_rhs())?;
+            scan_matrix(problem.constraint_matrix(), Input::ConstraintMatrix)?;
+            scan_vector(problem.constraint_rhs(), Input::ConstraintRhs)?;
         }
-        scan_vector(x)?;
+        scan_vector(x, Input::Start)?;
     }
 
     // RFC 032: a step at or above 2/L, with L = max diag(Q) <= lambda_max, is
@@ -845,7 +849,7 @@ where
             Narrowed::Above => false,
         };
         if divergent {
-            return Err(SolverError::InvalidInput);
+            return Err(invalid(Input::Step, Fault::StepTooLarge));
         }
     }
 
@@ -856,7 +860,9 @@ where
         for j in 0..n {
             let (l, h) = (lo.get(j)?, hi.get(j)?);
             if l.is_finite() && h.is_finite() && l > h {
-                return Err(SolverError::InvalidInput);
+                let fault =
+                    InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(j);
+                return Err(SolverError::InvalidInput(fault));
             }
         }
     }
@@ -881,7 +887,8 @@ where
                 return Err(SolverError::Overflow);
             }
             if all_zero {
-                return Err(SolverError::InvalidInput);
+                let fault = InputFault::new(Input::ConstraintMatrix, Fault::ZeroRow).at_row(i);
+                return Err(SolverError::InvalidInput(fault));
             }
             // A row that is not zero, whose norm rounds to zero, cannot be
             // projected onto (RFC 077 §4.2).
