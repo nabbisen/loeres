@@ -29,6 +29,10 @@ The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
   `IterationsBucket::OverThousand`, label `over_1000`. It never meant that the cap was reached.
 - A parallel batch no longer starts `max_parallelism` threads: at most one for each job, and at
   most what the machine offers. The setting is an upper limit; jobs must not wait on one another.
+- A panic in a `SolveObserver` no longer discards the finished batch report.
+- A cluster workspace too large to allocate is `InvalidDimension`, not a panic.
+- `solve_batch_async` polled outside a Tokio runtime returns `ClusterError::ExecutorInit` instead of
+  panicking.
 
 ## [0.33.0] — 2026-12-25 — Converged, checked and solved mean what they say
 

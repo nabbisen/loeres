@@ -5,6 +5,7 @@
 //! values, residuals, final solution values, paths, tenant identifiers, or
 //! validation trust labels.
 
+use std::panic::{self, AssertUnwindSafe};
 use std::time::Duration;
 
 use loeres::{SolveReport, SolverError};
@@ -294,6 +295,11 @@ impl SolveObservationContext {
 }
 
 /// Explicit redacted sink for per-item telemetry events.
+///
+/// A panic in [`observe`](Self::observe) is caught: the batch report is still
+/// returned and the remaining events are still delivered, to the same observer,
+/// which must cope with being called again. **This cannot hold under
+/// `panic = "abort"`**, where a panic ends the process.
 pub trait SolveObserver: Send + Sync {
     /// Observe one already-redacted metadata event.
     fn observe(&self, event: &SolveTelemetryEvent);
@@ -418,7 +424,9 @@ pub fn observe_batch_report_with_metadata<S>(
             .copied()
             .unwrap_or(DimensionBucket::Unknown);
         let event = telemetry_event_from_item(item, context, dimension_bucket, elapsed_bucket);
-        observer.observe(&event);
+        // The caller's code, run after the work is done: a panic there must
+        // not lose the report.
+        let _ = panic::catch_unwind(AssertUnwindSafe(|| observer.observe(&event)));
     }
 }
 

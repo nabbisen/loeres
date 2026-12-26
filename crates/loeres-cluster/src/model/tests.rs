@@ -216,3 +216,13 @@ mod quadratic_program_contract {
         Ok(())
     }
 }
+
+#[test]
+fn a_workspace_too_large_to_allocate_is_an_error_not_a_panic() {
+    for dimension in [usize::MAX / 2, usize::MAX] {
+        assert!(matches!(
+            ClusterProjectedFirstOrderWorkspace::<f64>::new(dimension),
+            Err(SolverError::InvalidDimension)
+        ));
+    }
+}

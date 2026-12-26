@@ -56,6 +56,20 @@ where
     }
 }
 
+/// `len` zeros, or [`SolverError::InvalidDimension`] where they cannot be
+/// allocated: `vec!` would panic or abort.
+pub(crate) fn try_zeros<S>(len: usize) -> Result<Vec<S>, SolverError>
+where
+    S: FiniteScalar + MetricScalar,
+{
+    let mut zeros = Vec::new();
+    zeros
+        .try_reserve_exact(len)
+        .map_err(|_| SolverError::InvalidDimension)?;
+    zeros.resize(len, S::zero());
+    Ok(zeros)
+}
+
 /// Reusable single-scratch workspace for the typed solve entrypoint.
 ///
 /// Holds one gradient-scratch vector sized to `dimension`, allocated at
@@ -71,12 +85,13 @@ impl<S: FiniteScalar + MetricScalar> ClusterProjectedFirstOrderWorkspace<S> {
     /// Allocate scratch sized to `dimension`.
     ///
     /// # Errors
-    /// [`SolverError::InvalidDimension`] when `dimension == 0`.
+    /// [`SolverError::InvalidDimension`] when `dimension == 0`, or when that
+    /// much cannot be allocated.
     pub fn new(dimension: usize) -> Result<Self, SolverError> {
         if dimension == 0 {
             return Err(SolverError::InvalidDimension);
         }
-        let gradient = DenseVector::from_vec(vec![S::zero(); dimension])?;
+        let gradient = DenseVector::from_vec(try_zeros(dimension)?)?;
         Ok(Self { gradient })
     }
 

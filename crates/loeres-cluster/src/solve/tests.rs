@@ -281,3 +281,21 @@ fn async_matches_sync() {
     ));
     assert_eq!(sync.summary, asynced.summary);
 }
+
+#[cfg(feature = "async-tokio")]
+#[test]
+fn solve_batch_async_outside_a_runtime_is_an_error_not_a_panic() {
+    use std::future::Future;
+    use std::task::{Context, Poll, Waker};
+
+    let batch = std::pin::pin!(solve_batch_async::<f64>(
+        Vec::new(),
+        ClusterSolveConfig::default(),
+        ClusterCancellationToken::new(),
+    ));
+    let polled = batch.poll(&mut Context::from_waker(Waker::noop()));
+    assert!(matches!(
+        polled,
+        Poll::Ready(Err(ClusterError::ExecutorInit))
+    ));
+}

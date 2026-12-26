@@ -130,9 +130,15 @@ where
 /// blocking pool. Runtime-agnostic in its public types — only the internals use
 /// Tokio.
 ///
+/// **Dropping the returned future does not stop the batch**: it runs on to its
+/// end on the blocking pool, and its report is discarded. To stop it, cancel
+/// `cancel`, which is observed before each item and, by the built-in jobs,
+/// during a solve.
+///
 /// # Errors
-/// As [`solve_batch`], plus [`ClusterError::Shutdown`] if the blocking task
-/// cannot complete (e.g. runtime shutdown).
+/// As [`solve_batch`], plus [`ClusterError::ExecutorInit`] when polled outside a
+/// Tokio runtime, and [`ClusterError::Shutdown`] if the blocking task cannot
+/// complete (e.g. runtime shutdown).
 #[cfg(feature = "async-tokio")]
 #[cfg_attr(docsrs, doc(cfg(feature = "async-tokio")))]
 pub async fn solve_batch_async<S>(
@@ -143,7 +149,9 @@ pub async fn solve_batch_async<S>(
 where
     S: Send + 'static,
 {
-    tokio::task::spawn_blocking(move || solve_batch(jobs, config, cancel))
+    let runtime = tokio::runtime::Handle::try_current().map_err(|_| ClusterError::ExecutorInit)?;
+    runtime
+        .spawn_blocking(move || solve_batch(jobs, config, cancel))
         .await
         .map_err(|_| ClusterError::Shutdown)?
 }

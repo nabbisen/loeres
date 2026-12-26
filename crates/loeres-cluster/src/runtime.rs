@@ -225,7 +225,8 @@ impl ClusterSolveConfig {
 pub enum ClusterError {
     /// Invalid global configuration (e.g. `max_parallelism == 0`).
     InvalidConfig,
-    /// The executor or worker pool failed to initialize.
+    /// The executor or worker pool failed to initialize, or there is no Tokio
+    /// runtime to run an async batch on.
     ExecutorInit,
     /// The runtime shut down before the batch completed.
     Shutdown,

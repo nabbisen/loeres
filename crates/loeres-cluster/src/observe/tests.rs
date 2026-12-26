@@ -229,3 +229,35 @@ fn solve_batch_observed_does_not_emit_per_item_event_on_cluster_error() {
     assert_eq!(err, ClusterError::InvalidConfig);
     assert!(observer.events().is_empty());
 }
+
+/// Panics on the first event it is given, and counts every one.
+struct PanicsFirst(std::sync::atomic::AtomicUsize);
+
+impl SolveObserver for PanicsFirst {
+    fn observe(&self, _event: &SolveTelemetryEvent) {
+        if self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            panic!("observer boom");
+        }
+    }
+}
+
+#[test]
+fn a_panicking_observer_loses_neither_the_report_nor_the_other_events() {
+    let jobs: Vec<Box<dyn ClusterJob<f64>>> = vec![
+        Box::new(FixedJob(|| solved(1, true))),
+        Box::new(FixedJob(|| solved(2, true))),
+        Box::new(FixedJob(|| solved(3, false))),
+    ];
+    let observer = PanicsFirst(std::sync::atomic::AtomicUsize::new(0));
+    let report = solve_batch_observed(
+        jobs,
+        ClusterSolveConfig::default(),
+        ClusterCancellationToken::new(),
+        SolveObservationContext::unknown(),
+        &observer,
+    )
+    .unwrap();
+    assert_eq!(report.outcomes.len(), 3);
+    assert_eq!(report.summary.solved_converged, 2);
+    assert_eq!(observer.0.load(std::sync::atomic::Ordering::SeqCst), 3);
+}

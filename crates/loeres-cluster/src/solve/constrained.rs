@@ -38,6 +38,7 @@ use loeres_backend_std::DenseVector;
 
 use crate::batch::{BatchItemOutcome, ClusterSolution, ConstrainedBatchDetail};
 use crate::model::ProjectedFirstOrderFiniteEvidence;
+use crate::model::try_zeros;
 use crate::runtime::ClusterValidationPolicy;
 use crate::solve::{ClusterExecutionContext, ClusterJob};
 
@@ -162,19 +163,19 @@ impl<S: FiniteScalar + MetricScalar> ClusterConstrainedWorkspace<S> {
     /// Allocate scratch for `variables = n` and `constraints = m`.
     ///
     /// # Errors
-    /// [`SolverError::InvalidDimension`] when `variables == 0`. `constraints`
-    /// may be zero.
+    /// [`SolverError::InvalidDimension`] when `variables == 0`, or when either
+    /// size is too large to allocate. `constraints` may be zero.
     pub fn new(variables: usize, constraints: usize) -> Result<Self, SolverError> {
         if variables == 0 {
             return Err(SolverError::InvalidDimension);
         }
-        let vector = || DenseVector::from_vec(vec![S::zero(); variables]);
+        let vector = || DenseVector::from_vec(try_zeros(variables)?);
         Ok(Self {
             gradient: vector()?,
             outer_previous: vector()?,
             box_increment: vector()?,
-            multipliers: vec![S::zero(); constraints],
-            row_norms_sq: vec![S::zero(); constraints],
+            multipliers: try_zeros(constraints)?,
+            row_norms_sq: try_zeros(constraints)?,
         })
     }
 

@@ -1724,3 +1724,18 @@ fn a_job_with_an_invalid_problem_fails_per_item() {
     .unwrap();
     assert_eq!(report.summary.failed, 1);
 }
+
+#[test]
+fn a_constrained_workspace_too_large_to_allocate_is_an_error_not_a_panic() {
+    for (variables, constraints) in [
+        (usize::MAX / 2, 0),
+        (usize::MAX, 0),
+        (1, usize::MAX / 2),
+        (1, usize::MAX),
+    ] {
+        assert!(matches!(
+            ClusterConstrainedWorkspace::<f64>::new(variables, constraints),
+            Err(SolverError::InvalidDimension)
+        ));
+    }
+}
