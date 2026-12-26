@@ -19,7 +19,11 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-None currently.
+Open for review. Implementation is not authorized.
+
+| RFC | Title | Status | Notes |
+|---:|---|---|---|
+| [081](proposed/081-a-result-you-can-check.md) | A Result You Can Check | Proposed | `0.34.0` slices S4, S5, S6 and S8: `converged` tests the returned point, every solve reports a bound on the objective, `infeasible` comes only with a proof, and a step per variable. |
 
 ## Accepted RFCs
 

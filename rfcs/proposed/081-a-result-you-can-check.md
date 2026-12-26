@@ -1,0 +1,251 @@
+# RFC 081: A Result You Can Check
+
+**Status.** Proposed
+
+**Design approval.** Pending: the project owner.
+
+**Author.** Architect, 2026-12-26.
+**Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slices S4, S5, S6 and
+S8, with the test for `converged` the owner approved in its §8.1.
+**Depends on.** RFC 082, whose traits, configs, reports and workspaces this adds to.
+**Supersedes, on acceptance.** The named parts only. The iterate-change criterion of RFC 006, RFC
+016 and RFC 027, as what `converged` means. RFC 033: a capped projection no longer decides the
+status. RFC 034: its heuristic field is removed. RFC 027 §11.5 where it says the kernels judge
+nothing about `Q`.
+**Measured in.** `rfcs/handoffs/0.34.0-scope/rfc081-verification.md`.
+
+## 1. Summary
+
+Today `converged` means the last step was small. A small step is not a right answer: with
+`quadratic_diag = [1e6, 1e-6]` and `center = [0.5, 50]` the tool prints `converged` at
+`[0.5, 1e-10]`.
+
+After this RFC:
+
+- **`converged`** is a test of the returned point, not of the iteration (§3);
+- every solve reports **how far above the minimum** the objective can be, at most (§4);
+- **`infeasible`** is a new status, given only with a proof (§5);
+- **a step per variable** solves the problem above, in one iteration (§6).
+
+## 2. Terms
+
+`f` is the objective and `∇f` its gradient. A **price** `λᵢ ≥ 0` belongs to constraint row `aᵢ`.
+The **slope** of variable `j` is `rⱼ = ∂f/∂xⱼ + Σᵢ aᵢⱼ λᵢ`: how the objective changes as `xⱼ`
+alone moves, with the constraints' prices counted.
+
+## 3. What `converged` means
+
+A solve reports `converged` when the point it returns passes all three:
+
+1. It is inside its bounds, and no constraint is broken by more than `projection_tolerance`.
+2. A price is non-zero only for a constraint **at its limit**: its slack is at most
+   `projection_tolerance + tolerance · Σⱼ |aᵢⱼ|`, which is what moving the variables by
+   `tolerance` could close.
+3. **No variable could be moved by itself to a better value by more than `tolerance`.** For each
+   `j` with room to move more than `tolerance` against its slope, the slope after such a move no
+   longer points the same way. For a quadratic this is `|rⱼ| ≤ Qⱼⱼ · tolerance`, with no division.
+
+**Rounding.** A slope that rounding can explain counts as zero. The allowance is `n + m + 4` units
+of the magnitude of the terms in `∂f/∂xⱼ`, plus 64 units of `Σᵢ |aᵢⱼ| λᵢ`, because a price carries
+the projection's error too. A unit is `epsilon` relative to the magnitude for `f32` and `f64`, and
+one step for fixed point.
+
+**The prices** start as the projection's multipliers. When the test fails and the point has stopped
+moving (the step is within `tolerance`, or this is the last iteration), they are **refined**: 16
+passes over the rows at their limits, each moving a price to cancel the slopes of the variables
+strictly inside their bounds. Any non-negative prices give a valid test, so this cannot produce a
+wrong `converged`. It repairs the inaccuracy of the projection's prices, which is worst at a small
+step: with a step 100 times too small, 31 of 100 constrained linear programs were confirmed without
+it and 86 with it.
+
+For a quadratic the test is made after each step, on the gradient the next step needs anyway: a
+failing test stops at the first failing variable, a passing one costs about one gradient, and a
+refinement `O(16·nm)`. A custom objective has no `Qⱼⱼ`, so the slope after the move is evaluated:
+one gradient for each variable tried. It is therefore tested only when the step is within
+`tolerance` or on the last iteration, trying first the variable that failed last. The test reads the
+point, not the history, so a projection that hit its sweep cap does not block a point that passes. In
+`ConstantIteration` it is made once, at the end.
+
+A solve **stops without converging** (`NotConverged`, `NoProgress`) when `x` is unchanged bit for
+bit, or when the step is within `tolerance` and either a constraint is still broken or the
+projection was capped. Otherwise it goes on to the iteration cap.
+
+**What this does not say.** It is not the distance to the best point. Where variables nearly cancel,
+each one alone is right and the point is not: `quadratic = [1, 0.999999999999, 0.999999999999, 1]`,
+`linear = [-3e-12, 3e-12]` and a box of `±5` converge at about `[0, 0]`, with the minimum at
+`[3, -3]`. Every description of `converged` says this. Even on well-conditioned problems the point
+is several times `tolerance` from the minimum: up to seven times, on every number type measured.
+
+**Effect.** Some solves that said `converged` now say `not converged`, and that is the purpose.
+Iteration counts change. With one step `1/U`, the test confirmed as many right answers as today's
+rule on every random family measured, at about 6% more iterations. One cost: with a step 100 times
+too small, fewer quadratics converge (3, 5 and 5 of 30 in three families, against 6, 8 and 7),
+because their points are within the old rule's reach and not yet within `tolerance`.
+
+## 4. The bound on the objective
+
+```text
+gap = Σⱼ max(rⱼ (xⱼ − loⱼ), rⱼ (xⱼ − hiⱼ))  +  Σᵢ λᵢ (bᵢ − aᵢᵀx)
+```
+
+For a convex `f`, `f(x) − f* ≤ gap`, where `f*` is the minimum: `f(y) ≥ f(x) + ∇f(x)ᵀ(y − x)`, and
+at a feasible `y` the priced terms are not positive. A rounding margin of `n + m + 4` units of the
+magnitudes summed is added, and the result is not below zero. Checked in exact arithmetic on 1,306
+points: without the margin the figure was below the true difference 39 times, with it never.
+
+Both reports gain `objective_gap_bound() -> Option<S>`, converged or not. It is `None` when the
+point breaks a constraint by more than `projection_tolerance`, when the status is `infeasible`, and
+when the sum does not fit. Both configs gain `max_objective_gap: Option<S>`, `None` by default;
+when set, `converged` also requires the bound to be within it.
+
+It is in the objective's own units, it grows with the width of the box, and it says nothing about
+the distance to the best point.
+
+## 5. `infeasible`
+
+`SolveStatus::Infeasible`, with `TerminationReason::InfeasibilityProved`.
+
+**The proof.** For any weights `λ ≥ 0`, with `a = Aᵀλ`:
+
+```text
+φ = Σⱼ min(aⱼ loⱼ, aⱼ hiⱼ) − λᵀb
+```
+
+A point in the box satisfying every row would make `φ ≤ 0`. So `φ > 0` proves there is none. The
+kernel claims it only when `φ` exceeds what rounding can have put into it:
+`2 (m + n + 3)` units of the magnitudes summed for floats, with an absolute floor for underflow, and
+the narrowing steps times the widest bound for fixed point.
+
+**Where the weights come from.** Inside a projection, at sweeps 64, 128, 256 and so on, and at the
+last: the multipliers, and their growth since the previous test. A proof ends the solve at once,
+except in `ConstantIteration`, where nothing ends early.
+Today an empty constraint set costs all 100,000 sweeps; the proofs measured came at a median of 64
+to 128.
+
+This is not RFC 034's rule returning. That was a judgement from how the multipliers grew, and no
+such judgement can be certain, which is why its Amendment 2 refused it a status. This is an
+inequality that a feasible system cannot satisfy. The heuristic field `infeasibility_evidence` is
+removed.
+
+**After `infeasible`,** `x` holds the last completed iterate, which is not a solution. The
+constrained workspace gives the proof back, `infeasibility_weights() -> Option<&[S]>`, so a caller
+can verify it; after `converged` it gives `constraint_prices()` the same way. Each returns `None`
+for any other outcome.
+
+**Limits.** The proof depends on the box: it says no point *within the bounds*. It finds what is
+clearly empty and fails as the contradiction nears the tolerance. Over `f64`: all cases at a margin
+of `1e-4` or more, 17 of 60 at `1e-8`, none at `1e-12`. It gives up sooner over `f32`, 8 of 60 at
+`1e-4`, and over `Q32<16>`, none at `1e-4`, about six steps of that type. What is not proved reports
+`not converged`.
+
+## 6. A step per variable
+
+`Step::PerVariable`, beside `Step::Uniform`. For a quadratic:
+
+```text
+dⱼ = 1 / (Qⱼⱼ · sⱼ),   sⱼ = Σₖ |Qⱼₖ| / √(Qⱼⱼ Qₖₖ)
+```
+
+`sⱼ` is bounded from above by Newton's iteration started at 1, so it needs division and no square
+root, and works on a device. It is safe: with these steps `diag(1/dⱼ) − Q` is, after scaling,
+diagonally dominant, so each step over an exact projection does not increase a convex objective. It
+does not depend on the units a variable is written in. A variable with `Qⱼⱼ = 0` takes the width of
+its box over `|cⱼ|`; with `cⱼ = 0` too, the width squared over the largest objective scale. Where
+either is not a positive finite number, it takes 1.
+
+**The projection is weighted by the same steps.** The two are one change: with a step per variable
+and today's projection, 28 of 29 solves stopped at a wrong point.
+
+Measured, `n = 4`, 30 problems each; solved, and median iterations:
+
+| family | one step `1/U` | `1/(nnz · Qⱼⱼ)` | this rule |
+|---|---|---|---|
+| well conditioned | 30, 152 | 30, 171 | 30, 87 |
+| units differ by 100 to 10,000 | **1** | 30, 208 | 30, 104 |
+| the same, with two rows | **0** | 30, 190 | 30, 90 |
+| coupling 0.99, units 1,000 apart | **0** | 30, 27 | 30, 27 |
+| real differences in curvature | 7, 1111 | | 30, 99 |
+
+It does not cure everything: with coupling, mixed scales and two rows together, 12 of 30 were
+solved (one step: none), because the weighted projection itself converges slowly there.
+
+**In the library** it is a choice: `Step` has no default. **In the tool** it is what runs when
+`step_scale` is not given. `Step::Uniform` keeps today's arithmetic, so a step a caller gave moves
+the point as before. The `2/L` refusal applies to `Uniform` only.
+
+A custom objective may give its own steps; one that does not is refused with
+`InvalidInput`, `step: not available for this objective` (a new `Fault::Unavailable`).
+
+## 7. Convexity
+
+Every claim above assumes a convex objective. Today `Q = −1` converges at the maximum.
+
+- Every kernel refuses a negative diagonal entry of `Q`: `InvalidInput`,
+  `quadratic matrix, row 0, column 0: must not be negative`.
+- The cluster, under `ValidateAllInputs`, also runs the symmetry and semidefiniteness checks on a
+  quadratic, records both in `checked_scope`, and refuses with `UnsupportedProblemStructure`. This
+  costs `n²` memory and about `n³/6` operations once. **It is a behaviour change:** a matrix that is
+  not exactly symmetric is now refused by default, as the tool already does.
+- On a device, and for a custom objective, convexity stays the caller's promise, said on the trait.
+  The device checks need scratch of `n²`, which a kernel cannot take.
+
+The semidefiniteness check has a tolerance, so a very slightly indefinite matrix still passes.
+
+## 8. What changes in the shapes of RFC 082
+
+- `Objective` gains three **provided** methods, which the blanket implementation for quadratics
+  overrides: the slope of one variable at a moved value, the per-variable steps, and the convexity
+  check. A custom objective need write none. A wrapper that forwards `Objective` and not these
+  loses the last two, and both losses are visible: a refusal, and `checked_scope`.
+- `AccumulateScalar` gains what rounding can have put into a sum, per type. This breaks a scalar
+  type written outside the crates.
+- Workspaces gain buffers: the steps and a second gradient (`2n`), and for constraints the weights
+  at the previous test (`m`).
+- Reports gain `objective_gap_bound`; configs gain `max_objective_gap`; `Step` gains `PerVariable`.
+- The device's size baseline will move. It is re-measured in the slice that moves it, and reported.
+
+## 9. The tool
+
+- A line `objective_gap_bound = <v> (the objective is at most this far above the minimum)`, left out
+  when there is none.
+- `status = 0 (converged): no single variable is more than the tolerance from its best value, the
+  others held; this does not bound the distance to the best point`.
+- `status = 1 (infeasible): no point within your bounds satisfies the constraints`, with a line
+  `infeasibility_weights = [...]`, one per constraint. **No `x` is printed**: there is no solution to
+  print. Exit status `1`, as approved.
+- A `[config]` key `max_objective_gap`, greater than zero.
+- Without `step_scale`, the step line reads `step = per variable (computed from the problem; set
+  [config].step_scale to use one for all)`.
+
+No exit status changes.
+
+## 10. Rejected
+
+- **A limit on the gap as the test.** It is in the objective's units: the same wrong point passes or
+  fails with the units.
+- **A test of distance to the best point.** It needs a lower bound on curvature, which is not there
+  in general.
+- **`1/(n·Qⱼⱼ)` or `1/(nnz·Qⱼⱼ)`** as the step. Safe and cheaper to compute, and about twice the
+  iterations. **One over the row sum** depends on the units.
+- **Reporting the bound and keeping today's test.** A reader of the status alone is still misled.
+- **Proof only when the sweeps run out.** It is as sound earlier, and hundreds of times cheaper.
+- **The convexity check on a device.** See §7.
+
+## 11. Implementation order
+
+S4: §3, §4, §7 and the report and config fields. S5: §5. S6: §6. S8: §9. Each on both sides
+together.
+
+## 12. Acceptance
+
+- The examples of §1 and §3 are tests: the first is refused after S4 and solved after S6; the
+  second converges, and its documentation says why that is not the minimum.
+- A corpus with exact rational solutions, on device and cluster, over `f64`, `f32` and `Q32`: no
+  `converged` farther than the family's stated distance, no `infeasible` on a feasible system, and
+  no gap below the exact difference.
+- The families of §6 are solved in the numbers stated there, or the difference is explained.
+- With `Step::Uniform`, each iterate equals that of `0.33.0` bit for bit, for as long as both run;
+  only where a solve stops may differ.
+- A false proof is tried deliberately: the same test with the rounding allowance removed fails on
+  the recorded family, and with it passes.
+- `no-std`, `panic-audit`, `public-api`, `size-budget` and the workspace benchmarks pass.
