@@ -1,7 +1,7 @@
 # `0.34.0` — scope and release plan
 
-**Architect, 2026-12-26. Status: authorized by the owner the same day, except the measure in §6.1,
-which failed verification and is back with the owner (§8).**
+**Architect, 2026-12-26. Status: authorized by the owner the same day. The test for `converged` in
+§6.1 failed verification; the owner approved its replacement, in §8.1, the same day.**
 
 ## 1. Summary
 
@@ -132,7 +132,7 @@ passes the wrong answer (§8).
 | S1 | none, lands first | **Safety fixes:** A3, A4, A6, A7, B1, B2, B4; the stale version narration in C7. |
 | S2 | RFC 082 | **Errors:** `Error` and `Display`, naming the input at fault (C2, C3). |
 | S3 | RFC 082 | **One problem description** for every kernel, with matching config and report shapes on device and cluster; zero rows accepted; one rule for zero tolerance; documented defaults; a truthful name for `Solved` (C1, C4, C6, C7, A8). |
-| S4 | RFC 081 | **The objective bound** on every solve, and what `converged` then means (A1, A2). |
+| S4 | RFC 081 | **The per-variable check** (§8.1), which is what `converged` then means, and **the objective bound** reported on every solve (A1, A2). |
 | S5 | RFC 081 | **Proof of infeasibility**, replacing the heuristic flag. |
 | S6 | RFC 081 | **A step per variable** (§3.1): the tool's default when it chooses the step; opt-in in the library, so existing library results do not move. |
 | S7 | RFC 083 | **Bounded time:** `timeout` checked inside a solve; a stated work limit in the tool (A5, B3). |
@@ -164,7 +164,7 @@ it in one release means a user migrates once.
 
 ## 6. Decisions for the owner
 
-**6.1 What `converged` means.**
+**6.1 What `converged` means.** *Replaced by §8.1.*
 *Recommended:* **the objective is checked to be within a stated tolerance of the minimum**, and the
 solve continues until that holds or the iteration cap is reached. *Cost:* breaking; more
 iterations on wide boxes; some good answers reported `not converged`. *Condition:* if RFC 081's
@@ -235,7 +235,7 @@ with the same right answer `[0.5, 50]`; the binary prints `converged` at `x2 = 1
 It fails the other way too: on 40 well-conditioned problems with the objective multiplied by `1e8`,
 it refused 27 correct answers.
 
-**Proposed instead.** `converged` means: **no variable could be moved by itself to a better value by
+**Adopted; the owner approved it on 2026-12-26.** `converged` means: **no variable could be moved by itself to a better value by
 more than `tolerance`**, in that variable's own units, with the other variables and the constraint
 prices held, and every priced constraint sits at its limit. The bound is still computed and reported,
 and a caller may require a largest bound as well.
