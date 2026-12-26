@@ -1,7 +1,7 @@
 //! The step the file does not state, and the solve itself (RFC 064 §3.2/§3.3).
 
 use loeres::{
-    BoxBounds, Fault, Input, InputFault, LinearInequalities, MatrixAccess, MatrixView,
+    BoxBounds, Fault, Input, InputFault, LinearInequalities, MatrixAccess, MatrixView, Position,
     QuadraticObjective, QuadraticProgram, RefusalClass, SolveStatus, SolverError, VectorView,
     refusal_class, require_positive_semidefinite, require_symmetric,
 };
@@ -411,11 +411,11 @@ pub enum Outcome {
 pub fn solve(problem: &Problem, config: &Config) -> Outcome {
     let program = match BorrowedProgram::new(problem) {
         Ok(program) => program,
-        Err(error) => return refused(error, problem, config, None),
+        Err(error) => return refused(error, problem, None),
     };
     let shape = match program.shape() {
         Ok(shape) => shape,
-        Err(error) => return refused(error, problem, config, None),
+        Err(error) => return refused(error, problem, None),
     };
 
     // RFC 079 §3.6: every number is judged finite before anything is asked
@@ -482,30 +482,20 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
                     second_clause: None,
                 });
             }
-            Err(error) => return refused(error, problem, config, None),
+            Err(error) => return refused(error, problem, None),
         },
     };
 
     let mut x = match DenseVector::from_vec(problem.initial.clone()) {
         Ok(x) => x,
         Err(error) => {
-            return refused(
-                error,
-                problem,
-                config,
-                Some((step_scale, step_scale_origin)),
-            );
+            return refused(error, problem, Some((step_scale, step_scale_origin)));
         }
     };
     let mut workspace = match ClusterConstrainedWorkspace::new(shape.variables, shape.constraints) {
         Ok(workspace) => workspace,
         Err(error) => {
-            return refused(
-                error,
-                problem,
-                config,
-                Some((step_scale, step_scale_origin)),
-            );
+            return refused(error, problem, Some((step_scale, step_scale_origin)));
         }
     };
     let context = ClusterExecutionContext::new(
@@ -534,12 +524,7 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
             step_scale,
             step_scale_origin,
         })),
-        Err(error) => refused(
-            error,
-            problem,
-            config,
-            Some((step_scale, step_scale_origin)),
-        ),
+        Err(error) => refused(error, problem, Some((step_scale, step_scale_origin))),
     }
 }
 
@@ -554,10 +539,9 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
 pub(crate) fn refused(
     error: SolverError,
     problem: &Problem,
-    config: &Config,
     step_scale: Option<(f64, &'static str)>,
 ) -> Outcome {
-    let (detail, second_clause) = diagnose(error, problem, config, step_scale);
+    let (detail, second_clause) = diagnose(error, problem, step_scale);
     Outcome::Refused(Refusal {
         error,
         detail,
@@ -566,8 +550,8 @@ pub(crate) fn refused(
 }
 
 /// RFC 072 §1.1 / §2 / `## 0.5 Amendment 4`: `error` is the only input that
-/// decides *whether* to refuse; `problem`, `config` and `step_scale` are
-/// read here only to say *why*. Every code besides the five this RFC
+/// decides *whether* to refuse; `problem` and `step_scale` are read here only
+/// to say *why*. Every code besides the five this RFC
 /// diagnoses returns `(None, None)` -- the fallback that keeps today's line
 /// (RFC 072 §2.3 third bullet / handoff trap 4) -- which is also what keeps
 /// this seam safe to call from every refusal site, not only the ones this
@@ -585,12 +569,11 @@ pub(crate) fn refused(
 fn diagnose(
     error: SolverError,
     problem: &Problem,
-    config: &Config,
     step_scale: Option<(f64, &'static str)>,
 ) -> (Option<&'static str>, Option<SecondClause>) {
     match error {
-        SolverError::InvalidInput(_) => diagnose_invalid_input(problem, config, step_scale),
-        SolverError::InvalidDimension(_) => diagnose_invalid_dimension(problem),
+        SolverError::InvalidInput(fault) => diagnose_invalid_input(fault, problem, step_scale),
+        SolverError::InvalidDimension(fault) => diagnose_invalid_dimension(fault),
         SolverError::NonFiniteInput(_) => diagnose_non_finite_input(problem),
         SolverError::Overflow => diagnose_overflow(problem, step_scale),
         SolverError::NumericalDomain => diagnose_numerical_domain(problem),
@@ -621,101 +604,72 @@ fn diagnose_numerical_domain(problem: &Problem) -> (Option<&'static str>, Option
     (Some(NUMERICAL_DOMAIN_DETAIL), None)
 }
 
-/// RFC 072 §1.1 / §2: the eight checks below run in the order
-/// `crates/loeres-cluster/src/solve/constrained.rs`'s own `InvalidInput`
-/// sites do -- **not** `projected_first_order.rs`'s, the unconstrained
-/// kernel's own sites, which the first version of this function and of RFC
-/// 072 §1.1 both wrongly read (architect review 182 N2 / RFC 072
-/// `## 0.3 Amendment 2`): `:109`'s pair (`max_iterations`, then
-/// `projection_max_sweeps`), `:116`'s loop (`tolerance`, then
-/// `projection_tolerance`), `:655`'s non-positive `step_scale`, `:695`'s
-/// divergent `step_scale`, `:706`'s crossed bounds, `:728`'s all-zero
-/// constraint row. So when more than one condition holds at once, "first"
-/// names the one the kernel itself stopped on rather than an arbitrary
-/// other truth.
+/// RFC 072 §1.1 / §2, as RFC 082 §3.5 leaves it: the error says which rule was
+/// broken and where, so nothing is worked out a second time. `problem` and
+/// `step_scale` are read only for the numbers the second clause quotes.
+///
+/// A step that is not positive, or that can diverge, is blamed on
+/// `[config].step_scale` only where the file wrote it: blaming it for a number
+/// the user never wrote would be a fresh instance of the defect RFC 072
+/// repairs.
 fn diagnose_invalid_input(
+    fault: InputFault,
     problem: &Problem,
-    config: &Config,
     step_scale: Option<(f64, &'static str)>,
 ) -> (Option<&'static str>, Option<SecondClause>) {
-    if config.max_iterations == 0 {
-        return (Some(ZERO_MAX_ITERATIONS_DETAIL), None);
-    }
-    if config.projection_max_sweeps == 0 {
-        return (Some(ZERO_PROJECTION_MAX_SWEEPS_DETAIL), None);
-    }
-    if config.tolerance <= 0.0 {
-        return (Some(NON_POSITIVE_TOLERANCE_DETAIL), None);
-    }
-    if config.projection_tolerance <= 0.0 {
-        return (Some(NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL), None);
-    }
-    // RFC 072 §2.2 / corrections handoff §1-2: only `[config].step_scale`
-    // can be non-positive or divergent here.
-    // `suggested_step_scale_is_always_positive_when_not_all_zero` (in
-    // `tests`) pins that the suggested branch can be neither, so both arms
-    // are gated on the origin rather than on the value alone -- blaming
-    // `[config].step_scale` for a number the user never wrote would be a
-    // fresh instance of the defect this RFC repairs.
-    if let Some((value, origin)) = step_scale {
-        if origin == STEP_SCALE_FROM_FILE {
-            if value <= 0.0 {
-                return (Some(NON_POSITIVE_STEP_SCALE_DETAIL), None);
-            }
-            if let Some(largest_diagonal) = largest_diagonal(problem) {
-                if value * largest_diagonal >= 2.0 {
-                    return (
-                        Some(DIVERGENT_STEP_SCALE_DETAIL),
-                        Some(SecondClause::DivergentStepScale {
-                            step_scale: value,
-                            largest_diagonal,
-                        }),
-                    );
-                }
-            }
+    let written = step_scale.filter(|(_, origin)| *origin == STEP_SCALE_FROM_FILE);
+    match (fault.input(), fault.fault(), fault.position()) {
+        (Input::MaxIterations, Fault::NotPositive, _) => (Some(ZERO_MAX_ITERATIONS_DETAIL), None),
+        (Input::ProjectionMaxSweeps, Fault::NotPositive, _) => {
+            (Some(ZERO_PROJECTION_MAX_SWEEPS_DETAIL), None)
         }
-    }
-    for i in 0..problem.lower.len().min(problem.upper.len()) {
-        let (lower, upper) = (problem.lower[i], problem.upper[i]);
-        if lower.is_finite() && upper.is_finite() && lower > upper {
-            return (
-                Some(CROSSED_BOUNDS_DETAIL),
-                Some(SecondClause::BoundViolation {
-                    index: i,
-                    lower,
-                    upper,
+        (Input::Tolerance, Fault::NotPositive, _) => (Some(NON_POSITIVE_TOLERANCE_DETAIL), None),
+        (Input::ProjectionTolerance, Fault::NotPositive, _) => {
+            (Some(NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL), None)
+        }
+        (Input::Step, Fault::NotPositive, _) if written.is_some() => {
+            (Some(NON_POSITIVE_STEP_SCALE_DETAIL), None)
+        }
+        (Input::Step, Fault::StepTooLarge, _) => match written.zip(largest_diagonal(problem)) {
+            Some(((value, _), largest_diagonal)) => (
+                Some(DIVERGENT_STEP_SCALE_DETAIL),
+                Some(SecondClause::DivergentStepScale {
+                    step_scale: value,
+                    largest_diagonal,
                 }),
-            );
+            ),
+            None => (None, None),
+        },
+        (Input::LowerBound, Fault::LowerAboveUpper, Some(Position::Element(element))) => {
+            let index = element as usize;
+            match problem.lower.get(index).zip(problem.upper.get(index)) {
+                Some((&lower, &upper)) => (
+                    Some(CROSSED_BOUNDS_DETAIL),
+                    Some(SecondClause::BoundViolation {
+                        index,
+                        lower,
+                        upper,
+                    }),
+                ),
+                None => (None, None),
+            }
         }
+        (Input::ConstraintMatrix, Fault::ZeroRow, Some(Position::Row(row))) => (
+            Some(ZERO_CONSTRAINT_ROW_DETAIL),
+            Some(SecondClause::ZeroConstraintRow(row as usize)),
+        ),
+        _ => (None, None),
     }
-    // Review 183 N4: `chunks_exact(problem.n)` cannot index out of range,
-    // unlike the `i * n..(i + 1) * n` slicing this replaced -- the same
-    // argument `largest_diagonal`'s doc comment makes in prose, made
-    // structural here instead of argued a second time.
-    for (i, row) in problem
-        .constraint_matrix
-        .chunks_exact(problem.n)
-        .enumerate()
-        .take(problem.m)
-    {
-        if row.iter().all(|entry| *entry == 0.0) {
-            return (
-                Some(ZERO_CONSTRAINT_ROW_DETAIL),
-                Some(SecondClause::ZeroConstraintRow(i)),
-            );
-        }
-    }
-    (None, None)
 }
 
 /// RFC 072 §2.1 row *zero variables*: the only `InvalidDimension`
 /// `read.rs`'s own `Problem` can produce (§3's proof, restated in
 /// `ZERO_VARIABLES_DETAIL`'s own doc comment).
-fn diagnose_invalid_dimension(problem: &Problem) -> (Option<&'static str>, Option<SecondClause>) {
-    if problem.n == 0 {
-        return (Some(ZERO_VARIABLES_DETAIL), None);
+fn diagnose_invalid_dimension(fault: InputFault) -> (Option<&'static str>, Option<SecondClause>) {
+    match (fault.input(), fault.fault()) {
+        (Input::Variables, Fault::NotPositive) => (Some(ZERO_VARIABLES_DETAIL), None),
+        _ => (None, None),
     }
-    (None, None)
 }
 
 /// The first non-finite entry in `quadratic`, named in the file's own

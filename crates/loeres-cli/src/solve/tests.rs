@@ -656,9 +656,8 @@ fn suggested_step_scale_is_always_positive_when_not_all_zero() {
 #[test]
 fn diagnose_names_numerical_domain_with_no_second_clause() {
     let problem = unconstrained_problem();
-    let config = default_config();
     assert_eq!(
-        diagnose(SolverError::NumericalDomain, &problem, &config, None),
+        diagnose(SolverError::NumericalDomain, &problem, None),
         (Some(NUMERICAL_DOMAIN_DETAIL), None)
     );
 }
@@ -671,7 +670,6 @@ fn diagnose_names_numerical_domain_with_no_second_clause() {
 #[test]
 fn diagnose_falls_back_to_none_for_every_error_this_project_does_not_recognise() {
     let problem = unconstrained_problem();
-    let config = default_config();
     // Review 182 nit 1 tried and declined: `SolverError` is `#[non_exhaustive]`
     // (`crates/loeres/src/error.rs:16`), so from this crate a `match` over it
     // requires a wildcard arm regardless of how many variants are named --
@@ -776,7 +774,7 @@ fn diagnose_falls_back_to_none_for_every_error_this_project_does_not_recognise()
         SolverError::BackendUnavailable,
         SolverError::InternalInvariantViolation,
     ] {
-        assert_eq!(diagnose(error, &problem, &config, None), (None, None));
+        assert_eq!(diagnose(error, &problem, None), (None, None));
     }
 }
 
@@ -842,4 +840,58 @@ fn a_non_finite_number_is_named_by_input_and_place() {
     ] {
         assert_eq!(entry(key, index), expected, "{key}");
     }
+}
+
+/// RFC 082 §3.5: what is wrong, and where, comes from the error. This problem
+/// breaks four rules at once, and the explanation follows the one the error
+/// names, quoting the values at the place it gives.
+#[test]
+fn the_explanation_follows_the_error_and_its_position() {
+    let mut problem = unconstrained_problem();
+    problem.n = 2;
+    problem.m = 2;
+    problem.quadratic = vec![2.0, 0.0, 0.0, 4.0];
+    problem.linear = vec![0.0, 0.0];
+    problem.lower = vec![2.0, 3.0];
+    problem.upper = vec![1.0, 1.0];
+    problem.constraint_matrix = vec![0.0, 0.0, 0.0, 0.0];
+    problem.constraint_rhs = vec![1.0, 1.0];
+    let step = Some((0.5, STEP_SCALE_FROM_FILE));
+    let why = |fault| diagnose(SolverError::InvalidInput(fault), &problem, step);
+
+    let crossed = InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(1);
+    assert_eq!(
+        why(crossed),
+        (
+            Some(CROSSED_BOUNDS_DETAIL),
+            Some(SecondClause::BoundViolation {
+                index: 1,
+                lower: 3.0,
+                upper: 1.0,
+            })
+        )
+    );
+    let zero_row = InputFault::new(Input::ConstraintMatrix, Fault::ZeroRow).at_row(1);
+    assert_eq!(
+        why(zero_row),
+        (
+            Some(ZERO_CONSTRAINT_ROW_DETAIL),
+            Some(SecondClause::ZeroConstraintRow(1))
+        )
+    );
+    assert_eq!(
+        why(InputFault::new(Input::Step, Fault::StepTooLarge)),
+        (
+            Some(DIVERGENT_STEP_SCALE_DETAIL),
+            Some(SecondClause::DivergentStepScale {
+                step_scale: 0.5,
+                largest_diagonal: 4.0,
+            })
+        )
+    );
+    // Nothing the tool knows more about than the error says.
+    assert_eq!(
+        why(InputFault::new(Input::Unspecified, Fault::Rejected)),
+        (None, None)
+    );
 }

@@ -143,7 +143,6 @@ fn render_f64_by_magnitude_renders_a_subnormal_in_scientific_notation() {
 #[test]
 fn every_error_code_is_printed_with_a_sentence() {
     let problem = trivial_problem();
-    let config = trivial_config();
     for error in [
         SolverError::DimensionMismatch {
             input: Input::Unspecified,
@@ -165,8 +164,7 @@ fn every_error_code_is_printed_with_a_sentence() {
         SolverError::InternalInvariantViolation,
     ] {
         for step_scale in [None, Some((0.5, solve::STEP_SCALE_FROM_FILE))] {
-            let Outcome::Refused(refusal) = solve::refused(error, &problem, &config, step_scale)
-            else {
+            let Outcome::Refused(refusal) = solve::refused(error, &problem, step_scale) else {
                 panic!("`refused` must refuse");
             };
             let line = refusal_line(&refusal);
