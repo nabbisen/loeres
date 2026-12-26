@@ -24,7 +24,8 @@ const fn mismatch(input: Input, extent: Extent, expected: u32, actual: u32) -> S
     }
 }
 
-/// One line for each `(Input, Fault)` a caller can produce.
+/// One line for each `(Input, Fault)` a caller can produce, and, at the end,
+/// three no code of this workspace raises.
 fn faults() -> [(SolverError, &'static str); 40] {
     use Fault as F;
     use Input as I;
@@ -142,7 +143,6 @@ fn faults() -> [(SolverError, &'static str); 40] {
             invalid(fault(I::Matrix, F::IndexOutOfRange).at_entry(5, 9)),
             "matrix, row 5, column 9: index out of range",
         ),
-        (size(I::Vector, F::TooLarge), "vector: too large to hold"),
         (
             size(I::Vector, F::NotPositive),
             "vector: must be greater than zero",
@@ -168,8 +168,10 @@ fn faults() -> [(SolverError, &'static str); 40] {
             "input: rejected, with no further detail",
         ),
         (nf(non_finite(I::Unspecified)), "input: not a finite number"),
-        // The names no fault is raised for appear only in a mismatch, and
-        // print the same way if a caller's own code uses them.
+        // Not raised here: `Point` and `Gradient` appear only in a mismatch,
+        // and no vector is refused as too large. A caller's own code prints
+        // them the same way.
+        (size(I::Vector, F::TooLarge), "vector: too large to hold"),
         (
             invalid(fault(I::Point, F::Rejected)),
             "point: rejected, with no further detail",
