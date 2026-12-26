@@ -1,12 +1,15 @@
 # `0.34.0` — scope
 
 **Architect, 2026-12-26.** Created by the post-release commit of `0.33.0`, which has to create it
-(`docs/src/development.md` §"Bumping after a release"). It records where the cycle starts. **The
-release plan, with its ranking and slices, is not written yet**, and goes to the owner for
-authorization before any design starts.
+(`docs/src/development.md` §"Bumping after a release"). It records where the cycle starts. The
+release plan, with its ranking and slices, goes to the owner for authorization before any design
+starts.
 
 **Already decided.** The owner authorized on 2026-12-23 that `0.34.0` takes the meaning of
 `tolerance` and the usability of the API (`../0.33.0-scope/release-plan-proposal.md` §1, §6.1).
+
+**The plan is `release-plan-proposal.md` beside this file**, proposed the same day and not yet
+authorized. It adds findings that §3 below does not list.
 
 **Cut trigger — `0.34.0` is cut when each slice of the release plan the owner authorizes for it is
 reviewed Go, and the revision's `ci` runs and the release gate pass.**
