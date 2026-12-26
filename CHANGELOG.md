@@ -36,6 +36,9 @@ The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
   statuses and messages are what they were.
 - A sparse matrix whose storage cannot be reserved is `InvalidDimension` (too large); it was
   `Overflow`.
+- A value that is not finite and is found **during** a solve is `NumericalDomain`, on a device as
+  on a server: a device kernel said `NonFiniteInput` for its gradient and right-hand side. Before
+  the solve it is still `NonFiniteInput`. The tool uses the server kernels and prints what it did.
 
 ### Safety fixes
 

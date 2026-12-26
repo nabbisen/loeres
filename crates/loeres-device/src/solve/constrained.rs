@@ -729,8 +729,7 @@ where
             }
             let bi = b.get(i)?;
             if !bi.is_finite() {
-                let fault = non_finite(Input::ConstraintRhs).at_element(i);
-                return Err(SolverError::NonFiniteInput(fault));
+                return Err(SolverError::NumericalDomain);
             }
             let old_lambda = workspace.multipliers.get(i)?;
             let residual = match S::narrow(S::wide_sub(dot, bi)) {
@@ -906,8 +905,7 @@ where
     for j in 0..N {
         let gj = gradient.get(j)?;
         if !gj.is_finite() {
-            let fault = non_finite(Input::Gradient).at_element(j);
-            return Err(SolverError::NonFiniteInput(fault));
+            return Err(SolverError::NumericalDomain);
         }
         let candidate_j = within(S::narrow(S::wide_sub_product(
             x.get(j)?.widen(),

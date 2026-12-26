@@ -433,10 +433,7 @@ fn non_finite_gradient_output_rejected() {
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
     let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
-    assert_eq!(
-        err,
-        SolverError::NonFiniteInput(InputFault::new(Input::Gradient, Fault::NotFinite))
-    );
+    assert_eq!(err, SolverError::NumericalDomain);
 }
 
 #[test]

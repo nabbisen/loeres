@@ -494,6 +494,33 @@ fn a_projection_tolerance_that_is_negative_or_not_finite_is_named() {
     }
 }
 
+/// RFC 082 §3.5, rule 2: the pre-loop checks do not read `c`, `Q` or `b`; a
+/// value there that is not finite is found by the loop, which says
+/// `NumericalDomain`, as the cluster kernel does.
+#[test]
+fn a_value_the_loop_finds_not_finite_is_numerical_domain() {
+    let mut linear = valid_problem();
+    linear.c = FixedVector::from_array([f64::NAN, 0.0]);
+    let mut hessian = valid_problem();
+    hessian.q = FixedMatrix::from_row_major_array([1.0, f64::INFINITY, 0.0, 1.0]);
+    let mut rhs = valid_problem();
+    rhs.b = FixedVector::from_array([f64::NAN]);
+    for (name, problem) in [("c", linear), ("q", hessian), ("b", rhs)] {
+        let mut x = FixedVector::from_array([1.0_f64, 1.0]);
+        assert_eq!(
+            solve_constrained_projected_first_order(
+                &problem,
+                0.5,
+                &mut x,
+                &mut workspace_2x1(),
+                &box_only_config(100, 1e-9),
+            ),
+            Err(SolverError::NumericalDomain),
+            "{name}"
+        );
+    }
+}
+
 #[test]
 fn non_finite_initial_iterate_is_non_finite_input() {
     let problem = valid_problem();

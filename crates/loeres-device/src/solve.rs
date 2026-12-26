@@ -150,10 +150,10 @@ mod owned {
     /// One projected gradient-descent coordinate update.
     ///
     /// Returns the projected value `clamp(xi - alpha * gi, loi, hii)` and the
-    /// magnitude of the change `|projected - xi|`. Rejects non-finite gradient or
-    /// bound coordinates (B3); with finite `xi`, `gi`, `alpha`, and bounds the
-    /// `clamp`-projected result and change are finite, so no result-overflow path
-    /// is reachable.
+    /// magnitude of the change `|projected - xi|`. A non-finite gradient or
+    /// bound coordinate is `NumericalDomain` (B3); with finite `xi`, `gi`,
+    /// `alpha`, and bounds the `clamp`-projected result and change are finite, so
+    /// no result-overflow path is reachable.
     ///
     /// Over a bounded scalar a step past the range is also past the bound on that
     /// side, so the bound is its exact projection (RFC 077 §4.2). The change is
@@ -162,9 +162,10 @@ mod owned {
     where
         S: FiniteScalar + MetricScalar + AccumulateScalar,
     {
+        // Found by the loop, so it is the computation's, not an input's
+        // (RFC 082 §3.5, rule 2).
         if !gi.is_finite() || !loi.is_finite() || !hii.is_finite() {
-            let fault = InputFault::new(Input::Gradient, Fault::NotFinite);
-            return Err(SolverError::NonFiniteInput(fault));
+            return Err(SolverError::NumericalDomain);
         }
         let projected = match S::narrow(S::wide_sub_product(xi.widen(), alpha, gi)) {
             Narrowed::Within(step) => step.clamp(loi, hii),
