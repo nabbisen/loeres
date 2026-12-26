@@ -24,6 +24,7 @@ mod read;
 mod solve;
 #[cfg(test)]
 mod tests;
+mod text;
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -38,11 +39,14 @@ use loeres_cluster::ConstrainedSolveRecord;
 
 use solve::{Outcome, Refusal, SecondClause, Solved};
 
-/// Run the door: parse `argv` via `cli::command`, read and solve the named
+/// Run the door: parse `argv` via `cli::parse`, read and solve the named
 /// file, print the answer and every setting used, and return the exit code
 /// RFC 064 §3.3 assigns it. The crate's one public function (0.29.0 item A).
 pub fn run() -> ExitCode {
-    let matches = cli::command().get_matches();
+    let matches = match cli::parse(std::env::args_os()) {
+        Ok(matches) => matches,
+        Err(status) => return status,
+    };
     let path = matches
         .get_one::<String>(cli::FILE_ARG)
         .expect("required by `cli::command`");
@@ -92,8 +96,9 @@ fn solve_file(path: &Path) -> io::Result<i32> {
         Err(error) => {
             writeln!(
                 io::stderr(),
-                "loeres: cannot read {}: {error}",
-                path.display()
+                "loeres: cannot read {}: {}",
+                text::escaped(&path.display().to_string()),
+                text::escaped(&error.to_string())
             )?;
             // RFC 064 §3.3's "decided by" column for status `2` names "the
             // argument parser"; its meaning column names "the command line

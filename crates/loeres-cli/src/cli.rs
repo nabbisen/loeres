@@ -8,9 +8,14 @@
 //! never that structure or a program name taken from a test harness's own
 //! `argv[0]` (RFC 064 §9 M1).
 
-use clap::{Arg, Command};
+use std::ffi::OsString;
+use std::io::{self, Write};
+use std::process::ExitCode;
+
+use clap::{Arg, ArgMatches, Command};
 
 use crate::read::{MAX_PROBLEM_FILE_BYTES, MAX_VARIABLES};
+use crate::text;
 
 /// The binary a user types. The crate is `loeres-cli`; the command is
 /// `loeres` (RFC 064 D-b) -- stated once more, in `README.md`'s install
@@ -74,6 +79,42 @@ pub fn command() -> Command {
                 .value_name("FILE")
                 .required(true),
         )
+}
+
+/// The status of a command line that is itself wrong.
+const USAGE_STATUS: u8 = 2;
+
+/// Parse the command line. `Err` is the status to exit with, everything there
+/// is to say having been printed.
+pub fn parse(args: impl Iterator<Item = OsString>) -> Result<ArgMatches, ExitCode> {
+    let mut args: Vec<OsString> = args.collect();
+    // The usage line shows the program's name, which the tool did not write.
+    if let Some(name) = args.first_mut() {
+        *name = text::escaped(&name.to_string_lossy()).into();
+    }
+    match command().try_get_matches_from(&args) {
+        Ok(matches) => Ok(matches),
+        Err(error) if error.use_stderr() => Err(usage_error(&args, &error)),
+        Err(error) => error.exit(),
+    }
+}
+
+/// `clap` quotes an argument as it was given. The same command line with every
+/// argument escaped is refused the same way, with nothing in the quotes that
+/// can act on a terminal.
+fn usage_error(args: &[OsString], original: &clap::Error) -> ExitCode {
+    let escaped = args.iter().enumerate().map(|(i, arg)| {
+        // The first is the program's name, already escaped and not to be cut.
+        let limit = if i == 0 { usize::MAX } else { text::LINE_LIMIT };
+        text::clipped(&arg.to_string_lossy(), limit)
+    });
+    // Nothing is to be done about a failure to report an error.
+    let _ = match command().try_get_matches_from(escaped) {
+        Err(error) => error.print(),
+        // An argument that was not UTF-8 is accepted once it has been made so.
+        Ok(_) => writeln!(io::stderr(), "{}", text::quoted(&original.to_string())),
+    };
+    ExitCode::from(USAGE_STATUS)
 }
 
 #[cfg(test)]

@@ -16,8 +16,12 @@ one: it names a version that was never tagged or published, and the line says so
 
 **Release status:** unreleased
 
-Nothing has landed yet. The cycle's record is
-`rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
+The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
+
+### Safety fixes
+
+- The command line no longer prints a key, a parser excerpt, a path or an argument as it was given:
+  control characters are escaped and long text is cut, so none can pass for the tool's own output.
 
 ## [0.33.0] — 2026-12-25 — Converged, checked and solved mean what they say
 

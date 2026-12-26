@@ -10,6 +10,8 @@ use loeres::SolverError;
 use toml::Value;
 use toml::map::Map;
 
+use crate::text::{KEY_LIMIT, clipped, quoted};
+
 /// The nine `[problem]` keys RFC 064 §3.1 names and no others (measured
 /// against the corpus in RFC 064 §9 M3: zero fall outside this set).
 pub const PROBLEM_KEYS: &[&str] = &[
@@ -218,25 +220,32 @@ impl ReadError {
     #[must_use]
     pub fn detail(&self) -> String {
         match self {
-            Self::Toml(message) => format!("the file is not valid TOML: {message}"),
+            Self::Toml(message) => {
+                format!("the file is not valid TOML: {}", quoted(message))
+            }
             Self::ConformanceFixture(key) => format!(
                 "this looks like a conformance fixture, not a problem file: it carries `{key}`; \
                  remove `[expected]`, `fixture_id`, `fixture_contract` and `conformance_groups`, \
                  keeping only `[problem]` and `[config]`"
             ),
             Self::UnknownTopLevelKey(key) => format!(
-                "unknown top-level key `{key}`; only `[problem]` and `[config]` are recognised"
+                "unknown top-level key `{}`; only `[problem]` and `[config]` are recognised",
+                clipped(key, KEY_LIMIT)
             ),
             Self::MissingProblemTable => "missing the `[problem]` table".to_owned(),
             Self::NotATable(key) => format!("`{key}` must be a table"),
             Self::UnknownProblemKey(key) => format!(
-                "unknown key `{key}` in `[problem]`; the recognised keys are {PROBLEM_KEYS:?}"
+                "unknown key `{}` in `[problem]`; the recognised keys are {PROBLEM_KEYS:?}",
+                clipped(key, KEY_LIMIT)
             ),
             Self::UnknownConfigKey(key) => format!(
-                "unknown key `{key}` in `[config]`; the recognised keys are {CONFIG_KEYS:?}"
+                "unknown key `{}` in `[config]`; the recognised keys are {CONFIG_KEYS:?}",
+                clipped(key, KEY_LIMIT)
             ),
             Self::MissingRequiredKey(key) => format!("missing required key `{key}` in `[problem]`"),
-            Self::InvalidValue(key, reason) => format!("`{key}`: {reason}"),
+            Self::InvalidValue(key, reason) => {
+                format!("`{}`: {reason}", clipped(key, KEY_LIMIT))
+            }
             Self::BothObjectiveForms => "`[problem]` carries both the general objective \
                 (`quadratic`/`linear`) and the sugar objective (`quadratic_diag`/`center`); \
                 write exactly one"
