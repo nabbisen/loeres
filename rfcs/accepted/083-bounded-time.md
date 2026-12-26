@@ -1,13 +1,13 @@
 # RFC 083: Bounded Time
 
-**Status.** Accepted (design frozen 2026-12-26). Amendment 1 was made the same day, under RFC 000's
-in-place-amendment rule, and awaits the owner.
+**Status.** Accepted (design frozen 2026-12-26). Amendment 1, made the same day under RFC 000's
+in-place-amendment rule, is approved.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted. Verify
 carefully it matches my fundamental philosophy."*), including the tool stopping any solve at the
 default work limit unless the person running it raises it. The verification found that the stated
-time did not hold for some files, and other gaps. **The owner had not seen Amendment 1 when
-accepting.** No handoff is written before it is approved.
+time did not hold for some files, and other gaps; the owner approved Amendment 1, which repairs them
+(*"Yes. Approved."*). No handoff is written yet: S7 follows S6.
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slice S7 (findings A5
