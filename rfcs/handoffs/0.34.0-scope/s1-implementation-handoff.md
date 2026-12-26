@@ -1,6 +1,6 @@
 # Implementation handoff — `0.34.0` slice S1: safety fixes
 
-**Architect, 2026-12-26. In force.** It has no RFC: it is the S1 row of `release-plan-proposal.md`,
+**Architect, 2026-12-26. Passed review 2026-12-27.** It has no RFC: it is the S1 row of `release-plan-proposal.md`,
 which the owner authorized on 2026-12-26. Line numbers are at `0b1d189`.
 
 **No solve result, kernel behaviour or exit status of a run that solves changes in this slice.**

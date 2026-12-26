@@ -2,7 +2,7 @@
 
 **Architect, 2026-12-26.** RFC 082 §3.5, its three rules, and Amendment 2.
 
-**Approved, and starts when S1 has passed review.** The owner approved Amendment 2 on 2026-12-26.
+**In force: S1 passed review on 2026-12-27.** The owner approved Amendment 2 on 2026-12-26.
 Line numbers are not given, because S1 moves them.
 
 **No iterate, iteration count, status or violation changes, and no exit status or message of the
@@ -91,7 +91,7 @@ panic.
 | `BackendUnavailable` | a required backend is not available |
 | `InternalInvariantViolation` | internal error in the library; please report it |
 | `ClusterError::InvalidConfig` | the cluster configuration is invalid |
-| `ClusterError::ExecutorInit` | the executor could not be started |
+| `ClusterError::ExecutorInit` | the executor could not be started: no thread pool, or no Tokio runtime |
 | `ClusterError::Shutdown` | the runtime shut down before the batch finished |
 | `MissingCoverage` | the validation done does not cover what dispatch requires |
 
@@ -106,7 +106,8 @@ Rewrite the module doc of `error.rs`, which says these traits are deliberately a
 - **A backend or view, which cannot know the role,** says `Matrix` or `Vector`, with the position.
 - **A scan reports the first offending position** in its existing order.
 - A size of zero is `InvalidDimension`, `NotPositive`, on `Variables` (also for a workspace built
-  with zero variables). A size that does not fit, or a failed reservation, is `TooLarge`.
+  with zero variables). A size that does not fit, or a failed reservation, is `TooLarge`. In the
+  cluster workspaces' constructors, which S1 made fallible, it is on `Workspace` for either size.
 - A matrix that is not square, where `InvalidDimension` is raised today, is `NotSquare`.
 - Cached evidence that is stale, wrong, for a problem that cannot be cached, or of a kind that
   cannot be cached is `ValidationEvidence`, `EvidenceMismatch`.
@@ -148,6 +149,22 @@ tool. Rule 1 goes with the payloads.
 - `public-api`, `panic-audit`, `no-std`, `refusal-vocabulary` and the MSRV build pass.
 - Changelog under `0.34.0`: an old-to-new table for the variants, and the two behaviour changes of
   rules 2 and 3. Update documents that show the old variants in the present tense.
+
+## Carried from S1's review
+
+Each its own commit.
+
+- The rustdoc of `loeres_cli::run`, which is public, still says *"(0.29.0 item A)"*. Say what it does.
+- `cargo clippy -p loeres-cluster --all-targets` without features fails on an unused import in
+  `solve/tests.rs`.
+
+## Running it
+
+The local rule holds, and was not followed in S1: before pushing, run `cargo fmt --all --check`, then
+`cargo clippy` and `cargo test` **of the changed crates only**; CI runs the matrix. Limit both build
+jobs and test threads to half the cores or fewer (`CARGO_BUILD_JOBS`, `RUST_TEST_THREADS`), at the
+lowest priority, under the heat guard. §6's size figures are a local run; its other gates may be left
+to CI.
 
 ## Not in this slice
 
