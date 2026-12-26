@@ -2,8 +2,8 @@
 
 **Architect, 2026-12-26.** RFC 082 §3.5, its three rules, and Amendment 2.
 
-**Not yet in force.** It starts when both hold: S1 has passed review, and the owner has approved
-Amendment 2. Line numbers are not given, because S1 moves them.
+**Approved, and starts when S1 has passed review.** The owner approved Amendment 2 on 2026-12-26.
+Line numbers are not given, because S1 moves them.
 
 **No iterate, iteration count, status or violation changes, and no exit status or message of the
 tool changes.** This slice is on today's traits and names; S3 renames them.

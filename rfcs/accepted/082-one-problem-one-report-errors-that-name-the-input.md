@@ -1,13 +1,13 @@
 # RFC 082: One Problem, One Report, Errors That Name the Input
 
-**Status.** Accepted (design frozen 2026-12-26). Amendment 1 is approved. Amendment 2 was made the
-same day, under RFC 000's in-place-amendment rule, and awaits the owner.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1 and 2, made the same day under RFC
+000's in-place-amendment rule, are approved.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted. Verify
 carefully it matches my fundamental philosophy."*). The verification found that the first text let a
 solve ignore a problem's inequalities, and other defects; the owner approved Amendment 1, which
 repairs them (*"Yes. Approved."*). Amendment 2 came from writing the S2 handoff against every site
-that raises an input error. **The handoff is not in force until Amendment 2 is approved.** What was
+that raises an input error, and the owner approved it too (*"Yes. Approved."*). What was
 run is in `rfcs/handoffs/0.34.0-scope/rfc082-verification.md`.
 
 **Author.** Architect, 2026-12-26.
