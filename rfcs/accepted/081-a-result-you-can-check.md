@@ -1,14 +1,16 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Proposed
+**Status.** Accepted (design frozen 2026-12-26).
 
-**Design approval.** Pending: the project owner.
+**Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
+including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
+put to them with it. No handoff is written yet: S4 to S6 and S8 follow S3.
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slices S4, S5, S6 and
 S8, with the test for `converged` the owner approved in its §8.1.
 **Depends on.** RFC 082, whose traits, configs, reports and workspaces this adds to.
-**Supersedes, on acceptance.** The named parts only. The iterate-change criterion of RFC 006, RFC
+**Supersedes.** The named parts only. The iterate-change criterion of RFC 006, RFC
 016 and RFC 027, as what `converged` means. RFC 033: a capped projection no longer decides the
 status. RFC 034: its heuristic field is removed. RFC 027 §11.5 where it says the kernels judge
 nothing about `Q`.
