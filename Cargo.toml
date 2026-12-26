@@ -55,6 +55,9 @@ rayon                       = { version = "1" }
 serde                       = { version = "1", features = ["derive"] }
 tokio                       = { version = "1", default-features = false, features = ["rt"] }
 toml                        = { version = "0.8" }
+# Already in the graph under `toml`, at the features `toml` enables; `loeres-cli`
+# names it to read a number literal's source text, which `toml` does not give.
+toml_edit                   = { version = "0.22", default-features = false, features = ["parse"] }
 # RFC 064 S4: `default-features = false`, `std, help, usage, error-context` only —
 # measured at 4 crates (clap, clap_builder, clap_lex, anstyle), none pulling `derive`.
 # Pinned no looser than the minor: `clap_builder` and `clap_lex` both declare

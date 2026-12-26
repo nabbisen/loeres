@@ -12,6 +12,8 @@ use toml::map::Map;
 
 use crate::text::{KEY_LIMIT, clipped, quoted};
 
+mod literals;
+
 /// The nine `[problem]` keys RFC 064 §3.1 names and no others (measured
 /// against the corpus in RFC 064 §9 M3: zero fall outside this set).
 pub const PROBLEM_KEYS: &[&str] = &[
@@ -130,6 +132,17 @@ pub enum ReadError {
     UnknownConfigKey(String),
     MissingRequiredKey(&'static str),
     InvalidValue(String, &'static str),
+    /// A float that is not written as zero and would be read as `0`.
+    ReadsAsZero {
+        place: String,
+        literal: String,
+    },
+    /// An integer `f64` cannot hold exactly; `read` is what it would become.
+    InexactInteger {
+        place: String,
+        literal: String,
+        read: f64,
+    },
     BothObjectiveForms,
     NeitherObjectiveForm,
     IncompleteObjectiveForm(&'static str),
@@ -208,6 +221,8 @@ impl ReadError {
             | Self::UnknownConfigKey(_)
             | Self::MissingRequiredKey(_)
             | Self::InvalidValue(_, _)
+            | Self::ReadsAsZero { .. }
+            | Self::InexactInteger { .. }
             | Self::IncompleteObjectiveForm(_)
             | Self::ConstraintKeysPartial
             | Self::FileTooLarge { .. }
@@ -246,6 +261,18 @@ impl ReadError {
             Self::InvalidValue(key, reason) => {
                 format!("`{}`: {reason}", clipped(key, KEY_LIMIT))
             }
+            Self::ReadsAsZero { place, literal } => format!(
+                "`{place}`: the number `{literal}` is not zero and is too small to be held; it \
+                 would be read as `0`"
+            ),
+            Self::InexactInteger {
+                place,
+                literal,
+                read,
+            } => format!(
+                "`{place}`: the integer `{literal}` cannot be held exactly; it would be read as \
+                 `{read}`"
+            ),
             Self::BothObjectiveForms => "`[problem]` carries both the general objective \
                 (`quadratic`/`linear`) and the sugar objective (`quadratic_diag`/`center`); \
                 write exactly one"
@@ -327,6 +354,8 @@ pub fn read(source: &str) -> Result<(Problem, Config), ReadError> {
             }
         }
     }
+
+    literals::first_unheld(source)?;
 
     let problem = build_problem(problem_table)?;
     let empty = Map::new();

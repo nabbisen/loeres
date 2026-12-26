@@ -175,6 +175,11 @@ gone by the time it refuses, so there is nothing left to point at beyond
 the file as a whole. Scaling the problem — the variables, the bounds, or
 both — is the fix, not a different key.
 
+A number this door cannot hold as written is refused, not changed (status `3`),
+naming the key and, in an array, the index: a float that is not written as zero
+but would be read as `0`, such as `1e-400`, and an integer that `f64` cannot
+hold exactly, such as `9007199254740993`.
+
 An unknown key is refused, by name, rather than silently ignored. A file
 that looks like a conformance fixture (carrying `[expected]`, `fixture_id`,
 `fixture_contract` or `conformance_groups`) is refused by name too, rather

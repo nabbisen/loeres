@@ -22,6 +22,8 @@ The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
 
 - The command line no longer prints a key, a parser excerpt, a path or an argument as it was given:
   control characters are escaped and long text is cut, so none can pass for the tool's own output.
+- A number that cannot be held is refused (exit `3`) instead of changed: `1e-400` was read as `0`,
+  and `9007199254740993` as `9007199254740992`.
 
 ## [0.33.0] — 2026-12-25 — Converged, checked and solved mean what they say
 

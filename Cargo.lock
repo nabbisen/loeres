@@ -113,6 +113,7 @@ dependencies = [
  "loeres-backend-std",
  "loeres-cluster",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]

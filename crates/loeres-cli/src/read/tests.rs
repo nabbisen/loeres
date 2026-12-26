@@ -320,3 +320,59 @@ fn problem_keys_and_config_keys_are_disjoint_and_nonempty() {
         );
     }
 }
+
+/// What a refusal says of `source`, or "" if it reads.
+fn refusal(source: &str) -> String {
+    read(source).err().map_or_else(String::new, |e| e.detail())
+}
+
+#[test]
+fn every_numeric_key_refuses_a_number_it_cannot_hold() {
+    for literal in ["1e-400", "9007199254740993"] {
+        for key in PROBLEM_KEYS {
+            let element = refusal(&format!("[problem]\n{key} = [0.0, {literal}]\n"));
+            assert!(element.starts_with(&format!("`{key}[1]`: ")), "{element:?}");
+            let scalar = refusal(&format!("[problem]\n{key} = {literal}\n"));
+            assert!(scalar.starts_with(&format!("`{key}`: ")), "{scalar:?}");
+        }
+        for key in CONFIG_KEYS {
+            // A complete problem: a count is read after the problem is built.
+            let shown = refusal(&format!(
+                "[problem]\nlower = [0.0]\nupper = [1.0]\nquadratic = [1.0]\nlinear = [0.0]\n\
+                 [config]\n{key} = {literal}\n"
+            ));
+            // A count has its own rule, which refuses both literals already.
+            let name = if key.ends_with("tolerance") || *key == "step_scale" {
+                format!("`[config].{key}`: ")
+            } else {
+                format!("`{key}`: must be a whole number")
+            };
+            assert!(shown.starts_with(&name), "{shown:?}");
+        }
+    }
+}
+
+#[test]
+fn a_table_written_any_way_is_checked() {
+    for source in [
+        "problem = { lower = [1e-400] }",
+        "problem.lower = [1e-400]",
+        "[problem]\nlower = [\n  # a comment\n  1e-400,\n]",
+    ] {
+        let shown = refusal(source);
+        assert!(
+            shown.starts_with("`lower[0]`: the number `1e-400`"),
+            "{shown:?}"
+        );
+    }
+}
+
+#[test]
+fn a_long_literal_is_cut() {
+    let literal = format!("0.{}1", "0".repeat(400));
+    let shown = refusal(&format!("[problem]\nlower = [{literal}]\n"));
+    assert!(
+        shown.contains(&format!("`0.{}…`", "0".repeat(62))),
+        "{shown:?}"
+    );
+}
