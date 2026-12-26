@@ -132,3 +132,35 @@ fn trusted_by_caller_rejects_scope_beyond_assertion() {
     let err = policy.resolve(ValidationScope::PRELOOP, None).unwrap_err();
     assert_eq!(err.covered, ValidationScope::FINITE);
 }
+
+/// RFC 082 §3.5: one line each, and both are standard errors.
+#[test]
+fn the_cluster_s_errors_print_their_line() {
+    fn standard<E: std::error::Error>(error: E) -> String {
+        error.to_string()
+    }
+    for (error, line) in [
+        (
+            ClusterError::InvalidConfig,
+            "the cluster configuration is invalid",
+        ),
+        (
+            ClusterError::ExecutorInit,
+            "the executor could not be started: no thread pool, or no Tokio runtime",
+        ),
+        (
+            ClusterError::Shutdown,
+            "the runtime shut down before the batch finished",
+        ),
+    ] {
+        assert_eq!(standard(error), line);
+    }
+    let gap = MissingCoverage {
+        required: ValidationScope::PRELOOP,
+        covered: ValidationScope::EMPTY,
+    };
+    assert_eq!(
+        standard(gap),
+        "the validation done does not cover what dispatch requires"
+    );
+}

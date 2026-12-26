@@ -130,7 +130,7 @@ fn describe(outcome: &BatchItemOutcome<f64>) -> String {
                 _ => format!("{verdict}; solution shape not recognized by this example"),
             }
         }
-        BatchItemOutcome::Failed { error } => format!("failed: {error:?}"),
+        BatchItemOutcome::Failed { error } => format!("failed: {error}"),
         BatchItemOutcome::Cancelled => "cancelled".to_owned(),
         BatchItemOutcome::Panicked => "worker panic contained at the item boundary".to_owned(),
     }
@@ -231,7 +231,7 @@ fn render(v: &DenseVector<f64>) -> String {
     for i in 0..v.len() {
         match v.get(i) {
             Ok(value) => parts.push(format!("{value}")),
-            Err(e) => parts.push(format!("<{e:?}>")),
+            Err(e) => parts.push(format!("<{e}>")),
         }
     }
     format!("[{}]", parts.join(", "))
@@ -242,6 +242,6 @@ fn render(v: &DenseVector<f64>) -> String {
 fn dense(values: &[f64]) -> DenseVector<f64> {
     match DenseVector::from_vec(values.to_vec()) {
         Ok(v) => v,
-        Err(e) => panic!("example vector literal is not a valid dense vector: {e:?}"),
+        Err(e) => panic!("example vector literal is not a valid dense vector: {e}"),
     }
 }

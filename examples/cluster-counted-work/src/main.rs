@@ -84,11 +84,11 @@ impl Problem {
 
 fn matrix(rows: usize, cols: usize, data: Vec<f64>) -> Result<DenseMatrix<f64>, String> {
     DenseMatrix::from_row_major_vec(rows, cols, data)
-        .map_err(|e| format!("not a valid dense container: {e:?}"))
+        .map_err(|e| format!("not a valid dense container: {e}"))
 }
 
 fn dense(values: Vec<f64>) -> Result<DenseVector<f64>, String> {
-    DenseVector::from_vec(values).map_err(|e| format!("not a valid dense container: {e:?}"))
+    DenseVector::from_vec(values).map_err(|e| format!("not a valid dense container: {e}"))
 }
 
 impl QuadraticObjective<f64> for Problem {
@@ -134,7 +134,7 @@ struct Row {
 fn solve(family: Family) -> Result<Row, String> {
     let problem = Problem::new(family)?;
     let mut workspace = ClusterConstrainedWorkspace::new(family.n, family.m)
-        .map_err(|e| format!("workspace rejected: {e:?}"))?;
+        .map_err(|e| format!("workspace rejected: {e}"))?;
     let config = ConstrainedProjectedConfig {
         max_iterations: 20_000,
         tolerance: 1e-10,
@@ -155,7 +155,7 @@ fn solve(family: Family) -> Result<Row, String> {
         &config,
         &context,
     )
-    .map_err(|e| format!("solve failed: {e:?}"))?;
+    .map_err(|e| format!("solve failed: {e}"))?;
     // The rule: accept only a converged, feasible result whose every projection finished
     // within its cap. Any other outcome is reported, not used.
     let accepted = record.report.status() == SolveStatus::Converged

@@ -165,13 +165,13 @@ fn config() -> ConstrainedProjectedConfig<f64> {
 fn solve_typed(program: &Program) -> String {
     let shape = match program.shape() {
         Ok(shape) => shape,
-        Err(e) => return format!("rejected: {e:?}"),
+        Err(e) => return format!("rejected: {e}"),
     };
     let mut x = dense(&[0.0, 0.0]);
     let mut workspace = match ClusterConstrainedWorkspace::new(shape.variables, shape.constraints)
     {
         Ok(workspace) => workspace,
-        Err(e) => return format!("workspace rejected: {e:?}"),
+        Err(e) => return format!("workspace rejected: {e}"),
     };
     let context = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
@@ -195,7 +195,7 @@ fn solve_typed(program: &Program) -> String {
             record.projection_cap_hits,
             record.infeasibility_evidence,
         ),
-        Err(e) => format!("failed: {e:?}"),
+        Err(e) => format!("failed: {e}"),
     }
 }
 
@@ -246,7 +246,7 @@ fn describe(outcome: &BatchItemOutcome<f64>) -> String {
                 report.iterations_executed(),
             )
         }
-        BatchItemOutcome::Failed { error } => format!("failed: {error:?}"),
+        BatchItemOutcome::Failed { error } => format!("failed: {error}"),
         BatchItemOutcome::Cancelled => "cancelled".to_owned(),
         BatchItemOutcome::Panicked => "worker panic contained at the item boundary".to_owned(),
     }
@@ -258,7 +258,7 @@ fn render(v: &DenseVector<f64>) -> String {
     for i in 0..v.len() {
         match v.get(i) {
             Ok(value) => parts.push(format!("{value:.6}")),
-            Err(e) => parts.push(format!("<{e:?}>")),
+            Err(e) => parts.push(format!("<{e}>")),
         }
     }
     format!("[{}]", parts.join(", "))
@@ -269,13 +269,13 @@ fn render(v: &DenseVector<f64>) -> String {
 fn dense(values: &[f64]) -> DenseVector<f64> {
     match DenseVector::from_vec(values.to_vec()) {
         Ok(v) => v,
-        Err(e) => panic!("example vector literal is not a valid dense vector: {e:?}"),
+        Err(e) => panic!("example vector literal is not a valid dense vector: {e}"),
     }
 }
 
 fn matrix(rows: usize, cols: usize, data: Vec<f64>) -> DenseMatrix<f64> {
     match DenseMatrix::from_row_major_vec(rows, cols, data) {
         Ok(m) => m,
-        Err(e) => panic!("example matrix literal is not a valid dense matrix: {e:?}"),
+        Err(e) => panic!("example matrix literal is not a valid dense matrix: {e}"),
     }
 }

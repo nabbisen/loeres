@@ -197,13 +197,13 @@ fn diagonal(values: &[f64]) -> DenseMatrix<f64> {
 fn dense(values: &[f64]) -> DenseVector<f64> {
     match DenseVector::from_vec(values.to_vec()) {
         Ok(v) => v,
-        Err(e) => panic!("example vector literal is not a valid dense vector: {e:?}"),
+        Err(e) => panic!("example vector literal is not a valid dense vector: {e}"),
     }
 }
 
 fn matrix(rows: usize, cols: usize, data: Vec<f64>) -> DenseMatrix<f64> {
     match DenseMatrix::from_row_major_vec(rows, cols, data) {
         Ok(m) => m,
-        Err(e) => panic!("example matrix literal is not a valid dense matrix: {e:?}"),
+        Err(e) => panic!("example matrix literal is not a valid dense matrix: {e}"),
     }
 }

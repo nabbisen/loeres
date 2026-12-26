@@ -30,6 +30,9 @@ The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
 | `InvalidInput` | `InvalidInput(InputFault)` |
 | `NonFiniteInput` | `NonFiniteInput(InputFault)` |
 
+- `SolverError`, `InputFault`, `ClusterError` and `MissingCoverage` print one line each, and the
+  three errors implement `core::error::Error`: `upper bound, element 3: not a finite number`. A
+  build that formats no error carries none of it.
 - `expected` is what the program's size requires and `actual` what was given. `0.33.0`'s two kernel
   families filled `lhs` and `rhs` in opposite orders.
 - A match on a unit variant needs `(_)`. `error_code_to_str`, `refusal_class` and the tool's exit

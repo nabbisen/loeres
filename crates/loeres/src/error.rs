@@ -1,10 +1,10 @@
 //! Allocation-free error topology for `loeres` (RFC 003).
 //!
 //! [`SolverError`] is the canonical, copyable, allocation-free error returned by
-//! every fallible core API. It implements `Debug` but deliberately **not**
-//! `Display` or `core::error::Error`: formatting support encourages string
-//! paths and inflates device binaries, so human-facing presentation belongs to
-//! `loeres-cluster` or host-side tooling, not the edge baseline.
+//! every fallible core API. It is a [`core::error::Error`], and it and
+//! [`InputFault`] print one line each, without allocating: lower case, no final
+//! full stop, naming the input and what was wrong with it. A build that formats
+//! no error carries none of that text.
 //!
 //! A variant that rejects input says which input was wrong and how: an
 //! [`InputFault`], or, for two sizes that disagree, the input, the extent and
@@ -13,6 +13,7 @@
 //! Non-convergence is **not** an error here. A bounded loop that reaches its
 //! iteration cap returns `Ok` with `SolveStatus::NotConverged` (RFC 014).
 
+mod display;
 mod input;
 
 pub use input::{Extent, Fault, Input, InputFault, Position};

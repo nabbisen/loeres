@@ -11,6 +11,8 @@ pub(crate) mod executor;
 
 pub use cancel::ClusterCancellationToken;
 
+use std::fmt;
+
 use loeres::validation::{TrustedByCaller, ValidationScope, ValidationState};
 
 /// How a batch is executed across workers.
@@ -80,6 +82,14 @@ pub struct MissingCoverage {
     /// The coverage actually established/asserted.
     pub covered: ValidationScope,
 }
+
+impl fmt::Display for MissingCoverage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the validation done does not cover what dispatch requires")
+    }
+}
+
+impl std::error::Error for MissingCoverage {}
 
 impl ClusterValidationPolicy {
     /// Resolve the policy against the `required` scope and any `provided`
@@ -231,6 +241,20 @@ pub enum ClusterError {
     /// The runtime shut down before the batch completed.
     Shutdown,
 }
+
+impl fmt::Display for ClusterError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::InvalidConfig => "the cluster configuration is invalid",
+            Self::ExecutorInit => {
+                "the executor could not be started: no thread pool, or no Tokio runtime"
+            }
+            Self::Shutdown => "the runtime shut down before the batch finished",
+        })
+    }
+}
+
+impl std::error::Error for ClusterError {}
 
 #[cfg(test)]
 mod tests;
