@@ -64,6 +64,14 @@ pub(crate) fn execute_sequential<S>(
     BatchSolveReport::from_outcomes(outcomes)
 }
 
+/// The threads of a pool for `jobs` jobs: no more than asked for, than there
+/// are jobs, or than the machine offers (`None` when that is not known, and one
+/// thread is used). Never `0`, which Rayon reads as one per core.
+#[cfg(feature = "parallel-rayon")]
+fn worker_count(max_parallelism: usize, jobs: usize, available: Option<usize>) -> usize {
+    max_parallelism.min(jobs).min(available.unwrap_or(1)).max(1)
+}
+
 /// Run the batch across a bounded Rayon pool, preserving submission order.
 ///
 /// # Errors
@@ -82,8 +90,11 @@ where
 {
     use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 
+    let available = std::thread::available_parallelism()
+        .ok()
+        .map(std::num::NonZeroUsize::get);
     let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(max_parallelism)
+        .num_threads(worker_count(max_parallelism, jobs.len(), available))
         .build()
         .map_err(|_| crate::runtime::ClusterError::ExecutorInit)?;
     let outcomes = pool.install(|| {

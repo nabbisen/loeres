@@ -44,6 +44,9 @@ optional cooperative `timeout` observed at item boundaries, a cancellation poll
 hint, the validation policy, and the execution policy. `BatchExecutionPolicy`
 normalizes `Parallel` to `Sequential` when `parallel-rayon` is not compiled in,
 so a build without the feature behaves deterministically rather than failing.
+`max_parallelism` is an upper limit: a batch starts at most one thread for each
+job, and at most as many as the machine offers, so **jobs must not wait on one
+another**.
 
 **4. Call `solve_batch`, then read each outcome.** The separation that matters:
 

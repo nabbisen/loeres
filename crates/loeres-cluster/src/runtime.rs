@@ -154,7 +154,13 @@ fn state_scope(state: &ValidationState) -> ValidationScope {
 /// Server-side batch configuration. Runtime-agnostic and `std`.
 #[derive(Clone, Debug)]
 pub struct ClusterSolveConfig {
-    /// Maximum worker parallelism (must be non-zero).
+    /// An upper limit on worker threads (must be non-zero). A parallel batch
+    /// runs on at most this many, at most one for each job, and at most what
+    /// [`std::thread::available_parallelism`] reports, or one if it reports
+    /// nothing.
+    ///
+    /// **Jobs must not wait on one another.** There may be fewer threads than
+    /// jobs, and a job that waits for one not yet started can then wait forever.
     pub max_parallelism: usize,
     /// Optional cooperative wall-clock budget, observed at item boundaries.
     pub timeout: Option<std::time::Duration>,

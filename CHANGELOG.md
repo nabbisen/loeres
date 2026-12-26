@@ -27,6 +27,8 @@ The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
 - `--help` and `--version` exit `5`, no longer `0`, when their text cannot be written.
 - **Breaking:** the telemetry bucket `IterationsBucket::Maxed`, label `maxed`, is now
   `IterationsBucket::OverThousand`, label `over_1000`. It never meant that the cap was reached.
+- A parallel batch no longer starts `max_parallelism` threads: at most one for each job, and at
+  most what the machine offers. The setting is an upper limit; jobs must not wait on one another.
 
 ## [0.33.0] — 2026-12-25 — Converged, checked and solved mean what they say
 
