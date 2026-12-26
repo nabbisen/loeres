@@ -118,7 +118,12 @@ fn bucket_helpers_are_coarse_and_have_unknown_fallbacks() {
         IterationsBucket::Moderate
     );
     assert_eq!(IterationsBucket::from_count(1_000), IterationsBucket::Many);
-    assert_eq!(IterationsBucket::from_count(1_001), IterationsBucket::Maxed);
+    // The label says what is counted: over 1,000, converged or not.
+    assert_eq!(
+        IterationsBucket::from_count(1_001),
+        IterationsBucket::OverThousand
+    );
+    assert_eq!(IterationsBucket::from_count(1_001).as_label(), "over_1000");
 }
 
 #[test]

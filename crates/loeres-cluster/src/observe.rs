@@ -118,8 +118,9 @@ pub enum IterationsBucket {
     Moderate,
     /// Many iterations.
     Many,
-    /// Very high or capped iteration count.
-    Maxed,
+    /// More than 1,000 iterations, converged or not. It does not say that the
+    /// iteration cap was reached.
+    OverThousand,
     /// No honest iteration count was supplied.
     Unknown,
 }
@@ -133,7 +134,7 @@ impl IterationsBucket {
             1..=10 => Self::Few,
             11..=100 => Self::Moderate,
             101..=1_000 => Self::Many,
-            _ => Self::Maxed,
+            _ => Self::OverThousand,
         }
     }
 
@@ -145,7 +146,7 @@ impl IterationsBucket {
             Self::Few => "few",
             Self::Moderate => "moderate",
             Self::Many => "many",
-            Self::Maxed => "maxed",
+            Self::OverThousand => "over_1000",
             Self::Unknown => "unknown",
         }
     }
