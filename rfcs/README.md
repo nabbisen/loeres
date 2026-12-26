@@ -19,7 +19,11 @@ identity only and confers no authority (RFC 022).
 
 ## Proposed RFCs
 
-None currently.
+Open for review. Implementation is not authorized.
+
+| RFC | Title | Status | Notes |
+|---:|---|---|---|
+| [083](proposed/083-bounded-time.md) | Bounded Time | Proposed | `0.34.0` slice S7: `timeout` stops a running solve, a limit reached reports `not converged` and names it, and the tool gets a work limit a problem file cannot lift. |
 
 ## Accepted RFCs
 
