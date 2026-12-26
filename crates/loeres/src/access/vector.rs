@@ -5,9 +5,9 @@
 //! [`ContiguousVectorAccessMut`]), and slice-backed reference views
 //! ([`VectorView`] / [`VectorViewMut`]). RFC 002 §3.3, §3.5, §3.8.
 
-use super::mismatch;
+use super::no_element;
 use crate::dimension::DimensionKind;
-use crate::error::{Extent, Input, SolverError};
+use crate::error::SolverError;
 use crate::scalar::BaseScalar;
 
 /// Read access to a one-dimensional sequence of scalars, independent of storage.
@@ -27,14 +27,14 @@ pub trait VectorAccess {
     /// Whether the length is known at compile time or at run time.
     fn dimension_kind(&self) -> DimensionKind;
 
-    /// The element at `index`, or [`SolverError::DimensionMismatch`] if `index`
+    /// The element at `index`, or [`SolverError::InvalidInput`] if `index`
     /// is out of bounds (payload: the requested index and the valid length).
     fn get(&self, index: usize) -> Result<Self::Scalar, SolverError>;
 }
 
 /// Mutable element access over a [`VectorAccess`] sequence.
 pub trait VectorAccessMut: VectorAccess {
-    /// Write `value` at `index`, or return [`SolverError::DimensionMismatch`] if
+    /// Write `value` at `index`, or return [`SolverError::InvalidInput`] if
     /// `index` is out of bounds.
     fn set(&mut self, index: usize, value: Self::Scalar) -> Result<(), SolverError>;
 }
@@ -95,12 +95,7 @@ impl<S: BaseScalar> VectorAccess for VectorView<'_, S> {
     fn get(&self, index: usize) -> Result<S, SolverError> {
         match self.data.get(index) {
             Some(&value) => Ok(value),
-            None => Err(mismatch(
-                Input::Vector,
-                Extent::Length,
-                self.data.len(),
-                index,
-            )),
+            None => Err(no_element(index)),
         }
     }
 }
@@ -147,12 +142,7 @@ impl<S: BaseScalar> VectorAccess for VectorViewMut<'_, S> {
     fn get(&self, index: usize) -> Result<S, SolverError> {
         match self.data.get(index) {
             Some(&value) => Ok(value),
-            None => Err(mismatch(
-                Input::Vector,
-                Extent::Length,
-                self.data.len(),
-                index,
-            )),
+            None => Err(no_element(index)),
         }
     }
 }
@@ -160,13 +150,12 @@ impl<S: BaseScalar> VectorAccess for VectorViewMut<'_, S> {
 impl<S: BaseScalar> VectorAccessMut for VectorViewMut<'_, S> {
     #[inline]
     fn set(&mut self, index: usize, value: S) -> Result<(), SolverError> {
-        let len = self.data.len();
         match self.data.get_mut(index) {
             Some(slot) => {
                 *slot = value;
                 Ok(())
             }
-            None => Err(mismatch(Input::Vector, Extent::Length, len, index)),
+            None => Err(no_element(index)),
         }
     }
 }

@@ -1,16 +1,13 @@
 //! Tests for the dynamic sparse adapters (RFC 007).
 
 use super::{SparseIngestOptions, SparseMatrix};
-use loeres::{DimensionKind, Extent, Fault, Input, InputFault, MatrixAccess, SolverError};
+use loeres::{DimensionKind, Fault, Input, InputFault, MatrixAccess, SolverError};
 
-/// The mismatch an operation is expected to report.
-fn mismatch(input: Input, extent: Extent, expected: u32, actual: u32) -> SolverError {
-    SolverError::DimensionMismatch {
-        input,
-        extent,
-        expected,
-        actual,
-    }
+/// RFC 082 §3.5, rule 3: the refusal of an entry the matrix does not have,
+/// with the coordinates asked for.
+fn no_entry(row: usize, column: usize) -> SolverError {
+    let fault = InputFault::new(Input::Matrix, Fault::IndexOutOfRange);
+    SolverError::InvalidInput(fault.at_entry(row, column))
 }
 
 fn sample() -> SparseMatrix<f64> {
@@ -48,14 +45,8 @@ fn sparse_get_stored_and_implicit_zero() {
 #[test]
 fn sparse_get_out_of_bounds() {
     let m = sample();
-    assert_eq!(
-        m.get(3, 0).unwrap_err(),
-        mismatch(Input::Matrix, Extent::Rows, 3, 3)
-    );
-    assert_eq!(
-        m.get(0, 7).unwrap_err(),
-        mismatch(Input::Matrix, Extent::Columns, 3, 7)
-    );
+    assert_eq!(m.get(3, 0).unwrap_err(), no_entry(3, 0));
+    assert_eq!(m.get(0, 7).unwrap_err(), no_entry(0, 7));
 }
 
 #[test]
@@ -68,10 +59,7 @@ fn sparse_try_get_stored_distinguishes_stored_zero() {
     // stored nonzero
     assert_eq!(m.try_get_stored(0, 0).unwrap(), Some(1.0));
     // out-of-bounds
-    assert_eq!(
-        m.try_get_stored(9, 0).unwrap_err(),
-        mismatch(Input::Matrix, Extent::Rows, 3, 9)
-    );
+    assert_eq!(m.try_get_stored(9, 0).unwrap_err(), no_entry(9, 0));
 }
 
 #[test]
@@ -100,7 +88,7 @@ fn sparse_rejects_out_of_bounds_triplet() {
         SparseIngestOptions::default(),
     )
     .unwrap_err();
-    assert_eq!(err, mismatch(Input::Matrix, Extent::Rows, 2, 5));
+    assert_eq!(err, no_entry(5, 0));
 }
 
 #[test]

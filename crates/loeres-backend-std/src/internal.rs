@@ -36,3 +36,15 @@ pub(crate) const fn too_large(input: Input) -> SolverError {
 pub(crate) const fn over_limit(input: Input) -> SolverError {
     SolverError::InvalidInput(InputFault::new(input, Fault::OverElementLimit))
 }
+
+/// An index the vector does not have.
+pub(crate) const fn no_element(index: usize) -> SolverError {
+    let fault = InputFault::new(Input::Vector, Fault::IndexOutOfRange);
+    SolverError::InvalidInput(fault.at_element(index))
+}
+
+/// An entry the matrix does not have, with the coordinates asked for.
+pub(crate) const fn no_entry(row: usize, column: usize) -> SolverError {
+    let fault = InputFault::new(Input::Matrix, Fault::IndexOutOfRange);
+    SolverError::InvalidInput(fault.at_entry(row, column))
+}

@@ -12,7 +12,7 @@ mod psd_fixed;
 #[cfg(feature = "fixed-point-hooks")]
 pub use psd_fixed::require_positive_semidefinite_fixed;
 
-use super::mismatch;
+use super::{mismatch, no_entry};
 use crate::dimension::{Dim2, DimensionKind};
 use crate::error::{Extent, Fault, Input, InputFault, SolverError};
 use crate::scalar::{BaseScalar, FloatScalar};
@@ -32,10 +32,8 @@ pub trait MatrixAccess {
     /// Whether the shape is known at compile time or at run time.
     fn dimension_kind(&self) -> DimensionKind;
 
-    /// The element at `(row, col)`, or [`SolverError::DimensionMismatch`] if the
-    /// coordinate is out of range. Bounds are checked row first, then column: the
-    /// payload's `extent` is `Rows` or `Columns`, `expected` the number of them
-    /// and `actual` the coordinate.
+    /// The element at `(row, col)`, or [`SolverError::InvalidInput`] if the
+    /// coordinate is out of range. The fault gives both coordinates asked for.
     fn get(&self, row: usize, col: usize) -> Result<Self::Scalar, SolverError>;
 }
 
@@ -78,20 +76,17 @@ fn validate_row_major(len: usize, rows: usize, cols: usize) -> Result<(), Solver
 }
 
 /// Compute the row-major offset for `(row, col)`, applying the §3.4/§5.1 bounds
-/// contract (row then column) and checked arithmetic.
+/// contract and checked arithmetic.
 ///
-/// Out-of-range coordinates return [`SolverError::DimensionMismatch`]. Arithmetic
+/// Out-of-range coordinates return [`SolverError::InvalidInput`]. Arithmetic
 /// overflow cannot occur for a view whose construction invariant holds
 /// (`rows * cols` did not overflow and `row < rows`, `col < cols`), so it is
 /// surfaced as [`SolverError::InternalInvariantViolation`] — a library bug,
 /// failed closed rather than panicked.
 #[inline]
 fn checked_offset(row: usize, col: usize, rows: usize, cols: usize) -> Result<usize, SolverError> {
-    if row >= rows {
-        return Err(mismatch(Input::Matrix, Extent::Rows, rows, row));
-    }
-    if col >= cols {
-        return Err(mismatch(Input::Matrix, Extent::Columns, cols, col));
+    if row >= rows || col >= cols {
+        return Err(no_entry(row, col));
     }
     row.checked_mul(cols)
         .and_then(|base| base.checked_add(col))

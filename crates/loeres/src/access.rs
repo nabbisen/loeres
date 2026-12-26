@@ -58,3 +58,16 @@ pub(crate) fn mismatch(
         _ => SolverError::InvalidDimension(InputFault::new(input, Fault::TooLarge)),
     }
 }
+/// The refusal of an index a vector does not have. An index that does not fit
+/// the payload's `u32` is left out of it.
+pub(crate) const fn no_element(index: usize) -> SolverError {
+    let fault = InputFault::new(Input::Vector, Fault::IndexOutOfRange);
+    SolverError::InvalidInput(fault.at_element(index))
+}
+
+/// The refusal of an entry a matrix does not have, with the coordinates asked
+/// for.
+pub(crate) const fn no_entry(row: usize, column: usize) -> SolverError {
+    let fault = InputFault::new(Input::Matrix, Fault::IndexOutOfRange);
+    SolverError::InvalidInput(fault.at_entry(row, column))
+}

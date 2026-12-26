@@ -39,6 +39,9 @@ The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
 - A value that is not finite and is found **during** a solve is `NumericalDomain`, on a device as
   on a server: a device kernel said `NonFiniteInput` for its gradient and right-hand side. Before
   the solve it is still `NonFiniteInput`. The tool uses the server kernels and prints what it did.
+- An index out of range — `get`, `set`, a sparse matrix's triplets and `try_get_stored` — is
+  `InvalidInput` with `Fault::IndexOutOfRange`, carrying the coordinates asked for. It was
+  `DimensionMismatch`.
 
 ### Safety fixes
 

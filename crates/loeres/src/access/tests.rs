@@ -24,6 +24,19 @@ use crate::dimension::{Dim2, DimensionKind};
 use crate::error::SolverError;
 use crate::error::{Extent, Fault, Input, InputFault};
 
+/// RFC 082 §3.5, rule 3: the refusal of an index the vector does not have.
+fn no_element(index: usize) -> SolverError {
+    let fault = InputFault::new(Input::Vector, Fault::IndexOutOfRange);
+    SolverError::InvalidInput(fault.at_element(index))
+}
+
+/// RFC 082 §3.5, rule 3: the refusal of an entry the matrix does not have,
+/// with the coordinates asked for.
+fn no_entry(row: usize, column: usize) -> SolverError {
+    let fault = InputFault::new(Input::Matrix, Fault::IndexOutOfRange);
+    SolverError::InvalidInput(fault.at_entry(row, column))
+}
+
 // ---------------------------------------------------------------------------
 // Vector views
 // ---------------------------------------------------------------------------
@@ -46,14 +59,11 @@ fn vector_view_dimension_kind_is_dynamic() {
 }
 
 #[test]
-fn vector_view_index_out_of_bounds_is_dimension_mismatch() {
+fn vector_view_index_out_of_bounds_is_invalid_input() {
     let data = [1.0_f64, 2.0, 3.0];
     let v = VectorView::from_slice(&data);
-    assert_eq!(v.get(3), Err(mismatch(Input::Vector, Extent::Length, 3, 3)));
-    assert_eq!(
-        v.get(10),
-        Err(mismatch(Input::Vector, Extent::Length, 3, 10))
-    );
+    assert_eq!(v.get(3), Err(no_element(3)));
+    assert_eq!(v.get(10), Err(no_element(10)));
 }
 
 #[test]
@@ -75,10 +85,7 @@ fn vector_view_mut_set_then_get() {
 fn vector_view_mut_set_out_of_bounds() {
     let mut data = [1.0_f64, 2.0];
     let mut v = VectorViewMut::from_slice_mut(&mut data);
-    assert_eq!(
-        v.set(5, 0.0),
-        Err(mismatch(Input::Vector, Extent::Length, 2, 5))
-    );
+    assert_eq!(v.set(5, 0.0), Err(no_element(5)));
 }
 
 #[test]
@@ -101,16 +108,16 @@ fn vector_view_no_panic_on_invalid_index() {
 #[cfg(target_pointer_width = "64")]
 #[test]
 fn vector_index_exceeding_u32_is_not_truncated() {
-    // An index larger than u32::MAX must map to InvalidDimension, never wrap to
-    // a misleading DimensionMismatch payload (RFC 002 §5.1, patch B4).
+    // An index larger than u32::MAX is out of range like any other, and is
+    // left out of the payload, never wrapped (RFC 002 §5.1, patch B4).
     let data = [1.0_f64, 2.0, 3.0];
     let v = VectorView::from_slice(&data);
     let oversized = (u32::MAX as usize) + 1;
     assert_eq!(
         v.get(oversized),
-        Err(SolverError::InvalidDimension(InputFault::new(
+        Err(SolverError::InvalidInput(InputFault::new(
             Input::Vector,
-            Fault::TooLarge
+            Fault::IndexOutOfRange
         )))
     );
 }
@@ -177,55 +184,40 @@ fn matrix_view_accepts_exact_size() {
 }
 
 // ---------------------------------------------------------------------------
-// Matrix views — bounds (B1: per-axis, row then column)
+// Matrix views — bounds (B1: per-axis)
 // ---------------------------------------------------------------------------
 
 #[test]
-fn matrix_view_row_out_of_range_reports_row_axis() {
+fn matrix_view_row_out_of_range_is_invalid_input() {
     let data = [1.0_f64; 6];
     let m = MatrixView::from_row_major(&data, 2, 3).expect("valid");
-    assert_eq!(
-        m.get(2, 0),
-        Err(mismatch(Input::Matrix, Extent::Rows, 2, 2))
-    );
+    assert_eq!(m.get(2, 0), Err(no_entry(2, 0)));
 }
 
 #[test]
-fn matrix_view_col_out_of_range_reports_col_axis() {
+fn matrix_view_col_out_of_range_is_invalid_input() {
     let data = [1.0_f64; 6];
     let m = MatrixView::from_row_major(&data, 2, 3).expect("valid");
-    assert_eq!(
-        m.get(0, 3),
-        Err(mismatch(Input::Matrix, Extent::Columns, 3, 3))
-    );
+    assert_eq!(m.get(0, 3), Err(no_entry(0, 3)));
 }
 
 #[test]
-fn matrix_view_both_out_of_range_reports_row_first() {
+fn matrix_view_both_out_of_range_gives_both_coordinates() {
     let data = [1.0_f64; 6];
     let m = MatrixView::from_row_major(&data, 2, 3).expect("valid");
-    // row=5 (bound 2) and col=9 (bound 3) both invalid; row is reported.
-    assert_eq!(
-        m.get(5, 9),
-        Err(mismatch(Input::Matrix, Extent::Rows, 2, 5))
-    );
+    // row=5 (bound 2) and col=9 (bound 3) are both out of range.
+    assert_eq!(m.get(5, 9), Err(no_entry(5, 9)));
 }
 
 #[test]
-fn matrix_view_square_payload_says_which_axis() {
-    // RFC 082: on a square matrix the two violations used to read the same.
+fn matrix_view_payload_gives_the_coordinates_asked_for() {
+    // On a square matrix a row and a column violation used to read the same.
     let data = [1.0_f64; 4];
     let m = MatrixView::from_row_major(&data, 2, 2).expect("valid");
     let row_violation = m.get(5, 0);
     let col_violation = m.get(0, 5);
-    assert_eq!(
-        row_violation,
-        Err(mismatch(Input::Matrix, Extent::Rows, 2, 5))
-    );
-    assert_eq!(
-        col_violation,
-        Err(mismatch(Input::Matrix, Extent::Columns, 2, 5))
-    );
+    assert_eq!(row_violation, Err(no_entry(5, 0)));
+    assert_eq!(col_violation, Err(no_entry(0, 5)));
 }
 
 #[test]
@@ -253,10 +245,7 @@ fn matrix_view_mut_set_then_get() {
 fn matrix_view_mut_set_out_of_bounds() {
     let mut data = [0.0_f64; 6];
     let mut m = MatrixViewMut::from_row_major_mut(&mut data, 2, 3).expect("valid");
-    assert_eq!(
-        m.set(2, 0, 1.0),
-        Err(mismatch(Input::Matrix, Extent::Rows, 2, 2))
-    );
+    assert_eq!(m.set(2, 0, 1.0), Err(no_entry(2, 0)));
 }
 
 #[test]
@@ -296,7 +285,7 @@ impl VectorAccess for NonContiguousVec<'_> {
     fn get(&self, index: usize) -> Result<f64, SolverError> {
         match self.data.get(index) {
             Some(&v) => Ok(v),
-            None => Err(mismatch(Input::Vector, Extent::Length, 0, 0)),
+            None => Err(no_element(index)),
         }
     }
 }

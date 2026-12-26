@@ -7,6 +7,19 @@ use loeres::{
     VectorAccessMut,
 };
 
+/// RFC 082 §3.5, rule 3: the refusal of an index the vector does not have.
+fn no_element(index: usize) -> SolverError {
+    let fault = InputFault::new(Input::Vector, Fault::IndexOutOfRange);
+    SolverError::InvalidInput(fault.at_element(index))
+}
+
+/// RFC 082 §3.5, rule 3: the refusal of an entry the matrix does not have,
+/// with the coordinates asked for.
+fn no_entry(row: usize, column: usize) -> SolverError {
+    let fault = InputFault::new(Input::Matrix, Fault::IndexOutOfRange);
+    SolverError::InvalidInput(fault.at_entry(row, column))
+}
+
 /// The mismatch an operation is expected to report.
 fn mismatch(input: Input, extent: Extent, expected: u32, actual: u32) -> SolverError {
     SolverError::DimensionMismatch {
@@ -27,12 +40,9 @@ fn dense_vector_reads_and_kind() {
 }
 
 #[test]
-fn dense_vector_out_of_bounds_is_dimension_mismatch() {
+fn dense_vector_out_of_bounds_is_invalid_input() {
     let v = DenseVector::from_vec(vec![1.0, 2.0]).unwrap();
-    assert_eq!(
-        v.get(5).unwrap_err(),
-        mismatch(Input::Vector, Extent::Length, 2, 5)
-    );
+    assert_eq!(v.get(5).unwrap_err(), no_element(5));
 }
 
 #[test]
@@ -40,10 +50,7 @@ fn dense_vector_mutable_write() {
     let mut v = DenseVector::from_vec(vec![0.0, 0.0]).unwrap();
     v.set(1, 9.0).unwrap();
     assert_eq!(v.get(1).unwrap(), 9.0);
-    assert_eq!(
-        v.set(2, 1.0).unwrap_err(),
-        mismatch(Input::Vector, Extent::Length, 2, 2)
-    );
+    assert_eq!(v.set(2, 1.0).unwrap_err(), no_element(2));
 }
 
 #[test]
@@ -83,14 +90,8 @@ fn dense_matrix_reads_and_dims() {
 #[test]
 fn dense_matrix_out_of_bounds() {
     let m = DenseMatrix::from_row_major_vec(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-    assert_eq!(
-        m.get(2, 0).unwrap_err(),
-        mismatch(Input::Matrix, Extent::Rows, 2, 2)
-    );
-    assert_eq!(
-        m.get(0, 9).unwrap_err(),
-        mismatch(Input::Matrix, Extent::Columns, 2, 9)
-    );
+    assert_eq!(m.get(2, 0).unwrap_err(), no_entry(2, 0));
+    assert_eq!(m.get(0, 9).unwrap_err(), no_entry(0, 9));
 }
 
 #[test]

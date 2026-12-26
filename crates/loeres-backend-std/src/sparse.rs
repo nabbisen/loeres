@@ -6,11 +6,11 @@
 //! `try_get_stored` extension. Server-only (`loeres-backend-std`).
 
 use loeres::{
-    BaseScalar, Dim2, DimensionKind, Extent, Fault, FiniteScalar, Input, InputFault, MatrixAccess,
+    BaseScalar, Dim2, DimensionKind, Fault, FiniteScalar, Input, InputFault, MatrixAccess,
     SolverError,
 };
 
-use crate::internal::{empty, mismatch, over_limit, too_large};
+use crate::internal::{empty, no_entry, over_limit, too_large};
 
 /// Pre-allocation memory limits for sparse ingestion (RFC 007 §3.5).
 ///
@@ -41,7 +41,7 @@ impl<S: BaseScalar> SparseMatrix<S> {
     ///
     /// Rejects: zero dimensions (`InvalidDimension`); more than `max_entries`
     /// (`InvalidInput`, checked before building final storage); out-of-bounds
-    /// coordinates (`DimensionMismatch`); and duplicate `(row, col)` coordinates
+    /// coordinates (`InvalidInput`); and duplicate `(row, col)` coordinates
     /// (`InvalidInput`). No combine policy in the baseline (RFC 007 §3.3).
     pub fn from_triplets(
         rows: usize,
@@ -68,11 +68,8 @@ impl<S: BaseScalar> SparseMatrix<S> {
             }
         }
         for &(row, col, _) in triplets {
-            if row >= rows {
-                return Err(mismatch(Input::Matrix, Extent::Rows, rows, row));
-            }
-            if col >= cols {
-                return Err(mismatch(Input::Matrix, Extent::Columns, cols, col));
+            if row >= rows || col >= cols {
+                return Err(no_entry(row, col));
             }
         }
 
@@ -135,13 +132,10 @@ impl<S: BaseScalar> SparseMatrix<S> {
     }
 
     /// `Some(value)` if `(row, col)` is explicitly stored, `None` if absent
-    /// (implicit zero). Out-of-bounds returns `DimensionMismatch`.
+    /// (implicit zero). Out-of-bounds returns `InvalidInput`.
     pub fn try_get_stored(&self, row: usize, col: usize) -> Result<Option<S>, SolverError> {
-        if row >= self.rows {
-            return Err(mismatch(Input::Matrix, Extent::Rows, self.rows, row));
-        }
-        if col >= self.cols {
-            return Err(mismatch(Input::Matrix, Extent::Columns, self.cols, col));
+        if row >= self.rows || col >= self.cols {
+            return Err(no_entry(row, col));
         }
         Ok(self.lookup(row, col))
     }
@@ -191,11 +185,8 @@ impl<S: BaseScalar> MatrixAccess for SparseMatrix<S> {
     }
 
     fn get(&self, row: usize, col: usize) -> Result<S, SolverError> {
-        if row >= self.rows {
-            return Err(mismatch(Input::Matrix, Extent::Rows, self.rows, row));
-        }
-        if col >= self.cols {
-            return Err(mismatch(Input::Matrix, Extent::Columns, self.cols, col));
+        if row >= self.rows || col >= self.cols {
+            return Err(no_entry(row, col));
         }
         Ok(self.lookup(row, col).unwrap_or_else(S::zero))
     }

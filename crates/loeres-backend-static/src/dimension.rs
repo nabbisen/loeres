@@ -9,7 +9,7 @@
 
 pub use loeres::{Dim2, DimensionKind};
 
-use loeres::{BaseScalar, Extent, Fault, Input, InputFault, SolverError};
+use loeres::{BaseScalar, Fault, Input, InputFault, SolverError};
 
 /// Every owned fixed-size type and const-sized static view in this crate has
 /// compile-time extents and therefore reports [`DimensionKind::Static`]. The
@@ -22,25 +22,10 @@ pub const fn static_dim2<const R: usize, const C: usize>() -> Dim2 {
     Dim2::new(R, C)
 }
 
-/// Two sizes that disagree, **without truncation** (RFC 002 §5.1 / ADR-020):
-/// where either number does not fit the payload's `u32`, the size is too large
-/// ([`SolverError::InvalidDimension`]), never a wrapped payload.
-#[inline]
-pub(crate) fn mismatch(
-    input: Input,
-    extent: Extent,
-    expected: usize,
-    actual: usize,
-) -> SolverError {
-    match (u32::try_from(expected), u32::try_from(actual)) {
-        (Ok(expected), Ok(actual)) => SolverError::DimensionMismatch {
-            input,
-            extent,
-            expected,
-            actual,
-        },
-        _ => SolverError::InvalidDimension(InputFault::new(input, Fault::TooLarge)),
-    }
+/// The refusal of an index a vector does not have.
+const fn no_element(index: usize) -> SolverError {
+    let fault = InputFault::new(Input::Vector, Fault::IndexOutOfRange);
+    SolverError::InvalidInput(fault.at_element(index))
 }
 
 /// Bounds-checked read of a one-dimensional sequence.
@@ -48,7 +33,7 @@ pub(crate) fn mismatch(
 pub(crate) fn vector_get<S: BaseScalar>(data: &[S], index: usize) -> Result<S, SolverError> {
     match data.get(index) {
         Some(&value) => Ok(value),
-        None => Err(mismatch(Input::Vector, Extent::Length, data.len(), index)),
+        None => Err(no_element(index)),
     }
 }
 
@@ -59,18 +44,17 @@ pub(crate) fn vector_set<S: BaseScalar>(
     index: usize,
     value: S,
 ) -> Result<(), SolverError> {
-    let len = data.len();
     match data.get_mut(index) {
         Some(slot) => {
             *slot = value;
             Ok(())
         }
-        None => Err(mismatch(Input::Vector, Extent::Length, len, index)),
+        None => Err(no_element(index)),
     }
 }
 
 /// Row-major offset for `(row, col)` under the RFC 002 §5.1 (B1) per-axis bounds
-/// contract (row checked first, then column) with checked arithmetic.
+/// contract with checked arithmetic.
 ///
 /// Overflow cannot occur for a backing whose construction invariant holds, so it
 /// is surfaced as [`SolverError::InternalInvariantViolation`] — failed closed,
@@ -82,11 +66,9 @@ pub(crate) fn checked_offset(
     rows: usize,
     cols: usize,
 ) -> Result<usize, SolverError> {
-    if row >= rows {
-        return Err(mismatch(Input::Matrix, Extent::Rows, rows, row));
-    }
-    if col >= cols {
-        return Err(mismatch(Input::Matrix, Extent::Columns, cols, col));
+    if row >= rows || col >= cols {
+        let fault = InputFault::new(Input::Matrix, Fault::IndexOutOfRange);
+        return Err(SolverError::InvalidInput(fault.at_entry(row, col)));
     }
     row.checked_mul(cols)
         .and_then(|base| base.checked_add(col))

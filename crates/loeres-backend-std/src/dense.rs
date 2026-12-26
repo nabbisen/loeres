@@ -10,7 +10,7 @@ use loeres::{
     VectorAccess, VectorAccessMut,
 };
 
-use crate::internal::{empty, mismatch, over_limit, too_large};
+use crate::internal::{empty, mismatch, no_element, no_entry, over_limit, too_large};
 
 /// A limit on the elements a dense adapter accepts (RFC 007 §3.5).
 ///
@@ -96,25 +96,19 @@ impl<S: loeres::BaseScalar> VectorAccess for DenseVector<S> {
     fn get(&self, index: usize) -> Result<S, SolverError> {
         match self.data.get(index) {
             Some(&value) => Ok(value),
-            None => Err(mismatch(
-                Input::Vector,
-                Extent::Length,
-                self.data.len(),
-                index,
-            )),
+            None => Err(no_element(index)),
         }
     }
 }
 
 impl<S: loeres::BaseScalar> VectorAccessMut for DenseVector<S> {
     fn set(&mut self, index: usize, value: S) -> Result<(), SolverError> {
-        let len = self.data.len();
         match self.data.get_mut(index) {
             Some(slot) => {
                 *slot = value;
                 Ok(())
             }
-            None => Err(mismatch(Input::Vector, Extent::Length, len, index)),
+            None => Err(no_element(index)),
         }
     }
 }
@@ -206,11 +200,8 @@ impl<S: loeres::BaseScalar> MatrixAccess for DenseMatrix<S> {
     }
 
     fn get(&self, row: usize, col: usize) -> Result<S, SolverError> {
-        if row >= self.rows {
-            return Err(mismatch(Input::Matrix, Extent::Rows, self.rows, row));
-        }
-        if col >= self.cols {
-            return Err(mismatch(Input::Matrix, Extent::Columns, self.cols, col));
+        if row >= self.rows || col >= self.cols {
+            return Err(no_entry(row, col));
         }
         // row < rows and col < cols, so row * cols + col is in bounds.
         let offset = row * self.cols + col;
@@ -223,11 +214,8 @@ impl<S: loeres::BaseScalar> MatrixAccess for DenseMatrix<S> {
 
 impl<S: loeres::BaseScalar> MatrixAccessMut for DenseMatrix<S> {
     fn set(&mut self, row: usize, col: usize, value: S) -> Result<(), SolverError> {
-        if row >= self.rows {
-            return Err(mismatch(Input::Matrix, Extent::Rows, self.rows, row));
-        }
-        if col >= self.cols {
-            return Err(mismatch(Input::Matrix, Extent::Columns, self.cols, col));
+        if row >= self.rows || col >= self.cols {
+            return Err(no_entry(row, col));
         }
         let offset = row * self.cols + col;
         match self.data.get_mut(offset) {
