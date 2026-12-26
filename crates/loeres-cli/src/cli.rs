@@ -15,6 +15,7 @@ use std::process::ExitCode;
 use clap::{Arg, ArgMatches, Command};
 
 use crate::read::{MAX_PROBLEM_FILE_BYTES, MAX_VARIABLES};
+use crate::solve::EXIT_OPERATIONAL;
 use crate::text;
 
 /// The binary a user types. The crate is `loeres-cli`; the command is
@@ -95,7 +96,17 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<ArgMatches, ExitCod
     match command().try_get_matches_from(&args) {
         Ok(matches) => Ok(matches),
         Err(error) if error.use_stderr() => Err(usage_error(&args, &error)),
-        Err(error) => error.exit(),
+        Err(help_or_version) => Err(show(&help_or_version)),
+    }
+}
+
+/// `--help` and `--version`. `clap`'s own exit is `0` whether or not the text
+/// was written.
+fn show(help_or_version: &clap::Error) -> ExitCode {
+    let written = help_or_version.print().and_then(|()| io::stdout().flush());
+    match written {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::from(EXIT_OPERATIONAL as u8),
     }
 }
 

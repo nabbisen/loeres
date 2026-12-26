@@ -339,7 +339,8 @@ you want to tell non-convergence apart from a refusal.
 Status `5` also covers a reader that stops listening: `loeres FILE | head`
 is ordinary, and if `head` closes the pipe before this door finishes
 writing, that is an operational condition, the same as any other failed
-write — not a crash, and not a seventh status.
+write — not a crash, and not a seventh status. `--help` and `--version` report a
+failed write the same way; a usage error stays `2`.
 
 ## 6. What this door does not do
 

@@ -24,6 +24,7 @@ The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
   control characters are escaped and long text is cut, so none can pass for the tool's own output.
 - A number that cannot be held is refused (exit `3`) instead of changed: `1e-400` was read as `0`,
   and `9007199254740993` as `9007199254740992`.
+- `--help` and `--version` exit `5`, no longer `0`, when their text cannot be written.
 
 ## [0.33.0] — 2026-12-25 — Converged, checked and solved mean what they say
 
