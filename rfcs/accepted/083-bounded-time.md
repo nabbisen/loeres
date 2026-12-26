@@ -1,17 +1,40 @@
 # RFC 083: Bounded Time
 
-**Status.** Proposed
+**Status.** Accepted (design frozen 2026-12-26). Amendment 1 was made the same day, under RFC 000's
+in-place-amendment rule, and awaits the owner.
 
-**Design approval.** Pending: the project owner.
+**Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted. Verify
+carefully it matches my fundamental philosophy."*), including the tool stopping any solve at the
+default work limit unless the person running it raises it. The verification found that the stated
+time did not hold for some files, and other gaps. **The owner had not seen Amendment 1 when
+accepting.** No handoff is written before it is approved.
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slice S7 (findings A5
 and B3).
 **Depends on.** RFC 082 (reports, batch outcomes) and RFC 081 (the bound, the price refinement, the
 convexity check).
-**Supersedes, on acceptance.** The named part only. RFC 008 where a batch `timeout` is observed only
+**Supersedes.** The named parts only. RFC 008 where a batch `timeout` is observed only
 between items, and ends an item as `Cancelled`. RFC 064 gains one option on a command that takes only
 a file.
+
+## 0.1 Amendment 1 — verification (2026-12-26)
+
+1. **The stated time was false for a file with many rows.** With one variable a unit took 4.4 ns, so
+   the default limit meant about seven minutes, not two, from a 5 KB file. Each row is now charged 16
+   units (§3.2).
+2. **RFC 081's test of a point costs as much as a sweep and was not counted.** It is (§3.2).
+3. **The limit does not cover the checks before the first iteration**, 16 s today at 4,096
+   variables. Said (§3.7). RFC 081 puts a semidefiniteness check in the cluster kernels, which the
+   tool already makes itself: the S4 handoff must see that it is not made twice.
+4. **The text contradicted itself** on a non-convex problem and a passed deadline: input errors
+   first, yet the check that finds it can be cut short (§3.4).
+5. **An item that never started had no telemetry label** (§3.5).
+6. **The async batch would start the clock late**, when a thread took the work up (§3.5).
+7. **A job could outlast the batch's deadline** by setting a later one on its copy of the context.
+   Limits now only tighten (§3.1).
+8. **With no iteration completed**, the tool also leaves out the lines that describe a point (§3.7).
+9. RFC 082 says a `Finished` solve ran to its end. One stopped by a limit is `Finished` too (§3.5).
 
 ## 1. Summary
 
@@ -46,7 +69,9 @@ let context = ClusterExecutionContext::new(token, 0, policy)
 Both are unset by default. They belong to the execution context, not to the config, because the
 config is shared with the device, which has no clock and needs no limit (§3.6). The deadline is an
 instant, so solves that share a context share it. The work limit is for each solve. Both can be read
-back, by a job written outside the crate.
+back, by a job written outside the crate. **Setting a limit can only tighten it**: of two, the
+earlier deadline and the smaller work limit hold. A job may give its solve less than the batch gave
+it, never more.
 
 ### 3.2 Work
 
@@ -54,14 +79,18 @@ Work is counted from the problem's size and from what ran, with `n` variables an
 
 | step | units |
 |---|---|
-| one gradient | `n·n + 10` |
-| one projection sweep | `(2m + 1)·n + 10` |
-| one price refinement pass (RFC 081) | `2·m·n + 10` |
+| one gradient, the test's included | `n·n + 10` |
+| one pass over the rows: a projection sweep, a test of a point, a price refinement pass | `m·(2n + 16) + n + 10` |
 
-A unit is about one multiply-and-add. The count does not look at how sparse a matrix is, or at what a
-custom objective does inside its gradient: it is a measure that a caller can compute, not a timing.
-On nine shapes, from 1 to 2,000 variables and up to 1,000 rows, one unit took 0.4 to 1.2 ns on the
-build host, under other load.
+A unit is about one multiply-and-add; a row costs some 16 more whatever its length. The count does not
+look at how sparse a matrix is, or at what a custom objective does inside its gradient: it is a
+measure that a caller can compute, not a timing. RFC 081's proof tests, at most about 30 in a
+projection, are not counted.
+
+**The limit bounds work, not time.** On the build host, under other load, a unit took 0.34 to 0.87 ns
+over shapes from 1 to 2,000 variables and 0 to 1,000,000 rows. Numbers very near zero cost no more
+there; some processors are many times slower on them, and a file can hold them. This was not
+measured.
 
 ### 3.3 Reaching a limit
 
@@ -76,7 +105,10 @@ It is **a report, not an error**, as the iteration cap is:
 
 A stop someone else asks for, the cancellation token, stays `Err(SolverError::Cancelled)`, and comes
 before either limit. An iteration that completes and passes the test for `converged` reports
-`converged`, however late. Input errors are reported before any limit is looked at.
+`converged`, however late. The input checks that are linear in the data come first and report their
+errors whatever the limits. The semidefiniteness check can be cut short (§3.4): the solve then
+reports `TimeLimit` with no iteration and the check as not done in `checked_scope`, so **nothing is
+claimed about the problem, its convexity included**.
 
 ### 3.4 When the limits are looked at
 
@@ -90,20 +122,25 @@ large. With no deadline set, the clock is never read.
 
 **What cannot be cut short:** one call of a custom objective's gradient, and the input checks that
 are linear in the data. RFC 081's semidefiniteness check is not linear, about `n³/6` once: it looks
-at the token and the deadline after each column, which takes a form of the function in `loeres` that
-can be told to stop. A solve stopped there records the check as not done in `checked_scope`. The
-check is not counted as work.
+at the token and the deadline after each column, which takes a form of the function in `loeres`, for
+floats and for fixed point, that can be told to stop. The check is not counted as work.
 
-So with a deadline a solve returns about one step and 100,000 units late, plus the report.
+So with a deadline a solve returns about one step and 100,000 units late, plus the report. In a
+trial on seven shapes it was late by at most 0.06 ms, and by 0.8 ms with 100,000 rows.
 
 ### 3.5 Batches
 
-`timeout` becomes the deadline of the context every job receives.
+`timeout` becomes the deadline of the context every job receives. It runs from the call: the async
+wrapper fixes it before handing the batch to a thread.
 
 - An item running at the deadline stops as in §3.3, and is `Finished` with a report whose
   termination is `TimeLimit`.
 - An item that had not started is **`BatchItemOutcome::NotStarted`**, new, counted in
   `BatchSummary`. Today it reads `Cancelled`, though no one cancelled anything.
+- Telemetry gains `OutcomeKind::NotStarted`, labelled `not_started`; `cancelled` no longer covers a
+  timeout.
+- RFC 082's `Finished` means **the solve returned a report**, which says how it ended.
+- A gateway's own timeout still reads as `Cancelled`: the gateway has no report to give.
 - A `ClusterJob` written outside the crate passes its context to the solve functions and is stopped
   the same way. One that does not look at it cannot be stopped, as with cancellation.
 
@@ -113,18 +150,19 @@ No change and no added code. A device solve is already bounded by counts: in the
 most
 
 ```text
-max_iterations × (gradient + projection_max_sweeps × sweep + 16 × refinement pass)
+max_iterations × (gradient + (projection_max_sweeps + 18) × pass)
 ```
 
-plus RFC 081's tests, which are small beside it. The rustdoc of the device solves says so. The
-device has no clock, and a second limit beside the counts would be two ways to say one thing.
+for a quadratic, the 18 being RFC 081's tests and refinement; a custom objective's test can add one
+gradient for each variable. The rustdoc of the device solves says so. The device has no clock, and a
+second limit beside the counts would be two ways to say one thing.
 
 ### 3.7 The tool
 
 `loeres [--max-work <N>] FILE`, with a default of `100_000_000_000`.
 
-- On the build host that is **40 seconds to 2 minutes**, by the rates of §3.2. No box problem the
-  tool accepts is cut short at its default iterations: the largest, 4,096 variables for 5,000
+- On the build host that is **35 to 90 seconds of solving**, by the rates of §3.2. No box problem
+  the tool accepts is cut short at its default iterations: the largest, 4,096 variables for 5,000
   iterations, is 8.4e10.
 - **It is an option of the command, not a key of the file.** A limit protects the person who runs
   the tool, and a file must not be able to lift it.
@@ -132,8 +170,10 @@ device has no clock, and a second limit beside the counts would be two ways to s
 - `status = 1 (not converged): stopped at the work limit, 100000000000, after 37 iteration(s);
   --max-work raises it`. Exit status `1`, as for the iteration cap. A value that is not a whole
   number of at least 1 is a usage error, exit `2`.
-- With no iteration completed, no `x` is printed: there is no result to show.
-- The limit covers the solve. Reading and checking the file are bounded by the tool's size limits.
+- With no iteration completed, no `x`, violation or bound is printed: there is no result to
+  describe. The status line says that the first projection did not finish, where that is why.
+- **The limit covers the solve, not what comes before it.** Reading and checking the file are bounded
+  by the tool's size limits: 16 s in all today at 4,096 variables, the most it takes.
 
 ## 4. Rejected
 
@@ -159,6 +199,10 @@ caller; the batch outcome and summary are already broken by RFC 082 in the same 
 - A deadline already passed gives no iterations, the caller's start, and no bound.
 - A work limit stops at the same iteration on every run, in debug and release builds.
 - A 10 KB file like §2's stops at the tool's limit, exits `1`, and prints the same report twice.
+- The time for a given limit is measured again on the implementation, on the worst shapes of §3.2
+  (one variable with many rows among them), and reported.
+- A non-convex problem is refused when no deadline has passed, and with one claims nothing.
+- A job that sets a later deadline than its batch's is still stopped at the batch's.
 - With no limit set, every result equals the result before this slice, bit for bit, and the
   workspace benchmarks show no change beyond their noise.
 - A cancelled solve still returns `Cancelled` when a limit has also passed.
@@ -166,6 +210,16 @@ caller; the batch outcome and summary are already broken by RFC 082 in the same 
 
 ## 7. What was checked
 
-Both findings, against the source and the built tool, and the unit of §3.2 by timing. **No code was
-written for this design:** the cost of counting, how late a deadline is seen, and stopping inside a
-projection are stated from the design and are not measured. The rate was measured on one machine.
+Both findings, against the source and the built tool. After acceptance, the mechanism was tried in a
+copy of the cluster constrained kernel, with a stop standing in for the report:
+
+| | |
+|---|---|
+| cost, seven shapes, no limit and both limits out of reach | within 4% of the unchanged kernel, which is the noise here |
+| results with no limit reached | the same bit for bit |
+| deadline of 50 ms | seen 0.03 to 0.8 ms late |
+| 1e9 units | 0.34 to 0.78 s |
+
+**Not tried:** the reports, batches, telemetry, the interruptible check and the box kernel. One
+processor, an AMD Ryzen 9 9950X. The programs are kept locally under
+`.git-exclude/prototypes/rfc083/`, not published.
