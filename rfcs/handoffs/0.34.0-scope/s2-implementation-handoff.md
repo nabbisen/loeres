@@ -3,7 +3,7 @@
 **Architect, 2026-12-26.** RFC 082 §3.5, its three rules, and Amendment 2.
 
 **In force: S1 passed review on 2026-12-27.** The owner approved Amendment 2 on 2026-12-26.
-**Reviewed 2026-12-27: one more round, at the end.**
+**Passed review 2026-12-27, after the second round at the end.**
 Line numbers are not given, because S1 moves them.
 
 **No iterate, iteration count, status or violation changes, and no exit status or message of the
