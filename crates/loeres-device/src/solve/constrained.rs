@@ -368,13 +368,15 @@ fn copy_in_place<S: Copy, const K: usize>(dst: &mut FixedVector<S, K>, src: &Fix
 }
 
 /// Boundary validation (RFC 027 §11.5), structural and always run, never
-/// skippable: shapes agree with `N`/`M`; `lo ≤ hi`, both finite; `step_scale`
-/// finite and `> 0`; the config's own structural rules. Writes the
-/// precomputed, validated `‖aᵢ‖²` into `workspace.row_norms_sq`.
+/// skippable: shapes agree with `N`/`M`; `c`, `Q`, `A` and `b` are finite; `lo ≤
+/// hi`, both finite; no row of `A` is all zero; `step_scale` finite and `> 0`;
+/// the config's own structural rules. Writes the precomputed, validated `‖aᵢ‖²`
+/// into `workspace.row_norms_sq`.
 ///
 /// `Q` symmetry/positive-semidefiniteness is a caller precondition, never
-/// checked (RFC 027 §11.5) — nothing here reads `Q` or `c` at all, since the
-/// gradient is consumed only through [`QuadraticProgram`]'s own oracle.
+/// checked (RFC 027 §11.5). The loop consumes the gradient only through
+/// [`QuadraticProgram`]'s own oracle; `c` and `Q` are read here to refuse, by
+/// name, a value the caller wrote that is not finite (RFC 082 §3.5).
 fn validate_boundary<P, S, const N: usize, const M: usize>(
     problem: &P,
     step_scale: S,
@@ -396,6 +398,25 @@ where
     }
     if step_scale <= S::zero() {
         return Err(invalid(Input::Step, Fault::NotPositive));
+    }
+
+    // `c` and `Q` before the step-size test, which reads `Q`: an entry that is
+    // not finite is not a step too large.
+    let c = problem.linear_term();
+    for j in 0..N {
+        if !c.get(j)?.is_finite() {
+            let fault = non_finite(Input::LinearTerm).at_element(j);
+            return Err(SolverError::NonFiniteInput(fault));
+        }
+    }
+    let q = problem.hessian();
+    for i in 0..N {
+        for j in 0..N {
+            if !q.get(i, j)?.is_finite() {
+                let fault = non_finite(Input::Hessian).at_entry(i, j);
+                return Err(SolverError::NonFiniteInput(fault));
+            }
+        }
     }
     reject_step_over_two_over_l(problem, step_scale, N)?;
 
@@ -451,6 +472,14 @@ where
         workspace.row_norms_sq.set(i, sum_sq)?;
     }
 
+    let b = problem.constraint_rhs();
+    for i in 0..M {
+        if !b.get(i)?.is_finite() {
+            let fault = non_finite(Input::ConstraintRhs).at_element(i);
+            return Err(SolverError::NonFiniteInput(fault));
+        }
+    }
+
     Ok(())
 }
 
@@ -464,9 +493,8 @@ where
 /// Written as `α·L ≥ 2`, which is the same test for `L > 0` without a division,
 /// and never fires for `L = 0` (no curvature). It is computed as `2 − α·L ≤ 0`,
 /// so neither the product nor the `2` has to fit the scalar: exactly over `Q32`,
-/// in rounded arithmetic over `f32` and `f64`. An `O(n)` diagonal scan. A
-/// non-finite diagonal entry is left for the hot loop's finiteness check, exactly
-/// as before this rule: it makes the comparison false rather than an error here.
+/// in rounded arithmetic over `f32` and `f64`. An `O(n)` diagonal scan. The
+/// caller has already refused a `Q` that is not finite.
 fn reject_step_over_two_over_l<P, S>(
     problem: &P,
     step_scale: S,
@@ -961,9 +989,17 @@ where
 /// the tolerance, which does not bound the distance left to the projection. A
 /// projection that met its criterion and then left it is reported as capped.
 ///
+/// # Errors
+///
 /// Non-convergence is an `Ok` outcome, never a [`SolverError`]; errors are
 /// reserved for invalid configuration, invalid bounds or constraints,
 /// dimension mismatch, and oracle/numerical failures.
+///
+/// A value the caller wrote that is not finite, in the configuration,
+/// `step_scale`, `c`, `Q`, the bounds, `A`, `b` or the initial `x`, is
+/// [`SolverError::NonFiniteInput`], found before the first iteration, with the
+/// input and place. One that the solve itself produces, such as a gradient that
+/// is not finite, is [`SolverError::NumericalDomain`].
 ///
 /// A value that does not fit the scalar is [`SolverError::Overflow`], never a
 /// clamped number (RFC 077). After an error `x` holds the last completed outer

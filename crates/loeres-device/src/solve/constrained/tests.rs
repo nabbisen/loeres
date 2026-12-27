@@ -494,31 +494,73 @@ fn a_projection_tolerance_that_is_negative_or_not_finite_is_named() {
     }
 }
 
-/// RFC 082 §3.5, rule 2: the pre-loop checks do not read `c`, `Q` or `b`; a
-/// value there that is not finite is found by the loop, which says
-/// `NumericalDomain`, as the cluster kernel does.
+/// The refusal of `problem`, solved from `[x0, x0]`.
+fn refusal_2x1(problem: &Qp2x1, step_scale: f64, x0: f64) -> SolverError {
+    let mut x = FixedVector::from_array([x0, x0]);
+    solve_constrained_projected_first_order(
+        problem,
+        step_scale,
+        &mut x,
+        &mut workspace_2x1(),
+        &box_only_config(100, 1e-9),
+    )
+    .expect_err("this problem is refused")
+}
+
+// RFC 082 §3.5: a value the caller wrote that is not finite is
+// `NonFiniteInput`, found before the loop and named, as on a server. `c` and
+// `Q` are judged before the step size, which is read from `Q`.
+
 #[test]
-fn a_value_the_loop_finds_not_finite_is_numerical_domain() {
-    let mut linear = valid_problem();
-    linear.c = FixedVector::from_array([f64::NAN, 0.0]);
-    let mut hessian = valid_problem();
-    hessian.q = FixedMatrix::from_row_major_array([1.0, f64::INFINITY, 0.0, 1.0]);
-    let mut rhs = valid_problem();
-    rhs.b = FixedVector::from_array([f64::NAN]);
-    for (name, problem) in [("c", linear), ("q", hessian), ("b", rhs)] {
-        let mut x = FixedVector::from_array([1.0_f64, 1.0]);
+fn a_non_finite_linear_term_is_named_before_the_loop() {
+    let mut problem = valid_problem();
+    problem.c = FixedVector::from_array([0.0, f64::NAN]);
+    let expected = SolverError::NonFiniteInput(
+        InputFault::new(Input::LinearTerm, Fault::NotFinite).at_element(1),
+    );
+    assert_eq!(refusal_2x1(&problem, 0.5, 1.0), expected);
+    assert_eq!(refusal_2x1(&problem, 3.0, 1.0), expected);
+}
+
+#[test]
+fn a_non_finite_hessian_entry_is_named_before_the_loop() {
+    for (q, row, column) in [
+        ([1.0, f64::INFINITY, 0.0, 1.0], 0, 1),
+        // On the diagonal, where the step-size test reads it.
+        ([1.0, 0.0, 0.0, f64::INFINITY], 1, 1),
+    ] {
+        let mut problem = valid_problem();
+        problem.q = FixedMatrix::from_row_major_array(q);
         assert_eq!(
-            solve_constrained_projected_first_order(
-                &problem,
-                0.5,
-                &mut x,
-                &mut workspace_2x1(),
-                &box_only_config(100, 1e-9),
-            ),
-            Err(SolverError::NumericalDomain),
-            "{name}"
+            refusal_2x1(&problem, 0.5, 1.0),
+            SolverError::NonFiniteInput(
+                InputFault::new(Input::Hessian, Fault::NotFinite).at_entry(row, column)
+            )
         );
     }
+}
+
+#[test]
+fn a_non_finite_right_hand_side_is_named_before_the_loop() {
+    let problem = qp_1x2([1.0, f64::NAN]);
+    assert_eq!(
+        solve_1x2(&problem, &box_only_config(100, 1e-9)).map(|report| report.status()),
+        Err(SolverError::NonFiniteInput(
+            InputFault::new(Input::ConstraintRhs, Fault::NotFinite).at_element(1)
+        ))
+    );
+}
+
+/// RFC 082 §3.5, rule 2: a value the solve itself produces is
+/// `NumericalDomain`. Every number here is finite, and `Qx` is not.
+#[test]
+fn a_value_the_loop_finds_not_finite_is_numerical_domain() {
+    let mut problem = valid_problem();
+    problem.q = FixedMatrix::from_row_major_array([1.0, 1.0e308, 1.0e308, 1.0]);
+    assert_eq!(
+        refusal_2x1(&problem, 0.5, 10.0),
+        SolverError::NumericalDomain
+    );
 }
 
 #[test]

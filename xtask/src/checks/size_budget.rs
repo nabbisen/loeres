@@ -50,13 +50,12 @@ const MEASURED_PREFIXES: &[&str] = &[".text", ".rodata"];
 /// A measurement of this exact fixture, not a guess: `.text + .rodata` of
 /// `reference_solve`'s compiled object, release, `thumbv7em-none-eabihf`.
 ///
-/// Re-pinned from 10,736 for RFC 077 (`0.33.0`), with CI's figure. The device
-/// kernel now accumulates each sum wide and narrows it once, and gives a zero
-/// multiplier to a satisfied row whose quotient does not fit (that last is 152
-/// bytes of `reference_solve`). For `f64` the wide type is `f64` and host results
-/// are bit-identical. Why the whole is smaller was not established from the
-/// disassembly; what shows is that `largest_multiplier` is now inlined.
-const REFERENCE_BASELINE_BYTES: u64 = 10_120;
+/// Re-pinned from 10,120 for RFC 082 (`0.34.0`). The errors that carry a payload
+/// made `reference_solve` smaller (10,142 bytes before them, 9,194 after): its
+/// additions, multiplications and subtractions are as many as before, and why it
+/// compares less was not established from the disassembly. The finite scans of
+/// `c`, `Q` and `b` before the loop then add 1,190 bytes.
+const REFERENCE_BASELINE_BYTES: u64 = 10_384;
 /// Proposed by the implementer (RFC 040 §2.3 deliberately states no number, so the
 /// architect rules on this one): loose enough to absorb ordinary rustc/LLVM codegen
 /// jitter across a minor toolchain bump, tight enough that a real change to the
