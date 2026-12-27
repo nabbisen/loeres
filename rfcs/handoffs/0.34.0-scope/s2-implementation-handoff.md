@@ -3,6 +3,7 @@
 **Architect, 2026-12-26.** RFC 082 §3.5, its three rules, and Amendment 2.
 
 **In force: S1 passed review on 2026-12-27.** The owner approved Amendment 2 on 2026-12-26.
+**Reviewed 2026-12-27: one more round, at the end.**
 Line numbers are not given, because S1 moves them.
 
 **No iterate, iteration count, status or violation changes, and no exit status or message of the
@@ -173,3 +174,25 @@ Trait, config, report or workspace changes (S3); any new error variant beyond §
 ## Review request
 
 `.git-exclude/review-requests/0.34.0-S2/REVIEW_REQUEST.md`.
+
+## Second round
+
+From the review of `9fd3773..60521b5`, 2026-12-27; the reasons are there. Each item its own commit.
+
+1. **A non-finite `c`, `Q` or `b` on a device.** The constrained kernel checks all three before its
+   loop and raises `NonFiniteInput` with the input and position, `c` and `Q` before the step-size
+   test. The checks inside the loop stay `NumericalDomain`. A test for each of the three inputs, seen
+   failing first; `a_value_the_loop_finds_not_finite_is_numerical_domain` uses values the computation
+   produces instead. Update the comments on the step-size test and the boundary check, the solve's
+   `# Errors`, and the changelog's sentence on rule 2. **Re-pin the size budget in this commit**, with
+   the note the review gives.
+2. **A zero size** prints `matrix: a size must be greater than zero` and
+   `vector: a size must be greater than zero`, from `InputFault`'s `Display`. Document what
+   `NotPositive` means on those two.
+3. **False statements:** the rustdoc of `VectorAccess::get` (no length in the payload); the rustdoc of
+   `CROSSED_BOUNDS_DETAIL`, and the line numbers of `matrix.rs` cited in `loeres-cli/src/solve.rs`;
+   ADR-020 in the requirements document.
+4. **`InputFault::with_input(self, input)`**, `const`, keeping fault and position. The cluster's
+   `named` uses it.
+
+"Running it" holds. The review request keeps its path, with a section for this round.
