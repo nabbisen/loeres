@@ -28,6 +28,26 @@ fn faults_that_differ_only_in_their_place_differ() {
     assert_ne!(UPPER.at_entry(0, 1), UPPER.at_entry(1, 0));
 }
 
+#[test]
+fn a_fault_can_be_put_on_another_input_and_keeps_its_place() {
+    const RENAMED: InputFault = UPPER.at_element(3).with_input(Input::Start);
+    assert_eq!(
+        RENAMED,
+        InputFault::new(Input::Start, Fault::NotFinite).at_element(3)
+    );
+    for found in [
+        UPPER,
+        UPPER.at_element(3),
+        UPPER.at_row(1),
+        UPPER.at_entry(1, 2),
+    ] {
+        let renamed = found.with_input(Input::Hessian);
+        assert_eq!(renamed.input(), Input::Hessian);
+        assert_eq!(renamed.fault(), found.fault());
+        assert_eq!(renamed.position(), found.position());
+    }
+}
+
 #[cfg(target_pointer_width = "64")]
 #[test]
 fn an_index_that_does_not_fit_leaves_the_place_out() {

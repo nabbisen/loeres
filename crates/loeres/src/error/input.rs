@@ -222,6 +222,15 @@ impl InputFault {
         }
     }
 
+    /// The same fault at the same place, on `input`: for a caller that knows
+    /// what a value is for, where the refusal says only [`Input::Matrix`] or
+    /// [`Input::Vector`].
+    #[inline]
+    #[must_use]
+    pub const fn with_input(self, input: Input) -> Self {
+        Self { input, ..self }
+    }
+
     /// Which input.
     #[inline]
     #[must_use]

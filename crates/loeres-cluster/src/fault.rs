@@ -1,6 +1,6 @@
 //! How this crate's refusals are made (RFC 082 §3.5).
 
-use loeres::{Extent, Fault, Input, InputFault, Position, SolverError};
+use loeres::{Extent, Fault, Input, InputFault, SolverError};
 
 /// A rule `input` broke.
 #[inline]
@@ -49,13 +49,5 @@ pub(crate) fn named(error: SolverError, input: Input) -> SolverError {
     let SolverError::NonFiniteInput(found) = error else {
         return error;
     };
-    let fault = InputFault::new(input, found.fault());
-    SolverError::NonFiniteInput(match found.position() {
-        Some(Position::Element(element)) => fault.at_element(element as usize),
-        Some(Position::Row(row)) => fault.at_row(row as usize),
-        Some(Position::Entry { row, column }) => fault.at_entry(row as usize, column as usize),
-        // `Position` is `#[non_exhaustive]`: a place this crate does not know
-        // is left out, like no place.
-        _ => fault,
-    })
+    SolverError::NonFiniteInput(found.with_input(input))
 }
