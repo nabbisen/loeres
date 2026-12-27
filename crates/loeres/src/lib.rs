@@ -15,7 +15,9 @@
 //!   compile time or at run time.
 //! - [`problem`]: a quadratic program, as traits that say what it is and not how
 //!   it is stored or solved.
-//! - [`solver`]: status, termination and report types.
+//! - [`config`]: what a solve is asked to do.
+//! - [`solver`]: status and termination.
+//! - [`report`]: what a solve reports.
 //! - [`error`]: [`SolverError`] and the classification of refusals.
 //! - [`diagnostic`]: compact numeric diagnostic types.
 //! - [`validation`]: a record of which input checks have been performed. It runs
@@ -24,10 +26,12 @@
 #![forbid(unsafe_code)]
 
 pub mod access;
+pub mod config;
 pub mod diagnostic;
 pub mod dimension;
 pub mod error;
 pub mod problem;
+pub mod report;
 pub mod scalar;
 pub mod solver;
 pub mod validation;
@@ -39,6 +43,7 @@ pub use access::{
     MatrixAccessMut, MatrixView, MatrixViewMut, VectorAccess, VectorAccessMut, VectorView,
     VectorViewMut, require_positive_semidefinite, require_symmetric,
 };
+pub use config::{BoxConfig, ConstrainedConfig, Step};
 pub use diagnostic::{DiagnosticCode, DiagnosticSnapshot};
 pub use dimension::{Dim2, DimensionKind};
 pub use error::{
@@ -49,6 +54,7 @@ pub use problem::{
     BoxBounds, CurvatureBounds, LinearInequalities, ProgramShape, QuadraticObjective,
     QuadraticProgram,
 };
+pub use report::{BoxReport, ConstrainedReport};
 pub use scalar::{
     AccumulateScalar, AdvancedNumericalScalar, BaseScalar, DivisibleScalar, FiniteScalar,
     FloatScalar, MetricScalar, Narrowed, OrderedScalar,
