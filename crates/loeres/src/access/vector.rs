@@ -28,7 +28,9 @@ pub trait VectorAccess {
     fn dimension_kind(&self) -> DimensionKind;
 
     /// The element at `index`, or [`SolverError::InvalidInput`] if `index`
-    /// is out of bounds (payload: the requested index and the valid length).
+    /// is out of bounds: [`Fault::IndexOutOfRange`](crate::Fault) on
+    /// [`Input::Vector`](crate::Input), at the element asked for. An index
+    /// past `u32` is left out.
     fn get(&self, index: usize) -> Result<Self::Scalar, SolverError>;
 }
 

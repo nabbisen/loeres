@@ -54,33 +54,29 @@ pub const NOT_POSITIVE_SEMIDEFINITE_DETAIL: &str = "`quadratic` (or `quadratic_d
     class a solve can stop at a point that is not a minimum and report it as converged; a single \
     sign error is the commonest cause";
 
-/// RFC 072 §2.1 row 1: the kernel's own crossed-bounds refusal
-/// (`crates/loeres-cluster/src/solve/projected_first_order.rs:195`) carries
-/// no payload beyond `SolverError::InvalidInput`, diagnosed here from
-/// `problem.lower`/`problem.upper` after the fact. The offending
-/// `(i, lower[i], upper[i])` is a `SecondClause::BoundViolation`, appended
-/// separately by this crate's `diagnose` function, not part of this
-/// constant.
+/// RFC 072 §2.1 row 1: the constrained kernel's crossed-bounds refusal,
+/// `InvalidInput` on `LowerBound`, `LowerAboveUpper`, at the element. The
+/// values there, `(i, lower[i], upper[i])`, are a
+/// `SecondClause::BoundViolation`, appended separately by this crate's
+/// `diagnose` function, not part of this constant.
 pub const CROSSED_BOUNDS_DETAIL: &str = "`lower` is greater than `upper` for at least one \
     variable, so the box this file describes contains no point at all — a transposed pair of \
     bound arrays is the commonest cause";
 
-/// RFC 072 §2.1 row 2: `ProjectedFirstOrderConfig::validate`'s
-/// `max_iterations == 0` check (`crates/loeres-cluster/src/model.rs:120`).
+/// RFC 072 §2.1 row 2: `ConstrainedProjectedConfig::validate`'s
+/// `max_iterations == 0` check.
 pub const ZERO_MAX_ITERATIONS_DETAIL: &str = "`[config].max_iterations` is `0`, so the solve is \
     asked to stop before it takes a step; omit the key for this door's default of `5000`";
 
-/// RFC 072 §2.1 row 3: the same `validate`'s `tolerance <= 0` check
-/// (`:126`), reached only once `tolerance` is already known finite --
+/// RFC 072 §2.1 row 3: the same `validate`'s `tolerance <= 0` check,
+/// reached only once `tolerance` is already known finite --
 /// non-finite `tolerance` is a different code, diagnosed in S2.
 pub const NON_POSITIVE_TOLERANCE_DETAIL: &str = "`[config].tolerance` is not positive, and a \
     convergence test against a non-positive tolerance can never be met; omit the key for this \
     door's default of `1e-10`";
 
-/// RFC 072 §2.1 row 4 / §2.2: the kernel's own `step_scale <= 0` check
-/// (`crates/loeres-cluster/src/solve/constrained.rs:655` -- architect
-/// review 182 N2 / RFC 072 `## 0.3 Amendment 2` restated this from the
-/// unconstrained kernel's site this doc comment first, wrongly, cited).
+/// RFC 072 §2.1 row 4 / §2.2: the constrained kernel's own `step_scale <= 0`
+/// check.
 /// Reached only when `step_scale_origin == STEP_SCALE_FROM_FILE` --
 /// `suggested_step_scale_is_always_positive_when_not_all_zero` (below, in
 /// `tests`) pins that the suggested branch cannot produce a non-positive
@@ -89,18 +85,18 @@ pub const NON_POSITIVE_STEP_SCALE_DETAIL: &str = "`[config].step_scale` is not p
     step of zero or less cannot make progress; omit the key to let this door compute one from \
     the problem";
 
-/// RFC 072 `## 0.3 Amendment 2` row: `constrained.rs:109`'s `||`, second
-/// half -- `projection_max_sweeps == 0`, checked by the same `validate` call
-/// as `ZERO_MAX_ITERATIONS_DETAIL`, immediately after it.
+/// RFC 072 `## 0.3 Amendment 2` row: `projection_max_sweeps == 0`, checked by
+/// the same `validate` call as `ZERO_MAX_ITERATIONS_DETAIL`, immediately
+/// after it.
 pub const ZERO_PROJECTION_MAX_SWEEPS_DETAIL: &str = "`[config].projection_max_sweeps` is `0`, \
     so each projection is asked to stop before it takes a sweep; omit the key for this door's \
     default of `100000`";
 
-/// RFC 072 `## 0.3 Amendment 2` row: `constrained.rs:116`'s loop, second
-/// element -- `projection_tolerance <= 0`, reached only once it is already
+/// RFC 072 `## 0.3 Amendment 2` row: the same `validate`'s
+/// `projection_tolerance <= 0` check, reached only once it is already
 /// known finite (non-finite is S2's). The convergence criterion named here
 /// is `ConstrainedProjectedConfig::projection_tolerance`'s own doc comment
-/// (`crates/loeres-cluster/src/solve/constrained.rs:90-98`): a projection is
+/// (`crates/loeres-cluster/src/solve/constrained.rs`): a projection is
 /// converged only when the iterate's change, the multipliers' change, and
 /// the terminal constraint violation are all within it in the same sweep.
 pub const NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL: &str = "`[config].projection_tolerance` is \
@@ -108,7 +104,7 @@ pub const NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL: &str = "`[config].projection
     multipliers' change, and the terminal constraint violation are all within it in the same \
     sweep; omit the key for this door's default of `1e-10`";
 
-/// RFC 072 `## 0.3 Amendment 2` row: `constrained.rs:695`'s RFC 032 check,
+/// RFC 072 `## 0.3 Amendment 2` row: the constrained kernel's RFC 032 check,
 /// `step_scale * largest_diagonal >= 2`. Reached only when
 /// `step_scale_origin == STEP_SCALE_FROM_FILE` -- the same origin gate as
 /// `NON_POSITIVE_STEP_SCALE_DETAIL`, for the same reason: the corrections
@@ -131,11 +127,11 @@ pub const DIVERGENT_STEP_SCALE_DETAIL: &str = "`[config].step_scale` is at or ab
     diverge, so this door refuses it, even where a bound would have held it (RFC 032); omit the \
     key to let this door compute one from the problem";
 
-/// RFC 072 `## 0.3 Amendment 2` row: `constrained.rs:728`'s row-norm check,
-/// the `sum_sq <= 0` arm -- a constraint row that is all zero (the `NaN` and
-/// `Infinite` arms immediately above it are `NumericalDomain` and
-/// `Overflow`, different codes `diagnose` never reaches this string from).
-/// `m == 0` (no constraint rows at all) never enters this check's loop, so a
+/// RFC 072 `## 0.3 Amendment 2` row: the constrained kernel's row-norm check,
+/// which refuses a constraint row that is all zero as `InvalidInput` on
+/// `ConstraintMatrix`, `ZeroRow`, at the row (its other refusals there are
+/// `NumericalDomain` and `Overflow`, codes `diagnose` never reaches this
+/// string from). `m == 0` (no constraint rows at all) never enters the loop, so a
 /// file with no `constraint_matrix` cannot reach this string either.
 pub const ZERO_CONSTRAINT_ROW_DETAIL: &str = "a row of `constraint_matrix` is all zeros, and \
     this door's projection needs every row to have a direction; a row that constrains nothing \
@@ -172,7 +168,7 @@ pub const ZERO_VARIABLES_DETAIL: &str =
     "`[problem]` describes zero variables, so there is nothing to solve";
 
 /// RFC 072 `## 0.4 Amendment 3` origin (i): `curvature_bounds`'s own
-/// row-sum overflow (`crates/loeres/src/problem.rs:273-275`), recomputed
+/// row-sum overflow (`crates/loeres/src/problem.rs`), recomputed
 /// here since `diagnose` cannot call that function and learn which row
 /// failed it -- only that one did. Reached only when `step_scale` is absent
 /// from the file, the one condition under which `suggested_step_scale`
@@ -182,7 +178,7 @@ pub const DERIVED_CURVATURE_OVERFLOW_DETAIL: &str = "every value in this file is
     overflows, so no step size can be derived from it";
 
 /// RFC 072 `## 0.4 Amendment 3` origin (ii): the same function's reciprocal
-/// overflow (`:310-315`) -- every row sum finite, but `1` divided by the
+/// overflow -- every row sum finite, but `1` divided by the
 /// largest one is not representable.
 pub const DERIVED_STEP_OVERFLOW_DETAIL: &str = "every value in this file is finite, but \
     `quadratic`'s curvature is so small that the step this door would suggest — `1` divided by \
@@ -190,8 +186,8 @@ pub const DERIVED_STEP_OVERFLOW_DETAIL: &str = "every value in this file is fini
 
 /// RFC 072 `## 0.4 Amendment 3` origin (iii): the kernel's own
 /// row-squared-norm computation over `constraint_matrix`
-/// (`constrained.rs:728`'s `Infinite` arm, immediately above the `sum_sq <=
-/// 0` arm `ZERO_CONSTRAINT_ROW_DETAIL` names), reached at the final kernel
+/// (the `is_infinite` arm of the row-norm check `ZERO_CONSTRAINT_ROW_DETAIL`
+/// names), reached at the final kernel
 /// call regardless of `step_scale`'s origin.
 pub const DERIVED_CONSTRAINT_ROW_OVERFLOW_DETAIL: &str = "every value in this file is finite, \
     but the squared norm of one `constraint_matrix` row is not: its entries' squares sum past \
@@ -214,8 +210,8 @@ pub const UNEXPLAINED_ERROR_DETAIL: &str = "this door has no explanation for it,
     in this project: please report it, with the problem file that produced it";
 
 /// RFC 072 `## 0.5 Amendment 4`, the fifth class: nine in-loop finiteness
-/// guards in `crates/loeres-cluster/src/solve/constrained.rs` (`:298 :361
-/// :372 :391 :396 :722 :765 :769 :778`), all reached only once every value
+/// guards in `crates/loeres-cluster/src/solve/constrained.rs`, all reached
+/// only once every value
 /// in the file, and everything this door derives from it, is already known
 /// finite -- what overflows is a value computed *during* an iteration, never
 /// a key. Deliberately has no second clause: the iteration state is gone by
@@ -816,7 +812,7 @@ fn diagnose_constraint_row_overflow(
 }
 
 /// `curvature_bounds`'s own two overflow sites
-/// (`crates/loeres/src/problem.rs:263-280`), recomputed rather than called:
+/// (`crates/loeres/src/problem.rs`), recomputed rather than called:
 /// `upper`, the max row sum of absolute values (origin (i) if that sum
 /// itself overflows), and its reciprocal (origin (ii) if `upper` is finite
 /// but small enough that `1.0 / upper` is not). `problem.n` is never `0`
@@ -868,11 +864,10 @@ fn largest_diagonal(problem: &Problem) -> Option<f64> {
 /// RFC 071 §2.1: on the refusal path only, called after `require_symmetric`
 /// has returned `Err(UnsupportedProblemStructure)` -- which it only reaches
 /// once its own dimension check has passed (it returns `InvalidDimension`
-/// first otherwise, `crates/loeres/src/access/matrix.rs:115-117`), so the
-/// matrix is square here. The scan below uses the same order
-/// `require_symmetric` itself scans in
-/// (`crates/loeres/src/access/matrix.rs:118-124`), so "first" names the same
-/// pair here as there. An access error (which cannot happen for a matrix
+/// first otherwise), so the matrix is square here. The scan below uses the
+/// same order `require_symmetric` itself scans in
+/// (`crates/loeres/src/access/matrix.rs`), so "first" names the same pair
+/// here as there. An access error (which cannot happen for a matrix
 /// already known square) is treated as "not this pair" rather than
 /// propagated -- this function only ever adds detail to a refusal that is
 /// already decided, and never changes the verdict.
