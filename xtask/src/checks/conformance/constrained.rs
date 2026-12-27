@@ -45,7 +45,7 @@ use super::{
 // 1. m = 0 identity against RFC 016, across every existing fixture
 // ---------------------------------------------------------------------------
 
-type Solved = (SolveReport, [f64; 2]);
+pub(super) type Solved = (SolveReport, [f64; 2]);
 
 /// A `m = 0` quadratic program whose first-order oracle is the fixtures' own
 /// `qᵢ·(xᵢ − cᵢ)`. `Q` and `c` are still supplied honestly (so the finite scan
@@ -107,7 +107,7 @@ fn policy_context(policy: ClusterValidationPolicy) -> ClusterExecutionContext {
     ClusterExecutionContext::new(ClusterCancellationToken::new(), 0, policy)
 }
 
-fn identity_policies() -> [(&'static str, ClusterValidationPolicy); 2] {
+pub(super) fn identity_policies() -> [(&'static str, ClusterValidationPolicy); 2] {
     let trust = TrustedByCaller::caller_assertion(
         ValidationScope::FINITE,
         TrustToken::new(27),
@@ -125,7 +125,7 @@ fn identity_policies() -> [(&'static str, ClusterValidationPolicy); 2] {
     ]
 }
 
-fn run_rfc016(
+pub(super) fn run_rfc016(
     fixture: &Fixture,
     policy: ClusterValidationPolicy,
 ) -> Result<Result<Solved, SolverError>, String> {
@@ -147,7 +147,7 @@ fn run_rfc016(
     .and_then(|record| Ok((record.report, pair(&x)?))))
 }
 
-fn run_constrained_m0(
+pub(super) fn run_constrained_m0(
     fixture: &Fixture,
     policy: ClusterValidationPolicy,
 ) -> Result<Result<Solved, SolverError>, String> {
@@ -589,6 +589,11 @@ impl ConstrainedFixture {
         self.problem.quadratic.is_some()
     }
 
+    #[cfg(test)]
+    pub(super) fn projection_max_sweeps(&self) -> u32 {
+        self.config.projection_max_sweeps
+    }
+
     pub(super) fn has_device(&self) -> bool {
         self.conformance_groups
             .iter()
@@ -610,20 +615,20 @@ impl ConstrainedFixture {
 
 /// One path's outcome.
 #[derive(Clone, Debug)]
-struct PathRun {
-    result: Result<PathSolved, SolverError>,
+pub(super) struct PathRun {
+    pub(super) result: Result<PathSolved, SolverError>,
 }
 
 #[derive(Clone, Debug)]
-struct PathSolved {
-    report: SolveReport,
-    x: Vec<f64>,
-    projection_cap_hits: u32,
-    max_constraint_violation: f64,
+pub(super) struct PathSolved {
+    pub(super) report: SolveReport,
+    pub(super) x: Vec<f64>,
+    pub(super) projection_cap_hits: u32,
+    pub(super) max_constraint_violation: f64,
     /// Cluster only: whether the record says finiteness was trusted.
     finite_trusted: Option<bool>,
     /// RFC 034 Amendment 2: the kernels' heuristic infeasibility observation.
-    infeasibility_evidence: bool,
+    pub(super) infeasibility_evidence: bool,
 }
 
 // --- device -----------------------------------------------------------------
@@ -733,7 +738,7 @@ fn device_shape_supported(n: usize, m: usize) -> bool {
     matches!((n, m), (2 | 3, 1..=3) | (4, 4) | (5, 5))
 }
 
-fn run_device(f: &ConstrainedFixture, sweeps: u32) -> Result<PathRun, String> {
+pub(super) fn run_device(f: &ConstrainedFixture, sweeps: u32) -> Result<PathRun, String> {
     match (f.dimension, f.constraints) {
         (4, 4) => run_device_shape::<4, 4, 16, 16>(f, sweeps),
         (5, 5) => run_device_shape::<5, 5, 25, 25>(f, sweeps),
@@ -792,7 +797,7 @@ impl LinearInequalities<f64> for ClusterQp {
     }
 }
 
-fn run_cluster(f: &ConstrainedFixture, sweeps: u32) -> Result<PathRun, String> {
+pub(super) fn run_cluster(f: &ConstrainedFixture, sweeps: u32) -> Result<PathRun, String> {
     let p = &f.problem;
     let (n, m) = (f.dimension, f.constraints);
     let (q, c) = f.objective_matrices();

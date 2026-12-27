@@ -27,6 +27,10 @@ use serde::Deserialize;
 
 mod constrained;
 mod difficulty;
+/// RFC 082: what every solve computes, recorded before `0.34.0` renames the
+/// calls. Retired by S4.
+#[cfg(test)]
+mod record;
 #[cfg(test)]
 mod reference;
 mod spec_keys;
