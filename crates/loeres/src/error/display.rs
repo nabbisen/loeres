@@ -76,6 +76,14 @@ impl fmt::Display for InputFault {
             Some(Position::Entry { row, column }) => write!(f, ", row {row}, column {column}")?,
         }
         f.write_str(": ")?;
+        // A matrix or vector with no name is refused as not positive for a size
+        // of it, which the words for the fault alone would not say.
+        if matches!(
+            (self.input(), self.fault()),
+            (Input::Matrix | Input::Vector, Fault::NotPositive)
+        ) {
+            f.write_str("a size ")?;
+        }
         f.write_str(fault_words(self.fault()))
     }
 }

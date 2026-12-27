@@ -60,7 +60,8 @@ pub enum Input {
 pub enum Fault {
     /// Not a finite number.
     NotFinite,
-    /// Must be greater than zero.
+    /// Must be greater than zero. On [`Input::Matrix`] and [`Input::Vector`]
+    /// it is about a size of the matrix or vector, not about its entries.
     NotPositive,
     /// Must not be negative.
     Negative,

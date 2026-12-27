@@ -129,7 +129,7 @@ fn faults() -> [(SolverError, &'static str); 40] {
         ),
         (
             size(I::Matrix, F::NotPositive),
-            "matrix: must be greater than zero",
+            "matrix: a size must be greater than zero",
         ),
         (
             invalid(fault(I::Matrix, F::OverElementLimit)),
@@ -145,7 +145,7 @@ fn faults() -> [(SolverError, &'static str); 40] {
         ),
         (
             size(I::Vector, F::NotPositive),
-            "vector: must be greater than zero",
+            "vector: a size must be greater than zero",
         ),
         (
             invalid(fault(I::Vector, F::OverElementLimit)),
@@ -314,6 +314,20 @@ fn a_fault_prints_as_its_error_does() {
         found.to_string(),
         SolverError::NonFiniteInput(found).to_string()
     );
+}
+
+/// Review 223: `matrix: must be greater than zero` reads as a rule about the
+/// entries. On a matrix or a vector that is not named, the fault is about a size.
+#[test]
+fn a_zero_size_says_that_it_is_about_a_size() {
+    for (input, line) in [
+        (Input::Matrix, "matrix: a size must be greater than zero"),
+        (Input::Vector, "vector: a size must be greater than zero"),
+    ] {
+        let found = fault(input, Fault::NotPositive);
+        assert_eq!(found.to_string(), line);
+        assert_eq!(SolverError::InvalidDimension(found).to_string(), line);
+    }
 }
 
 #[test]
