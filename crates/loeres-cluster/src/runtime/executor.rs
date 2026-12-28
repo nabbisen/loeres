@@ -7,6 +7,8 @@
 //! [`BatchItemOutcome::Panicked`] under `panic = "unwind"`. Under
 //! `panic = "abort"` there is no catch boundary and the process aborts — no
 //! `Panicked` outcome is produced, and none is promised.
+//!
+//! Dropping a job is contained the same way ([`Jobs`]).
 
 use std::panic::{self, AssertUnwindSafe};
 use std::time::Instant;
@@ -16,6 +18,30 @@ use loeres::SolverError;
 use crate::batch::{BatchItemOutcome, BatchSolveReport};
 use crate::runtime::ClusterCancellationToken;
 use crate::solve::{ClusterExecutionContext, ClusterJob};
+
+/// The jobs of a batch, each dropped under the containment its run has, on
+/// every path out. Dropping the `Vec` itself would let one job's panic in `Drop`
+/// unwind past the report, and a second one abort the process.
+pub(crate) struct Jobs<S>(Vec<Box<dyn ClusterJob<S>>>);
+
+impl<S> Jobs<S> {
+    pub(crate) fn new(jobs: Vec<Box<dyn ClusterJob<S>>>) -> Self {
+        Self(jobs)
+    }
+
+    pub(crate) fn as_slice(&self) -> &[Box<dyn ClusterJob<S>>] {
+        &self.0
+    }
+}
+
+impl<S> Drop for Jobs<S> {
+    fn drop(&mut self) {
+        for job in self.0.drain(..) {
+            // The outcome is already decided, so a panic here changes nothing.
+            let _ = panic::catch_unwind(AssertUnwindSafe(move || drop(job)));
+        }
+    }
+}
 
 /// Map an inner `SolverError::Cancelled` to the batch `Cancelled` variant so the
 /// two cancellation representations cannot diverge (RFC 008 §3.6 / F9).

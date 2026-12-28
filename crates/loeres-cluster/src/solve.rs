@@ -81,6 +81,12 @@ pub trait ClusterJob<S>: Send + Sync {
 ///
 /// An empty batch is valid and returns an empty report (RFC 008 T1).
 ///
+/// The jobs are dropped before this returns, the ones never run and those of a
+/// refused batch included, each under the containment its run has. Under
+/// `panic = "unwind"` a panic in a job's `Drop` is caught, and an outcome the
+/// job produced is kept: the solve finished, and only its cleanup failed. Under
+/// `panic = "abort"` nothing is caught.
+///
 /// # Errors
 /// [`ClusterError`] only for orchestration-level failures (invalid global
 /// config, worker-pool init, runtime shutdown) — never for per-item solver
@@ -93,8 +99,21 @@ pub fn solve_batch<S>(
 where
     S: Send,
 {
+    run_batch(executor::Jobs::new(jobs), config, cancel)
+}
+
+/// [`solve_batch`], over jobs already under containment.
+fn run_batch<S>(
+    jobs: executor::Jobs<S>,
+    config: ClusterSolveConfig,
+    cancel: ClusterCancellationToken,
+) -> Result<BatchSolveReport<S>, ClusterError>
+where
+    S: Send,
+{
     config.validate()?;
-    if jobs.is_empty() {
+    let items = jobs.as_slice();
+    if items.is_empty() {
         return Ok(BatchSolveReport::empty());
     }
     let ctx = ClusterExecutionContext::new(
@@ -113,17 +132,17 @@ where
     };
     match config.effective_execution() {
         BatchExecutionPolicy::Sequential => {
-            Ok(executor::execute_sequential(&jobs, &ctx, &cancel, deadline))
+            Ok(executor::execute_sequential(items, &ctx, &cancel, deadline))
         }
         #[cfg(feature = "parallel-rayon")]
         BatchExecutionPolicy::Parallel => {
-            executor::execute_parallel(&jobs, &ctx, &cancel, deadline, config.max_parallelism)
+            executor::execute_parallel(items, &ctx, &cancel, deadline, config.max_parallelism)
         }
         // `effective_execution` only yields `Parallel` when `parallel-rayon` is
         // enabled; this arm keeps the match exhaustive otherwise.
         #[cfg(not(feature = "parallel-rayon"))]
         BatchExecutionPolicy::Parallel => {
-            Ok(executor::execute_sequential(&jobs, &ctx, &cancel, deadline))
+            Ok(executor::execute_sequential(items, &ctx, &cancel, deadline))
         }
     }
 }
@@ -151,9 +170,11 @@ pub async fn solve_batch_async<S>(
 where
     S: Send + 'static,
 {
+    // Before anything can return: the jobs go with whatever holds them.
+    let jobs = executor::Jobs::new(jobs);
     let runtime = tokio::runtime::Handle::try_current().map_err(|_| ClusterError::ExecutorInit)?;
     runtime
-        .spawn_blocking(move || solve_batch(jobs, config, cancel))
+        .spawn_blocking(move || run_batch(jobs, config, cancel))
         .await
         .map_err(|_| ClusterError::Shutdown)?
 }

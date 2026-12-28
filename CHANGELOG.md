@@ -161,6 +161,10 @@ Three changes of behaviour:
 - A parallel batch no longer starts `max_parallelism` threads: at most one for each job, and at
   most what the machine offers. The setting is an upper limit; jobs must not wait on one another.
 - A panic in a `SolveObserver` no longer discards the finished batch report.
+- A job that panics when it is dropped no longer loses the batch report, or, where a second one
+  did too, aborts the process. Every job `solve_batch` is given is dropped under the containment its
+  run has, the ones never run included, and an outcome already produced is kept. Under
+  `panic = "abort"` nothing is caught.
 - A cluster workspace too large to allocate is `InvalidDimension`, not a panic.
 - `solve_batch_async` polled outside a Tokio runtime returns `ClusterError::ExecutorInit` instead of
   panicking.
