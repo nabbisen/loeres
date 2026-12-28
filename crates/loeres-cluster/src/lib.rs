@@ -110,7 +110,10 @@ pub use loeres::{
     QuadraticProgram, ScalarOf, SolveReport, SolveStatus, SolverError, Step, TerminationReason,
 };
 // What a validation policy and a record are made of.
-pub use loeres::validation::{TrustKind, TrustToken, TrustedByCaller, ValidationScope};
+pub use loeres::validation::{
+    FiniteCoverage, SemidefinitenessCoverage, SymmetryCoverage, TrustKind, TrustToken,
+    TrustedByCaller, ValidationCoverage, ValidationScope, ValidationState,
+};
 // The vectors and dense matrices a server solve is given.
 pub use loeres_backend_std::{DenseIngestOptions, DenseMatrix, DenseVector};
 pub use model::{BoxWorkspace, ClusterRecord, FiniteEvidence};

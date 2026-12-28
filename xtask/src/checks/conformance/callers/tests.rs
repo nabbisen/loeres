@@ -183,9 +183,11 @@ mod exported_by_the_cluster_root {
     use loeres_cluster::{
         AsCoreReport, BaseScalar, BoxBounds, BoxReport, ConstrainedReport, CurvatureBounds,
         DenseIngestOptions, DenseMatrix, DenseVector, Dim2, DimensionKind, Extent, Fault,
-        InequalityKind, Input, InputFault, IterationReport, MatrixAccess, MatrixView, Narrowed,
-        OrderedScalar, Position, ProgramShape, ScalarOf, SolveReport, SolveStatus,
-        TerminationReason, TrustKind, TrustToken, TrustedByCaller, ValidationScope,
+        FiniteCoverage, InequalityKind, Input, InputFault, IterationReport, MatrixAccess,
+        MatrixView, Narrowed, OrderedScalar, Position, ProgramShape, ScalarOf,
+        SemidefinitenessCoverage, SolveReport, SolveStatus, SymmetryCoverage, TerminationReason,
+        TrustKind, TrustToken, TrustedByCaller, ValidationCoverage, ValidationScope,
+        ValidationState,
     };
 }
 

@@ -22,7 +22,8 @@ The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
 
 `loeres-device` and `loeres-cluster` export at their roots whatever it takes to write a problem,
 call a solve, and read all it returns or refuses; `loeres-cluster` exports the dense vector and
-matrix too. The module paths stay. Sparse matrices still come from `loeres-backend-std`.
+matrix too, and what `ClusterValidationPolicy::resolve` takes and returns. The module paths stay.
+Sparse matrices still come from `loeres-backend-std`.
 
 ### A matrix with no rows
 
