@@ -1,10 +1,11 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendment 1 is proposed and awaits the owner.
+**Status.** Accepted (design frozen 2026-12-26). Amendment 1 is approved.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
-put to them with it. No handoff is written yet: S4 to S6 and S8 follow S3.
+put to them with it. The owner approved Amendment 1 on 2026-12-28 (*"Yes. Approved."*), including
+that a very large server problem is refused, or waits long, unless the caller trusts convexity.
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slices S4, S5, S6 and
@@ -16,7 +17,7 @@ status. RFC 034: its heuristic field is removed. RFC 027 §11.5 where it says th
 nothing about `Q`.
 **Measured in.** `rfcs/handoffs/0.34.0-scope/rfc081-verification.md`.
 
-## 0.1 Amendment 1 — the convexity check, checked against the code (2026-12-28, proposed)
+## 0.1 Amendment 1 — the convexity check, checked against the code (2026-12-28)
 
 1. **Fixed point has no semidefiniteness check.** §7 says the cluster runs both checks on a
    quadratic. The semidefiniteness check is for `f32` and `f64` only, since RFC 078. On a `Q32`
