@@ -1,12 +1,13 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendment 1 is approved. Amendment 2 is proposed and awaits
-the owner.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1 and 2 are approved.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
 put to them with it. The owner approved Amendment 1 on 2026-12-28 (*"Yes. Approved."*), including
-that a very large server problem is refused, or waits long, unless the caller trusts convexity.
+that a very large server problem is refused, or waits long, unless the caller trusts convexity. Asked
+to verify it against their philosophy, the architect proposed Amendment 2, which the owner approved
+the same day (*"Yes. Approved."*).
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slices S4, S5, S6 and
@@ -38,7 +39,7 @@ nothing about `Q`.
    out is the one §7 leaves: a caller who knows `Q` passes another validation policy, such as trust
    in `SYMMETRY` and `POSITIVE_SEMIDEFINITE`, which keeps the finite scans and the diagonal check.
 
-## 0.2 Amendment 2 — Amendment 1 checked against the code and the owner's philosophy (2026-12-28, proposed)
+## 0.2 Amendment 2 — Amendment 1 checked against the code and the owner's philosophy (2026-12-28)
 
 The owner asked for this check after approving Amendment 1. Four things do not hold up.
 

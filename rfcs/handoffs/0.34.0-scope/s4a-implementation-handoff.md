@@ -1,7 +1,7 @@
 # Implementation handoff — `0.34.0` slice S4a: convexity
 
 **Architect, 2026-12-28.** RFC 081 §7 and Amendments 1 and 2.
-**On hold until the owner approves Amendment 2.** Do not start.
+**In force: the owner approved both amendments on 2026-12-28.**
 
 S4 is split. S4a refuses a problem that is visibly not convex. S4b changes what `converged` means and
 adds the bound, and has its own handoff after S4a.
@@ -111,8 +111,8 @@ check costs, where it stops, and how to vouch.
 - A `Q32` cluster solve records `SYMMETRY` and not `POSITIVE_SEMIDEFINITE`.
 - A semidefinite `Q` that is singular is accepted.
 - `record.txt` unchanged. The record test holds the one line Amendment 1 changes beside it, with the
-  reason. The same for the conformance fixture. **If any other expected value changes, stop and report
-  it**: a test of ours may hold a matrix that is not symmetric.
+  reason. The same for the conformance fixture. Tests of the library's checks now expect §2's errors.
+  **If any other expected value changes, stop and report it**: a test of ours may hold a matrix that is not symmetric.
 - Changelog: the behaviour changes, the new method, and the way out for a large problem.
 - `no-std`, `panic-audit`, `public-api`, MSRV and `size-budget` pass. Report the device size before
   and after, and reset the pin.
