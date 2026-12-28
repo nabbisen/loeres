@@ -33,9 +33,7 @@ fn unconstrained_problem() -> Problem {
 
 #[test]
 fn an_unconstrained_problem_solves_with_m_zero() {
-    // The point of BorrowedProgram over DenseMatrix: `m = 0` must not be
-    // rejected the way `DenseMatrix::from_row_major_vec(0, ..)` would reject
-    // it.
+    // `m = 0` is a problem like any other.
     let problem = unconstrained_problem();
     let config = default_config();
     match solve(&problem, &config) {

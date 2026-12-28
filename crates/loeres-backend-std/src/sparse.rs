@@ -39,7 +39,9 @@ pub struct SparseMatrix<S> {
 impl<S: BaseScalar> SparseMatrix<S> {
     /// Build a `rows`×`cols` CSR matrix from `(row, col, value)` triplets.
     ///
-    /// Rejects: zero dimensions (`InvalidDimension`); more than `max_entries`
+    /// `rows` may be zero, with no triplets; `cols` may not.
+    ///
+    /// Rejects: zero columns (`InvalidDimension`); more than `max_entries`
     /// (`InvalidInput`, checked before building final storage); out-of-bounds
     /// coordinates (`InvalidInput`); and duplicate `(row, col)` coordinates
     /// (`InvalidInput`). No combine policy in the baseline (RFC 007 §3.3).
@@ -49,7 +51,7 @@ impl<S: BaseScalar> SparseMatrix<S> {
         triplets: &[(usize, usize, S)],
         options: SparseIngestOptions,
     ) -> Result<Self, SolverError> {
-        if rows == 0 || cols == 0 {
+        if cols == 0 {
             return Err(empty(Input::Matrix));
         }
         // CSR `row_ptr` has `rows + 1` entries; reject a `rows` that would

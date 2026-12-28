@@ -145,6 +145,9 @@ pub struct DenseMatrix<S> {
 
 impl<S: loeres::BaseScalar> DenseMatrix<S> {
     /// Build a `rows`×`cols` matrix from row-major data (no element limit).
+    ///
+    /// `rows` may be zero, with no data, as a program with no constraints has
+    /// it; `cols` may not.
     pub fn from_row_major_vec(rows: usize, cols: usize, data: Vec<S>) -> Result<Self, SolverError> {
         Self::from_row_major_vec_with_options(rows, cols, data, DenseIngestOptions::default())
     }
@@ -157,7 +160,7 @@ impl<S: loeres::BaseScalar> DenseMatrix<S> {
         data: Vec<S>,
         options: DenseIngestOptions,
     ) -> Result<Self, SolverError> {
-        if rows == 0 || cols == 0 {
+        if cols == 0 {
             return Err(empty(Input::Matrix));
         }
         let required = rows.checked_mul(cols).ok_or(too_large(Input::Matrix))?;

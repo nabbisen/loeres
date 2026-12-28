@@ -260,10 +260,8 @@ pub fn exit_status_for_error(error: SolverError) -> i32 {
     exit_status_for_class(refusal_class(error))
 }
 
-/// A door-format problem borrowing its storage from a [`Problem`], so an
-/// `m = 0` problem (no constraint rows) is representable: unlike
-/// `loeres_backend_std::DenseMatrix`, [`MatrixView`] does not reject a
-/// zero-row matrix.
+/// A door-format problem borrowing its storage from a [`Problem`]. An `m = 0`
+/// problem (no constraint rows) is a [`MatrixView`] over an empty slice.
 struct BorrowedProgram<'a> {
     quadratic: MatrixView<'a, f64>,
     linear: &'a [f64],

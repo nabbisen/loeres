@@ -34,8 +34,8 @@ fn workspace_reset_preserves_dimension() {
 
 mod quadratic_program_contract {
     use loeres::{
-        BoxBounds, Fault, HasInequalities, Input, InputFault, LinearInequalities, MatrixView,
-        Objective, QuadraticObjective, QuadraticProgram, SolverError,
+        BoxBounds, HasInequalities, LinearInequalities, MatrixView, Objective, QuadraticObjective,
+        QuadraticProgram, SolverError,
     };
     use loeres_backend_std::{DenseMatrix, DenseVector};
 
@@ -111,23 +111,8 @@ mod quadratic_program_contract {
         Ok(())
     }
 
-    /// `DenseMatrix` rejects a zero-row shape at construction, so it cannot
-    /// represent `m = 0`. This pins that fact rather than letting it be
-    /// rediscovered in RFC 027 S3.
-    #[test]
-    fn a_dense_matrix_cannot_hold_zero_constraints() {
-        assert_eq!(
-            DenseMatrix::<f64>::from_row_major_vec(0, 2, Vec::new()).err(),
-            Some(SolverError::InvalidDimension(InputFault::new(
-                Input::Matrix,
-                Fault::NotPositive
-            )))
-        );
-    }
-
-    /// The contract still expresses `m = 0` over a dynamic backend: the
-    /// constraint storage is a separate associated type, so the core borrowed
-    /// view over an empty slice serves.
+    /// The constraint storage is a separate associated type, so `m = 0` over a
+    /// dynamic backend may also be the core borrowed view over an empty slice.
     struct UnconstrainedDynamicProgram {
         inner: DynamicProgram,
         a: MatrixView<'static, f64>,

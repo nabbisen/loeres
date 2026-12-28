@@ -92,10 +92,28 @@ fn sparse_rejects_out_of_bounds_triplet() {
 }
 
 #[test]
-fn sparse_rejects_zero_dimensions() {
+fn sparse_rejects_zero_columns() {
+    for rows in [0, 3] {
+        assert_eq!(
+            SparseMatrix::<f64>::from_triplets(rows, 0, &[], SparseIngestOptions::default())
+                .unwrap_err(),
+            SolverError::InvalidDimension(InputFault::new(Input::Matrix, Fault::NotPositive))
+        );
+    }
+}
+
+#[test]
+fn a_sparse_matrix_may_have_no_rows() {
+    let m = SparseMatrix::<f64>::from_triplets(0, 2, &[], SparseIngestOptions::default()).unwrap();
+    assert_eq!((m.dims().rows, m.dims().cols, m.nnz()), (0, 2, 0));
+    assert_eq!(m.validate_finite(), Ok(()));
+    assert_eq!(m.get(0, 0).unwrap_err(), no_entry(0, 0));
+    assert_eq!(m.try_get_stored(0, 0).unwrap_err(), no_entry(0, 0));
+    // There is no row for an entry to be in.
     assert_eq!(
-        SparseMatrix::<f64>::from_triplets(0, 2, &[], SparseIngestOptions::default()).unwrap_err(),
-        SolverError::InvalidDimension(InputFault::new(Input::Matrix, Fault::NotPositive))
+        SparseMatrix::from_triplets(0, 2, &[(0, 0, 1.0)], SparseIngestOptions::default())
+            .unwrap_err(),
+        no_entry(0, 0)
     );
 }
 

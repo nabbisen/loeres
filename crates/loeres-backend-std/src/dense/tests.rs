@@ -102,13 +102,33 @@ fn dense_matrix_length_mismatch() {
 
 #[test]
 fn dense_matrix_zero_and_overflow_dimensions() {
-    assert_eq!(
-        DenseMatrix::<f64>::from_row_major_vec(0, 3, vec![]).unwrap_err(),
-        SolverError::InvalidDimension(InputFault::new(Input::Matrix, Fault::NotPositive))
-    );
+    // No columns is refused, with no rows as with some.
+    for rows in [0, 3] {
+        assert_eq!(
+            DenseMatrix::<f64>::from_row_major_vec(rows, 0, vec![]).unwrap_err(),
+            SolverError::InvalidDimension(InputFault::new(Input::Matrix, Fault::NotPositive))
+        );
+    }
     assert_eq!(
         DenseMatrix::<f64>::from_row_major_vec(usize::MAX, 2, vec![]).unwrap_err(),
         SolverError::InvalidDimension(InputFault::new(Input::Matrix, Fault::TooLarge))
+    );
+}
+
+#[test]
+fn a_dense_matrix_may_have_no_rows() {
+    let limit = DenseIngestOptions {
+        max_elements: Some(0),
+    };
+    let mut m = DenseMatrix::<f64>::from_row_major_vec_with_options(0, 3, vec![], limit).unwrap();
+    assert_eq!((m.dims().rows, m.dims().cols), (0, 3));
+    assert_eq!(m.as_row_major(), Some(&[][..]));
+    assert_eq!(m.validate_finite(), Ok(()));
+    assert_eq!(m.get(0, 0).unwrap_err(), no_entry(0, 0));
+    assert_eq!(m.set(0, 0, 1.0).unwrap_err(), no_entry(0, 0));
+    assert_eq!(
+        DenseMatrix::from_row_major_vec(0, 3, vec![1.0]).unwrap_err(),
+        mismatch(Input::Matrix, Extent::Length, 0, 1)
     );
 }
 
