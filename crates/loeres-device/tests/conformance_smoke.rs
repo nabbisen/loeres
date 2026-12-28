@@ -25,6 +25,7 @@
 //! is caught -- every `require`/`optional` call removes that key, so
 //! whatever is left when a fixture's own fields are exhausted is unknown.
 
+#[cfg(feature = "owned-arrays")]
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
@@ -111,12 +112,14 @@ fn conformance_smoke_requires_owned_arrays() {
 // exactly a key that fails the gate, rather than one silently ignored.
 // ---------------------------------------------------------------------------
 
+#[cfg(feature = "owned-arrays")]
 struct Fields {
     path: String,
     section: String,
     raw: BTreeMap<String, String>,
 }
 
+#[cfg(feature = "owned-arrays")]
 impl Fields {
     fn require(&mut self, key: &str) -> String {
         self.raw.remove(key).unwrap_or_else(|| {
@@ -288,6 +291,7 @@ impl Fields {
 /// Splits one fixture's text into its top-level fields and each
 /// `[section]`'s fields, as raw strings -- parsing into typed values is
 /// `Fields`'s job, not this one's.
+#[cfg(feature = "owned-arrays")]
 fn parse_raw(path: &str, source: &str) -> (Fields, BTreeMap<String, Fields>) {
     let mut top = BTreeMap::new();
     let mut sections: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
@@ -340,12 +344,14 @@ fn parse_raw(path: &str, source: &str) -> (Fields, BTreeMap<String, Fields>) {
     )
 }
 
+#[cfg(feature = "owned-arrays")]
 fn take_section(path: &str, sections: &mut BTreeMap<String, Fields>, name: &str) -> Fields {
     sections
         .remove(name)
         .unwrap_or_else(|| panic!("{path}: missing `[{name}]`"))
 }
 
+#[cfg(feature = "owned-arrays")]
 fn within_tolerance(actual: f64, expected: f64, abs: f64, rel: f64) -> bool {
     (actual - expected).abs() <= abs.max(rel * expected.abs())
 }
