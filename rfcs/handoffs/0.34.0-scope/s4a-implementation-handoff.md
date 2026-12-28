@@ -1,7 +1,8 @@
 # Implementation handoff — `0.34.0` slice S4a: convexity
 
 **Architect, 2026-12-28.** RFC 081 §7 and Amendments 1 and 2.
-**In force: the owner approved both amendments on 2026-12-28.**
+**In force: the owner approved Amendments 1 and 2 on 2026-12-28.** What rests on Amendment 3, a
+negative diagonal entry in the two helpers and the tool, waits for its approval.
 
 S4 is split. S4a refuses a problem that is visibly not convex. S4b changes what `converged` means and
 adds the bound, and has its own handoff after S4a.
@@ -50,7 +51,8 @@ It returns the scopes it checked.
   semidefinite*) and `TooLargeToCheck` (*too large for the convexity check*).
 - `require_symmetric`, `require_positive_semidefinite` and `require_positive_semidefinite_fixed`
   return the first two, naming a matrix; the method renames them to the quadratic matrix. Their
-  tolerance is as it is.
+  tolerance is as it is, except that both semidefiniteness helpers refuse any diagonal entry below
+  zero, as `NotPositiveSemidefinite`, judged on the matrix as given (Amendment 3).
 - Where `trusted` contains `FINITE` and a check meets an entry that is not finite, it judges nothing
   and returns neither scope. The loop reports it, as today.
 
@@ -91,7 +93,7 @@ cancellation, config, sizes, finite values, **the diagonal**, step size, bounds'
 It already checks symmetry and semidefiniteness, with messages of its own. It must not check twice:
 after its own checks it solves under trust in those two scopes and no other, so the kernel still scans
 finiteness. It reads the library's refusals, which change with §2. **Every line, error code and exit
-status stays as it is**; compare before and after, as in S3a.
+status stays as it is**, but for Amendment 3's one case; compare before and after, as in S3a.
 
 ## 5. What the documentation says
 
@@ -110,8 +112,8 @@ check costs, where it stops, and how to vouch.
 - A `NaN` in `c` and one in `Q` are named the same by all four solves.
 - A `Q32` cluster solve records `SYMMETRY` and not `POSITIVE_SEMIDEFINITE`.
 - A semidefinite `Q` that is singular is accepted.
-- `record.txt` unchanged. The record test holds the one line Amendment 1 changes beside it, with the
-  reason. The same for the conformance fixture. Tests of the library's checks now expect §2's errors.
+- `record.txt` and the conformance fixture unchanged. Tests of the library's checks now expect §2's
+  errors.
   **If any other expected value changes, stop and report it**: a test of ours may hold a matrix that is not symmetric.
 - Changelog: the behaviour changes, the new method, and the way out for a large problem.
 - `no-std`, `panic-audit`, `public-api`, MSRV and `size-budget` pass. Report the device size before

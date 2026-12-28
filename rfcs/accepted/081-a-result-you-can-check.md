@@ -1,6 +1,7 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1 and 2 are approved.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1 and 2 are approved. Amendment 3 is
+proposed and awaits the owner.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
@@ -72,6 +73,20 @@ The owner asked for this check after approving Amendment 1. Four things do not h
 For S4b, without a change of design: §4's bound holds only for a convex objective, so where
 convexity was not checked (a device, `Q32`, a custom objective, a caller who vouched) its
 documentation says it rests on the caller's promise.
+
+## 0.3 Amendment 3 — found while implementing (2026-12-29, proposed)
+
+1. **Amendment 1's one changed conformance path does not change.** The box runs of
+   `pfo-cache-hot-loop-numerical-domain-001` use a custom objective, which writes no
+   `check_convexity`, so the solve never sees its `Q`. `record.txt` and the fixture stay. A quadratic
+   behaves as Amendment 1 says.
+2. **One rule for a negative diagonal entry.** §7 has every kernel refuse one, while
+   `require_positive_semidefinite` and `require_positive_semidefinite_fixed` accept one within their
+   tolerance. A matrix the library's check passes was then refused by the solve. Both helpers now
+   refuse any diagonal entry below zero, as `NotPositiveSemidefinite`; the tolerance still governs the
+   rest of the matrix. **A behaviour change:** the tool refuses a file with a diagonal entry such as
+   `-1e-18`, which it solved before, with its existing "not positive semidefinite" words and exit
+   status. The fix in the file is to write zero. Naming the entry in the tool's line is left to S8.
 
 ## 1. Summary
 
