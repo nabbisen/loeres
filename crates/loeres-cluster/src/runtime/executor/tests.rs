@@ -1,8 +1,8 @@
 use super::*;
-use crate::batch::ClusterSolution;
+use crate::batch::{ClusterSolution, ItemReport};
 use crate::runtime::{ClusterCancellationToken, ClusterValidationPolicy};
 use crate::solve::{ClusterExecutionContext, ClusterJob};
-use loeres::{SolveReport, SolverError};
+use loeres::{BoxReport, SolveReport, SolverError};
 use loeres_backend_std::DenseVector;
 use std::time::Instant;
 
@@ -25,11 +25,10 @@ fn ctx(token: &ClusterCancellationToken) -> ClusterExecutionContext {
 }
 
 fn solved() -> BatchItemOutcome<f64> {
-    BatchItemOutcome::Solved {
-        solution: ClusterSolution::DenseVector(DenseVector::from_vec(vec![1.0]).unwrap()),
-        report: SolveReport::converged_early(1),
-        constrained: None,
-    }
+    BatchItemOutcome::finished(
+        ClusterSolution::DenseVector(DenseVector::from_vec(vec![1.0]).unwrap()),
+        ItemReport::Box(BoxReport::new(SolveReport::converged_early(1))),
+    )
 }
 
 #[test]
@@ -106,7 +105,7 @@ mod pool {
             .collect();
         let token = ClusterCancellationToken::new();
         let report = execute_parallel(&jobs, &ctx(&token), &token, None, max_parallelism).unwrap();
-        assert_eq!(report.summary.solved_converged, jobs.len());
+        assert_eq!(report.summary.converged, jobs.len());
         let seen = seen.lock().unwrap();
         seen[0]
     }

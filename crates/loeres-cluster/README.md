@@ -13,10 +13,12 @@ reserved for a future separately reviewed native/legacy adapter. **Server-only.*
 - The crate root exports everything it takes to write a problem, call a solve,
   and read what it returns or refuses, `DenseVector` and `DenseMatrix` included.
   Sparse matrices come from `loeres-backend-std`.
-- `batch` — the per-item outcome contract: `BatchItemOutcome` (`Solved` / `Failed` /
+- `batch` — the per-item outcome contract: `BatchItemOutcome` (`Finished` / `Failed` /
   `Cancelled` / `Panicked`, preserving the RFC 014 status/error split — a non-converged
-  but terminal solve is `Solved`, never `Failed`), `ClusterSolution`, `BatchSolveReport`,
-  and an explicit-count `BatchSummary`.
+  solve that ran to its end is `Finished`, never `Failed`), `ItemReport` (the report a
+  direct call returns, `Box` or `Constrained`), `ClusterSolution`, `BatchSolveReport`,
+  and `BatchSummary`, which counts `converged`, `not_converged`, `failed`, `cancelled`
+  and `panicked`.
 - `runtime` — `ClusterSolveConfig`, `BatchExecutionPolicy`, `DispatchPolicy`
   (reserved: it changes nothing), `ClusterValidationPolicy` (consuming the RFC 012 validation
   vocabulary; `resolve` performs no scans — it resolves policy against recorded
@@ -71,14 +73,12 @@ reserved for a future separately reviewed native/legacy adapter. **Server-only.*
   `NotConverged` with `NoProgress` indicates an infeasible polyhedron or a
   projection that hit its cap; a projection that was cut off can still show a
   violation of `0`.
-- **The batch seam carries the same detail the typed entrypoint does**
-  (RFC 042). `ConstrainedJob` erases to `BatchItemOutcome`, whose
-  `constrained_detail()` gives `projection_cap_hits`, `max_constraint_violation`
-  and `infeasibility_evidence` for an item whose problem had linear
-  inequalities, and `None` for one that had none at all. The status carries the
-  cap too: a solve whose final projection hit it, feasible or not, reads
-  `NotConverged` (RFC 033 §6; before RFC 033 such a solve could read
-  `Converged` with a wrong answer).
+- **A batch item says what a direct call says** (RFC 082). `ConstrainedJob`
+  returns `BatchItemOutcome::Finished`, whose `ItemReport::Constrained` holds the
+  same `ConstrainedReport`, for a problem over no rows too. The status carries
+  the cap: a solve whose final projection hit it, feasible or not, reads
+  `NotConverged` (RFC 033 §6; before RFC 033 such a solve could read `Converged`
+  with a wrong answer).
 - See `examples/cluster-qp-constrained/`.
 
 Limits (RFC 027 §11.6): LP is expressible (`Q = 0`), without a convergence

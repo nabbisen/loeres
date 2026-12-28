@@ -204,10 +204,10 @@ impl ElapsedBucket {
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum OutcomeKind {
-    /// Structured terminal report with converged status.
-    SolvedConverged,
-    /// Structured terminal report with non-converged status.
-    SolvedNotConverged,
+    /// A finished solve with converged status.
+    Converged,
+    /// A finished solve with non-converged status.
+    NotConverged,
     /// Caller/model input contract failed.
     InvalidInput,
     /// Numerical solve failure.
@@ -227,8 +227,8 @@ impl OutcomeKind {
     #[must_use]
     pub const fn as_label(self) -> &'static str {
         match self {
-            Self::SolvedConverged => "solved_converged",
-            Self::SolvedNotConverged => "solved_not_converged",
+            Self::Converged => "converged",
+            Self::NotConverged => "not_converged",
             Self::InvalidInput => "invalid_input",
             Self::NumericalFailure => "numerical_failure",
             Self::Cancelled => "cancelled",
@@ -341,11 +341,11 @@ pub const fn outcome_kind_from_solver_error(error: SolverError) -> OutcomeKind {
 #[must_use]
 pub fn outcome_kind_from_item<S>(item: &BatchItemOutcome<S>) -> OutcomeKind {
     match item {
-        BatchItemOutcome::Solved { report, .. } => {
+        BatchItemOutcome::Finished { report, .. } => {
             if report.status().is_converged() {
-                OutcomeKind::SolvedConverged
+                OutcomeKind::Converged
             } else {
-                OutcomeKind::SolvedNotConverged
+                OutcomeKind::NotConverged
             }
         }
         BatchItemOutcome::Failed { error } => outcome_kind_from_solver_error(*error),
@@ -362,7 +362,7 @@ pub const fn iterations_bucket_from_report(report: SolveReport) -> IterationsBuc
 
 fn iterations_bucket_from_item<S>(item: &BatchItemOutcome<S>) -> IterationsBucket {
     match item {
-        BatchItemOutcome::Solved { report, .. } => iterations_bucket_from_report(*report),
+        BatchItemOutcome::Finished { report, .. } => iterations_bucket_from_report(report.core()),
         _ => IterationsBucket::Unknown,
     }
 }

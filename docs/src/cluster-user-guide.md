@@ -66,7 +66,7 @@ reading twice:
 
 | Outcome | Meaning |
 |---|---|
-| `Solved { solution, report }` | reached a structured terminal report and produced a solution — **`report.status()` may be `NotConverged`** |
+| `Finished { solution, report }` | the solve ran to its end and produced a solution — **`report.status()` may be `NotConverged`** |
 | `Failed { error }` | a fail-safe `SolverError` prevented a solution |
 | `Cancelled` | cooperative cancellation, pre-dispatch cancellation, or timeout |
 | `Panicked` | a worker panic contained at the item boundary |
@@ -74,11 +74,16 @@ reading twice:
 A kernel called directly on your own `x` leaves it, after any error and after
 cancellation, at the last completed iterate or the initial guess.
 
-`Solved` does not mean converged. An item that hit its iteration cap is `Solved`
-with a `NotConverged` report and a usable last iterate; what to do about it is
-the caller's decision, not an error path's. `BatchSummary` counts
-`solved_converged` and `solved_not_converged` separately for exactly this reason
-— a dashboard that sums them into "succeeded" throws away the distinction.
+`Finished` does not mean converged. An item that hit its iteration cap is
+`Finished` with a `NotConverged` report and a usable last iterate; what to do
+about it is the caller's decision, not an error path's. `BatchSummary` counts
+`converged` and `not_converged` separately for exactly this reason — a dashboard
+that sums them into "succeeded" throws away the distinction.
+
+`report` is an `ItemReport`, `Box` or `Constrained`, holding the same report a
+direct call returns. It answers `status()`, `iterations_executed()` and
+`termination()` for either kind. A `ClusterJob` of your own returns
+`BatchItemOutcome::finished(solution, report)`.
 
 `Panicked` has one precondition: worker-panic containment applies only when the
 host process uses `panic = "unwind"`. Under `panic = "abort"` a panic aborts the
@@ -168,12 +173,11 @@ infeasible:          not converged (no progress: not feasible, or the projection
 The first two agree with the closed forms, `Q⁻¹(4, 2) = (12/7, 8/7)` and the KKT
 point `(1.5, 0.5)`; the third violates `x0 <= -1` against `x0 >= 0` by exactly 1.
 
-**The batch seam carries the same detail the typed entrypoint does** (RFC 042).
-`ConstrainedJob` erases the solve to a `BatchItemOutcome`, which holds
-the core report plus, through `constrained_detail()`, `projection_cap_hits`,
-`max_constraint_violation` and `infeasibility_evidence` — `None` for an item
-whose problem had no linear inequalities at all, distinct from `Some` with a
-zero violation. The `m = 0` case (no inequalities)
+**A batch item says what a direct call says** (RFC 082). A `ConstrainedJob`
+finishes with `ItemReport::Constrained`, holding the `ConstrainedReport` that
+`solve_constrained` returns: `projection_cap_hits()`,
+`max_constraint_violation()` and `infeasibility_evidence()` included. A problem
+over no rows is `Constrained` too, with a violation of zero. The `m = 0` case (no inequalities)
 is accepted and performs the single exact box projection with no Dykstra sweep —
 the RFC 016 step, operation for operation. Results match RFC 016 up to the sign of
 zero **when the two oracles coincide** (`Q = I`, `c = −t`); for a general `Q` the
@@ -220,12 +224,13 @@ the cap. The batch path carries the hint too (RFC 042), under the same warning.
   a tolerance of `1e-6`, a solve is `Converged` after one step at
   `(1e-6, 1e-6)`; the optimum is `(1000, 1000)`. At a tolerance of `1e-10`, on
   298-300 of 300 random instances: zero sub-optimal converged results, worst
-  deviation `6.08e-10`. Convergence can fail two ways, distinguishable by
-  `projection_cap_hits`: the projection's sweep cap can bind
-  (`projection_max_sweeps`, nonzero `projection_cap_hits`), or — since a linear
-  objective sets no stability upper bound on the step — the outer iteration
-  cap can, when a wide box is paired with a small step scale, with **zero**
-  cap hits. The iteration count in that case is about
+  deviation `6.08e-10`. Convergence can fail two ways. The projection's sweep cap can
+  bind (`projection_max_sweeps`): the report reads `NoProgress`, with a nonzero
+  `projection_cap_hits`. Or, since a linear objective sets no stability upper
+  bound on the step, the outer iteration cap can run out, when a wide box is
+  paired with a small step scale: the report reads `IterationCap`, here with
+  **zero** cap hits. `termination()` tells the two apart; the count alone does
+  not. The iteration count in that case is about
   `extent / (step_scale · |c|)`; the remedy is to scale the step to the
   problem's extent, not to raise `max_iterations` indefinitely.
 - Infeasibility is not detected as a status. A set with no point that meets every

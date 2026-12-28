@@ -9,10 +9,9 @@
 //!   constraint violation beside the status**, for a slack, an active and an
 //!   infeasible polyhedron, together with the heuristic `infeasibility_evidence`
 //!   hint (wrong in both directions; never use it for control flow),
-//! - the batch seam carrying that same detail (RFC 042): `projection_cap_hits`,
-//!   the terminal violation and the heuristic hint all cross it too, behind
-//!   `BatchItemOutcome::constrained_detail()`, `None` for an item with no
-//!   linear inequalities at all.
+//! - a batch giving that same report (RFC 082): a finished item holds an
+//!   `ItemReport`, and for a constrained job it is the `ConstrainedReport` a
+//!   direct call returns, cap hits, violation and heuristic hint included.
 //!
 //! The problem is `minimize ½ xᵀQx + cᵀx` over `0 ≤ x ≤ 10` and `Ax ≤ b`, with
 //! `Q = [[2, 0.5], [0.5, 1]]` and `c = (−4, −2)`. `Q` must be symmetric positive
@@ -33,7 +32,7 @@ use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
     BatchItemOutcome, ClusterCancellationToken, ClusterError, ClusterExecutionContext, ClusterJob,
     ClusterSolution, ClusterSolveConfig, ClusterValidationPolicy, ConstrainedJob,
-    ConstrainedWorkspace, solve_batch, solve_constrained,
+    ConstrainedWorkspace, ItemReport, solve_batch, solve_constrained,
 };
 
 /// Step scale for the outer gradient step. The caller's responsibility, as in
@@ -208,27 +207,22 @@ fn verdict(status: SolveStatus, termination: TerminationReason) -> String {
 
 fn describe(outcome: &BatchItemOutcome<f64>) -> String {
     match outcome {
-        BatchItemOutcome::Solved {
+        BatchItemOutcome::Finished {
             solution, report, ..
         } => {
             let solution = match solution {
                 ClusterSolution::DenseVector(x) => render(x),
                 _ => "solution shape not recognized by this example".to_owned(),
             };
-            // `constrained_detail()` is `None` for an item with no linear
-            // inequalities at all — distinct from `Some` with a zero
-            // violation, which means there were constraints and they were
-            // satisfied. Every job in this example has a polyhedron, so this
-            // is always `Some` here; an unconditional `expect` would be wrong
-            // for a general caller, which is why it is matched instead.
-            let detail = match outcome.constrained_detail() {
-                Some(detail) => format!(
+            // A constrained job reports `Constrained`, over no rows too.
+            let detail = match report {
+                ItemReport::Constrained(report) => format!(
                     "violation = {:.3e}; projection cap hits = {}; infeasibility evidence (heuristic) = {}",
-                    detail.max_constraint_violation,
-                    detail.projection_cap_hits,
-                    detail.infeasibility_evidence,
+                    report.max_constraint_violation(),
+                    report.projection_cap_hits(),
+                    report.infeasibility_evidence(),
                 ),
-                None => "no linear inequalities".to_owned(),
+                _ => "not a constrained report".to_owned(),
             };
             format!(
                 "{} in {} iteration(s); x = {solution}; {detail}",

@@ -4,10 +4,10 @@
 //! used to exercise gateway status/error mapping. It does not link a native
 //! library and contains no unsafe code.
 
-use loeres::{BaseScalar, Fault, Input, SolveReport, SolverError};
+use loeres::{BaseScalar, Fault, Input, SolverError};
 use loeres_backend_std::DenseVector;
 
-use crate::batch::{BatchItemOutcome, ClusterSolution};
+use crate::batch::{BatchItemOutcome, ClusterSolution, ItemReport};
 use crate::fault::invalid;
 use crate::solve::{ClusterExecutionContext, ClusterJob};
 
@@ -77,12 +77,12 @@ pub const fn solver_error_from_gateway_failure(failure: GatewayFailureKind) -> S
 /// Pure Rust mock gateway response.
 #[derive(Clone, Debug)]
 pub enum MockGatewayResponse<S> {
-    /// Structured terminal report and produced dense solution.
-    Solved {
+    /// A solve that ran to its end, with its dense solution.
+    Finished {
         /// Produced dense solution.
         solution: DenseVector<S>,
-        /// Structured terminal report; may be not converged.
-        report: SolveReport,
+        /// The report mocked; may be not converged.
+        report: ItemReport<S>,
     },
     /// Gateway failed with a structured category.
     Failed(GatewayFailureKind),
@@ -133,13 +133,9 @@ where
 {
     fn run_boxed(&self, _ctx: &ClusterExecutionContext) -> BatchItemOutcome<S> {
         match &self.response {
-            MockGatewayResponse::Solved { solution, report } => BatchItemOutcome::Solved {
-                solution: ClusterSolution::DenseVector(solution.clone()),
-                report: *report,
-                // The mock carries no constrained-solve detail to erase in
-                // the first place (RFC 042 §2.1).
-                constrained: None,
-            },
+            MockGatewayResponse::Finished { solution, report } => {
+                BatchItemOutcome::finished(ClusterSolution::DenseVector(solution.clone()), *report)
+            }
             MockGatewayResponse::Failed(
                 GatewayFailureKind::Cancelled | GatewayFailureKind::Timeout,
             ) => BatchItemOutcome::Cancelled,

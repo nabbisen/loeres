@@ -37,7 +37,7 @@ use loeres::{
 };
 use loeres_backend_std::DenseVector;
 
-use crate::batch::{BatchItemOutcome, ClusterSolution, ConstrainedBatchDetail};
+use crate::batch::{BatchItemOutcome, ClusterSolution, ItemReport};
 use crate::fault::{bad_size, invalid, non_finite, require_size, scan_slice};
 use crate::model::{ClusterRecord, FiniteEvidence, try_zeros};
 use crate::runtime::ClusterValidationPolicy;
@@ -870,12 +870,10 @@ where
 /// only immutable inputs, and each `run_boxed` allocates a local iterate clone
 /// and workspace once, before the loop.
 ///
-/// The erased [`BatchItemOutcome`] carries `projection_cap_hits`,
-/// `max_constraint_violation` and `infeasibility_evidence` too, via
-/// [`BatchItemOutcome::constrained_detail`] (RFC 042) — `None` when the
-/// problem had no linear inequalities. Callers who need the typed solution
-/// directly, rather than the erased [`ClusterSolution`], still use
-/// [`solve_constrained`].
+/// The erased [`BatchItemOutcome`] carries the report a direct call returns, as
+/// [`ItemReport::Constrained`], for a problem over no rows too. Callers who need
+/// the typed solution directly, rather than the erased [`ClusterSolution`],
+/// still use [`solve_constrained`].
 pub struct ConstrainedJob<P, S> {
     problem: P,
     initial: DenseVector<S>,
@@ -914,18 +912,10 @@ where
             Err(error) => return BatchItemOutcome::Failed { error },
         };
         match solve_constrained(&self.problem, &mut x, &mut workspace, &self.config, ctx) {
-            Ok(record) => BatchItemOutcome::Solved {
-                solution: ClusterSolution::DenseVector(x),
-                report: record.report().core(),
-                // `shape.constraints` is the row count `m`: zero means the
-                // problem had no linear inequalities at all, distinct from
-                // having some that were all satisfied (RFC 042 §2.1).
-                constrained: (shape.constraints > 0).then_some(ConstrainedBatchDetail {
-                    projection_cap_hits: record.report().projection_cap_hits(),
-                    max_constraint_violation: record.report().max_constraint_violation(),
-                    infeasibility_evidence: record.report().infeasibility_evidence(),
-                }),
-            },
+            Ok(record) => BatchItemOutcome::finished(
+                ClusterSolution::DenseVector(x),
+                ItemReport::Constrained(*record.report()),
+            ),
             Err(error) => BatchItemOutcome::Failed { error },
         }
     }

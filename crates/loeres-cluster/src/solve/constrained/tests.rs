@@ -1673,9 +1673,9 @@ fn the_job_runs_through_solve_batch_beside_the_rfc_016_adapter() {
         ClusterCancellationToken::new(),
     )
     .unwrap();
-    assert_eq!(report.summary.solved_converged, 1);
+    assert_eq!(report.summary.converged, 1);
     match &report.outcomes[0] {
-        BatchItemOutcome::Solved {
+        BatchItemOutcome::Finished {
             solution: ClusterSolution::DenseVector(x),
             ..
         } => {

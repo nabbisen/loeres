@@ -1,7 +1,8 @@
 use super::*;
+use crate::batch::ItemReport;
 use crate::runtime::{ClusterCancellationToken, ClusterSolveConfig};
 use crate::solve::solve_batch;
-use loeres::{Fault, Input, InputFault, SolveReport};
+use loeres::{BoxReport, Fault, Input, InputFault, SolveReport};
 
 fn solution() -> DenseVector<f64> {
     DenseVector::from_vec(vec![1.0, 2.0]).unwrap()
@@ -50,16 +51,16 @@ fn gateway_failure_mapping_uses_existing_solver_errors() {
 fn mock_gateway_reports_solved_converged_and_not_converged() {
     let jobs: Vec<Box<dyn ClusterJob<f64>>> = vec![
         Box::new(job(
-            MockGatewayResponse::Solved {
+            MockGatewayResponse::Finished {
                 solution: solution(),
-                report: SolveReport::converged_early(2),
+                report: ItemReport::Box(BoxReport::new(SolveReport::converged_early(2))),
             },
             GatewayThreadSafety::Reentrant,
         )),
         Box::new(job(
-            MockGatewayResponse::Solved {
+            MockGatewayResponse::Finished {
                 solution: solution(),
-                report: SolveReport::not_converged_cap(9),
+                report: ItemReport::Box(BoxReport::new(SolveReport::not_converged_cap(9))),
             },
             GatewayThreadSafety::IndependentWorkspaceOnly,
         )),
@@ -70,8 +71,8 @@ fn mock_gateway_reports_solved_converged_and_not_converged() {
         ClusterCancellationToken::new(),
     )
     .unwrap();
-    assert_eq!(report.summary.solved_converged, 1);
-    assert_eq!(report.summary.solved_not_converged, 1);
+    assert_eq!(report.summary.converged, 1);
+    assert_eq!(report.summary.not_converged, 1);
 }
 
 #[test]
@@ -136,9 +137,9 @@ fn mock_gateway_rejects_unwrapped_single_thread_backend() {
 #[test]
 fn mock_gateway_accepts_self_synchronized_backend() {
     let gateway = job(
-        MockGatewayResponse::Solved {
+        MockGatewayResponse::Finished {
             solution: solution(),
-            report: SolveReport::converged_early(1),
+            report: ItemReport::Box(BoxReport::new(SolveReport::converged_early(1))),
         },
         GatewayThreadSafety::GloballySynchronized,
     );

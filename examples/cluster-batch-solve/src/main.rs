@@ -96,8 +96,8 @@ fn main() -> Result<(), ClusterError> {
     println!(
         "\n{} item(s): {} converged, {} not converged, {} failed, {} cancelled, {} panicked",
         summary.total(),
-        summary.solved_converged,
-        summary.solved_not_converged,
+        summary.converged,
+        summary.not_converged,
         summary.failed,
         summary.cancelled,
         summary.panicked,
@@ -108,13 +108,13 @@ fn main() -> Result<(), ClusterError> {
 
 /// Render one per-item outcome.
 ///
-/// The shape worth noticing: `Solved` does **not** mean converged. A solve that
-/// hit its iteration cap is `Solved` with a `NotConverged` report and a usable
+/// The shape worth noticing: `Finished` does **not** mean converged. A solve that
+/// hit its iteration cap is `Finished` with a `NotConverged` report and a usable
 /// last iterate — the caller decides what to do about it. Only a fail-safe
 /// solver error is `Failed`.
 fn describe(outcome: &BatchItemOutcome<f64>) -> String {
     match outcome {
-        BatchItemOutcome::Solved {
+        BatchItemOutcome::Finished {
             solution, report, ..
         } => {
             let verdict = match report.status() {
@@ -174,7 +174,7 @@ fn items() -> Vec<(&'static str, BoxJob<BoxQuadratic, f64>)> {
             ),
         ),
         (
-            // A cap far below what this problem needs. `Solved` + `NotConverged`.
+            // A cap far below what this problem needs. `Finished` + `NotConverged`.
             "cap reached:",
             job(
                 BoxQuadratic {

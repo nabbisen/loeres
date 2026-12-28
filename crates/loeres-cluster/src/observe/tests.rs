@@ -1,8 +1,8 @@
 use std::sync::Mutex;
 
 use super::*;
-use crate::batch::ClusterSolution;
-use loeres::{Extent, Fault, Input, InputFault, SolveReport};
+use crate::batch::{ClusterSolution, ItemReport};
+use loeres::{BoxReport, Extent, Fault, Input, InputFault, SolveReport};
 use loeres_backend_std::DenseVector;
 
 const UNNAMED: InputFault = InputFault::new(Input::Unspecified, Fault::Rejected);
@@ -24,11 +24,7 @@ fn solved(iterations: u32, converged: bool) -> BatchItemOutcome<f64> {
     } else {
         SolveReport::not_converged_cap(iterations)
     };
-    BatchItemOutcome::Solved {
-        solution: dense(&[1.0, 2.0]),
-        report,
-        constrained: None,
-    }
+    BatchItemOutcome::finished(dense(&[1.0, 2.0]), ItemReport::Box(BoxReport::new(report)))
 }
 
 struct FixedJob(fn() -> BatchItemOutcome<f64>);
@@ -97,11 +93,11 @@ fn solver_error_mapping_is_total_for_current_variants() {
 fn batch_item_mapping_preserves_status_error_split() {
     assert_eq!(
         outcome_kind_from_item(&solved(2, true)),
-        OutcomeKind::SolvedConverged
+        OutcomeKind::Converged
     );
     assert_eq!(
         outcome_kind_from_item(&solved(9, false)),
-        OutcomeKind::SolvedNotConverged
+        OutcomeKind::NotConverged
     );
     assert_eq!(
         outcome_kind_from_item::<f64>(&BatchItemOutcome::Failed {
@@ -194,7 +190,7 @@ fn observe_batch_report_emits_redacted_events_in_order() {
         ProblemClassId::BoxConstrainedFirstOrder
     );
     assert_eq!(events[0].dimension_bucket, DimensionBucket::Small);
-    assert_eq!(events[0].outcome, OutcomeKind::SolvedConverged);
+    assert_eq!(events[0].outcome, OutcomeKind::Converged);
     assert_eq!(events[0].iterations_bucket, IterationsBucket::Few);
     assert_eq!(events[1].dimension_bucket, DimensionBucket::Unknown);
     assert_eq!(events[1].outcome, OutcomeKind::InternalError);
@@ -273,6 +269,13 @@ fn a_panicking_observer_loses_neither_the_report_nor_the_other_events() {
     )
     .unwrap();
     assert_eq!(report.outcomes.len(), 3);
-    assert_eq!(report.summary.solved_converged, 2);
+    assert_eq!(report.summary.converged, 2);
     assert_eq!(observer.0.load(std::sync::atomic::Ordering::SeqCst), 3);
+}
+
+/// Dashboards key on these (RFC 082 §3.6).
+#[test]
+fn the_labels_of_a_finished_item_say_converged_or_not() {
+    assert_eq!(OutcomeKind::Converged.as_label(), "converged");
+    assert_eq!(OutcomeKind::NotConverged.as_label(), "not_converged");
 }

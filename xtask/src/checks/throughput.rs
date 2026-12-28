@@ -155,7 +155,7 @@ fn time_one_batch(
     let converged = report
         .outcomes
         .iter()
-        .filter(|outcome| matches!(outcome, BatchItemOutcome::Solved { report, .. } if report.status() == loeres::SolveStatus::Converged))
+        .filter(|outcome| matches!(outcome, BatchItemOutcome::Finished { report, .. } if report.status() == loeres::SolveStatus::Converged))
         .count();
     Ok((elapsed, converged))
 }

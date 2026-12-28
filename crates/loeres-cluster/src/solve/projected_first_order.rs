@@ -15,7 +15,7 @@ use loeres::{
 };
 use loeres_backend_std::DenseVector;
 
-use crate::batch::{BatchItemOutcome, ClusterSolution};
+use crate::batch::{BatchItemOutcome, ClusterSolution, ItemReport};
 use crate::fault::{bad_size, invalid, require_size, scan_slice};
 use crate::model::{BoxWorkspace, ClusterRecord, FiniteEvidence};
 use crate::runtime::ClusterValidationPolicy;
@@ -358,14 +358,10 @@ where
             Err(error) => return BatchItemOutcome::Failed { error },
         };
         match solve_box(&self.problem, &mut x, &mut workspace, &self.config, ctx) {
-            Ok(record) => BatchItemOutcome::Solved {
-                solution: ClusterSolution::DenseVector(x),
-                report: record.report().core(),
-                // The box kernel has no polyhedron at all, ever — not merely
-                // one with zero rows for this instance — so there is nothing
-                // a constrained job would have computed (RFC 042 §2.1).
-                constrained: None,
-            },
+            Ok(record) => BatchItemOutcome::finished(
+                ClusterSolution::DenseVector(x),
+                ItemReport::Box(*record.report()),
+            ),
             // Ride the RFC 008 F9 normalization (Failed { Cancelled } -> Cancelled).
             Err(SolverError::Cancelled) => BatchItemOutcome::Failed {
                 error: SolverError::Cancelled,

@@ -18,7 +18,7 @@ fn job_runs_converging_problem_through_solve_batch() {
         ClusterCancellationToken::new(),
     )
     .unwrap();
-    assert_eq!(report.summary.solved_converged, 1);
+    assert_eq!(report.summary.converged, 1);
     assert_eq!(report.summary.failed, 0);
 }
 

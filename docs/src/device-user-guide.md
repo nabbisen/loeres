@@ -191,12 +191,13 @@ the cap. (The cluster batch path carries the hint too, under the same warning �
   a tolerance of `1e-6`, a solve is `Converged` after one step at
   `(1e-6, 1e-6)`; the optimum is `(1000, 1000)`. At a tolerance of `1e-10`, on
   298-300 of 300 random instances: zero sub-optimal converged results, worst
-  deviation `6.08e-10`. Convergence can fail two ways, distinguishable by
-  `projection_cap_hits`: the projection's sweep cap can bind
-  (`projection_max_sweeps`, nonzero `projection_cap_hits`), or — since a linear
-  objective sets no stability upper bound on the step — the outer iteration
-  cap can, when a wide box is paired with a small step scale, with **zero**
-  cap hits. The iteration count in that case is about
+  deviation `6.08e-10`. Convergence can fail two ways. The projection's sweep cap can
+  bind (`projection_max_sweeps`): the report reads `NoProgress`, with a nonzero
+  `projection_cap_hits`. Or, since a linear objective sets no stability upper
+  bound on the step, the outer iteration cap can run out, when a wide box is
+  paired with a small step scale: the report reads `IterationCap`, here with
+  **zero** cap hits. `termination()` tells the two apart; the count alone does
+  not. The iteration count in that case is about
   `extent / (step_scale · |c|)`; the remedy is to scale the step to the
   problem's extent, not to raise `max_iterations` indefinitely.
 - Infeasibility is not detected as a status. A set with no point that meets every

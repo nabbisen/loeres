@@ -1,10 +1,10 @@
 use super::*;
-use crate::batch::ClusterSolution;
+use crate::batch::{ClusterSolution, ItemReport};
 #[cfg(feature = "parallel-rayon")]
 use crate::runtime::BatchExecutionPolicy;
 use crate::runtime::ClusterValidationPolicy;
 use loeres::validation::{FiniteCoverage, ValidationCoverage, ValidationScope, ValidationState};
-use loeres::{Fault, Input, InputFault, SolveReport, SolverError};
+use loeres::{BoxReport, Fault, Input, InputFault, SolveReport, SolverError};
 use loeres_backend_std::DenseVector;
 
 fn solved(converged: bool) -> BatchItemOutcome<f64> {
@@ -13,11 +13,10 @@ fn solved(converged: bool) -> BatchItemOutcome<f64> {
     } else {
         SolveReport::not_converged_cap(9)
     };
-    BatchItemOutcome::Solved {
-        solution: ClusterSolution::DenseVector(DenseVector::from_vec(vec![1.0, 2.0]).unwrap()),
-        report,
-        constrained: None,
-    }
+    BatchItemOutcome::finished(
+        ClusterSolution::DenseVector(DenseVector::from_vec(vec![1.0, 2.0]).unwrap()),
+        ItemReport::Box(BoxReport::new(report)),
+    )
 }
 
 struct FixedJob(fn() -> BatchItemOutcome<f64>);
@@ -107,15 +106,15 @@ fn mixed_batch_isolates_each_item() {
         ClusterCancellationToken::new(),
     )
     .unwrap();
-    assert_eq!(report.summary.solved_converged, 1);
-    assert_eq!(report.summary.solved_not_converged, 1);
+    assert_eq!(report.summary.converged, 1);
+    assert_eq!(report.summary.not_converged, 1);
     assert_eq!(report.summary.failed, 1);
     assert_eq!(report.summary.panicked, 1);
     assert_eq!(report.summary.cancelled, 1);
     // Valid items are unaffected by sibling failure/panic.
     assert!(matches!(
         report.outcomes[0],
-        BatchItemOutcome::Solved { .. }
+        BatchItemOutcome::Finished { .. }
     ));
     assert!(matches!(report.outcomes[4], BatchItemOutcome::Cancelled));
 }
@@ -131,7 +130,7 @@ fn mid_batch_cancellation_cancels_remaining() {
     let report = solve_batch(jobs, ClusterSolveConfig::default(), token).unwrap();
     assert!(matches!(
         report.outcomes[0],
-        BatchItemOutcome::Solved { .. }
+        BatchItemOutcome::Finished { .. }
     ));
     assert_eq!(report.summary.cancelled, 2);
 }
@@ -149,7 +148,7 @@ fn panic_isolation_leaves_siblings_solved() {
         ClusterCancellationToken::new(),
     )
     .unwrap();
-    assert_eq!(report.summary.solved_converged, 2);
+    assert_eq!(report.summary.converged, 2);
     assert_eq!(report.summary.panicked, 1);
     assert!(matches!(report.outcomes[1], BatchItemOutcome::Panicked));
 }
@@ -170,7 +169,7 @@ fn validate_all_inputs_policy_admits_item() {
         ))),
     })];
     let report = solve_batch(jobs, config, ClusterCancellationToken::new()).unwrap();
-    assert_eq!(report.summary.solved_converged, 1);
+    assert_eq!(report.summary.converged, 1);
 }
 
 #[test]
@@ -220,15 +219,15 @@ fn parallel_matches_sequential() {
     assert!(matches!(
         (&seq.outcomes[0], &par.outcomes[0]),
         (
-            BatchItemOutcome::Solved { report: seq, .. },
-            BatchItemOutcome::Solved { report: par, .. }
+            BatchItemOutcome::Finished { report: seq, .. },
+            BatchItemOutcome::Finished { report: par, .. }
         ) if seq.status().is_converged() && par.status().is_converged()
     ));
     assert!(matches!(
         (&seq.outcomes[1], &par.outcomes[1]),
         (
-            BatchItemOutcome::Solved { report: seq, .. },
-            BatchItemOutcome::Solved { report: par, .. }
+            BatchItemOutcome::Finished { report: seq, .. },
+            BatchItemOutcome::Finished { report: par, .. }
         ) if !seq.status().is_converged() && !par.status().is_converged()
     ));
     assert!(matches!(
@@ -273,15 +272,15 @@ fn async_matches_sync() {
     assert!(matches!(
         (&sync.outcomes[0], &asynced.outcomes[0]),
         (
-            BatchItemOutcome::Solved { report: sync, .. },
-            BatchItemOutcome::Solved { report: asynced, .. }
+            BatchItemOutcome::Finished { report: sync, .. },
+            BatchItemOutcome::Finished { report: asynced, .. }
         ) if sync.status().is_converged() && asynced.status().is_converged()
     ));
     assert!(matches!(
         (&sync.outcomes[1], &asynced.outcomes[1]),
         (
-            BatchItemOutcome::Solved { report: sync, .. },
-            BatchItemOutcome::Solved { report: asynced, .. }
+            BatchItemOutcome::Finished { report: sync, .. },
+            BatchItemOutcome::Finished { report: asynced, .. }
         ) if !sync.status().is_converged() && !asynced.status().is_converged()
     ));
     assert_eq!(sync.summary, asynced.summary);

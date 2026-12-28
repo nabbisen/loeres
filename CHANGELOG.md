@@ -18,6 +18,32 @@ one: it names a version that was never tagged or published, and the line says so
 
 The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
 
+### A batch item says what a direct call says
+
+**Breaking.** A finished item carries the report a direct call returns, and no longer a part of it
+(RFC 082 §3.6).
+
+| `0.33.0` | `0.34.0` |
+|---|---|
+| `BatchItemOutcome::Solved { solution, report, .. }` | `Finished { solution, report }` |
+| its `report: SolveReport` | `report: ItemReport<S>`, `Box` or `Constrained` |
+| `constrained_detail()`, `ConstrainedBatchDetail` | the `ConstrainedReport` in `ItemReport::Constrained` |
+| `MockGatewayResponse::Solved` | `Finished`, with an `ItemReport<S>` |
+| `summary.solved_converged`, `solved_not_converged` | `converged`, `not_converged` |
+| `OutcomeKind::SolvedConverged`, `SolvedNotConverged` | `Converged`, `NotConverged` |
+| the telemetry label `solved_converged` | `converged` |
+| the telemetry label `solved_not_converged` | `not_converged` |
+
+- A dashboard or alert that keys on the two old labels must be changed: nothing emits them.
+- A constrained job over a problem with no rows now returns `Constrained`, with a violation of
+  zero, as a direct call does. It returned no detail before.
+- `ItemReport` answers `status()`, `iterations_executed()`, `termination()` and `core()` for either
+  kind. A `ClusterJob` of your own returns `BatchItemOutcome::finished(solution, report)`, and
+  `report()` reads it.
+- `projection_cap_hits` does not say why a report is `NotConverged`; `termination()` does. The
+  removed type's documentation said the count told the two caps apart, and it does not: the outer
+  cap can run out after projections were cut off.
+
 ### One problem description, one shape on both sides
 
 **Breaking.** A problem is described once, in `loeres`, and both sides solve it (RFC 082). Vectors

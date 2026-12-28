@@ -12,8 +12,8 @@
 //!   ([`solve_constrained`]).
 //! - [`solve`] and [`batch`]: batches of [`ClusterJob`]s, each item with its own
 //!   outcome, so that one failure does not fail the batch. A
-//!   [`BatchItemOutcome::Solved`] item carries the solution and the report, and,
-//!   for a problem with inequalities, a [`batch::ConstrainedBatchDetail`].
+//!   [`BatchItemOutcome::Finished`] item carries the solution and the
+//!   [`ItemReport`], which is the report a direct call returns.
 //! - [`runtime`]: batch configuration, cancellation and validation policy. The
 //!   `parallel-rayon` feature runs a batch on a thread pool, and `async-tokio`
 //!   adds `solve_batch_async`.
@@ -96,7 +96,7 @@ pub mod validation_cache;
 
 // What it takes to write a problem, call a solve, and read all it returns or
 // refuses is exported here (RFC 082 §3.2).
-pub use batch::{BatchItemOutcome, BatchSolveReport, BatchSummary, ClusterSolution};
+pub use batch::{BatchItemOutcome, BatchSolveReport, BatchSummary, ClusterSolution, ItemReport};
 pub use gateway::{
     GatewayBackendKind, GatewayFailureKind, GatewayThreadSafety, MockGatewayJob,
     MockGatewayResponse, solver_error_from_gateway_failure,

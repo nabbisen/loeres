@@ -103,6 +103,20 @@ impl<S: Copy> ConstrainedReport<S> {
         self
     }
 
+    /// `max(0, maxᵢ(aᵢᵀx − bᵢ))` at the returned iterate, as computed (zero
+    /// when there are no inequalities); the box always holds exactly, by
+    /// construction. Positive means the returned point is only
+    /// feasible-approximate. Zero means every linear inequality computes as met:
+    /// over `f32` and `f64` the sum is rounded to nearest, which can hide a
+    /// violation that is small beside a row's terms.
+    #[inline]
+    #[must_use]
+    pub const fn max_constraint_violation(&self) -> S {
+        self.max_constraint_violation
+    }
+}
+
+impl<S> ConstrainedReport<S> {
     /// The wrapped core report.
     #[inline]
     #[must_use]
@@ -136,31 +150,32 @@ impl<S: Copy> ConstrainedReport<S> {
     /// exact — the cap could sit exactly at the convergence point — but a
     /// non-zero count is honest evidence the projection was inexact at least
     /// once.
+    ///
+    /// It counts over every outer iteration, so it does not by itself say why a
+    /// report is `NotConverged`; [`termination`](Self::termination) does.
+    ///
+    /// - [`NoProgress`](TerminationReason::NoProgress): the iterate stopped
+    ///   moving and its last projection was cut off, so the count is not zero.
+    ///   The set may be empty, or `projection_max_sweeps` too low for it.
+    /// - [`IterationCap`](TerminationReason::IterationCap): the iterate was
+    ///   still moving when `max_iterations` ran out. With a count of zero no
+    ///   projection was cut off. With a count above zero some were, and the
+    ///   count does not say whether that is what kept it from converging.
     #[inline]
     #[must_use]
     pub const fn projection_cap_hits(&self) -> u32 {
         self.projection_cap_hits
     }
 
-    /// `max(0, maxᵢ(aᵢᵀx − bᵢ))` at the returned iterate, as computed (zero
-    /// when there are no inequalities); the box always holds exactly, by
-    /// construction. Positive means the returned point is only
-    /// feasible-approximate. Zero means every linear inequality computes as met:
-    /// over `f32` and `f64` the sum is rounded to nearest, which can hide a
-    /// violation that is small beside a row's terms.
-    #[inline]
-    #[must_use]
-    pub const fn max_constraint_violation(&self) -> S {
-        self.max_constraint_violation
-    }
-
     /// A **heuristic observation** that the polyhedron may be empty (RFC 034
-    /// Amendment 2); not a status and not a proof. Set only at an outer step
+    /// Amendment 2); not a status and not a proof, and never for control flow.
+    /// Set only at an outer step
     /// within `tolerance` whose final projection hit `projection_max_sweeps`,
     /// when the cap was at least 64 sweeps, `max|λ|` at the final sweep was at
     /// least 1.9 times its value at the midpoint sweep, the terminal violation
     /// was not shrinking between the two, and the violation exceeds
-    /// `projection_tolerance`.
+    /// `projection_tolerance`. It is never set on a report whose termination is
+    /// not [`NoProgress`](TerminationReason::NoProgress).
     ///
     /// It is wrong in **both** directions. It misses most weakly infeasible
     /// systems (on random infeasible polytopes it is set for 15% to 45% of
@@ -177,7 +192,7 @@ impl<S: Copy> ConstrainedReport<S> {
     }
 }
 
-impl<S: Copy> AsCoreReport for ConstrainedReport<S> {
+impl<S> AsCoreReport for ConstrainedReport<S> {
     #[inline]
     fn as_core_report(&self) -> SolveReport {
         self.core
