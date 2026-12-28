@@ -54,8 +54,12 @@ const MEASURED_PREFIXES: &[&str] = &[".text", ".rodata"];
 /// made `reference_solve` smaller (10,142 bytes before them, 9,194 after): its
 /// additions, multiplications and subtractions are as many as before, and why it
 /// compares less was not established from the disassembly. The finite scans of
-/// `c`, `Q` and `b` before the loop then add 1,190 bytes.
-const REFERENCE_BASELINE_BYTES: u64 = 10_384;
+/// `c`, `Q` and `b` before the loop then added 1,190 bytes, giving 10,384.
+///
+/// The one problem description, with vectors as slices, brought it to 10,144.
+/// The scans of `Q` and `A` stay two loops with constant bounds: one shared
+/// function taking the bounds as arguments measured 11,674.
+const REFERENCE_BASELINE_BYTES: u64 = 10_144;
 /// Proposed by the implementer (RFC 040 §2.3 deliberately states no number, so the
 /// architect rules on this one): loose enough to absorb ordinary rustc/LLVM codegen
 /// jitter across a minor toolchain bump, tight enough that a real change to the
