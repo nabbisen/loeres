@@ -16,7 +16,7 @@ fn key(identity: ModelIdentity, epoch: MutationEpoch) -> ValidationEvidenceKey {
 fn scanned(scope: ValidationScope) -> CachedValidationEvidence {
     CachedValidationEvidence {
         model_checked_scope: scope,
-        finite: ProjectedFirstOrderFiniteEvidence::Scanned,
+        finite: FiniteEvidence::Scanned,
     }
 }
 
@@ -55,7 +55,7 @@ fn cache_rejects_trusted_and_domain_inapplicable_for_float64() {
         TrustedByCaller::caller_assertion(ValidationScope::FINITE, TrustToken::new(99), None);
     let trusted = CachedValidationEvidence {
         model_checked_scope: ValidationScope::FINITE,
-        finite: ProjectedFirstOrderFiniteEvidence::Trusted(trust),
+        finite: FiniteEvidence::Trusted(trust),
     };
     assert_eq!(
         cache.insert(k, trusted).err(),
@@ -67,7 +67,7 @@ fn cache_rejects_trusted_and_domain_inapplicable_for_float64() {
 
     let domain_inapplicable = CachedValidationEvidence {
         model_checked_scope: ValidationScope::FINITE,
-        finite: ProjectedFirstOrderFiniteEvidence::DomainInapplicable,
+        finite: FiniteEvidence::DomainInapplicable,
     };
     assert_eq!(
         cache.insert(k, domain_inapplicable).err(),
@@ -180,19 +180,16 @@ impl BoxBounds for MinimalProblem {
 
 #[test]
 fn carrier_generates_identity_and_epoch() {
-    let carrier = CacheableProjectedFirstOrderProblem::new(MinimalProblem::new()).unwrap();
+    let carrier = CacheableBoxProblem::new(MinimalProblem::new()).unwrap();
     assert_ne!(carrier.identity(), ModelIdentity::NON_CACHEABLE);
     assert_eq!(carrier.mutation_epoch(), MutationEpoch::INITIAL);
     assert!(carrier.is_cacheable());
-    assert_eq!(
-        carrier.projected_first_order_key().model_identity,
-        carrier.identity()
-    );
+    assert_eq!(carrier.evidence_key().model_identity, carrier.identity());
 }
 
 #[test]
 fn carrier_mutate_advances_epoch() {
-    let mut carrier = CacheableProjectedFirstOrderProblem::new(MinimalProblem::new()).unwrap();
+    let mut carrier = CacheableBoxProblem::new(MinimalProblem::new()).unwrap();
     carrier
         .mutate(|inner| {
             inner.hi = DenseVector::from_vec(vec![2.0])?;
@@ -204,8 +201,8 @@ fn carrier_mutate_advances_epoch() {
 
 #[test]
 fn carrier_mutate_advances_epoch_before_returned_error() {
-    let mut carrier = CacheableProjectedFirstOrderProblem::new(MinimalProblem::new()).unwrap();
-    let old_key = carrier.projected_first_order_key();
+    let mut carrier = CacheableBoxProblem::new(MinimalProblem::new()).unwrap();
+    let old_key = carrier.evidence_key();
     let mut cache = ValidationEvidenceCache::new();
     cache
         .insert(old_key, scanned(ValidationScope::FINITE))
@@ -226,14 +223,14 @@ fn carrier_mutate_advances_epoch_before_returned_error() {
         SolverError::InvalidInput(InputFault::new(Input::Unspecified, Fault::Rejected))
     );
     assert_eq!(carrier.mutation_epoch(), MutationEpoch(1));
-    assert_ne!(carrier.projected_first_order_key(), old_key);
-    assert!(cache.get(&carrier.projected_first_order_lookup()).is_none());
+    assert_ne!(carrier.evidence_key(), old_key);
+    assert!(cache.get(&carrier.evidence_lookup()).is_none());
 }
 
 #[test]
 fn carrier_mutate_advances_epoch_before_caught_panic() {
-    let mut carrier = CacheableProjectedFirstOrderProblem::new(MinimalProblem::new()).unwrap();
-    let old_key = carrier.projected_first_order_key();
+    let mut carrier = CacheableBoxProblem::new(MinimalProblem::new()).unwrap();
+    let old_key = carrier.evidence_key();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let _ = carrier.mutate(|inner| {
             inner.hi = DenseVector::from_vec(vec![f64::NAN])?;
@@ -243,12 +240,12 @@ fn carrier_mutate_advances_epoch_before_caught_panic() {
 
     assert!(result.is_err());
     assert_eq!(carrier.mutation_epoch(), MutationEpoch(1));
-    assert_ne!(carrier.projected_first_order_key(), old_key);
+    assert_ne!(carrier.evidence_key(), old_key);
 }
 
 #[test]
 fn carrier_clone_gets_distinct_identity() {
-    let carrier = CacheableProjectedFirstOrderProblem::new(MinimalProblem::new()).unwrap();
+    let carrier = CacheableBoxProblem::new(MinimalProblem::new()).unwrap();
     let cloned = carrier.clone();
     assert_ne!(carrier.identity(), cloned.identity());
     assert_eq!(cloned.mutation_epoch(), MutationEpoch::INITIAL);

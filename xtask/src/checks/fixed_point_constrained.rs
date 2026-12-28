@@ -30,8 +30,8 @@
 //! positive definite matrix. This corpus keeps `Q` tridiagonal and
 //! diagonally dominant, which is always SPD.
 //!
-//! **What is measured here, and what is not.** Neither `ConstrainedSolveReport`
-//! (device) nor `ConstrainedSolveRecord` (cluster) exposes the Dykstra
+//! **What is measured here, and what is not.** `ConstrainedReport`, returned by
+//! the device and inside the cluster's `ClusterRecord`, does not expose the Dykstra
 //! multipliers or `max|λ|` directly — the workspace field is private.
 //! `report.max_constraint_violation()` **is** public, and is reported below
 //! as a **scale proxy**: the predicate's condition-4 operands are the
@@ -84,8 +84,8 @@ use loeres::{
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
-    ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterValidationPolicy, solve_constrained_projected_first_order_dyn,
+    ClusterCancellationToken, ClusterExecutionContext, ClusterValidationPolicy,
+    ConstrainedWorkspace, solve_constrained,
 };
 
 use super::exact::{DenseQp, exact_optimum};
@@ -331,7 +331,7 @@ where
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     let program = build_cluster_program(instance, &build)?;
-    let mut workspace = ClusterConstrainedWorkspace::new(N, instance.m)?;
+    let mut workspace = ConstrainedWorkspace::new(N, instance.m)?;
     let step = Step::Uniform(build(step_scale)?);
     let mut config = ConstrainedConfig::new(step, tolerance, projection_tolerance);
     config.max_iterations = 5_000;
@@ -342,13 +342,7 @@ where
         ClusterValidationPolicy::ValidateAllInputs,
     );
     let mut x = DenseVector::from_vec(vec![build(0.0)?; N]).expect("ok");
-    let record = solve_constrained_projected_first_order_dyn(
-        &program,
-        &mut x,
-        &mut workspace,
-        &config,
-        &context,
-    )?;
+    let record = solve_constrained(&program, &mut x, &mut workspace, &config, &context)?;
     let iterate: Vec<f64> = (0..N)
         .map(|i| to_f64(x.get(i).expect("in range")))
         .collect();
@@ -1006,9 +1000,7 @@ fn s6_missed_evidence_onset_grouped_by_sweep_cap() {
 #[test]
 fn the_device_constrained_kernel_compiles_and_runs_over_q32() {
     use loeres_backend_static::array::{FixedMatrix, FixedVector};
-    use loeres_device::solve::{
-        ConstrainedProjectedWorkspace, solve_constrained_projected_first_order,
-    };
+    use loeres_device::solve::{ConstrainedWorkspace, solve_constrained};
 
     type Q = Q32<20>;
     const DN: usize = 2;
@@ -1060,7 +1052,7 @@ fn the_device_constrained_kernel_compiles_and_runs_over_q32() {
         a: FixedMatrix::from_row_major_array([build(1.0), build(1.0)]),
         b: FixedVector::from_array([build(1.0)]),
     };
-    let mut workspace = ConstrainedProjectedWorkspace::<Q, DN, DM>::new(
+    let mut workspace = ConstrainedWorkspace::<Q, DN, DM>::new(
         FixedVector::from_array([Q::zero(); DN]),
         FixedVector::from_array([Q::zero(); DN]),
         FixedVector::from_array([Q::zero(); DN]),
@@ -1072,7 +1064,7 @@ fn the_device_constrained_kernel_compiles_and_runs_over_q32() {
     config.max_iterations = 2_000;
     config.projection_max_sweeps = 500;
     let mut x = FixedVector::from_array([Q::zero(); DN]);
-    let report = solve_constrained_projected_first_order(
+    let report = solve_constrained(
         &problem,
         &mut x,
         &mut workspace,

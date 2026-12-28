@@ -2,7 +2,7 @@
 //! (RFC 080 §2). Each test is one case of that table, so the documents that
 //! describe it cannot go stale unnoticed.
 
-use super::super::ClusterConstrainedWorkspace;
+use super::super::ConstrainedWorkspace;
 use super::{ClusterRecord, ConstrainedReport, limits, solve_stepped};
 use super::{Qp, dv, run, scan, valid};
 use crate::runtime::ClusterValidationPolicy;
@@ -23,7 +23,7 @@ fn solve(problem: &Program, step: f64, start: [f64; 2], sweeps: u32) -> Solved {
     let config = limits(5_000, 1e-10, sweeps, 1e-10);
     let shape = problem.shape()?;
     let mut x = dv(&start);
-    let mut workspace = ClusterConstrainedWorkspace::new(shape.variables, shape.constraints)?;
+    let mut workspace = ConstrainedWorkspace::new(shape.variables, shape.constraints)?;
     let record = solve_stepped(problem, step, &mut x, &mut workspace, &config, &scan())?;
     Ok((record, [x.get(0)?, x.get(1)?]))
 }

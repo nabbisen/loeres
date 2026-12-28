@@ -1,8 +1,8 @@
 //! Public solve entrypoints and the hybrid dispatch barrier (RFC 008 §3.3 / §3.5).
 //!
 //! [`ClusterJob`] is the stable seam where a std-side numerical kernel plugs in.
-//! RFC 016 adds the first such kernel — [`solve_projected_first_order_dyn`] and
-//! its [`ClusterProjectedFirstOrderJob`] adapter — alongside the orchestration
+//! RFC 016 adds the first such kernel — [`solve_box`] and
+//! its [`BoxJob`] adapter — alongside the orchestration
 //! machinery (still exercised by deterministic test jobs for orchestration
 //! behavior). A job produces a per-item [`BatchItemOutcome`]; solver-domain
 //! failures belong in that outcome, never in a top-level [`ClusterError`].
@@ -168,14 +168,9 @@ fn uniform_step<S: Copy>(step: Step<S>) -> Result<S, SolverError> {
 }
 
 mod constrained;
-pub use constrained::{
-    ClusterConstrainedJob, ClusterConstrainedWorkspace, solve_constrained_projected_first_order_dyn,
-};
+pub use constrained::{ConstrainedJob, ConstrainedWorkspace, solve_constrained};
 mod projected_first_order;
-pub use projected_first_order::{
-    ClusterProjectedFirstOrderJob, ProjectedFirstOrderSolveOptions,
-    solve_projected_first_order_dyn, solve_projected_first_order_dyn_cached,
-};
+pub use projected_first_order::{BoxCacheOptions, BoxJob, solve_box, solve_box_cached};
 
 #[cfg(test)]
 mod tests;

@@ -1,5 +1,6 @@
 //! `conformance` — RFC 013 corpus runner.
 
+use loeres_device::solve as device;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -12,16 +13,13 @@ use loeres::{
 use loeres_backend_static::array::FixedVector;
 use loeres_backend_std::DenseVector;
 use loeres_cluster::{
-    CacheableProjectedFirstOrderProblem, CachedValidationEvidence, ClusterCancellationToken,
-    ClusterExecutionContext, ClusterProjectedFirstOrderWorkspace, ClusterValidationPolicy,
-    ModelIdentity, MutationEpoch, ProjectedFirstOrderFiniteEvidence,
-    ProjectedFirstOrderSolveOptions, ProvidedValidationEvidence, ScalarFamilyId,
+    BoxCacheOptions, BoxWorkspace, CacheableBoxProblem, CachedValidationEvidence,
+    ClusterCancellationToken, ClusterExecutionContext, ClusterValidationPolicy, FiniteEvidence,
+    ModelIdentity, MutationEpoch, ProvidedValidationEvidence, ScalarFamilyId,
     ValidationEvidenceCache, ValidationEvidenceKey, ValidationProblemClassId,
-    ValidationSolverFamilyId, solve_projected_first_order_dyn,
-    solve_projected_first_order_dyn_cached,
+    ValidationSolverFamilyId, solve_box, solve_box_cached,
 };
 use loeres_device::config::TimingMode;
-use loeres_device::solve::{ProjectedFirstOrderWorkspace, solve_projected_first_order};
 use serde::Deserialize;
 
 mod constrained;
@@ -1510,11 +1508,11 @@ struct RunOutcome {
 fn run_device(fixture: &Fixture) -> Result<RunOutcome, String> {
     let problem = DeviceDiagonalProblem::new(fixture)?;
     let mut x = fixed(&fixture.problem.initial)?;
-    let mut workspace = ProjectedFirstOrderWorkspace::new(FixedVector::from_array([0.0, 0.0]));
+    let mut workspace = device::BoxWorkspace::new(FixedVector::from_array([0.0, 0.0]));
     let config = box_config(fixture);
     let timing = TimingMode::EarlyExitAllowed;
     Ok(
-        match solve_projected_first_order(&problem, &mut x, &mut workspace, &config, timing) {
+        match device::solve_box(&problem, &mut x, &mut workspace, &config, timing) {
             Ok(report) => RunOutcome {
                 report: Some((report.status(), report.core().termination())),
                 iterations: Some(report.iterations_executed()),
@@ -1534,8 +1532,8 @@ fn run_device(fixture: &Fixture) -> Result<RunOutcome, String> {
 fn run_cluster(fixture: &Fixture) -> Result<RunOutcome, String> {
     let problem = ClusterDiagonalProblem::new(fixture)?;
     let mut x = dense(&fixture.problem.initial)?;
-    let mut workspace = ClusterProjectedFirstOrderWorkspace::new(2)
-        .map_err(|e| format!("cluster workspace init failed: {e:?}"))?;
+    let mut workspace =
+        BoxWorkspace::new(2).map_err(|e| format!("cluster workspace init failed: {e:?}"))?;
     let config = box_config(fixture);
     let ctx = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
@@ -1543,7 +1541,7 @@ fn run_cluster(fixture: &Fixture) -> Result<RunOutcome, String> {
         ClusterValidationPolicy::ValidateAllInputs,
     );
     Ok(
-        match solve_projected_first_order_dyn(&problem, &mut x, &mut workspace, &config, &ctx) {
+        match solve_box(&problem, &mut x, &mut workspace, &config, &ctx) {
             Ok(record) => RunOutcome {
                 report: Some((record.report().status(), record.report().termination())),
                 iterations: Some(record.report().iterations_executed()),
@@ -1565,9 +1563,8 @@ fn run_cluster(fixture: &Fixture) -> Result<RunOutcome, String> {
 
 fn run_cluster_cached(fixture: &Fixture) -> Result<RunOutcome, String> {
     let evidence_state = fixture.evidence_state()?;
-    let mut problem =
-        CacheableProjectedFirstOrderProblem::new(ClusterDiagonalProblem::new(fixture)?)
-            .map_err(|e| format!("cacheable problem init failed: {e:?}"))?;
+    let mut problem = CacheableBoxProblem::new(ClusterDiagonalProblem::new(fixture)?)
+        .map_err(|e| format!("cacheable problem init failed: {e:?}"))?;
     let mut cache = ValidationEvidenceCache::new();
     let mut provided = None;
     match evidence_state {
@@ -1576,7 +1573,7 @@ fn run_cluster_cached(fixture: &Fixture) -> Result<RunOutcome, String> {
         | EvidenceState::CachedValidationHotLoopNumericalDomain => {
             cache
                 .insert(
-                    problem.projected_first_order_key(),
+                    problem.evidence_key(),
                     cache_evidence(ValidationScope::FINITE),
                 )
                 .map_err(|e| format!("cache insert setup failed: {e:?}"))?;
@@ -1585,7 +1582,7 @@ fn run_cluster_cached(fixture: &Fixture) -> Result<RunOutcome, String> {
         EvidenceState::CachedValidationInsufficientScope => {
             cache
                 .insert(
-                    problem.projected_first_order_key(),
+                    problem.evidence_key(),
                     cache_evidence(ValidationScope::EMPTY),
                 )
                 .map_err(|e| format!("cache insert setup failed: {e:?}"))?;
@@ -1594,13 +1591,13 @@ fn run_cluster_cached(fixture: &Fixture) -> Result<RunOutcome, String> {
             provided = Some(ProvidedValidationEvidence {
                 key: ValidationEvidenceKey {
                     model_identity: ModelIdentity::NON_CACHEABLE,
-                    ..problem.projected_first_order_key()
+                    ..problem.evidence_key()
                 },
                 evidence: cache_evidence(ValidationScope::FINITE),
             });
         }
         EvidenceState::CachedValidationStaleEpoch => {
-            let old_key = problem.projected_first_order_key();
+            let old_key = problem.evidence_key();
             problem
                 .mutate(|_| Ok(()))
                 .map_err(|e| format!("cacheable problem mutation setup failed: {e:?}"))?;
@@ -1618,27 +1615,20 @@ fn run_cluster_cached(fixture: &Fixture) -> Result<RunOutcome, String> {
     }
 
     let mut x = dense(&fixture.problem.initial)?;
-    let mut workspace = ClusterProjectedFirstOrderWorkspace::new(2)
-        .map_err(|e| format!("cluster workspace init failed: {e:?}"))?;
+    let mut workspace =
+        BoxWorkspace::new(2).map_err(|e| format!("cluster workspace init failed: {e:?}"))?;
     let config = box_config(fixture);
     let ctx = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
         0,
         ClusterValidationPolicy::RespectBackendValidationState,
     );
-    let options = ProjectedFirstOrderSolveOptions {
+    let options = BoxCacheOptions {
         provided_evidence: provided.as_ref(),
         cache: Some(&cache),
     };
     Ok(
-        match solve_projected_first_order_dyn_cached(
-            &problem,
-            &mut x,
-            &mut workspace,
-            &config,
-            &ctx,
-            &options,
-        ) {
+        match solve_box_cached(&problem, &mut x, &mut workspace, &config, &ctx, &options) {
             Ok(record) => RunOutcome {
                 report: Some((record.report().status(), record.report().termination())),
                 iterations: Some(record.report().iterations_executed()),
@@ -1660,7 +1650,7 @@ fn run_cluster_cached(fixture: &Fixture) -> Result<RunOutcome, String> {
 
 fn run_cache_insert(fixture: &Fixture) -> Result<RunOutcome, String> {
     let evidence_state = fixture.evidence_state()?;
-    let problem = CacheableProjectedFirstOrderProblem::new(ClusterDiagonalProblem::new(fixture)?)
+    let problem = CacheableBoxProblem::new(ClusterDiagonalProblem::new(fixture)?)
         .map_err(|e| format!("cacheable problem init failed: {e:?}"))?;
     let mut cache = ValidationEvidenceCache::new();
     let (key, evidence) = match evidence_state {
@@ -1671,10 +1661,10 @@ fn run_cache_insert(fixture: &Fixture) -> Result<RunOutcome, String> {
                 Some("rfc017-conformance"),
             );
             (
-                problem.projected_first_order_key(),
+                problem.evidence_key(),
                 CachedValidationEvidence {
                     model_checked_scope: ValidationScope::FINITE,
-                    finite: ProjectedFirstOrderFiniteEvidence::Trusted(trust),
+                    finite: FiniteEvidence::Trusted(trust),
                 },
             )
         }
@@ -1714,7 +1704,7 @@ fn run_cache_insert(fixture: &Fixture) -> Result<RunOutcome, String> {
 fn cache_evidence(scope: ValidationScope) -> CachedValidationEvidence {
     CachedValidationEvidence {
         model_checked_scope: scope,
-        finite: ProjectedFirstOrderFiniteEvidence::Scanned,
+        finite: FiniteEvidence::Scanned,
     }
 }
 

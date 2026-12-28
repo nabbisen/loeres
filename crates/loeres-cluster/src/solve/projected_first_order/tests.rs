@@ -2,8 +2,8 @@ use super::*;
 use crate::runtime::ClusterValidationPolicy;
 use crate::solve::ClusterExecutionContext;
 use crate::validation_cache::{
-    CacheableProjectedFirstOrderProblem, CachedValidationEvidence, ModelIdentity,
-    ProvidedValidationEvidence, ValidationEvidenceCache, ValidationEvidenceKey,
+    CacheableBoxProblem, CachedValidationEvidence, ModelIdentity, ProvidedValidationEvidence,
+    ValidationEvidenceCache, ValidationEvidenceKey,
 };
 use crate::{ClusterCancellationToken, ClusterSolveConfig, solve_batch};
 use loeres::validation::{TrustToken, TrustedByCaller};
@@ -75,7 +75,7 @@ trait Stepped: BoxBounds {
     fn step(&self) -> Self::Scalar;
 }
 
-impl<P: Stepped<Inequalities = NoInequalities>> Stepped for CacheableProjectedFirstOrderProblem<P> {
+impl<P: Stepped<Inequalities = NoInequalities>> Stepped for CacheableBoxProblem<P> {
     fn step(&self) -> P::Scalar {
         self.inner().step()
     }
@@ -91,7 +91,7 @@ fn stepped<P: Stepped>(problem: &P, config: &BoxConfig<P::Scalar>) -> BoxConfig<
 fn solve_stepped<P>(
     problem: &P,
     x: &mut DenseVector<P::Scalar>,
-    workspace: &mut ClusterProjectedFirstOrderWorkspace<P::Scalar>,
+    workspace: &mut BoxWorkspace<P::Scalar>,
     config: &BoxConfig<P::Scalar>,
     context: &ClusterExecutionContext,
 ) -> Result<ClusterRecord<BoxReport<P::Scalar>>, SolverError>
@@ -100,22 +100,22 @@ where
     P::Scalar: FiniteScalar + MetricScalar + AccumulateScalar,
 {
     let config = stepped(problem, config);
-    solve_projected_first_order_dyn(problem, x, workspace, &config, context)
+    solve_box(problem, x, workspace, &config, context)
 }
 
 fn solve_cached_stepped<P>(
-    problem: &CacheableProjectedFirstOrderProblem<P>,
+    problem: &CacheableBoxProblem<P>,
     x: &mut DenseVector<f64>,
-    workspace: &mut ClusterProjectedFirstOrderWorkspace<f64>,
+    workspace: &mut BoxWorkspace<f64>,
     config: &BoxConfig<f64>,
     context: &ClusterExecutionContext,
-    options: &ProjectedFirstOrderSolveOptions<'_>,
+    options: &BoxCacheOptions<'_>,
 ) -> Result<ClusterRecord<BoxReport<f64>>, SolverError>
 where
     P: Stepped<Scalar = f64, Inequalities = NoInequalities>,
 {
     let config = stepped(problem, config);
-    solve_projected_first_order_dyn_cached(problem, x, workspace, &config, context, options)
+    solve_box_cached(problem, x, workspace, &config, context, options)
 }
 
 // RFC 030: a randomized differential test against an exact reference.
@@ -159,7 +159,7 @@ fn random_separable_quadratics_match_the_exact_box_minimiser() {
             alpha,
         };
         let mut x = dv(&start);
-        let mut ws = ClusterProjectedFirstOrderWorkspace::new(n).unwrap();
+        let mut ws = BoxWorkspace::new(n).unwrap();
         let record = solve_stepped(
             &problem,
             &mut x,
@@ -203,7 +203,7 @@ fn converges_to_unconstrained_optimum() {
         alpha: 0.5,
     };
     let mut x = dv(&[0.0, 0.0]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(2).unwrap();
+    let mut ws = BoxWorkspace::new(2).unwrap();
     let rec = solve_stepped(
         &p,
         &mut x,
@@ -215,7 +215,7 @@ fn converges_to_unconstrained_optimum() {
     assert!(rec.report().status().is_converged());
     assert!((x.get(0).unwrap() - 3.0).abs() < 1e-6);
     assert!((x.get(1).unwrap() + 2.0).abs() < 1e-6);
-    assert_eq!(rec.finite(), ProjectedFirstOrderFiniteEvidence::Scanned);
+    assert_eq!(rec.finite(), FiniteEvidence::Scanned);
     assert!(rec.checked_scope().contains(ValidationScope::FINITE));
 }
 
@@ -229,7 +229,7 @@ fn projects_to_bound_when_optimum_outside() {
         alpha: 0.5,
     };
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let rec = solve_stepped(
         &p,
         &mut x,
@@ -252,7 +252,7 @@ fn not_converged_at_cap_is_solved_status() {
         alpha: 0.001,
     };
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let rec = solve_stepped(
         &p,
         &mut x,
@@ -275,7 +275,7 @@ fn first_step_convergence_counts_one() {
         alpha: 0.5,
     };
     let mut x = dv(&[2.0]); // already at optimum
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let rec = solve_stepped(
         &p,
         &mut x,
@@ -326,7 +326,7 @@ fn nan_gradient_maps_to_numerical_domain_even_under_trust() {
         hi: dv(&[1.0]),
     };
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let err = solve_stepped(
         &p,
         &mut x,
@@ -339,7 +339,7 @@ fn nan_gradient_maps_to_numerical_domain_even_under_trust() {
 
     let trust = TrustedByCaller::caller_assertion(ValidationScope::ALL, TrustToken::new(1), None);
     let mut x2 = dv(&[0.0]);
-    let mut ws2 = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws2 = BoxWorkspace::new(1).unwrap();
     let err2 = solve_stepped(
         &p,
         &mut x2,
@@ -361,7 +361,7 @@ fn lo_greater_than_hi_is_invalid_input() {
         alpha: 0.5,
     };
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let err = solve_stepped(
         &p,
         &mut x,
@@ -388,7 +388,7 @@ fn dimension_mismatch_is_reported() {
         alpha: 0.5,
     };
     let mut x = dv(&[0.0]); // dim 1 vs problem dim 2
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(2).unwrap();
+    let mut ws = BoxWorkspace::new(2).unwrap();
     let err = solve_stepped(
         &p,
         &mut x,
@@ -422,7 +422,7 @@ fn cancellation_before_loop_returns_cancelled() {
         alpha: 0.5,
     };
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let err = solve_stepped(&p, &mut x, &mut ws, &cfg(10, 1e-9), &context).unwrap_err();
     assert!(matches!(err, SolverError::Cancelled));
 }
@@ -439,7 +439,7 @@ fn trusted_finite_records_trusted_evidence() {
     let trust =
         TrustedByCaller::caller_assertion(ValidationScope::ALL, TrustToken::new(7), Some("t"));
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let rec = solve_stepped(
         &p,
         &mut x,
@@ -448,10 +448,7 @@ fn trusted_finite_records_trusted_evidence() {
         &ctx(ClusterValidationPolicy::TrustedByCaller(trust)),
     )
     .unwrap();
-    assert!(matches!(
-        rec.finite(),
-        ProjectedFirstOrderFiniteEvidence::Trusted(_)
-    ));
+    assert!(matches!(rec.finite(), FiniteEvidence::Trusted(_)));
     // FINITE was trusted away, not scanned: checked_scope must not claim it.
     assert!(!rec.checked_scope().contains(ValidationScope::FINITE));
 }
@@ -471,7 +468,7 @@ fn trust_skips_the_scan_of_the_current_iterate() {
         TrustedByCaller::caller_assertion(ValidationScope::FINITE, TrustToken::new(80), None);
     let solve = |policy| {
         let mut x = dv(&[f64::NAN]);
-        let mut workspace = ClusterProjectedFirstOrderWorkspace::new(1)?;
+        let mut workspace = BoxWorkspace::new(1)?;
         solve_stepped(&p, &mut x, &mut workspace, &cfg(1000, 1e-9), &ctx(policy)).map(|_| ())
     };
     assert_eq!(
@@ -489,12 +486,12 @@ fn trust_skips_the_scan_of_the_current_iterate() {
 fn cache_evidence(scope: ValidationScope) -> CachedValidationEvidence {
     CachedValidationEvidence {
         model_checked_scope: scope,
-        finite: ProjectedFirstOrderFiniteEvidence::Scanned,
+        finite: FiniteEvidence::Scanned,
     }
 }
 
-fn cacheable_quadratic() -> CacheableProjectedFirstOrderProblem<Quadratic> {
-    CacheableProjectedFirstOrderProblem::new(Quadratic {
+fn cacheable_quadratic() -> CacheableBoxProblem<Quadratic> {
+    CacheableBoxProblem::new(Quadratic {
         weights: vec![1.0],
         centers: vec![1.0],
         lo: dv(&[-10.0]),
@@ -509,21 +506,18 @@ fn cached_matching_evidence_solves_like_validate_all_inputs() {
     let p = cacheable_quadratic();
     let mut cache = ValidationEvidenceCache::new();
     cache
-        .insert(
-            p.projected_first_order_key(),
-            cache_evidence(ValidationScope::FINITE),
-        )
+        .insert(p.evidence_key(), cache_evidence(ValidationScope::FINITE))
         .unwrap();
 
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let rec = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
         &cfg(1000, 1e-9),
         &ctx(ClusterValidationPolicy::RespectBackendValidationState),
-        &ProjectedFirstOrderSolveOptions {
+        &BoxCacheOptions {
             provided_evidence: None,
             cache: Some(&cache),
         },
@@ -531,7 +525,7 @@ fn cached_matching_evidence_solves_like_validate_all_inputs() {
     .unwrap();
     assert!(rec.report().status().is_converged());
     assert!(rec.checked_scope().contains(ValidationScope::FINITE));
-    assert_eq!(rec.finite(), ProjectedFirstOrderFiniteEvidence::Cached);
+    assert_eq!(rec.finite(), FiniteEvidence::Cached);
     assert!((x.get(0).unwrap() - 1.0).abs() < 1e-6);
 }
 
@@ -540,14 +534,14 @@ fn cached_miss_scans_and_succeeds() {
     let p = cacheable_quadratic();
     let cache = ValidationEvidenceCache::new();
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let rec = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
         &cfg(1000, 1e-9),
         &ctx(ClusterValidationPolicy::RespectBackendValidationState),
-        &ProjectedFirstOrderSolveOptions {
+        &BoxCacheOptions {
             provided_evidence: None,
             cache: Some(&cache),
         },
@@ -558,7 +552,7 @@ fn cached_miss_scans_and_succeeds() {
 
 #[test]
 fn cache_miss_does_not_skip_non_finite_bounds_scan() {
-    let p = CacheableProjectedFirstOrderProblem::new(Quadratic {
+    let p = CacheableBoxProblem::new(Quadratic {
         weights: vec![1.0],
         centers: vec![1.0],
         lo: dv(&[-10.0]),
@@ -568,14 +562,14 @@ fn cache_miss_does_not_skip_non_finite_bounds_scan() {
     .unwrap();
     let cache = ValidationEvidenceCache::new();
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let err = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
         &cfg(10, 1e-9),
         &ctx(ClusterValidationPolicy::RespectBackendValidationState),
-        &ProjectedFirstOrderSolveOptions {
+        &BoxCacheOptions {
             provided_evidence: None,
             cache: Some(&cache),
         },
@@ -593,18 +587,18 @@ fn cache_miss_does_not_skip_non_finite_bounds_scan() {
 fn insufficient_scope_scans_missing_model_scope_and_succeeds() {
     let p = cacheable_quadratic();
     let provided = ProvidedValidationEvidence {
-        key: p.projected_first_order_key(),
+        key: p.evidence_key(),
         evidence: cache_evidence(ValidationScope::EMPTY),
     };
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let rec = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
         &cfg(1000, 1e-9),
         &ctx(ClusterValidationPolicy::RespectBackendValidationState),
-        &ProjectedFirstOrderSolveOptions {
+        &BoxCacheOptions {
             provided_evidence: Some(&provided),
             cache: None,
         },
@@ -615,7 +609,7 @@ fn insufficient_scope_scans_missing_model_scope_and_succeeds() {
 
 #[test]
 fn insufficient_scope_does_not_skip_non_finite_bounds_scan() {
-    let p = CacheableProjectedFirstOrderProblem::new(Quadratic {
+    let p = CacheableBoxProblem::new(Quadratic {
         weights: vec![1.0],
         centers: vec![1.0],
         lo: dv(&[-10.0]),
@@ -624,18 +618,18 @@ fn insufficient_scope_does_not_skip_non_finite_bounds_scan() {
     })
     .unwrap();
     let provided = ProvidedValidationEvidence {
-        key: p.projected_first_order_key(),
+        key: p.evidence_key(),
         evidence: cache_evidence(ValidationScope::EMPTY),
     };
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let err = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
         &cfg(10, 1e-9),
         &ctx(ClusterValidationPolicy::RespectBackendValidationState),
-        &ProjectedFirstOrderSolveOptions {
+        &BoxCacheOptions {
             provided_evidence: Some(&provided),
             cache: None,
         },
@@ -655,19 +649,19 @@ fn provided_wrong_identity_or_stale_epoch_is_invalid_input() {
     let wrong_identity = ProvidedValidationEvidence {
         key: ValidationEvidenceKey {
             model_identity: ModelIdentity::NON_CACHEABLE,
-            ..p.projected_first_order_key()
+            ..p.evidence_key()
         },
         evidence: cache_evidence(ValidationScope::FINITE),
     };
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let err = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
         &cfg(10, 1e-9),
         &ctx(ClusterValidationPolicy::RespectBackendValidationState),
-        &ProjectedFirstOrderSolveOptions {
+        &BoxCacheOptions {
             provided_evidence: Some(&wrong_identity),
             cache: None,
         },
@@ -682,21 +676,21 @@ fn provided_wrong_identity_or_stale_epoch_is_invalid_input() {
     );
 
     let mut p_stale = cacheable_quadratic();
-    let old_key = p_stale.projected_first_order_key();
+    let old_key = p_stale.evidence_key();
     p_stale.mutate(|_| Ok(())).unwrap();
     let stale_epoch = ProvidedValidationEvidence {
         key: old_key,
         evidence: cache_evidence(ValidationScope::FINITE),
     };
     let mut x2 = dv(&[0.0]);
-    let mut ws2 = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws2 = BoxWorkspace::new(1).unwrap();
     let err2 = solve_cached_stepped(
         &p_stale,
         &mut x2,
         &mut ws2,
         &cfg(10, 1e-9),
         &ctx(ClusterValidationPolicy::RespectBackendValidationState),
-        &ProjectedFirstOrderSolveOptions {
+        &BoxCacheOptions {
             provided_evidence: Some(&stale_epoch),
             cache: None,
         },
@@ -715,18 +709,18 @@ fn provided_wrong_identity_or_stale_epoch_is_invalid_input() {
 fn cached_evidence_does_not_skip_current_iterate_scan() {
     let p = cacheable_quadratic();
     let provided = ProvidedValidationEvidence {
-        key: p.projected_first_order_key(),
+        key: p.evidence_key(),
         evidence: cache_evidence(ValidationScope::FINITE),
     };
     let mut x = dv(&[f64::NAN]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let err = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
         &cfg(10, 1e-9),
         &ctx(ClusterValidationPolicy::RespectBackendValidationState),
-        &ProjectedFirstOrderSolveOptions {
+        &BoxCacheOptions {
             provided_evidence: Some(&provided),
             cache: None,
         },
@@ -740,24 +734,24 @@ fn cached_evidence_does_not_skip_current_iterate_scan() {
 
 #[test]
 fn cached_evidence_does_not_suppress_hot_loop_numerical_domain() {
-    let p = CacheableProjectedFirstOrderProblem::new(NanGradient {
+    let p = CacheableBoxProblem::new(NanGradient {
         lo: dv(&[-1.0]),
         hi: dv(&[1.0]),
     })
     .unwrap();
     let provided = ProvidedValidationEvidence {
-        key: p.projected_first_order_key(),
+        key: p.evidence_key(),
         evidence: cache_evidence(ValidationScope::FINITE),
     };
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut ws = BoxWorkspace::new(1).unwrap();
     let err = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
         &cfg(10, 1e-9),
         &ctx(ClusterValidationPolicy::RespectBackendValidationState),
-        &ProjectedFirstOrderSolveOptions {
+        &BoxCacheOptions {
             provided_evidence: Some(&provided),
             cache: None,
         },

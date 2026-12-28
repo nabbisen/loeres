@@ -63,7 +63,7 @@ fn within<S>(narrowed: Narrowed<S>) -> Result<S, SolverError> {
 /// Scratch workspace for the constrained projected first-order kernel.
 ///
 /// `M ≥ 1` is const-asserted (RFC 027 §0.2.4): a device problem with no
-/// inequalities is `ProjectedFirstOrderWorkspace` and the RFC 006 entrypoint,
+/// inequalities is `BoxWorkspace` and the RFC 006 entrypoint,
 /// never an `M = 0` instantiation of this type.
 ///
 /// Footprint is `(3N + 2M)·size_of::<S>() + header` (RFC 027 §11.4): three
@@ -74,7 +74,7 @@ fn within<S>(narrowed: Narrowed<S>) -> Result<S, SolverError> {
 /// rules out reusing it or the box increment as scratch; `gradient`'s role
 /// ends once the candidate is formed, so `dykstra_project` reuses it as the
 /// per-sweep "iterate before this sweep" snapshot.
-pub struct ConstrainedProjectedWorkspace<S, const N: usize, const M: usize> {
+pub struct ConstrainedWorkspace<S, const N: usize, const M: usize> {
     /// `∇f(x)` scratch at the top of each outer iteration; reused as the
     /// per-Dykstra-sweep "iterate before this sweep" snapshot once its
     /// gradient role is done for that iteration (see [`dykstra_project`]).
@@ -97,7 +97,7 @@ pub struct ConstrainedProjectedWorkspace<S, const N: usize, const M: usize> {
     diagnostic: loeres::DiagnosticSnapshot,
 }
 
-impl<S, const N: usize, const M: usize> ConstrainedProjectedWorkspace<S, N, M> {
+impl<S, const N: usize, const M: usize> ConstrainedWorkspace<S, N, M> {
     /// Build a workspace from five caller-owned scratch buffers. Contents are
     /// irrelevant: every buffer is overwritten before it is read
     /// (overwrite-on-use, RFC 005 §7).
@@ -112,7 +112,7 @@ impl<S, const N: usize, const M: usize> ConstrainedProjectedWorkspace<S, N, M> {
         const {
             assert!(
                 M > 0,
-                "ConstrainedProjectedWorkspace requires M > 0; a device problem with \
+                "ConstrainedWorkspace requires M > 0; a device problem with \
                  no inequalities uses the RFC 006 entrypoint (RFC 027 §0.2.4)"
             );
         }
@@ -127,7 +127,7 @@ impl<S, const N: usize, const M: usize> ConstrainedProjectedWorkspace<S, N, M> {
     }
 }
 
-impl<S, const N: usize, const M: usize> DeviceWorkspace for ConstrainedProjectedWorkspace<S, N, M> {
+impl<S, const N: usize, const M: usize> DeviceWorkspace for ConstrainedWorkspace<S, N, M> {
     #[inline]
     fn reset_for_entry(&mut self) {
         // Overwrite-on-use: every N/M buffer is reset to zero (or otherwise
@@ -140,7 +140,7 @@ impl<S, const N: usize, const M: usize> DeviceWorkspace for ConstrainedProjected
 }
 
 impl<S, const N: usize, const M: usize> DeviceWorkspaceDiagnostic
-    for ConstrainedProjectedWorkspace<S, N, M>
+    for ConstrainedWorkspace<S, N, M>
 {
     #[inline]
     fn diagnostic(&self) -> loeres::DiagnosticSnapshot {
@@ -148,9 +148,7 @@ impl<S, const N: usize, const M: usize> DeviceWorkspaceDiagnostic
     }
 }
 
-impl<S, const N: usize, const M: usize> WorkspaceFootprint
-    for ConstrainedProjectedWorkspace<S, N, M>
-{
+impl<S, const N: usize, const M: usize> WorkspaceFootprint for ConstrainedWorkspace<S, N, M> {
     #[inline]
     fn footprint_bytes() -> usize {
         core::mem::size_of::<Self>()
@@ -189,7 +187,7 @@ fn validate_boundary<P, S, const N: usize, const M: usize>(
     problem: &P,
     x: &FixedVector<S, N>,
     config: &ConstrainedConfig<S>,
-    workspace: &mut ConstrainedProjectedWorkspace<S, N, M>,
+    workspace: &mut ConstrainedWorkspace<S, N, M>,
 ) -> Result<S, SolverError>
 where
     P: QuadraticProgram<Scalar = S>,
@@ -499,7 +497,7 @@ fn runs_every_step(mode: TimingMode) -> bool {
 fn dykstra_project<P, S, const N: usize, const M: usize>(
     problem: &P,
     x: &mut FixedVector<S, N>,
-    workspace: &mut ConstrainedProjectedWorkspace<S, N, M>,
+    workspace: &mut ConstrainedWorkspace<S, N, M>,
     config: &ConstrainedConfig<S>,
     every_sweep: bool,
 ) -> Result<Projection, SolverError>
@@ -830,10 +828,10 @@ where
 ///   rounded up.
 /// - `Q` symmetric positive semidefinite is a caller precondition, not verified.
 /// - Device and cluster results agree within tolerance, not bitwise (RFC 013).
-pub fn solve_constrained_projected_first_order<P, S, const N: usize, const M: usize>(
+pub fn solve_constrained<P, S, const N: usize, const M: usize>(
     problem: &P,
     x: &mut FixedVector<S, N>,
-    workspace: &mut ConstrainedProjectedWorkspace<S, N, M>,
+    workspace: &mut ConstrainedWorkspace<S, N, M>,
     config: &ConstrainedConfig<S>,
     timing: TimingMode,
 ) -> Result<ConstrainedReport<S>, SolverError>

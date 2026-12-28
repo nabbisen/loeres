@@ -8,19 +8,19 @@
 //! arrays.
 //!
 //! The same loop over a box **and** linear inequalities `Ax <= b` is
-//! [`solve_constrained_projected_first_order`] (RFC 027), which projects with
+//! [`solve_constrained`] (RFC 027), which projects with
 //! bounded Dykstra sweeps and reports `projection_cap_hits` and the terminal
 //! `max_constraint_violation` beside the status.
 
 #[cfg(feature = "owned-arrays")]
 #[cfg_attr(docsrs, doc(cfg(feature = "owned-arrays")))]
-pub use owned::{ProjectedFirstOrderWorkspace, solve_projected_first_order};
+pub use owned::{BoxWorkspace, solve_box};
 
 #[cfg(feature = "owned-arrays")]
 mod constrained;
 #[cfg(feature = "owned-arrays")]
 #[cfg_attr(docsrs, doc(cfg(feature = "owned-arrays")))]
-pub use constrained::{ConstrainedProjectedWorkspace, solve_constrained_projected_first_order};
+pub use constrained::{ConstrainedWorkspace, solve_constrained};
 
 #[cfg(all(test, feature = "owned-arrays"))]
 mod tests;
@@ -46,12 +46,12 @@ mod owned {
     /// the concrete problem family.
     ///
     /// [`WorkspaceFor`]: crate::workspace::WorkspaceFor
-    pub struct ProjectedFirstOrderWorkspace<S, const N: usize> {
+    pub struct BoxWorkspace<S, const N: usize> {
         gradient: FixedVector<S, N>,
         diagnostic: DiagnosticSnapshot,
     }
 
-    impl<S, const N: usize> ProjectedFirstOrderWorkspace<S, N> {
+    impl<S, const N: usize> BoxWorkspace<S, N> {
         /// Build a workspace from a caller-owned gradient scratch buffer.
         ///
         /// The buffer contents are irrelevant: the kernel overwrites the gradient
@@ -65,7 +65,7 @@ mod owned {
         }
     }
 
-    impl<S, const N: usize> DeviceWorkspace for ProjectedFirstOrderWorkspace<S, N> {
+    impl<S, const N: usize> DeviceWorkspace for BoxWorkspace<S, N> {
         #[inline]
         fn reset_for_entry(&mut self) {
             // Overwrite-on-use: the gradient is rewritten by the oracle each
@@ -74,7 +74,7 @@ mod owned {
         }
     }
 
-    impl<S, const N: usize> DeviceWorkspaceDiagnostic for ProjectedFirstOrderWorkspace<S, N> {
+    impl<S, const N: usize> DeviceWorkspaceDiagnostic for BoxWorkspace<S, N> {
         #[inline]
         fn diagnostic(&self) -> DiagnosticSnapshot {
             self.diagnostic
@@ -177,10 +177,10 @@ mod owned {
     /// reserved for invalid configuration, invalid bounds, dimension mismatch,
     /// and oracle failures. After any error `x` holds the last completed
     /// iterate, or the initial guess (RFC 078 §3.5).
-    pub fn solve_projected_first_order<P, S, const N: usize>(
+    pub fn solve_box<P, S, const N: usize>(
         problem: &P,
         x: &mut FixedVector<S, N>,
-        workspace: &mut ProjectedFirstOrderWorkspace<S, N>,
+        workspace: &mut BoxWorkspace<S, N>,
         config: &BoxConfig<S>,
         timing: TimingMode,
     ) -> Result<BoxReport<S>, SolverError>

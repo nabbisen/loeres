@@ -52,7 +52,7 @@ enum Coverage {
 const KERNELS: &[Kernel] = &[
     Kernel {
         source: "crates/loeres-device/src/solve.rs",
-        entrypoint: "solve_projected_first_order",
+        entrypoint: "solve_box",
         coverage: Coverage::Differential {
             tests: "crates/loeres-device/src/solve/tests.rs",
             test: "random_separable_quadratics_match_the_exact_box_minimiser",
@@ -61,7 +61,7 @@ const KERNELS: &[Kernel] = &[
     },
     Kernel {
         source: "crates/loeres-device/src/solve/constrained.rs",
-        entrypoint: "solve_constrained_projected_first_order",
+        entrypoint: "solve_constrained",
         coverage: Coverage::Differential {
             tests: "crates/loeres-device/src/solve/constrained/tests.rs",
             test: "random_feasible_two_constraint_polytopes_match_the_exact_projection",
@@ -70,7 +70,7 @@ const KERNELS: &[Kernel] = &[
     },
     Kernel {
         source: "crates/loeres-cluster/src/solve/projected_first_order.rs",
-        entrypoint: "solve_projected_first_order_dyn",
+        entrypoint: "solve_box",
         coverage: Coverage::Differential {
             tests: "crates/loeres-cluster/src/solve/projected_first_order/tests.rs",
             test: "random_separable_quadratics_match_the_exact_box_minimiser",
@@ -79,7 +79,7 @@ const KERNELS: &[Kernel] = &[
     },
     Kernel {
         source: "crates/loeres-cluster/src/solve/constrained.rs",
-        entrypoint: "solve_constrained_projected_first_order_dyn",
+        entrypoint: "solve_constrained",
         coverage: Coverage::Differential {
             tests: "crates/loeres-cluster/src/solve/constrained/tests.rs",
             test: "random_feasible_polytopes_n3_m3_match_the_exact_projection",
@@ -88,10 +88,10 @@ const KERNELS: &[Kernel] = &[
     },
     Kernel {
         source: "crates/loeres-cluster/src/solve/projected_first_order.rs",
-        entrypoint: "solve_projected_first_order_dyn_cached",
+        entrypoint: "solve_box_cached",
         coverage: Coverage::Exempt {
             reason: "RFC 017 caching wrapper; delegates the numerical work to \
-                     `solve_projected_first_order_dyn`",
+                     `solve_box`",
         },
     },
     Kernel {
@@ -561,9 +561,7 @@ pub fn solve_after() {}
             found
         };
         assert!(
-            discovered
-                .iter()
-                .any(|(_, name)| name == "solve_projected_first_order"),
+            discovered.iter().any(|(_, name)| name == "solve_box"),
             "the RFC 006 entrypoint (inside `mod owned`) was missed: {discovered:?}"
         );
         let problems = findings(KERNELS, &discovered, |path| {

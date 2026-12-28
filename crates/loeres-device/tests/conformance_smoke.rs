@@ -8,7 +8,7 @@
 //! `xtask` corpus runner's fidelity.
 //!
 //! The solving tests need `owned-arrays`: both kernels under test
-//! (`solve_projected_first_order`, `solve_constrained_projected_first_order`)
+//! (`solve_box`, `solve_constrained`)
 //! are gated behind it in `src/solve.rs`. Architect review 165 N1: this file
 //! must still compile, and still run *something*, without that feature --
 //! `cargo test -p loeres-device --test conformance_smoke` with no feature
@@ -371,10 +371,7 @@ mod owned_arrays {
     };
     use loeres_backend_static::array::{FixedMatrix, FixedVector};
     use loeres_device::config::TimingMode;
-    use loeres_device::solve::{
-        ConstrainedProjectedWorkspace, ProjectedFirstOrderWorkspace,
-        solve_constrained_projected_first_order, solve_projected_first_order,
-    };
+    use loeres_device::solve::{BoxWorkspace, ConstrainedWorkspace, solve_box, solve_constrained};
 
     // -----------------------------------------------------------------------
     // 1. Diagonal box QP: the "baseline" and "cache" contracts.
@@ -550,11 +547,10 @@ mod owned_arrays {
                 center: array2(&fixture.center),
             };
             let mut x = FixedVector::from_array(array2(&fixture.initial));
-            let mut workspace =
-                ProjectedFirstOrderWorkspace::new(FixedVector::from_array([0.0, 0.0]));
+            let mut workspace = BoxWorkspace::new(FixedVector::from_array([0.0, 0.0]));
             let mut config = BoxConfig::new(Step::Uniform(fixture.step_scale), fixture.tolerance);
             config.max_iterations = fixture.max_iterations;
-            let result = solve_projected_first_order(
+            let result = solve_box(
                 &problem,
                 &mut x,
                 &mut workspace,
@@ -855,7 +851,7 @@ mod owned_arrays {
             b: FixedVector::from_array(to_array::<M>(&f.constraint_rhs)),
         };
         let mut x = FixedVector::from_array(to_array::<N>(&f.initial));
-        let mut workspace = ConstrainedProjectedWorkspace::<f64, N, M>::new(
+        let mut workspace = ConstrainedWorkspace::<f64, N, M>::new(
             FixedVector::from_array([0.0; N]),
             FixedVector::from_array([0.0; N]),
             FixedVector::from_array([0.0; N]),
@@ -866,7 +862,7 @@ mod owned_arrays {
         let mut config = ConstrainedConfig::new(step, f.tolerance, f.projection_tolerance);
         config.max_iterations = f.max_iterations;
         config.projection_max_sweeps = sweeps;
-        let report = solve_constrained_projected_first_order(
+        let report = solve_constrained(
             &problem,
             &mut x,
             &mut workspace,

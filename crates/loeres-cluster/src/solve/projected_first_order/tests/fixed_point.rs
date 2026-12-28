@@ -59,7 +59,7 @@ fn one_step(x0: f64, gradient: f64, step: f64) -> f64 {
         upper: one(127.0),
         step: q(step),
     };
-    let mut workspace = ClusterProjectedFirstOrderWorkspace::new(1).expect("sized");
+    let mut workspace = BoxWorkspace::new(1).expect("sized");
     let config = cfg(1, Q::from_raw(1));
     let ctx = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),

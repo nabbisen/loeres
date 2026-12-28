@@ -14,7 +14,7 @@ fn refusal(x: usize, workspace: usize, lo: usize, hi: usize) -> Option<SolverErr
         alpha: 0.5,
     };
     let mut x = dv(&vec![0.0; x]);
-    let mut workspace = ClusterProjectedFirstOrderWorkspace::new(workspace).unwrap();
+    let mut workspace = BoxWorkspace::new(workspace).unwrap();
     let context = ctx(ClusterValidationPolicy::ValidateAllInputs);
     solve_stepped(&problem, &mut x, &mut workspace, &cfg(10, 1e-9), &context).err()
 }

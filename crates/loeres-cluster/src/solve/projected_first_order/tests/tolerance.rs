@@ -44,7 +44,7 @@ fn solve(tolerance: f64) -> (SolveStatus, u32, [f64; 2]) {
         hi: dv(&[1000.0, 1000.0]),
     };
     let mut x = dv(&[0.0, 0.0]);
-    let mut workspace = ClusterProjectedFirstOrderWorkspace::new(2).unwrap();
+    let mut workspace = BoxWorkspace::new(2).unwrap();
     let record = solve_stepped(
         &problem,
         &mut x,

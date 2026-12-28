@@ -4,7 +4,7 @@ use loeres::{Fault, Input, InputFault};
 #[test]
 fn workspace_rejects_zero_dimension() {
     assert_eq!(
-        ClusterProjectedFirstOrderWorkspace::<f64>::new(0).err(),
+        BoxWorkspace::<f64>::new(0).err(),
         Some(SolverError::InvalidDimension(InputFault::new(
             Input::Variables,
             Fault::NotPositive
@@ -14,13 +14,13 @@ fn workspace_rejects_zero_dimension() {
 
 #[test]
 fn workspace_sizes_to_dimension() {
-    let ws = ClusterProjectedFirstOrderWorkspace::<f64>::new(3).unwrap();
+    let ws = BoxWorkspace::<f64>::new(3).unwrap();
     assert_eq!(ws.dimension(), 3);
 }
 
 #[test]
 fn workspace_reset_preserves_dimension() {
-    let mut ws = ClusterProjectedFirstOrderWorkspace::<f64>::new(2).unwrap();
+    let mut ws = BoxWorkspace::<f64>::new(2).unwrap();
     ws.reset_for_entry();
     assert_eq!(ws.dimension(), 2);
 }
@@ -181,7 +181,7 @@ mod quadratic_program_contract {
 fn a_workspace_too_large_to_allocate_is_an_error_not_a_panic() {
     for dimension in [usize::MAX / 2, usize::MAX] {
         assert_eq!(
-            ClusterProjectedFirstOrderWorkspace::<f64>::new(dimension).err(),
+            BoxWorkspace::<f64>::new(dimension).err(),
             Some(SolverError::InvalidDimension(InputFault::new(
                 Input::Workspace,
                 Fault::TooLarge

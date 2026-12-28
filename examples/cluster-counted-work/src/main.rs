@@ -28,8 +28,8 @@ use loeres::{
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
-    ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterValidationPolicy, solve_constrained_projected_first_order_dyn,
+    ClusterCancellationToken, ClusterExecutionContext, ClusterValidationPolicy,
+    ConstrainedWorkspace, solve_constrained,
 };
 
 /// The step scale, admissible across every coupling used here: `2/U` with `U = 2 + 2·off`
@@ -133,7 +133,7 @@ struct Row {
 
 fn solve(family: Family) -> Result<Row, String> {
     let problem = Problem::new(family)?;
-    let mut workspace = ClusterConstrainedWorkspace::new(family.n, family.m)
+    let mut workspace = ConstrainedWorkspace::new(family.n, family.m)
         .map_err(|e| format!("workspace rejected: {e}"))?;
     let mut config = ConstrainedConfig::new(Step::Uniform(STEP_SCALE), 1e-10, 1e-10);
     config.max_iterations = 20_000;
@@ -144,14 +144,8 @@ fn solve(family: Family) -> Result<Row, String> {
         ClusterValidationPolicy::ValidateAllInputs,
     );
     let mut x = dense(vec![0.0; family.n])?;
-    let record = solve_constrained_projected_first_order_dyn(
-        &problem,
-        &mut x,
-        &mut workspace,
-        &config,
-        &context,
-    )
-    .map_err(|e| format!("solve failed: {e}"))?;
+    let record = solve_constrained(&problem, &mut x, &mut workspace, &config, &context)
+        .map_err(|e| format!("solve failed: {e}"))?;
     // The rule: accept only a converged, feasible result whose every projection finished
     // within its cap. Any other outcome is reported, not used.
     let report = record.report();

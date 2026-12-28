@@ -17,13 +17,11 @@ use loeres_backend_std::DenseVector;
 
 use crate::batch::{BatchItemOutcome, ClusterSolution};
 use crate::fault::{bad_size, invalid, require_size, scan_slice};
-use crate::model::{
-    ClusterProjectedFirstOrderWorkspace, ClusterRecord, ProjectedFirstOrderFiniteEvidence,
-};
+use crate::model::{BoxWorkspace, ClusterRecord, FiniteEvidence};
 use crate::runtime::ClusterValidationPolicy;
 use crate::solve::{ClusterExecutionContext, ClusterJob, uniform_step};
 use crate::validation_cache::{
-    CacheableProjectedFirstOrderProblem, ProvidedValidationEvidence, ValidationEvidenceCache,
+    CacheableBoxProblem, ProvidedValidationEvidence, ValidationEvidenceCache,
     ValidationEvidenceLookup,
 };
 
@@ -93,7 +91,7 @@ struct ModelFiniteCache {
 
 /// Options for the RFC 015 cached projected-first-order entrypoint.
 #[derive(Copy, Clone, Debug, Default)]
-pub struct ProjectedFirstOrderSolveOptions<'a> {
+pub struct BoxCacheOptions<'a> {
     /// Caller-provided model-owned evidence for this solve.
     pub provided_evidence: Option<&'a ProvidedValidationEvidence>,
     /// Optional reusable cache. A miss is not an error.
@@ -102,7 +100,7 @@ pub struct ProjectedFirstOrderSolveOptions<'a> {
 
 fn model_finite_cache_from_options(
     lookup: ValidationEvidenceLookup,
-    options: &ProjectedFirstOrderSolveOptions<'_>,
+    options: &BoxCacheOptions<'_>,
 ) -> Result<ModelFiniteCache, SolverError> {
     if let Some(provided) = options.provided_evidence {
         if provided.key != lookup.key {
@@ -122,10 +120,10 @@ fn model_finite_cache_from_options(
     })
 }
 
-fn solve_projected_first_order_dyn_inner<P>(
+fn solve_box_inner<P>(
     problem: &P,
     x: &mut DenseVector<P::Scalar>,
-    workspace: &mut ClusterProjectedFirstOrderWorkspace<P::Scalar>,
+    workspace: &mut BoxWorkspace<P::Scalar>,
     config: &BoxConfig<P::Scalar>,
     ctx: &ClusterExecutionContext,
     model_finite_cache: ModelFiniteCache,
@@ -166,21 +164,18 @@ where
         ClusterValidationPolicy::TrustedByCaller(t)
             if t.scope.contains(ValidationScope::FINITE) =>
         {
-            ProjectedFirstOrderFiniteEvidence::Trusted(t)
+            FiniteEvidence::Trusted(t)
         }
         // RFC 078 §3.6: only under this policy does a matching RFC 015 hit stand
         // for the model-owned scans. Current x is still scanned below.
         ClusterValidationPolicy::RespectBackendValidationState if model_finite_cache.available => {
-            ProjectedFirstOrderFiniteEvidence::Cached
+            FiniteEvidence::Cached
         }
-        _ => ProjectedFirstOrderFiniteEvidence::Scanned,
+        _ => FiniteEvidence::Scanned,
     };
-    let finite_trusted = matches!(
-        finite_evidence,
-        ProjectedFirstOrderFiniteEvidence::Trusted(_)
-    );
+    let finite_trusted = matches!(finite_evidence, FiniteEvidence::Trusted(_));
     if !finite_trusted {
-        if finite_evidence != ProjectedFirstOrderFiniteEvidence::Cached {
+        if finite_evidence != FiniteEvidence::Cached {
             scan_slice(lo, Input::LowerBound)?;
             scan_slice(hi, Input::UpperBound)?;
         }
@@ -254,10 +249,10 @@ where
 /// # Errors
 /// Structural/validation failures and in-loop numerical-domain failures per the
 /// RFC 016 §3.7 error mapping.
-pub fn solve_projected_first_order_dyn<P>(
+pub fn solve_box<P>(
     problem: &P,
     x: &mut DenseVector<P::Scalar>,
-    workspace: &mut ClusterProjectedFirstOrderWorkspace<P::Scalar>,
+    workspace: &mut BoxWorkspace<P::Scalar>,
     config: &BoxConfig<P::Scalar>,
     ctx: &ClusterExecutionContext,
 ) -> Result<ClusterRecord<BoxReport<P::Scalar>>, SolverError>
@@ -266,7 +261,7 @@ where
     P::Inequalities: BoxOnly,
     P::Scalar: FiniteScalar + MetricScalar + AccumulateScalar,
 {
-    solve_projected_first_order_dyn_inner(
+    solve_box_inner(
         problem,
         x,
         workspace,
@@ -281,51 +276,51 @@ where
 ///
 /// The carrier is required so the lookup key is derived from the current model
 /// identity and mutation epoch. Unwrapped problems continue to use
-/// [`solve_projected_first_order_dyn`] and cannot consume cached evidence.
+/// [`solve_box`] and cannot consume cached evidence.
 ///
 /// Evidence stands for a scan only under
 /// [`ClusterValidationPolicy::RespectBackendValidationState`] (RFC 078 §3.6);
-/// the record then says [`ProjectedFirstOrderFiniteEvidence::Cached`]. Evidence
+/// the record then says [`FiniteEvidence::Cached`]. Evidence
 /// is what the caller recorded, which Loeres does not verify. Under the other
 /// policies the model is scanned whatever evidence is given. Evidence for
 /// another model or epoch is [`SolverError::InvalidInput`] under every policy.
 ///
 /// # Errors
-/// As [`solve_projected_first_order_dyn`], plus [`SolverError::InvalidInput`]
+/// As [`solve_box`], plus [`SolverError::InvalidInput`]
 /// for caller-provided stale/wrong evidence.
-pub fn solve_projected_first_order_dyn_cached<P>(
-    problem: &CacheableProjectedFirstOrderProblem<P>,
+pub fn solve_box_cached<P>(
+    problem: &CacheableBoxProblem<P>,
     x: &mut DenseVector<f64>,
-    workspace: &mut ClusterProjectedFirstOrderWorkspace<f64>,
+    workspace: &mut BoxWorkspace<f64>,
     config: &BoxConfig<f64>,
     ctx: &ClusterExecutionContext,
-    options: &ProjectedFirstOrderSolveOptions<'_>,
+    options: &BoxCacheOptions<'_>,
 ) -> Result<ClusterRecord<BoxReport<f64>>, SolverError>
 where
     P: BoxBounds<Scalar = f64>,
     P::Inequalities: BoxOnly,
 {
     let model_cache = if problem.is_cacheable() {
-        model_finite_cache_from_options(problem.projected_first_order_lookup(), options)?
+        model_finite_cache_from_options(problem.evidence_lookup(), options)?
     } else if options.provided_evidence.is_some() {
         return Err(invalid(Input::ValidationEvidence, Fault::EvidenceMismatch));
     } else {
         ModelFiniteCache::default()
     };
-    solve_projected_first_order_dyn_inner(problem, x, workspace, config, ctx, model_cache)
+    solve_box_inner(problem, x, workspace, config, ctx, model_cache)
 }
 
 /// A `&self`-safe template adapter erasing a projected first-order solve into a
 /// [`ClusterJob`] (F1). Holds only immutable inputs; each `run_boxed` allocates a
 /// local iterate clone and a local workspace once, before the loop — no shared
 /// mutable state, no per-iteration allocation.
-pub struct ClusterProjectedFirstOrderJob<P, S> {
+pub struct BoxJob<P, S> {
     problem: P,
     initial: DenseVector<S>,
     config: BoxConfig<S>,
 }
 
-impl<P, S> ClusterProjectedFirstOrderJob<P, S> {
+impl<P, S> BoxJob<P, S> {
     /// Build a job from the problem, a starting iterate, and the numeric config.
     pub fn new(problem: P, initial: DenseVector<S>, config: BoxConfig<S>) -> Self {
         Self {
@@ -336,7 +331,7 @@ impl<P, S> ClusterProjectedFirstOrderJob<P, S> {
     }
 }
 
-impl<P, S> ClusterJob<S> for ClusterProjectedFirstOrderJob<P, S>
+impl<P, S> ClusterJob<S> for BoxJob<P, S>
 where
     P: BoxBounds<Scalar = S> + Send + Sync + 'static,
     P::Inequalities: BoxOnly,
@@ -344,18 +339,11 @@ where
 {
     fn run_boxed(&self, ctx: &ClusterExecutionContext) -> BatchItemOutcome<S> {
         let mut x = self.initial.clone();
-        let mut workspace = match ClusterProjectedFirstOrderWorkspace::new(self.problem.variables())
-        {
+        let mut workspace = match BoxWorkspace::new(self.problem.variables()) {
             Ok(w) => w,
             Err(error) => return BatchItemOutcome::Failed { error },
         };
-        match solve_projected_first_order_dyn(
-            &self.problem,
-            &mut x,
-            &mut workspace,
-            &self.config,
-            ctx,
-        ) {
+        match solve_box(&self.problem, &mut x, &mut workspace, &self.config, ctx) {
             Ok(record) => BatchItemOutcome::Solved {
                 solution: ClusterSolution::DenseVector(x),
                 report: record.report().core(),

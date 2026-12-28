@@ -23,7 +23,7 @@ Two crates, both `#![no_std]` with no `alloc`:
 
 | Crate | What you use from it |
 |---|---|
-| `loeres-device` | the kernel, the problem trait, the workspace, the solve config |
+| `loeres-device` | the kernels, their workspaces and `TimingMode`; the problem traits, configs and reports are `loeres`'s, re-exported at the crate root |
 | `loeres-backend-static` | `FixedVector<S, N>` — the fixed-size storage the kernel works over |
 
 Enable the `owned-arrays` feature on both. Nothing else is required, and default
@@ -33,16 +33,19 @@ features are off in the example on purpose.
 
 Four things, in this order.
 
-**1. Implement the problem trait.** `ProjectedFirstOrderProblem<S, N>` asks for
-the box bounds, a step scale, a first-order oracle that writes the gradient into
-a caller-supplied buffer, and an objective for reporting. The dimension `N` is a
-const generic, so the iterate, the gradient scratch, and the bounds are tied
-together at compile time — a wrong-sized workspace is a compile error, not a
-runtime check.
+**1. Describe the problem.** Implement two traits. `Objective` says how many
+variables there are and writes the gradient into a slice the caller supplies.
+`BoxBounds` gives the lower and upper bounds as slices, with
+`type Inequalities = NoInequalities`. A quadratic `½xᵀQx + cᵀx` implements
+`QuadraticObjective` instead of `Objective`, by giving `Q` and `c`; `Objective`
+comes with it. The cluster crate solves the same implementations.
 
-Read and write through the fallible accessors (`get` / `set`) rather than
-indexing. The crates hold themselves to that discipline and your oracle is called
-inside their loop.
+The dimension `N` of the workspace and of `x` is a const generic, so a workspace
+of the wrong size for `x` is a compile error. The problem's own sizes are checked
+before the loop.
+
+Your oracle is called inside the loop, so keep it free of panics: walk the slices
+with iterators rather than indexing.
 
 **2. Build the workspace once, and keep it.** The workspace is caller-owned and
 carries only scratch — the iterate is a separate `&mut x` argument. On a device it
@@ -50,9 +53,11 @@ lives in a static or on your stack. Reuse it across every solve; nothing in the
 solve path allocates, so the second call costs no more memory than the first. The
 example solves three problems with one workspace.
 
-**3. Configure.** `max_iterations` is a hard cap and `tolerance` is the stopping
-criterion on iterate change. `TimingMode::EarlyExitAllowed` returns as soon as
-the criterion is met. The `constant-iteration` feature adds a mode that always
+**3. Configure.** `BoxConfig::new(Step::Uniform(a), tolerance)` sets the step
+size and the tolerance. `max_iterations` is a hard cap, 5,000 unless you change
+it, and `tolerance` is the stopping criterion on iterate change; it must be
+finite and not negative. The timing mode is an argument of the solve:
+`TimingMode::EarlyExitAllowed` returns as soon as the criterion is met. The `constant-iteration` feature adds a mode that always
 runs the full cap, and in the constrained kernel the full
 `projection_max_sweeps` in every iteration, so neither *count* depends on the
 data. Every solve then takes as long as the longest one could, so size both caps
@@ -92,28 +97,30 @@ arm: a future status is something for your code to name, never a reason to panic
 
 When the feasible set is a polyhedron rather than a box, use the constrained
 kernel (RFC 027) instead. The problem is `minimize ½xᵀQx + cᵀx` over
-`lo <= x <= hi` and `Ax <= b`, and it is described by the `loeres` contract, not
-by a `loeres-device` trait: implement `QuadraticObjective`, `BoxBounds` and
-`LinearInequalities` (which together give `QuadraticProgram`) over fixed-size
-storage, then call `solve_constrained_projected_first_order`.
+`lo <= x <= hi` and `Ax <= b`. Implement `QuadraticObjective`, `BoxBounds` with
+`type Inequalities = HasInequalities`, and `LinearInequalities` (which together
+give `QuadraticProgram`) over fixed-size storage, then call `solve_constrained`.
+`solve_box` does not accept such a problem, so its rows cannot be ignored by
+mistake.
 
 What differs from the box-only solve:
 
 - **The constraint count `M` is a const generic and must be at least 1.** The
-  workspace, `ConstrainedProjectedWorkspace<S, N, M>`, is caller-owned like the
+  workspace, `ConstrainedWorkspace<S, N, M>`, is caller-owned like the
   box-only one and reusable across solves; its footprint is
   `(3N + 2M) * size_of::<S>()` plus a 16-byte header, reported through
   `WorkspaceFootprint`. A problem with no inequalities is not an `M = 0`
-  instantiation: it uses `solve_projected_first_order`.
-- **The step scale is an argument**, since the contract carries no execution
-  parameter. `Q` must be symmetric positive semidefinite, which is not verified.
+  instantiation: it uses `solve_box`.
+- **The step is in the config**, since the problem description carries no
+  execution parameter. `Q` must be symmetric positive semidefinite, which is not verified.
   The step is only partly checked: a step at or above `2/L` is rejected, and
   nothing else about it is verified (see **Choosing the step** below).
-- **There are two caps and two tolerances.** `ConstrainedSolveConfig` adds
+- **There are two caps and two tolerances.** `ConstrainedConfig` adds
   `projection_max_sweeps` and `projection_tolerance` to the outer
-  `max_iterations` and `tolerance`. The sweep cap has no default: Dykstra
-  converges linearly, so a tight `projection_tolerance` needs a far larger cap
-  than a loose one.
+  `max_iterations` and `tolerance`. The sweep cap is 100,000 unless you change
+  it: Dykstra converges linearly, so a tight `projection_tolerance` needs a far
+  larger cap than a loose one. Under `ConstantIteration` every solve runs both
+  caps in full, so set them.
 - **The report has two extra fields.** `projection_cap_hits` counts outer
   iterations whose projection hit its cap, and `max_constraint_violation` is
   `max(0, max_i(a_i . x - b_i))` at the returned iterate. A cap hit is not an
@@ -207,11 +214,11 @@ the cap. (The cluster batch path carries the hint too, under the same warning �
 - `Q` symmetric positive semidefinite is a caller precondition.
 - Device and cluster results agree within tolerance, not bitwise.
 
-**Choosing the step (RFC 032).** The kernels take `step_scale` as an argument and
-never choose it. For symmetric positive semidefinite `Q`, projected gradient with
+**Choosing the step (RFC 032).** The kernels take the step from the config,
+`Step::Uniform(a)`, and never choose it. For symmetric positive semidefinite `Q`, projected gradient with
 an exact projection converges, in exact arithmetic, for a step below
 `2 / lambda_max(Q)`, which the library does not compute. It gives you two cheap bounds instead, from
-`QuadraticProgram::curvature_bounds()`:
+`QuadraticObjective::curvature_bounds()`:
 
 | Bound | Value | Guarantees |
 |---|---|---|
@@ -231,7 +238,7 @@ are computed in rounded arithmetic.
 
 `suggested_step_scale()` returns `1 / U`, which is in the first row. It is not
 tuned to the problem, and `U` can overestimate `lambda_max`. **Nothing calls it for you** —
-substituting a step silently would change results — so pass it yourself. If you
+substituting a step silently would change results — so put it in the config yourself. If you
 know `lambda_max`, or have measured your own step, use that. Both bounds are
 **meaningless unless `Q` is symmetric positive semidefinite**, which is your
 responsibility and is not verified.

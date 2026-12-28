@@ -19,13 +19,11 @@ use loeres::{
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
-    CacheableProjectedFirstOrderProblem, CachedValidationEvidence, ClusterCancellationToken,
-    ClusterConstrainedWorkspace, ClusterExecutionContext, ClusterProjectedFirstOrderWorkspace,
-    ClusterRecord, ClusterValidationPolicy, ModelIdentity, MutationEpoch,
-    ProjectedFirstOrderFiniteEvidence, ProjectedFirstOrderSolveOptions, ProvidedValidationEvidence,
+    BoxCacheOptions, BoxWorkspace, CacheableBoxProblem, CachedValidationEvidence,
+    ClusterCancellationToken, ClusterExecutionContext, ClusterRecord, ClusterValidationPolicy,
+    ConstrainedWorkspace, FiniteEvidence, ModelIdentity, MutationEpoch, ProvidedValidationEvidence,
     ScalarFamilyId, ValidationEvidenceCache, ValidationEvidenceKey, ValidationProblemClassId,
-    ValidationSolverFamilyId, solve_constrained_projected_first_order_dyn,
-    solve_projected_first_order_dyn, solve_projected_first_order_dyn_cached,
+    ValidationSolverFamilyId, solve_box, solve_box_cached, solve_constrained,
 };
 use serde::Deserialize;
 
@@ -159,16 +157,15 @@ fn baseline_fixtures_match_their_expectations() {
         let fixture: DiagonalFixture = read_fixture(name);
         let problem = diagonal_adapter(&fixture);
         let mut x = dense(&fixture.problem.initial);
-        let mut workspace = ClusterProjectedFirstOrderWorkspace::new(2)
-            .unwrap_or_else(|e| panic!("workspace init failed: {e:?}"));
+        let mut workspace =
+            BoxWorkspace::new(2).unwrap_or_else(|e| panic!("workspace init failed: {e:?}"));
         let config = box_config(&fixture.config);
         let ctx = ClusterExecutionContext::new(
             ClusterCancellationToken::new(),
             0,
             ClusterValidationPolicy::ValidateAllInputs,
         );
-        let result =
-            solve_projected_first_order_dyn(&problem, &mut x, &mut workspace, &config, &ctx);
+        let result = solve_box(&problem, &mut x, &mut workspace, &config, &ctx);
         check_diagonal_outcome(&fixture, result, &x, &mut failures);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -259,7 +256,7 @@ struct CacheFixture {
 fn cache_evidence(scope: ValidationScope) -> CachedValidationEvidence {
     CachedValidationEvidence {
         model_checked_scope: scope,
-        finite: ProjectedFirstOrderFiniteEvidence::Scanned,
+        finite: FiniteEvidence::Scanned,
     }
 }
 
@@ -297,7 +294,7 @@ fn cache_solve_fixtures_match_their_expectations() {
             center: <[f64; 2]>::try_from(fixture.problem.center.as_slice())
                 .unwrap_or([f64::NAN, f64::NAN]),
         };
-        let mut problem = CacheableProjectedFirstOrderProblem::new(adapter)
+        let mut problem = CacheableBoxProblem::new(adapter)
             .unwrap_or_else(|e| panic!("cacheable problem init failed: {e:?}"));
         let mut cache = ValidationEvidenceCache::new();
         let mut provided = None;
@@ -307,7 +304,7 @@ fn cache_solve_fixtures_match_their_expectations() {
             | "cached-validation-hot-loop-numerical-domain" => {
                 cache
                     .insert(
-                        problem.projected_first_order_key(),
+                        problem.evidence_key(),
                         cache_evidence(ValidationScope::FINITE),
                     )
                     .unwrap_or_else(|e| panic!("cache insert setup failed: {e:?}"));
@@ -316,7 +313,7 @@ fn cache_solve_fixtures_match_their_expectations() {
             "cached-validation-insufficient-scope" => {
                 cache
                     .insert(
-                        problem.projected_first_order_key(),
+                        problem.evidence_key(),
                         cache_evidence(ValidationScope::EMPTY),
                     )
                     .unwrap_or_else(|e| panic!("cache insert setup failed: {e:?}"));
@@ -325,13 +322,13 @@ fn cache_solve_fixtures_match_their_expectations() {
                 provided = Some(ProvidedValidationEvidence {
                     key: ValidationEvidenceKey {
                         model_identity: ModelIdentity::NON_CACHEABLE,
-                        ..problem.projected_first_order_key()
+                        ..problem.evidence_key()
                     },
                     evidence: cache_evidence(ValidationScope::FINITE),
                 });
             }
             "cached-validation-stale-epoch" => {
-                let old_key = problem.projected_first_order_key();
+                let old_key = problem.evidence_key();
                 problem
                     .mutate(|_| Ok(()))
                     .unwrap_or_else(|e| panic!("cacheable problem mutation setup failed: {e:?}"));
@@ -344,26 +341,19 @@ fn cache_solve_fixtures_match_their_expectations() {
         }
 
         let mut x = dense(&fixture.problem.initial);
-        let mut workspace = ClusterProjectedFirstOrderWorkspace::new(2)
-            .unwrap_or_else(|e| panic!("workspace init failed: {e:?}"));
+        let mut workspace =
+            BoxWorkspace::new(2).unwrap_or_else(|e| panic!("workspace init failed: {e:?}"));
         let config = box_config(&fixture.config);
         let ctx = ClusterExecutionContext::new(
             ClusterCancellationToken::new(),
             0,
             ClusterValidationPolicy::RespectBackendValidationState,
         );
-        let options = ProjectedFirstOrderSolveOptions {
+        let options = BoxCacheOptions {
             provided_evidence: provided.as_ref(),
             cache: Some(&cache),
         };
-        let result = solve_projected_first_order_dyn_cached(
-            &problem,
-            &mut x,
-            &mut workspace,
-            &config,
-            &ctx,
-            &options,
-        );
+        let result = solve_box_cached(&problem, &mut x, &mut workspace, &config, &ctx, &options);
 
         let diagonal_fixture = DiagonalFixture {
             fixture_id: fixture.fixture_id.clone(),
@@ -424,7 +414,7 @@ fn cache_insert_fixtures_match_their_expectations() {
                     key,
                     CachedValidationEvidence {
                         model_checked_scope: ValidationScope::FINITE,
-                        finite: ProjectedFirstOrderFiniteEvidence::Trusted(trust),
+                        finite: FiniteEvidence::Trusted(trust),
                     },
                 )
             }
@@ -626,7 +616,7 @@ fn run_cluster(f: &ConstrainedFixture, sweeps: u32) -> Result<Solved, SolverErro
         b: dense(&f.problem.constraint_rhs),
     };
     let mut x = dense(&f.problem.initial);
-    let mut workspace = ClusterConstrainedWorkspace::new(n, m)
+    let mut workspace = ConstrainedWorkspace::new(n, m)
         .unwrap_or_else(|e| panic!("{}: constrained workspace init failed: {e:?}", f.fixture_id));
     let mut config = ConstrainedConfig::new(
         Step::Uniform(f.config.step_scale),
@@ -640,20 +630,16 @@ fn run_cluster(f: &ConstrainedFixture, sweeps: u32) -> Result<Solved, SolverErro
         0,
         policy_for(&f.validation_state),
     );
-    solve_constrained_projected_first_order_dyn(&problem, &mut x, &mut workspace, &config, &ctx)
-        .map(|record| Solved {
-            status: record.report().status(),
-            termination: record.report().termination(),
-            x: x.as_contiguous()
-                .expect("dense vector is contiguous")
-                .to_vec(),
-            projection_cap_hits: record.report().projection_cap_hits(),
-            max_constraint_violation: record.report().max_constraint_violation(),
-            finite_trusted: matches!(
-                record.finite(),
-                ProjectedFirstOrderFiniteEvidence::Trusted(_)
-            ),
-        })
+    solve_constrained(&problem, &mut x, &mut workspace, &config, &ctx).map(|record| Solved {
+        status: record.report().status(),
+        termination: record.report().termination(),
+        x: x.as_contiguous()
+            .expect("dense vector is contiguous")
+            .to_vec(),
+        projection_cap_hits: record.report().projection_cap_hits(),
+        max_constraint_violation: record.report().max_constraint_violation(),
+        finite_trusted: matches!(record.finite(), FiniteEvidence::Trusted(_)),
+    })
 }
 
 #[test]

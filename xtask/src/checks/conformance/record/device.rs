@@ -7,10 +7,7 @@ use loeres::{
 };
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 use loeres_device::config::TimingMode;
-use loeres_device::solve::{
-    ConstrainedProjectedWorkspace, ProjectedFirstOrderWorkspace,
-    solve_constrained_projected_first_order, solve_projected_first_order,
-};
+use loeres_device::solve as device;
 
 use super::cases::Problem;
 use super::scalar::RecordScalar;
@@ -66,17 +63,15 @@ fn solve_box<S: RecordScalar, const N: usize, const NN: usize>(
         upper: vector(&problem.upper)?,
     };
     let mut x: FixedVector<S, N> = vector(&problem.start)?;
-    let mut workspace = ProjectedFirstOrderWorkspace::new(vector(&vec![0; N])?);
+    let mut workspace = device::BoxWorkspace::new(vector(&vec![0; N])?);
     let step = Step::Uniform(S::from_units(problem.step));
     let mut config = BoxConfig::new(step, S::from_units(problem.tolerance));
     config.max_iterations = problem.max_iterations;
     let timing = TimingMode::EarlyExitAllowed;
     let result =
-        solve_projected_first_order(&qp, &mut x, &mut workspace, &config, timing).map(|report| {
-            Finished {
-                report: report.core(),
-                constraints: None,
-            }
+        device::solve_box(&qp, &mut x, &mut workspace, &config, timing).map(|report| Finished {
+            report: report.core(),
+            constraints: None,
         });
     Ok(line(
         &format!("{name}/device/{}", S::NAME),
@@ -151,7 +146,7 @@ fn solve_constrained<
         b: vector(&problem.b)?,
     };
     let mut x: FixedVector<S, N> = vector(&problem.start)?;
-    let mut workspace: ConstrainedProjectedWorkspace<S, N, M> = ConstrainedProjectedWorkspace::new(
+    let mut workspace: device::ConstrainedWorkspace<S, N, M> = device::ConstrainedWorkspace::new(
         vector(&vec![0; N])?,
         vector(&vec![0; N])?,
         vector(&vec![0; N])?,
@@ -165,7 +160,7 @@ fn solve_constrained<
     );
     config.max_iterations = problem.max_iterations;
     config.projection_max_sweeps = problem.projection_max_sweeps;
-    let result = solve_constrained_projected_first_order(
+    let result = device::solve_constrained(
         &qp,
         &mut x,
         &mut workspace,

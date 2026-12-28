@@ -19,7 +19,7 @@ for the full scope statement.
 
 | Crate | What you use from it |
 |---|---|
-| `loeres-cluster` | the batch entrypoint, the job adapter, the problem trait, the configs |
+| `loeres-cluster` | the solves, their workspaces and job adapters, and the batch entrypoint; the problem traits, configs and reports are `loeres`'s, re-exported at the crate root |
 | `loeres-backend-std` | `DenseVector<S>` — dynamic dense storage |
 
 The example enables `parallel-rayon` on `loeres-cluster` and `dense` on
@@ -28,13 +28,16 @@ reserved activation gate and is never a default.
 
 ## The shape of a batch
 
-**1. Implement the problem trait.** `ClusterProjectedFirstOrderProblem<S>` asks
-for the dimension, the bounds, a step scale, and a gradient oracle — the dynamic
-counterpart of the device trait, with the dimension a runtime value instead of a
-const generic.
+**1. Describe the problem.** Implement `Objective`, which says how many
+variables there are and writes the gradient into a slice, and `BoxBounds`, which
+gives the lower and upper bounds as slices, with
+`type Inequalities = NoInequalities`. A quadratic implements
+`QuadraticObjective` instead of `Objective`. These are the traits the device
+crate solves; here the sizes are runtime values.
 
-**2. Wrap each problem in a job.** `ClusterProjectedFirstOrderJob::new` takes the
-problem, a starting iterate, and the numeric config. Then erase it:
+**2. Wrap each problem in a job.** `BoxJob::new` takes the
+problem, a starting iterate, and a `BoxConfig`, which holds the step. Then erase
+it:
 `Box<dyn ClusterJob<S>>`. That erasure is the dispatch barrier — the
 monomorphized kernel is erased once, at the orchestration boundary, so batch
 handling stays one code path regardless of how many problem types you submit.
@@ -107,15 +110,16 @@ The runnable companion for this section is
 
 When the feasible set is a polyhedron, use the constrained kernel (RFC 027):
 `minimize ½xᵀQx + cᵀx` over `lo <= x <= hi` and `Ax <= b`. The problem is
-described by the `loeres` contract — implement `QuadraticObjective`, `BoxBounds`
-and `LinearInequalities`, which together give `QuadraticProgram` — over dynamic
-storage; `A` may be dense, CSR, or any `MatrixAccess`. Then call
-`solve_constrained_projected_first_order_dyn` with the problem, a step scale, an
-iterate, a `ClusterConstrainedWorkspace::new(n, m)` (allocated once, reusable), a
-`ConstrainedProjectedConfig`, and a `ClusterExecutionContext`.
+described by implementing `QuadraticObjective`, `BoxBounds` with
+`type Inequalities = HasInequalities`, and `LinearInequalities`, which together
+give `QuadraticProgram` — over dynamic storage; `A` may be dense, CSR, or any
+`MatrixAccess`. Then call `solve_constrained` with the problem, an iterate, a
+`ConstrainedWorkspace::new(n, m)` (allocated once, reusable), a
+`ConstrainedConfig`, which holds the step, and a `ClusterExecutionContext`.
 
-It returns a `ConstrainedSolveRecord`: the terminal report, `projection_cap_hits`,
-and `max_constraint_violation` — the terminal constraint violation
+It returns a `ClusterRecord`, whose `report()` is a `ConstrainedReport`: status,
+iterations, termination, `projection_cap_hits()`,
+and `max_constraint_violation()` — the terminal constraint violation
 `max(0, max_i(a_i . x - b_i))`. **Read the violation beside the status.** An inner
 projection cap hit is not an error, so the returned point may be only
 feasible-approximate.
@@ -165,7 +169,7 @@ The first two agree with the closed forms, `Q⁻¹(4, 2) = (12/7, 8/7)` and the 
 point `(1.5, 0.5)`; the third violates `x0 <= -1` against `x0 >= 0` by exactly 1.
 
 **The batch seam carries the same detail the typed entrypoint does** (RFC 042).
-`ClusterConstrainedJob` erases the solve to a `BatchItemOutcome`, which holds
+`ConstrainedJob` erases the solve to a `BatchItemOutcome`, which holds
 the core report plus, through `constrained_detail()`, `projection_cap_hits`,
 `max_constraint_violation` and `infeasibility_evidence` — `None` for an item
 whose problem had no linear inequalities at all, distinct from `Some` with a
@@ -174,11 +178,11 @@ is accepted and performs the single exact box projection with no Dykstra sweep �
 the RFC 016 step, operation for operation. Results match RFC 016 up to the sign of
 zero **when the two oracles coincide** (`Q = I`, `c = −t`); for a general `Q` the
 oracles differ in floating point and the agreement is within tolerance, not exact
-(RFC 027 §0.2.5). It additionally rejects a `step_scale` at or above `2/L`
+(RFC 027 §0.2.5). It additionally rejects a step at or above `2/L`
 (RFC 032), which RFC 016 would run.
 
 **Reading `infeasibility_evidence` (RFC 034) — a heuristic, wrong in both
-directions.** The record's `infeasibility_evidence` is `true` only at an outer
+directions.** The report's `infeasibility_evidence()` is `true` only at an outer
 step within `tolerance` whose final projection hit `projection_max_sweeps`, when that cap is at
 least 64 sweeps, the largest Hildreth multiplier at the final sweep is at least 1.9
 times its value at the midpoint sweep, and the terminal violation is not shrinking
@@ -235,7 +239,7 @@ the cap. The batch path carries the hint too (RFC 042), under the same warning.
   `infeasibility_evidence`** above.
 - The projection is inexact by design. Its rate is set by the angles between
   constraint normals, nearly parallel constraints can make the inner cap bind
-  routinely, and `projection_max_sweeps` has no default: it must suit
+  routinely, and `projection_max_sweeps`, 100,000 unless changed, must suit
   `projection_tolerance`.
 - The step is bounded, not chosen for you; see **Choosing the step** below. No
   numeric convergence rate is claimed.
@@ -243,11 +247,11 @@ the cap. The batch path carries the hint too (RFC 042), under the same warning.
   verified.
 - Device and cluster results agree within tolerance, not bitwise.
 
-**Choosing the step (RFC 032).** The kernels take `step_scale` as an argument and
-never choose it. For symmetric positive semidefinite `Q`, projected gradient with
+**Choosing the step (RFC 032).** The kernels take the step from the config,
+`Step::Uniform(a)`, and never choose it. For symmetric positive semidefinite `Q`, projected gradient with
 an exact projection converges, in exact arithmetic, for a step below
 `2 / lambda_max(Q)`, which the library does not compute. It gives you two cheap bounds instead, from
-`QuadraticProgram::curvature_bounds()`:
+`QuadraticObjective::curvature_bounds()`:
 
 | Bound | Value | Guarantees |
 |---|---|---|
@@ -267,7 +271,7 @@ are computed in rounded arithmetic.
 
 `suggested_step_scale()` returns `1 / U`, which is in the first row. It is not
 tuned to the problem, and `U` can overestimate `lambda_max`. **Nothing calls it for you** —
-substituting a step silently would change results — so pass it yourself. If you
+substituting a step silently would change results — so put it in the config yourself. If you
 know `lambda_max`, or have measured your own step, use that. Both bounds are
 **meaningless unless `Q` is symmetric positive semidefinite**, which is your
 responsibility and is not verified.

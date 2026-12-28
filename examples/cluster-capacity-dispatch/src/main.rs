@@ -41,8 +41,8 @@ use loeres::{
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
-    ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterValidationPolicy, solve_constrained_projected_first_order_dyn,
+    ClusterCancellationToken, ClusterExecutionContext, ClusterValidationPolicy,
+    ConstrainedWorkspace, solve_constrained,
 };
 
 /// Step scale, `0 < α < 2/λmax(Q)` with `λmax(Q) = 2`.
@@ -120,7 +120,7 @@ fn dispatch(demand: f64) -> Result<(), SolverError> {
     let program = Dispatch::new(demand);
     let shape = program.shape()?;
     let mut x = dense(&[0.0; 3]);
-    let mut workspace = ClusterConstrainedWorkspace::new(shape.variables, shape.constraints)?;
+    let mut workspace = ConstrainedWorkspace::new(shape.variables, shape.constraints)?;
     let mut config = ConstrainedConfig::new(Step::Uniform(STEP_SCALE), 1e-10, 1e-10);
     config.max_iterations = 5_000;
     config.projection_max_sweeps = 500;
@@ -129,13 +129,7 @@ fn dispatch(demand: f64) -> Result<(), SolverError> {
         0,
         ClusterValidationPolicy::ValidateAllInputs,
     );
-    let record = solve_constrained_projected_first_order_dyn(
-        &program,
-        &mut x,
-        &mut workspace,
-        &config,
-        &context,
-    )?;
+    let record = solve_constrained(&program, &mut x, &mut workspace, &config, &context)?;
 
     let report = record.report();
     let verdict = match (report.status(), report.termination()) {

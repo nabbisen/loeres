@@ -3,7 +3,7 @@ use loeres::scalar::Q32;
 use loeres::{BaseScalar, BoxConfig, SolveStatus, Step, VectorAccess};
 use loeres_backend_static::array::FixedVector;
 use loeres_device::config::TimingMode;
-use loeres_device::solve::{ProjectedFirstOrderWorkspace, solve_projected_first_order};
+use loeres_device::solve::{BoxWorkspace, solve_box};
 
 use super::{DenseQp, exact_optimum};
 
@@ -114,15 +114,13 @@ fn solve_q<const F: u32>(instance: &Instance) -> (SolveStatus, [f64; N]) {
         center: instance.center.map(build),
         step_scale: build(0.5 / max_diag(instance)),
     };
-    let mut workspace =
-        ProjectedFirstOrderWorkspace::new(FixedVector::from_array([Q32::<F>::zero(); N]));
+    let mut workspace = BoxWorkspace::new(FixedVector::from_array([Q32::<F>::zero(); N]));
     let step = Step::Uniform(problem.step_scale);
     let mut config = BoxConfig::new(step, Q32::<F>::from_raw(4));
     config.max_iterations = 5_000;
     let timing = TimingMode::EarlyExitAllowed;
     let mut x = FixedVector::from_array([Q32::<F>::zero(); N]);
-    let report = solve_projected_first_order(&problem, &mut x, &mut workspace, &config, timing)
-        .expect("solve");
+    let report = solve_box(&problem, &mut x, &mut workspace, &config, timing).expect("solve");
     let iterate = core::array::from_fn(|i| x.get(i).unwrap().to_f64());
     (report.status(), iterate)
 }
@@ -135,14 +133,13 @@ fn solve_f64(instance: &Instance) -> (SolveStatus, [f64; N]) {
         center: instance.center,
         step_scale: 0.5 / max_diag(instance),
     };
-    let mut workspace = ProjectedFirstOrderWorkspace::new(FixedVector::from_array([0.0; N]));
+    let mut workspace = BoxWorkspace::new(FixedVector::from_array([0.0; N]));
     let step = Step::Uniform(problem.step_scale);
     let mut config = BoxConfig::new(step, 1e-10);
     config.max_iterations = 5_000;
     let timing = TimingMode::EarlyExitAllowed;
     let mut x = FixedVector::from_array([0.0; N]);
-    let report = solve_projected_first_order(&problem, &mut x, &mut workspace, &config, timing)
-        .expect("solve");
+    let report = solve_box(&problem, &mut x, &mut workspace, &config, timing).expect("solve");
     let iterate = core::array::from_fn(|i| x.get(i).unwrap());
     (report.status(), iterate)
 }

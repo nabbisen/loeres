@@ -31,9 +31,9 @@ use loeres::{
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
-    BatchItemOutcome, ClusterCancellationToken, ClusterConstrainedJob, ClusterConstrainedWorkspace,
-    ClusterError, ClusterExecutionContext, ClusterJob, ClusterSolution, ClusterSolveConfig,
-    ClusterValidationPolicy, solve_batch, solve_constrained_projected_first_order_dyn,
+    BatchItemOutcome, ClusterCancellationToken, ClusterError, ClusterExecutionContext, ClusterJob,
+    ClusterSolution, ClusterSolveConfig, ClusterValidationPolicy, ConstrainedJob,
+    ConstrainedWorkspace, solve_batch, solve_constrained,
 };
 
 /// Step scale for the outer gradient step. The caller's responsibility, as in
@@ -115,7 +115,7 @@ fn main() -> Result<(), ClusterError> {
     let mut jobs: Vec<Box<dyn ClusterJob<f64>>> = Vec::new();
     for (label, program) in cases() {
         labels.push(label);
-        jobs.push(Box::new(ClusterConstrainedJob::new(
+        jobs.push(Box::new(ConstrainedJob::new(
             program,
             dense(&[0.0, 0.0]),
             config(),
@@ -163,7 +163,7 @@ fn solve_typed(program: &Program) -> String {
         Err(e) => return format!("rejected: {e}"),
     };
     let mut x = dense(&[0.0, 0.0]);
-    let mut workspace = match ClusterConstrainedWorkspace::new(shape.variables, shape.constraints) {
+    let mut workspace = match ConstrainedWorkspace::new(shape.variables, shape.constraints) {
         Ok(workspace) => workspace,
         Err(e) => return format!("workspace rejected: {e}"),
     };
@@ -172,13 +172,7 @@ fn solve_typed(program: &Program) -> String {
         0,
         ClusterValidationPolicy::ValidateAllInputs,
     );
-    match solve_constrained_projected_first_order_dyn(
-        program,
-        &mut x,
-        &mut workspace,
-        &config(),
-        &context,
-    ) {
+    match solve_constrained(program, &mut x, &mut workspace, &config(), &context) {
         Ok(record) => {
             let report = record.report();
             format!(

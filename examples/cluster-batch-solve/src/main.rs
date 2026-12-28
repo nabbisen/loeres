@@ -19,8 +19,8 @@ use loeres::{
 };
 use loeres_backend_std::DenseVector;
 use loeres_cluster::{
-    BatchExecutionPolicy, BatchItemOutcome, ClusterCancellationToken, ClusterError, ClusterJob,
-    ClusterProjectedFirstOrderJob, ClusterSolution, ClusterSolveConfig, solve_batch,
+    BatchExecutionPolicy, BatchItemOutcome, BoxJob, ClusterCancellationToken, ClusterError,
+    ClusterJob, ClusterSolution, ClusterSolveConfig, solve_batch,
 };
 
 /// Separable quadratic `f(x) = ½ Σ wᵢ (xᵢ − cᵢ)²` over a box, dimensioned at
@@ -143,10 +143,7 @@ fn describe(outcome: &BatchItemOutcome<f64>) -> String {
 
 /// Four labelled batch items: two that converge, one that reaches its cap, and
 /// one whose bounds are inverted.
-fn items() -> Vec<(
-    &'static str,
-    ClusterProjectedFirstOrderJob<BoxQuadratic, f64>,
-)> {
+fn items() -> Vec<(&'static str, BoxJob<BoxQuadratic, f64>)> {
     vec![
         (
             "interior optimum:",
@@ -215,10 +212,10 @@ fn job(
     step_scale: f64,
     initial: &[f64],
     max_iterations: u32,
-) -> ClusterProjectedFirstOrderJob<BoxQuadratic, f64> {
+) -> BoxJob<BoxQuadratic, f64> {
     let mut config = BoxConfig::new(Step::Uniform(step_scale), 1e-9);
     config.max_iterations = max_iterations;
-    ClusterProjectedFirstOrderJob::new(problem, dense(initial), config)
+    BoxJob::new(problem, dense(initial), config)
 }
 
 /// Render a dense solution through the contiguous fast path when storage offers

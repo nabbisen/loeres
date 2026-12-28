@@ -3,7 +3,7 @@
 //! Four variables, `Q = 0` and `c = 0`, so the candidate is the initial guess,
 //! in a box of `±1.6e308`.
 
-use super::super::ClusterConstrainedWorkspace;
+use super::super::ConstrainedWorkspace;
 use super::solve_stepped;
 use super::{Dense, dv, scan};
 use loeres::{Fault, Input, InputFault, SolveStatus, SolverError, VectorAccess};
@@ -59,7 +59,7 @@ fn solve(
     };
     let config = super::limits(limits.0, 1e-10, limits.1, 1e-10);
     let mut x = dv(x0);
-    let result = ClusterConstrainedWorkspace::new(4, b.len()).and_then(|mut workspace| {
+    let result = ConstrainedWorkspace::new(4, b.len()).and_then(|mut workspace| {
         solve_stepped(&problem, 1.0, &mut x, &mut workspace, &config, &scan())
     });
     let after = (0..4).filter_map(|j| x.get(j).ok()).collect();

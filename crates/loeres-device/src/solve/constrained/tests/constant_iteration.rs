@@ -7,7 +7,7 @@ use super::{Run, solve_stepped};
 use core::cell::Cell;
 use loeres::ConstrainedReport;
 
-use super::super::ConstrainedProjectedWorkspace;
+use super::super::ConstrainedWorkspace;
 use crate::config::TimingMode;
 use loeres::scalar::Q32;
 use loeres::{
@@ -130,7 +130,7 @@ where
         },
         b: FixedVector::from_array(case.b),
     };
-    let mut workspace = ConstrainedProjectedWorkspace::<S, 2, M>::new(
+    let mut workspace = ConstrainedWorkspace::<S, 2, M>::new(
         FixedVector::from_array([zero; 2]),
         FixedVector::from_array([zero; 2]),
         FixedVector::from_array([zero; 2]),

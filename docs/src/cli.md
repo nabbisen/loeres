@@ -243,9 +243,9 @@ does not create one.
 ## 4. `[config]`, and its defaults
 
 `[config]` is optional, and every key in it is optional. Each default below
-is this door's own claim — sourced from the corpus, not invented, and not
-inherited from the library (`loeres-cluster`'s `ConstrainedProjectedConfig`
-has no `Default` impl):
+is this door's own claim, sourced from the corpus, not invented. The library's
+`ConstrainedConfig` has no `Default` impl: its `new` takes the step and both
+tolerances, and fills in the same two caps:
 
 | key | default |
 |---|---|

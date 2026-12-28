@@ -2,7 +2,7 @@
 //! `SolveStatus::Converged`, and a linear objective, on the constrained kernel
 //! with a row that never binds.
 
-use super::super::ClusterConstrainedWorkspace;
+use super::super::ConstrainedWorkspace;
 use super::{Qp, dv, scan};
 use super::{limits, solve_stepped};
 use loeres::{SolveStatus, VectorAccess};
@@ -22,7 +22,7 @@ fn solve(curvature: [f64; 2], c: [f64; 2]) -> (SolveStatus, u32, [f64; 2]) {
     };
     let config = limits(5_000, 1e-6, 100, 1e-10);
     let mut x = dv(&[0.0, 0.0]);
-    let mut workspace = ClusterConstrainedWorkspace::new(2, 1).unwrap();
+    let mut workspace = ConstrainedWorkspace::new(2, 1).unwrap();
     let record = solve_stepped(&problem, 1.0, &mut x, &mut workspace, &config, &scan()).unwrap();
     (
         record.report().status(),

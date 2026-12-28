@@ -10,7 +10,7 @@ fn job_runs_converging_problem_through_solve_batch() {
         alpha: 0.5,
     };
     let config = stepped(&p, &cfg(1000, 1e-9));
-    let job = ClusterProjectedFirstOrderJob::new(p, dv(&[0.0, 0.0]), config);
+    let job = BoxJob::new(p, dv(&[0.0, 0.0]), config);
     let jobs: Vec<Box<dyn ClusterJob<f64>>> = vec![Box::new(job)];
     let report = solve_batch(
         jobs,
@@ -34,7 +34,7 @@ fn job_maps_cancellation_to_cancelled_outcome() {
         alpha: 0.5,
     };
     let config = stepped(&p, &cfg(10, 1e-9));
-    let job = ClusterProjectedFirstOrderJob::new(p, dv(&[0.0]), config);
+    let job = BoxJob::new(p, dv(&[0.0]), config);
     let jobs: Vec<Box<dyn ClusterJob<f64>>> = vec![Box::new(job)];
     let report = solve_batch(jobs, ClusterSolveConfig::default(), cancel).unwrap();
     assert_eq!(report.summary.cancelled, 1);

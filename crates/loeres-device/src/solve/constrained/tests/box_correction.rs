@@ -3,7 +3,7 @@
 //! `Q = qI`, `c = -qx₀` and a step of one, from `x₀`: the candidate is `x₀` and
 //! the solve is its projection.
 
-use super::super::ConstrainedProjectedWorkspace;
+use super::super::ConstrainedWorkspace;
 use super::{Run, solve_stepped};
 use crate::config::TimingMode;
 use loeres::{BoxBounds, LinearInequalities, QuadraticObjective, SolveStatus, SolverError};
@@ -92,7 +92,7 @@ fn solve(case: &Case, scale: f64, tolerance: f64) -> (Result<SolveStatus, Solver
         a: FixedMatrix::from_row_major_array(case.a),
         b: FixedVector::from_array(case.b.map(|value| value * scale)),
     };
-    let mut workspace = ConstrainedProjectedWorkspace::<f64, 2, 2>::new(
+    let mut workspace = ConstrainedWorkspace::<f64, 2, 2>::new(
         FixedVector::from_array([0.0; 2]),
         FixedVector::from_array([0.0; 2]),
         FixedVector::from_array([0.0; 2]),

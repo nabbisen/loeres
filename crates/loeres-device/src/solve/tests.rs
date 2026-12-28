@@ -6,7 +6,7 @@ mod mismatch;
 mod own_box;
 mod tolerance;
 
-use super::ProjectedFirstOrderWorkspace;
+use super::BoxWorkspace;
 use crate::config::TimingMode;
 use crate::workspace::{DeviceWorkspaceDiagnostic, WorkspaceFor};
 use loeres::{
@@ -170,10 +170,7 @@ fn workspace_reused_after_non_convergence() {
 #[test]
 fn workspace_for_sizing_matches_workspace() {
     let bytes = <Quadratic<2> as WorkspaceFor<Quadratic<2>>>::required_workspace_bytes();
-    assert_eq!(
-        bytes,
-        core::mem::size_of::<ProjectedFirstOrderWorkspace<f64, 2>>()
-    );
+    assert_eq!(bytes, core::mem::size_of::<BoxWorkspace<f64, 2>>());
 }
 
 #[test]

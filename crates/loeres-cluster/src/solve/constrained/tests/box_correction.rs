@@ -3,7 +3,7 @@
 //! `Q = qI`, `c = -qx₀` and a step of one, from `x₀`: the candidate is `x₀` and
 //! the solve is its projection.
 
-use super::super::ClusterConstrainedWorkspace;
+use super::super::ConstrainedWorkspace;
 use super::{Dense, dv, scan};
 use super::{limits, solve_stepped};
 use loeres::{Fault, Input, InputFault, SolveStatus, SolverError, VectorAccess};
@@ -67,7 +67,7 @@ fn solve(case: &Case, scale: f64, tolerance: f64) -> (Result<SolveStatus, Solver
     };
     let config = limits(8, tolerance, 200, tolerance);
     let mut x = dv(&x0);
-    let result = ClusterConstrainedWorkspace::new(2, 2).and_then(|mut workspace| {
+    let result = ConstrainedWorkspace::new(2, 2).and_then(|mut workspace| {
         solve_stepped(&problem, 1.0, &mut x, &mut workspace, &config, &scan())
     });
     let after = (0..2).filter_map(|j| x.get(j).ok()).collect();

@@ -23,8 +23,8 @@
 use std::time::{Duration, Instant};
 
 use loeres_cluster::{
-    BatchExecutionPolicy, BatchItemOutcome, ClusterCancellationToken, ClusterConstrainedJob,
-    ClusterJob, ClusterSolveConfig, solve_batch,
+    BatchExecutionPolicy, BatchItemOutcome, ClusterCancellationToken, ClusterJob,
+    ClusterSolveConfig, ConstrainedJob, solve_batch,
 };
 
 use super::bench::{Family, Program, measure, solve_config};
@@ -108,10 +108,10 @@ fn time_one_solve() -> Result<Duration, String> {
 /// so the timed region is the solve and nothing else.
 fn measure_with(program: &Program) -> Result<(), String> {
     use loeres_cluster::{
-        ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-        ClusterValidationPolicy, solve_constrained_projected_first_order_dyn,
+        ClusterCancellationToken, ClusterExecutionContext, ClusterValidationPolicy,
+        ConstrainedWorkspace, solve_constrained,
     };
-    let mut workspace = ClusterConstrainedWorkspace::new(FAMILY.n, FAMILY.m)
+    let mut workspace = ConstrainedWorkspace::new(FAMILY.n, FAMILY.m)
         .map_err(|e| format!("workspace rejected: {e:?}"))?;
     let context = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
@@ -120,15 +120,9 @@ fn measure_with(program: &Program) -> Result<(), String> {
     );
     let mut x = loeres_backend_std::DenseVector::from_vec(vec![0.0; FAMILY.n])
         .map_err(|e| format!("start rejected: {e:?}"))?;
-    solve_constrained_projected_first_order_dyn(
-        program,
-        &mut x,
-        &mut workspace,
-        &solve_config(),
-        &context,
-    )
-    .map(|_| ())
-    .map_err(|e| format!("solve failed: {e:?}"))
+    solve_constrained(program, &mut x, &mut workspace, &solve_config(), &context)
+        .map(|_| ())
+        .map_err(|e| format!("solve failed: {e:?}"))
 }
 
 /// One batch of `BATCH_ITEMS` identical solves under the given policy. Returns the wall time
@@ -143,7 +137,7 @@ fn time_one_batch(
         let program = Program::new(FAMILY).map_err(|e| format!("corpus rejected: {e:?}"))?;
         let initial = loeres_backend_std::DenseVector::from_vec(vec![0.0; FAMILY.n])
             .map_err(|e| format!("start rejected: {e:?}"))?;
-        jobs.push(Box::new(ClusterConstrainedJob::new(
+        jobs.push(Box::new(ConstrainedJob::new(
             program,
             initial,
             solve_config(),

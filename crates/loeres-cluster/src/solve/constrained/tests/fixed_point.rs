@@ -5,7 +5,7 @@
 //! `Q32<24>` ends at `±128`. The cases are the device kernel's, on the cluster
 //! kernel's own copy of each site.
 
-use super::super::ClusterConstrainedWorkspace;
+use super::super::ConstrainedWorkspace;
 use super::{limits, solve_stepped};
 use crate::model::ClusterRecord;
 use crate::runtime::{ClusterCancellationToken, ClusterValidationPolicy};
@@ -102,7 +102,7 @@ fn solve<const F: u32, const N: usize, const M: usize, const NN: usize, const MN
         a: MatrixView::from_row_major(&a, M, N).expect("shape"),
         b: VectorView::from_slice(&b),
     };
-    let mut workspace = ClusterConstrainedWorkspace::new(N, M).expect("sized");
+    let mut workspace = ConstrainedWorkspace::new(N, M).expect("sized");
     let config = limits(
         setup.iterations,
         Q32::from_raw(4),
@@ -470,7 +470,7 @@ fn a_box_step_that_fails_part_way_restores_x() {
     );
     let config = limits(1, 1e-9, 1, 1e-9);
     let mut x = vector([2.0, 3.0]);
-    let mut workspace = ClusterConstrainedWorkspace::new(2, 0).expect("sized");
+    let mut workspace = ConstrainedWorkspace::new(2, 0).expect("sized");
     let result = solve_stepped(&problem, 1.0, &mut x, &mut workspace, &config, &ctx);
     assert_eq!(result.err(), Some(SolverError::NumericalDomain));
     assert_eq!((x.get(0), x.get(1)), (Ok(2.0), Ok(3.0)));

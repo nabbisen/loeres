@@ -51,16 +51,13 @@ A device-side control step, copied from [`examples/device-mpc-step`](examples/de
 ```rust
 /// One sample: plan from the measured state and return the first move, or
 /// `None` if the plan did not converge, in which case no move is trusted.
-fn plan_move(
-    state: f64,
-    workspace: &mut ProjectedFirstOrderWorkspace<f64, N>,
-) -> Result<Option<f64>, SolverError> {
+fn plan_move(state: f64, workspace: &mut BoxWorkspace<f64, N>) -> Result<Option<f64>, SolverError> {
     let plan = MpcPlan::new(state);
     let mut config = BoxConfig::new(Step::Uniform(plan.step_scale), 1e-9);
     config.max_iterations = 20_000;
     let timing = TimingMode::EarlyExitAllowed;
     let mut moves = FixedVector::from_array([0.0; N]);
-    let report = solve_projected_first_order(&plan, &mut moves, workspace, &config, timing)?;
+    let report = solve_box(&plan, &mut moves, workspace, &config, timing)?;
     match report.status() {
         SolveStatus::Converged => Ok(Some(moves.get(0)?)),
         // `SolveStatus` is `#[non_exhaustive]` downstream: every status other

@@ -3,7 +3,7 @@
 
 use std::cell::Cell;
 
-use super::super::ClusterConstrainedWorkspace;
+use super::super::ConstrainedWorkspace;
 use super::{Qp, dv, identity, scan};
 use super::{limits, solve_stepped};
 use crate::ClusterCancellationToken;
@@ -63,7 +63,7 @@ fn solve(iterations: u32, at: u32, cancel: bool) -> (Result<(), SolverError>, u3
     let config = limits(iterations, 1e-9, 1_000, 1e-9);
     let ctx = ClusterExecutionContext::new(token, 0, ClusterValidationPolicy::ValidateAllInputs);
     let mut x: DenseVector<f64> = dv(&[-5.0, -5.0]);
-    let mut workspace = ClusterConstrainedWorkspace::new(2, 2).unwrap();
+    let mut workspace = ConstrainedWorkspace::new(2, 2).unwrap();
     let result = solve_stepped(&problem, 1.0, &mut x, &mut workspace, &config, &ctx);
     let after = (0..2).map(|i| x.get(i).unwrap()).collect();
     (result.map(|_| ()), problem.a.reads.get(), after)
@@ -111,7 +111,7 @@ fn an_unconstrained_step_that_fails_leaves_the_initial_guess() {
     };
     let config = limits(3, 1e-9, 10, 1e-9);
     let mut x = dv(&[10.0, 0.0]);
-    let mut workspace = ClusterConstrainedWorkspace::new(2, 0).unwrap();
+    let mut workspace = ConstrainedWorkspace::new(2, 0).unwrap();
     let result = solve_stepped(&problem, 0.5, &mut x, &mut workspace, &config, &scan());
     assert_eq!(result.map(|_| ()), Err(SolverError::NumericalDomain));
     assert_eq!((x.get(0), x.get(1)), (Ok(10.0), Ok(0.0)));

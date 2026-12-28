@@ -10,6 +10,8 @@ reserved for a future separately reviewed native/legacy adapter. **Server-only.*
 
 ## Public surface
 
+- The crate root re-exports the `loeres` traits, configs, reports and error that
+  the solves name.
 - `batch` — the per-item outcome contract: `BatchItemOutcome` (`Solved` / `Failed` /
   `Cancelled` / `Panicked`, preserving the RFC 014 status/error split — a non-converged
   but terminal solve is `Solved`, never `Failed`), `ClusterSolution`, `BatchSolveReport`,
@@ -29,34 +31,34 @@ reserved for a future separately reviewed native/legacy adapter. **Server-only.*
   exercising status/error mapping and adapter-side rejection of unwrapped
   `SingleThreadOnly` backends. No concrete native solver adapter ships here.
 - `validation_cache` — model identity/mutation epochs,
-  `ValidationEvidenceCache`, `CacheableProjectedFirstOrderProblem`, and the
+  `ValidationEvidenceCache`, `CacheableBoxProblem`, and the
   cached `f64` PFO solve path. Evidence is process-local and model-carrier
   scoped; wrong identity/stale epoch fails closed.
 
 ## Box-constrained kernel
 
-- `solve` — `solve_projected_first_order_dyn` (typed in/out-iterate entrypoint) and the
-  `&self`-safe `ClusterProjectedFirstOrderJob` adapter onto `ClusterJob`. Dynamic
+- `solve` — `solve_box` (typed in/out-iterate entrypoint) and the
+  `&self`-safe `BoxJob` adapter onto `ClusterJob`. Dynamic
   box/bound-constrained projected first-order over `DenseVector`, step-norm convergence
   aligned with RFC 006; non-convergence at the cap is a *solved* `NotConverged`, never a
   failure; in-loop non-finite maps to `NumericalDomain` even under trust.
 
 ## Kernel with linear inequalities
 
-- `solve` — `solve_constrained_projected_first_order_dyn` (the typed entrypoint) for
+- `solve` — `solve_constrained` (the typed entrypoint) for
   any `loeres::QuadraticProgram` over dynamic storage: `min ½xᵀQx + cᵀx` over a
   box and linear inequalities `Ax <= b`, with `A` dense, CSR, or any
   `MatrixAccess` (the kernel needs no contiguous fast path). Configuration is
-  `ConstrainedProjectedConfig`, scratch is `ClusterConstrainedWorkspace`
-  (allocated once, sized `(n, m)`), and the result is `ConstrainedSolveRecord`:
-  the terminal report, honest validation evidence, `projection_cap_hits`, and
-  `max_constraint_violation`. `ClusterConstrainedJob` plugs it into `ClusterJob`.
+  `loeres::ConstrainedConfig`, scratch is `ConstrainedWorkspace`
+  (allocated once, sized `(n, m)`), and the result is a `ClusterRecord`: the
+  `ConstrainedReport`, with `projection_cap_hits` and
+  `max_constraint_violation`, and honest validation evidence. `ConstrainedJob` plugs it into `ClusterJob`.
   `m = 0` is accepted and performs the single exact box projection with no
   Dykstra sweep — the RFC 016 step, operation for operation. Results match
   RFC 016 up to the sign of zero **when the two oracles coincide** (`Q = I`,
   `c = −t`); for a general `Q` the oracles differ in floating point and the
   agreement is within tolerance, not exact (RFC 027 §0.2.5). It additionally
-  rejects a `step_scale` at or above `2/L` (RFC 032), which RFC 016 would run.
+  rejects a step at or above `2/L` (RFC 032), which RFC 016 would run.
 - `Converged` requires three things together: the constraint violation, **as
   computed**, is within `projection_tolerance` (Amendment 5); the outer step is
   within `tolerance` at the final iteration (RFC 029); and the final outer
@@ -69,7 +71,7 @@ reserved for a future separately reviewed native/legacy adapter. **Server-only.*
   projection that hit its cap; a projection that was cut off can still show a
   violation of `0`.
 - **The batch seam carries the same detail the typed entrypoint does**
-  (RFC 042). `ClusterConstrainedJob` erases to `BatchItemOutcome`, whose
+  (RFC 042). `ConstrainedJob` erases to `BatchItemOutcome`, whose
   `constrained_detail()` gives `projection_cap_hits`, `max_constraint_violation`
   and `infeasibility_evidence` for an item whose problem had linear
   inequalities, and `None` for one that had none at all. The status carries the
@@ -88,12 +90,12 @@ infeasibility is not detected as a status (a set with no point that meets every 
 `projection_tolerance` is reported as `NotConverged` / `NoProgress` with a positive violation that
 does not shrink as the sweep cap is raised, one empty by less can read `Converged`, and one can end
 in an error when its multipliers leave the scalar's range, as they can over `Q32`) and `infeasibility_evidence`
-on the record is only a heuristic hint, wrong in both directions (RFC 034: set on about
+on the report is only a heuristic hint, wrong in both directions (RFC 034: set on about
 3 in 100,000 feasible near-parallel problems and 2 in 10,000 thin slivers, and missing
 most weakly infeasible systems); the projection is
 inexact by design, converging linearly at a rate set by constraint-normal
 angles, so nearly parallel constraints can make the inner cap bind routinely and
-`projection_max_sweeps` has no default; the step is bounded, not chosen for you: for symmetric positive
+`projection_max_sweeps`, 100,000 unless changed, must suit `projection_tolerance`; the step is bounded, not chosen for you: for symmetric positive
 semidefinite `Q`, `curvature_bounds()` gives `U ≥ λ_max` and `L ≤ λ_max` (up to rounding over `f32` and
 `f64`), a step `≥ 2/L` can diverge and is rejected as `InvalidInput`, also where a bound would have held
 it, a step `< 2/U` converges when the projection is exact, which over linear inequalities it is not, so no

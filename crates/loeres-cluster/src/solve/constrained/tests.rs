@@ -9,9 +9,9 @@ mod non_finite;
 mod tolerance;
 
 use super::*;
-use crate::model::ClusterProjectedFirstOrderWorkspace;
+use crate::model::BoxWorkspace;
 use crate::runtime::{ClusterCancellationToken, ClusterSolveConfig};
-use crate::solve::{solve_batch, solve_projected_first_order_dyn};
+use crate::solve::{solve_batch, solve_box};
 use loeres::validation::{TrustToken, TrustedByCaller};
 use loeres::{
     BoxBounds, BoxConfig, ContiguousVectorAccess, Extent, Fault, Input, InputFault,
@@ -52,7 +52,7 @@ fn solve_stepped<P>(
     problem: &P,
     step: P::Scalar,
     x: &mut DenseVector<P::Scalar>,
-    workspace: &mut ClusterConstrainedWorkspace<P::Scalar>,
+    workspace: &mut ConstrainedWorkspace<P::Scalar>,
     config: &ConstrainedConfig<P::Scalar>,
     context: &ClusterExecutionContext,
 ) -> Result<ClusterRecord<ConstrainedReport<P::Scalar>>, SolverError>
@@ -62,7 +62,7 @@ where
 {
     let mut config = *config;
     config.step = Step::Uniform(step);
-    solve_constrained_projected_first_order_dyn(problem, x, workspace, &config, context)
+    solve_constrained(problem, x, workspace, &config, context)
 }
 
 fn cfg(projection_tolerance: f64, sweeps: u32) -> ConstrainedConfig<f64> {
@@ -141,7 +141,7 @@ fn solve(
 ) -> (DenseVector<f64>, ClusterRecord<ConstrainedReport<f64>>) {
     let shape = problem.shape().unwrap();
     let mut x = dv(x0);
-    let mut ws = ClusterConstrainedWorkspace::new(shape.variables, shape.constraints).unwrap();
+    let mut ws = ConstrainedWorkspace::new(shape.variables, shape.constraints).unwrap();
     let record = solve_stepped(problem, step, &mut x, &mut ws, config, &scan()).unwrap();
     (x, record)
 }
@@ -289,7 +289,7 @@ fn a_real_csr_sparse_matrix_gives_the_same_answer() {
     );
 
     let mut x = dv(&[0.0, 0.0]);
-    let mut ws = ClusterConstrainedWorkspace::new(2, 2).unwrap();
+    let mut ws = ConstrainedWorkspace::new(2, 2).unwrap();
     let record = solve_stepped(&problem, 1.0, &mut x, &mut ws, &cfg(1e-14, 5000), &scan()).unwrap();
     let (x_dense, record_dense) = solve(&dense, 1.0, &[0.0, 0.0], &cfg(1e-14, 5000));
 
@@ -323,7 +323,7 @@ fn a_non_contiguous_constraint_matrix_gives_the_same_answer() {
         b: dv(&[1.6013, -0.3988]),
     };
     let mut x = dv(&[0.0, 0.0]);
-    let mut ws = ClusterConstrainedWorkspace::new(2, 2).unwrap();
+    let mut ws = ConstrainedWorkspace::new(2, 2).unwrap();
     let record = solve_stepped(&problem, 1.0, &mut x, &mut ws, &cfg(1e-14, 5000), &scan()).unwrap();
     assert_feasible(&record, 1e-14);
     let x = coords(&x);
@@ -339,7 +339,7 @@ fn a_non_contiguous_constraint_matrix_gives_the_same_answer() {
 fn an_infeasible_polyhedron_hits_the_cap_and_reports_its_true_violation() {
     let problem = projection(1, &[1.0, -1.0], &[-1.0, -1.0], &[0.0]);
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterConstrainedWorkspace::new(1, 2).unwrap();
+    let mut ws = ConstrainedWorkspace::new(1, 2).unwrap();
     let record = solve_stepped(&problem, 0.5, &mut x, &mut ws, &cfg(1e-12, 200), &scan()).unwrap();
     assert!(record.report().projection_cap_hits() > 0);
     assert!(record.report().max_constraint_violation() > 0.5);
@@ -355,7 +355,7 @@ fn an_infeasible_polyhedron_hits_the_cap_and_reports_its_true_violation() {
 fn an_infeasible_polyhedron_is_not_converged_and_sets_the_evidence_field() {
     let problem = projection(1, &[1.0, -1.0], &[-1.0, -1.0], &[0.0]);
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterConstrainedWorkspace::new(1, 2).unwrap();
+    let mut ws = ConstrainedWorkspace::new(1, 2).unwrap();
     let record = solve_stepped(&problem, 0.5, &mut x, &mut ws, &cfg(1e-12, 200), &scan()).unwrap();
     assert_eq!(record.report().status(), SolveStatus::NotConverged);
     assert_eq!(record.report().termination(), TerminationReason::NoProgress);
@@ -369,7 +369,7 @@ fn a_feasible_control_still_reports_converged() {
     // x <= 1 and -x <= 1: the same shape, feasible, optimum x = 0.
     let problem = projection(1, &[1.0, -1.0], &[1.0, 1.0], &[0.0]);
     let mut x = dv(&[0.0]);
-    let mut ws = ClusterConstrainedWorkspace::new(1, 2).unwrap();
+    let mut ws = ConstrainedWorkspace::new(1, 2).unwrap();
     let record = solve_stepped(&problem, 0.5, &mut x, &mut ws, &cfg(1e-12, 200), &scan()).unwrap();
     assert_eq!(record.report().status(), SolveStatus::Converged);
     assert_eq!(
@@ -395,8 +395,7 @@ fn solve_status(
     x0: &[f64],
 ) -> (SolveStatus, ClusterRecord<ConstrainedReport<f64>>) {
     let mut x = dv(x0);
-    let mut ws =
-        ClusterConstrainedWorkspace::new(x0.len(), problem.shape().unwrap().constraints).unwrap();
+    let mut ws = ConstrainedWorkspace::new(x0.len(), problem.shape().unwrap().constraints).unwrap();
     let config = limits(5000, 1e-10, sweeps, 1e-10);
     let record = solve_stepped(problem, step, &mut x, &mut ws, &config, &scan()).unwrap();
     (record.report().status(), record)
@@ -886,7 +885,7 @@ fn solve_with_step(
     policy: ClusterValidationPolicy,
 ) -> Result<ClusterRecord<ConstrainedReport<f64>>, SolverError> {
     let mut x = dv(&[0.0, 0.0]);
-    let mut ws = ClusterConstrainedWorkspace::new(2, 1).unwrap();
+    let mut ws = ConstrainedWorkspace::new(2, 1).unwrap();
     let config = limits(max_iterations, 1e-10, 5000, 1e-12);
     solve_stepped(problem, step, &mut x, &mut ws, &config, &ctx(policy))
 }
@@ -1016,7 +1015,7 @@ fn a_zero_q_is_never_rejected_by_the_step_rule() {
 fn nearly_parallel(sweeps: u32) -> (DenseVector<f64>, ClusterRecord<ConstrainedReport<f64>>) {
     let problem = projection(2, &[1.0, 0.0, 1.0, 0.2], &[1.0, 1.2], &[3.0, 1.2]);
     let mut x = dv(&[-60.0, 60.0]);
-    let mut ws = ClusterConstrainedWorkspace::new(2, 2).unwrap();
+    let mut ws = ConstrainedWorkspace::new(2, 2).unwrap();
     let config = limits(5000, 1e-12, sweeps, 1e-10);
     let record = solve_stepped(&problem, 0.5, &mut x, &mut ws, &config, &scan()).unwrap();
     (x, record)
@@ -1355,14 +1354,12 @@ fn m_zero_is_identical_to_rfc_016_across_fixtures_up_to_the_sign_of_zero() {
         let mut config = BoxConfig::new(Step::Uniform(alpha), 1e-12);
         config.max_iterations = max_iterations;
         let mut x_ref = dv(start);
-        let mut ws_ref = ClusterProjectedFirstOrderWorkspace::new(n).unwrap();
-        let record_ref =
-            solve_projected_first_order_dyn(&reference, &mut x_ref, &mut ws_ref, &config, &scan())
-                .unwrap();
+        let mut ws_ref = BoxWorkspace::new(n).unwrap();
+        let record_ref = solve_box(&reference, &mut x_ref, &mut ws_ref, &config, &scan()).unwrap();
 
         let problem = unconstrained(target, lo, hi);
         let mut x = dv(start);
-        let mut ws = ClusterConstrainedWorkspace::new(n, 0).unwrap();
+        let mut ws = ConstrainedWorkspace::new(n, 0).unwrap();
         let record = solve_stepped(
             &problem,
             alpha,
@@ -1404,7 +1401,7 @@ fn run(
 ) -> Result<ClusterRecord<ConstrainedReport<f64>>, SolverError> {
     let shape = problem.shape()?;
     let mut x = dv(x0);
-    let mut ws = ClusterConstrainedWorkspace::new(shape.variables, shape.constraints)?;
+    let mut ws = ConstrainedWorkspace::new(shape.variables, shape.constraints)?;
     solve_stepped(
         problem,
         step,
@@ -1522,7 +1519,7 @@ fn step_scale_config_and_dimension_are_validated_structurally() {
         )))
     );
     assert_eq!(
-        ClusterConstrainedWorkspace::<f64>::new(0, 1).unwrap_err(),
+        ConstrainedWorkspace::<f64>::new(0, 1).unwrap_err(),
         SolverError::InvalidDimension(InputFault::new(Input::Variables, Fault::NotPositive))
     );
 }
@@ -1531,7 +1528,7 @@ fn step_scale_config_and_dimension_are_validated_structurally() {
 fn a_workspace_of_the_wrong_size_is_a_dimension_mismatch() {
     let problem = valid();
     let mut x = dv(&[0.0, 0.0]);
-    let mut ws = ClusterConstrainedWorkspace::new(2, 2).unwrap();
+    let mut ws = ConstrainedWorkspace::new(2, 2).unwrap();
     let err = solve_stepped(&problem, 0.5, &mut x, &mut ws, &cfg(1e-12, 100), &scan()).unwrap_err();
     assert_eq!(
         err,
@@ -1585,16 +1582,10 @@ fn finite_scans_cover_every_input_and_are_skippable_under_trust() {
     let trust = TrustedByCaller::caller_assertion(ValidationScope::ALL, TrustToken::new(1), None);
     let trusted = ClusterValidationPolicy::TrustedByCaller(trust);
     let record = run(&valid(), 0.5, &[0.0, 0.0], trusted).unwrap();
-    assert!(matches!(
-        record.finite(),
-        ProjectedFirstOrderFiniteEvidence::Trusted(_)
-    ));
+    assert!(matches!(record.finite(), FiniteEvidence::Trusted(_)));
     assert_eq!(record.checked_scope(), ValidationScope::PROBLEM_CONFIG);
     let record = run(&valid(), 0.5, &[0.0, 0.0], scanning).unwrap();
-    assert!(matches!(
-        record.finite(),
-        ProjectedFirstOrderFiniteEvidence::Scanned
-    ));
+    assert!(matches!(record.finite(), FiniteEvidence::Scanned));
     assert!(record.checked_scope().contains(ValidationScope::FINITE));
 
     let mut poisoned = valid();
@@ -1631,7 +1622,7 @@ fn cancellation_is_observed() {
     token.cancel();
     let problem = valid();
     let mut x = dv(&[0.0, 0.0]);
-    let mut ws = ClusterConstrainedWorkspace::new(2, 1).unwrap();
+    let mut ws = ConstrainedWorkspace::new(2, 1).unwrap();
     let err = solve_stepped(
         &problem,
         0.5,
@@ -1652,7 +1643,7 @@ fn a_workspace_is_reusable_across_solves() {
         &[1.6013, -0.3988],
         &[5.3481, 4.7872],
     );
-    let mut ws = ClusterConstrainedWorkspace::new(2, 2).unwrap();
+    let mut ws = ConstrainedWorkspace::new(2, 2).unwrap();
     let mut results = Vec::new();
     for _ in 0..2 {
         let mut x = dv(&[0.0, 0.0]);
@@ -1674,7 +1665,7 @@ fn the_job_runs_through_solve_batch_beside_the_rfc_016_adapter() {
         &[1.6013, -0.3988],
         &[5.3481, 4.7872],
     );
-    let job = ClusterConstrainedJob::new(problem, dv(&[0.0, 0.0]), cfg(1e-14, 5000));
+    let job = ConstrainedJob::new(problem, dv(&[0.0, 0.0]), cfg(1e-14, 5000));
     let jobs: Vec<Box<dyn ClusterJob<f64>>> = vec![Box::new(job)];
     let report = solve_batch(
         jobs,
@@ -1700,7 +1691,7 @@ fn a_job_with_an_invalid_problem_fails_per_item() {
     let bad = projection(2, &[0.0, 0.0], &[1.0], &[0.0, 0.0]);
     let mut config = cfg(1e-12, 100);
     config.step = Step::Uniform(0.5);
-    let job = ClusterConstrainedJob::new(bad, dv(&[0.0, 0.0]), config);
+    let job = ConstrainedJob::new(bad, dv(&[0.0, 0.0]), config);
     let jobs: Vec<Box<dyn ClusterJob<f64>>> = vec![Box::new(job)];
     let report = solve_batch(
         jobs,
@@ -1720,7 +1711,7 @@ fn a_constrained_workspace_too_large_to_allocate_is_an_error_not_a_panic() {
         (1, usize::MAX),
     ] {
         assert_eq!(
-            ClusterConstrainedWorkspace::<f64>::new(variables, constraints).err(),
+            ConstrainedWorkspace::<f64>::new(variables, constraints).err(),
             Some(SolverError::InvalidDimension(InputFault::new(
                 Input::Workspace,
                 Fault::TooLarge

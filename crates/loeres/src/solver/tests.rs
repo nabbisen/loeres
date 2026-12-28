@@ -89,9 +89,8 @@ fn report_accessors_round_trip_fields() {
     assert_eq!(r.iteration().termination(), TerminationReason::IterationCap);
 }
 
-/// A reference report type that wraps the core report — stands in for the device
-/// (`DeviceSolveReport`, RFC 006) and cluster (RFC 008) reports, which land with
-/// their crates. Proves `AsCoreReport` is implementable and lossless (§6.4).
+/// A reference report type that wraps the core report — stands in for a report
+/// of more fields, as `BoxReport` and `ConstrainedReport` are. Proves `AsCoreReport` is implementable and lossless (§6.4).
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 struct WrapReport {
     core: SolveReport,

@@ -1,5 +1,5 @@
 //! What the typed cluster solves use and return (RFC 016): the box solve's
-//! reusable single-scratch workspace ([`ClusterProjectedFirstOrderWorkspace`])
+//! reusable single-scratch workspace ([`BoxWorkspace`])
 //! and the record of a solve ([`ClusterRecord`]). The typed surface is primary;
 //! the erased [`ClusterJob`](crate::solve::ClusterJob) adapters live in
 //! `solve`. A problem is described by the traits of [`loeres::problem`], and a
@@ -34,11 +34,11 @@ where
 /// candidate iterate is computed with scalar temporaries and written into `x` in
 /// place, so no second vector and no per-iteration allocation are needed (C4).
 #[derive(Clone, Debug)]
-pub struct ClusterProjectedFirstOrderWorkspace<S> {
+pub struct BoxWorkspace<S> {
     gradient: DenseVector<S>,
 }
 
-impl<S: FiniteScalar + MetricScalar> ClusterProjectedFirstOrderWorkspace<S> {
+impl<S: FiniteScalar + MetricScalar> BoxWorkspace<S> {
     /// Allocate scratch sized to `dimension`.
     ///
     /// # Errors
@@ -85,7 +85,7 @@ impl<S: FiniteScalar + MetricScalar> ClusterProjectedFirstOrderWorkspace<S> {
 /// scan this solve did not run (RFC 078 §3.6). Trust evidence stays RFC 012's
 /// `TrustedByCaller`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ProjectedFirstOrderFiniteEvidence {
+pub enum FiniteEvidence {
     /// This solve scanned everything its finite obligations cover.
     Scanned,
     /// This solve did not scan the model-owned data: matching RFC 015 evidence,
@@ -111,14 +111,14 @@ pub enum ProjectedFirstOrderFiniteEvidence {
 pub struct ClusterRecord<R> {
     report: R,
     checked_scope: ValidationScope,
-    finite: ProjectedFirstOrderFiniteEvidence,
+    finite: FiniteEvidence,
 }
 
 impl<R> ClusterRecord<R> {
     pub(crate) const fn new(
         report: R,
         checked_scope: ValidationScope,
-        finite: ProjectedFirstOrderFiniteEvidence,
+        finite: FiniteEvidence,
     ) -> Self {
         Self {
             report,
@@ -145,7 +145,7 @@ impl<R> ClusterRecord<R> {
     /// How the finite invariant was discharged. Caller trust lives inside it as
     /// RFC 012's `TrustedByCaller`, so there is no parallel trust model.
     #[must_use]
-    pub const fn finite(&self) -> ProjectedFirstOrderFiniteEvidence {
+    pub const fn finite(&self) -> FiniteEvidence {
         self.finite
     }
 }

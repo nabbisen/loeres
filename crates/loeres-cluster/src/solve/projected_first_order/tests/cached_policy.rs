@@ -4,10 +4,10 @@
 use super::*;
 use loeres::{Fault, Input, InputFault};
 
-type Problem = CacheableProjectedFirstOrderProblem<Quadratic>;
+type Problem = CacheableBoxProblem<Quadratic>;
 
 fn problem(hi: f64) -> Problem {
-    CacheableProjectedFirstOrderProblem::new(Quadratic {
+    CacheableBoxProblem::new(Quadratic {
         weights: vec![1.0],
         centers: vec![1.0],
         lo: dv(&[-10.0]),
@@ -20,12 +20,12 @@ fn problem(hi: f64) -> Problem {
 /// Solve with evidence marked `finite`, supplied directly or through a cache.
 fn solve(
     problem: &Problem,
-    finite: ProjectedFirstOrderFiniteEvidence,
+    finite: FiniteEvidence,
     through_cache: bool,
     policy: ClusterValidationPolicy,
 ) -> Result<ClusterRecord<BoxReport<f64>>, SolverError> {
     let provided = ProvidedValidationEvidence {
-        key: problem.projected_first_order_key(),
+        key: problem.evidence_key(),
         evidence: CachedValidationEvidence {
             model_checked_scope: ValidationScope::FINITE,
             finite,
@@ -33,12 +33,12 @@ fn solve(
     };
     let mut cache = ValidationEvidenceCache::new();
     cache.insert(provided.key, provided.evidence)?;
-    let options = ProjectedFirstOrderSolveOptions {
+    let options = BoxCacheOptions {
         provided_evidence: (!through_cache).then_some(&provided),
         cache: through_cache.then_some(&cache),
     };
     let mut x = dv(&[0.0]);
-    let mut workspace = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut workspace = BoxWorkspace::new(1).unwrap();
     solve_cached_stepped(
         problem,
         &mut x,
@@ -65,7 +65,7 @@ fn evidence_skips_no_scan_under_the_other_policies() {
         trust_of_another_scope(),
     ] {
         for through_cache in [true, false] {
-            let scanned = ProjectedFirstOrderFiniteEvidence::Scanned;
+            let scanned = FiniteEvidence::Scanned;
             assert_eq!(
                 solve(&problem(f64::NAN), scanned, through_cache, policy).map(|_| ()),
                 Err(SolverError::NonFiniteInput(
@@ -86,10 +86,7 @@ fn evidence_skips_no_scan_under_the_other_policies() {
 #[test]
 fn a_solve_that_relied_on_evidence_says_cached() {
     let policy = ClusterValidationPolicy::RespectBackendValidationState;
-    for finite in [
-        ProjectedFirstOrderFiniteEvidence::Scanned,
-        ProjectedFirstOrderFiniteEvidence::Cached,
-    ] {
+    for finite in [FiniteEvidence::Scanned, FiniteEvidence::Cached] {
         for through_cache in [true, false] {
             let record = solve(&problem(10.0), finite, through_cache, policy);
             assert_eq!(
@@ -97,7 +94,7 @@ fn a_solve_that_relied_on_evidence_says_cached() {
                     r.finite(),
                     r.checked_scope().contains(ValidationScope::FINITE)
                 )),
-                Ok((ProjectedFirstOrderFiniteEvidence::Cached, true)),
+                Ok((FiniteEvidence::Cached, true)),
                 "{finite:?}, through cache = {through_cache}"
             );
             assert_eq!(
@@ -112,26 +109,23 @@ fn a_solve_that_relied_on_evidence_says_cached() {
 #[test]
 fn a_solve_without_evidence_says_scanned() {
     let mut x = dv(&[0.0]);
-    let mut workspace = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+    let mut workspace = BoxWorkspace::new(1).unwrap();
     let record = solve_cached_stepped(
         &problem(10.0),
         &mut x,
         &mut workspace,
         &cfg(10, 1e-9),
         &ctx(ClusterValidationPolicy::RespectBackendValidationState),
-        &ProjectedFirstOrderSolveOptions::default(),
+        &BoxCacheOptions::default(),
     );
-    assert_eq!(
-        record.map(|r| r.finite()),
-        Ok(ProjectedFirstOrderFiniteEvidence::Scanned)
-    );
+    assert_eq!(record.map(|r| r.finite()), Ok(FiniteEvidence::Scanned));
 }
 
 #[test]
 fn evidence_for_another_model_is_refused_under_every_policy() {
     let other = problem(10.0);
     let provided = ProvidedValidationEvidence {
-        key: other.projected_first_order_key(),
+        key: other.evidence_key(),
         evidence: cache_evidence(ValidationScope::FINITE),
     };
     for policy in [
@@ -140,14 +134,14 @@ fn evidence_for_another_model_is_refused_under_every_policy() {
         trust_of_another_scope(),
     ] {
         let mut x = dv(&[0.0]);
-        let mut workspace = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
+        let mut workspace = BoxWorkspace::new(1).unwrap();
         let record = solve_cached_stepped(
             &problem(10.0),
             &mut x,
             &mut workspace,
             &cfg(10, 1e-9),
             &ctx(policy),
-            &ProjectedFirstOrderSolveOptions {
+            &BoxCacheOptions {
                 provided_evidence: Some(&provided),
                 cache: None,
             },

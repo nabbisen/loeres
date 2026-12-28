@@ -40,8 +40,8 @@ projection's multipliers leave the scalar's range, which is an error. The solve 
 `infeasibility_evidence` hint (RFC 034), documented as wrong in both directions. The kernel's limits (RFC 027 §11.6) are in the
 [device](device-user-guide.md) and [cluster](cluster-user-guide.md) user guides.
 
-The PFO problem traits are execution-crate contracts, not implementations of a
-generic `loeres::problem` family. PF-002 (QP) is implemented as a contract plus
+The box kernels take the same `loeres::problem` traits, for a quadratic or for
+another smooth objective, so one description is solved on both sides. PF-002 (QP) is implemented as a contract plus
 a solving kernel; PF-001 (LP) is contract-only — expressible with `Q = 0`, not
 solved; PF-003 (SOCP) is unchanged and unimplemented. PF-004 is represented only
 by solver-specific oracle traits.

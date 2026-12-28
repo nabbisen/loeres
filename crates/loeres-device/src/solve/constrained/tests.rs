@@ -9,9 +9,9 @@ mod mismatch;
 mod non_finite;
 mod tolerance;
 
-use super::ConstrainedProjectedWorkspace;
+use super::ConstrainedWorkspace;
 use crate::config::TimingMode;
-use crate::solve::{ProjectedFirstOrderWorkspace, solve_projected_first_order};
+use crate::solve::{BoxWorkspace, solve_box};
 use crate::workspace::{DeviceWorkspace, DeviceWorkspaceDiagnostic};
 use loeres::{
     AccumulateScalar, BoxBounds, BoxConfig, ConstrainedConfig, ConstrainedReport, DivisibleScalar,
@@ -81,8 +81,8 @@ fn box_only_config(max_iterations: u32, tolerance: f64) -> Run<f64> {
     }
 }
 
-fn workspace_2x1() -> ConstrainedProjectedWorkspace<f64, 2, 1> {
-    ConstrainedProjectedWorkspace::new(
+fn workspace_2x1() -> ConstrainedWorkspace<f64, 2, 1> {
+    ConstrainedWorkspace::new(
         FixedVector::from_array([0.0, 0.0]),
         FixedVector::from_array([0.0, 0.0]),
         FixedVector::from_array([0.0, 0.0]),
@@ -146,7 +146,7 @@ fn solve_stepped<P, S, const N: usize, const M: usize>(
     problem: &P,
     step: S,
     x: &mut FixedVector<S, N>,
-    workspace: &mut ConstrainedProjectedWorkspace<S, N, M>,
+    workspace: &mut ConstrainedWorkspace<S, N, M>,
     run: &Run<S>,
 ) -> Result<ConstrainedReport<S>, SolverError>
 where
@@ -157,7 +157,7 @@ where
     let mut config = ConstrainedConfig::new(step, run.tolerance, run.projection_tolerance);
     config.max_iterations = run.max_iterations;
     config.projection_max_sweeps = run.projection_max_sweeps;
-    super::solve_constrained_projected_first_order(problem, x, workspace, &config, run.timing_mode)
+    super::solve_constrained(problem, x, workspace, &config, run.timing_mode)
 }
 
 /// RFC 027 handoff S2, written first: with `m >= 1` constraints all inactive
@@ -176,9 +176,9 @@ fn m_at_least_one_all_inactive_matches_rfc006_within_tolerance() {
         hi: FixedVector::from_array([1.0_f64, 1.0]),
     };
     let mut x_rfc006 = FixedVector::from_array([0.0_f64, 0.0]);
-    let mut ws_rfc006 = ProjectedFirstOrderWorkspace::new(FixedVector::from_array([0.0, 0.0]));
+    let mut ws_rfc006 = BoxWorkspace::new(FixedVector::from_array([0.0, 0.0]));
     let cfg_rfc006 = rfc006_config(alpha);
-    solve_projected_first_order(
+    solve_box(
         &rfc006,
         &mut x_rfc006,
         &mut ws_rfc006,
@@ -238,9 +238,9 @@ fn box_constraint_active_matches_rfc006_projection() {
         hi: FixedVector::from_array([1.0_f64, 1.0]),
     };
     let mut x_rfc006 = FixedVector::from_array([0.0_f64, 0.0]);
-    let mut ws_rfc006 = ProjectedFirstOrderWorkspace::new(FixedVector::from_array([0.0, 0.0]));
+    let mut ws_rfc006 = BoxWorkspace::new(FixedVector::from_array([0.0, 0.0]));
     let cfg = rfc006_config(alpha);
-    solve_projected_first_order(
+    solve_box(
         &rfc006,
         &mut x_rfc006,
         &mut ws_rfc006,
@@ -626,7 +626,7 @@ fn qp_1x2(b: [f64; 2]) -> Qp1x2 {
 
 fn solve_1x2(problem: &Qp1x2, config: &Run<f64>) -> Result<ConstrainedReport<f64>, SolverError> {
     let mut x = FixedVector::from_array([0.0_f64]);
-    let mut ws = ConstrainedProjectedWorkspace::new(
+    let mut ws = ConstrainedWorkspace::new(
         FixedVector::from_array([0.0]),
         FixedVector::from_array([0.0]),
         FixedVector::from_array([0.0]),
@@ -709,8 +709,8 @@ fn constant_iteration_does_not_report_converged_on_an_infeasible_polyhedron() {
 #[test]
 fn footprint_is_size_of_self() {
     assert_eq!(
-        <ConstrainedProjectedWorkspace<f64, 4, 3> as WorkspaceFootprint>::footprint_bytes(),
-        core::mem::size_of::<ConstrainedProjectedWorkspace<f64, 4, 3>>()
+        <ConstrainedWorkspace<f64, 4, 3> as WorkspaceFootprint>::footprint_bytes(),
+        core::mem::size_of::<ConstrainedWorkspace<f64, 4, 3>>()
     );
 }
 
@@ -719,21 +719,15 @@ fn footprint_is_size_of_self() {
 #[test]
 fn footprint_is_three_n_plus_two_m_scalars_plus_the_header() {
     assert_eq!(
-        core::mem::size_of::<ConstrainedProjectedWorkspace<f64, 2, 1>>(),
+        core::mem::size_of::<ConstrainedWorkspace<f64, 2, 1>>(),
         (3 * 2 + 2) * 8 + 16
     );
     assert_eq!(
-        core::mem::size_of::<ConstrainedProjectedWorkspace<f64, 3, 3>>(),
+        core::mem::size_of::<ConstrainedWorkspace<f64, 3, 3>>(),
         (3 * 3 + 2 * 3) * 8 + 16
     );
-    assert_eq!(
-        core::mem::size_of::<ConstrainedProjectedWorkspace<f64, 2, 1>>(),
-        80
-    );
-    assert_eq!(
-        core::mem::size_of::<ConstrainedProjectedWorkspace<f64, 3, 3>>(),
-        136
-    );
+    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 2, 1>>(), 80);
+    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 3, 3>>(), 136);
 }
 
 #[test]
@@ -1391,8 +1385,8 @@ fn projection_program(a: [f64; 4], b: [f64; 2], t: [f64; 2]) -> Qp2x2 {
     }
 }
 
-fn workspace_2x2() -> ConstrainedProjectedWorkspace<f64, 2, 2> {
-    ConstrainedProjectedWorkspace::new(
+fn workspace_2x2() -> ConstrainedWorkspace<f64, 2, 2> {
+    ConstrainedWorkspace::new(
         FixedVector::from_array([0.0, 0.0]),
         FixedVector::from_array([0.0, 0.0]),
         FixedVector::from_array([0.0, 0.0]),

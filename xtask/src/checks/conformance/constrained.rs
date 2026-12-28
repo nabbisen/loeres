@@ -25,15 +25,11 @@ use loeres::{
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
-    ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterProjectedFirstOrderWorkspace, ClusterValidationPolicy,
-    ProjectedFirstOrderFiniteEvidence, solve_constrained_projected_first_order_dyn,
-    solve_projected_first_order_dyn,
+    BoxWorkspace, ClusterCancellationToken, ClusterExecutionContext, ClusterValidationPolicy,
+    ConstrainedWorkspace, FiniteEvidence, solve_box, solve_constrained,
 };
 use loeres_device::config::TimingMode;
-use loeres_device::solve::{
-    ConstrainedProjectedWorkspace, solve_constrained_projected_first_order,
-};
+use loeres_device::solve as device;
 use serde::Deserialize;
 
 use super::difficulty::PathDifficulty;
@@ -126,12 +122,12 @@ pub(super) fn run_rfc016(
 ) -> Result<Result<Solved, SolverError>, String> {
     let problem = ClusterDiagonalProblem::new(fixture)?;
     let mut x = super::dense(&fixture.problem.initial)?;
-    let mut workspace = ClusterProjectedFirstOrderWorkspace::new(2)
-        .map_err(|e| format!("cluster workspace init failed: {e:?}"))?;
+    let mut workspace =
+        BoxWorkspace::new(2).map_err(|e| format!("cluster workspace init failed: {e:?}"))?;
     let step = Step::Uniform(fixture.config.step_scale);
     let mut config = BoxConfig::new(step, fixture.config.tolerance);
     config.max_iterations = fixture.config.max_iterations;
-    Ok(solve_projected_first_order_dyn(
+    Ok(solve_box(
         &problem,
         &mut x,
         &mut workspace,
@@ -160,13 +156,13 @@ pub(super) fn run_constrained_m0(
         center,
     };
     let mut x = super::dense(&fixture.problem.initial)?;
-    let mut workspace = ClusterConstrainedWorkspace::new(2, 0)
+    let mut workspace = ConstrainedWorkspace::new(2, 0)
         .map_err(|e| format!("constrained workspace init failed: {e:?}"))?;
     let step = Step::Uniform(fixture.config.step_scale);
     let mut config = KernelConfig::new(step, fixture.config.tolerance, 1e-12);
     config.max_iterations = fixture.config.max_iterations;
     config.projection_max_sweeps = 1;
-    Ok(solve_constrained_projected_first_order_dyn(
+    Ok(solve_constrained(
         &problem,
         &mut x,
         &mut workspace,
@@ -700,7 +696,7 @@ fn run_device_shape<const N: usize, const M: usize, const NN: usize, const MN: u
         b: FixedVector::from_array(to_array::<M>(&p.constraint_rhs)?),
     };
     let mut x = FixedVector::from_array(to_array::<N>(&p.initial)?);
-    let mut workspace = ConstrainedProjectedWorkspace::<f64, N, M>::new(
+    let mut workspace = device::ConstrainedWorkspace::<f64, N, M>::new(
         FixedVector::from_array([0.0; N]),
         FixedVector::from_array([0.0; N]),
         FixedVector::from_array([0.0; N]),
@@ -709,7 +705,7 @@ fn run_device_shape<const N: usize, const M: usize, const NN: usize, const MN: u
     );
     let config = kernel_config(f, projection_max_sweeps);
     Ok(PathRun {
-        result: solve_constrained_projected_first_order(
+        result: device::solve_constrained(
             &problem,
             &mut x,
             &mut workspace,
@@ -806,10 +802,10 @@ pub(super) fn run_cluster(f: &ConstrainedFixture, sweeps: u32) -> Result<PathRun
         b: super::dense(&p.constraint_rhs)?,
     };
     let mut x = super::dense(&p.initial)?;
-    let mut workspace = ClusterConstrainedWorkspace::new(n, m)
+    let mut workspace = ConstrainedWorkspace::new(n, m)
         .map_err(|e| format!("constrained workspace init failed: {e:?}"))?;
     let config = kernel_config(f, sweeps);
-    let result = solve_constrained_projected_first_order_dyn(
+    let result = solve_constrained(
         &problem,
         &mut x,
         &mut workspace,
@@ -827,10 +823,7 @@ pub(super) fn run_cluster(f: &ConstrainedFixture, sweeps: u32) -> Result<PathRun
             x: coords,
             projection_cap_hits: record.report().projection_cap_hits(),
             max_constraint_violation: record.report().max_constraint_violation(),
-            finite_trusted: Some(matches!(
-                record.finite(),
-                ProjectedFirstOrderFiniteEvidence::Trusted(_)
-            )),
+            finite_trusted: Some(matches!(record.finite(), FiniteEvidence::Trusted(_))),
         })
     });
     Ok(PathRun { result })

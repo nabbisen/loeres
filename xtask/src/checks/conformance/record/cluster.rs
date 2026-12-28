@@ -6,10 +6,10 @@ use loeres::{
     NoInequalities, QuadraticObjective, Step, VectorAccess,
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
+use loeres_cluster as cluster;
 use loeres_cluster::{
-    ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterProjectedFirstOrderWorkspace, ClusterValidationPolicy,
-    solve_constrained_projected_first_order_dyn, solve_projected_first_order_dyn,
+    BoxWorkspace, ClusterCancellationToken, ClusterExecutionContext, ClusterValidationPolicy,
+    ConstrainedWorkspace,
 };
 
 use super::cases::Problem;
@@ -77,15 +77,16 @@ fn solve_box<S: RecordScalar>(name: &str, problem: &Problem) -> Result<String, S
         upper: dense(&problem.upper)?,
     };
     let mut x = dense::<S>(&problem.start)?;
-    let mut workspace =
-        ClusterProjectedFirstOrderWorkspace::new(problem.n).map_err(|error| format!("{error}"))?;
+    let mut workspace = BoxWorkspace::new(problem.n).map_err(|error| format!("{error}"))?;
     let step = Step::Uniform(S::from_units(problem.step));
     let mut config = BoxConfig::new(step, S::from_units(problem.tolerance));
     config.max_iterations = problem.max_iterations;
-    let result = solve_projected_first_order_dyn(&qp, &mut x, &mut workspace, &config, &context())
-        .map(|record| Finished {
-            report: record.report().core(),
-            constraints: None,
+    let result =
+        cluster::solve_box(&qp, &mut x, &mut workspace, &config, &context()).map(|record| {
+            Finished {
+                report: record.report().core(),
+                constraints: None,
+            }
         });
     Ok(line(
         &format!("{name}/cluster/{}", S::NAME),
@@ -148,7 +149,7 @@ fn solve_constrained<S: RecordScalar>(name: &str, problem: &Problem) -> Result<S
         b: &b,
     };
     let mut x = dense::<S>(&problem.start)?;
-    let mut workspace = ClusterConstrainedWorkspace::new(problem.n, problem.rows.len())
+    let mut workspace = ConstrainedWorkspace::new(problem.n, problem.rows.len())
         .map_err(|error| format!("{error}"))?;
     let mut config = ConstrainedConfig::new(
         Step::Uniform(S::from_units(problem.step)),
@@ -157,21 +158,16 @@ fn solve_constrained<S: RecordScalar>(name: &str, problem: &Problem) -> Result<S
     );
     config.max_iterations = problem.max_iterations;
     config.projection_max_sweeps = problem.projection_max_sweeps;
-    let result = solve_constrained_projected_first_order_dyn(
-        &qp,
-        &mut x,
-        &mut workspace,
-        &config,
-        &context(),
-    )
-    .map(|record| Finished {
-        report: record.report().core(),
-        constraints: Some((
-            record.report().max_constraint_violation(),
-            record.report().projection_cap_hits(),
-            record.report().infeasibility_evidence(),
-        )),
-    });
+    let result = cluster::solve_constrained(&qp, &mut x, &mut workspace, &config, &context()).map(
+        |record| Finished {
+            report: record.report().core(),
+            constraints: Some((
+                record.report().max_constraint_violation(),
+                record.report().projection_cap_hits(),
+                record.report().infeasibility_evidence(),
+            )),
+        },
+    );
     Ok(line(
         &format!("{name}/cluster/{}", S::NAME),
         &Outcome {

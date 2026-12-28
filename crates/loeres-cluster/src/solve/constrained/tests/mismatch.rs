@@ -3,7 +3,7 @@
 //! number of variables is the length of its linear term; its number of
 //! constraints is the number of rows of its constraint matrix.
 
-use super::super::ClusterConstrainedWorkspace;
+use super::super::ConstrainedWorkspace;
 use super::solve_stepped;
 use super::{Dense, cfg, dv, scan, valid};
 use loeres::{Extent, Input, SolverError};
@@ -20,7 +20,7 @@ fn refusal(
     (variables, constraints): (usize, usize),
 ) -> Option<SolverError> {
     let mut x = dv(&vec![0.0; start]);
-    let mut workspace = ClusterConstrainedWorkspace::new(variables, constraints).unwrap();
+    let mut workspace = ConstrainedWorkspace::new(variables, constraints).unwrap();
     solve_stepped(
         problem,
         0.5,

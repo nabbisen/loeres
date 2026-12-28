@@ -14,7 +14,7 @@
 //! omission is deliberate.
 //!
 //! **Measurement, not telemetry.** Every figure comes from the solve record
-//! (`ConstrainedSolveRecord` and its `SolveReport`). `loeres_cluster::observe` is not a
+//! (`ClusterRecord` and its `ConstrainedReport`). `loeres_cluster::observe` is not a
 //! source: it buckets and redacts by design (RFC 009, the threat model), and telemetry is
 //! for operators, not for measurement.
 //!
@@ -39,9 +39,10 @@ use loeres_backend_static::array::{FixedMatrix, FixedVector};
 use loeres_backend_static::workspace::WorkspaceFootprint;
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
-    ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterValidationPolicy, solve_constrained_projected_first_order_dyn,
+    ClusterCancellationToken, ClusterExecutionContext, ClusterValidationPolicy,
+    ConstrainedWorkspace, solve_constrained,
 };
+use loeres_device::solve as device;
 
 /// The fixed step scale. RFC 032's Gershgorin bound for the corpus is `U = 2 + 2·off`,
 /// so `α = 0.3` is admissible across every conditioning in the corpus (`2/U ≥ 0.503`).
@@ -209,9 +210,6 @@ impl LinearInequalities for Program {
 }
 
 use loeres_device::config::TimingMode;
-use loeres_device::solve::{
-    ConstrainedProjectedWorkspace, solve_constrained_projected_first_order,
-};
 
 /// The device corpus: a `const` table of `(N, M)` instantiations driven by a macro (RFC
 /// 037 §2.2). The device entry point is const-generic, so the corpus cannot be a runtime
@@ -326,7 +324,7 @@ fn run_device<const N: usize, const M: usize, const NN: usize, const MN: usize>(
     off: f64,
 ) -> Result<DevicePoint, String> {
     let problem = DeviceProgram::<N, M, NN, MN>::new(off)?;
-    let mut workspace = ConstrainedProjectedWorkspace::<f64, N, M>::new(
+    let mut workspace = device::ConstrainedWorkspace::<f64, N, M>::new(
         FixedVector::from_array([0.0; N]),
         FixedVector::from_array([0.0; N]),
         FixedVector::from_array([0.0; N]),
@@ -335,7 +333,7 @@ fn run_device<const N: usize, const M: usize, const NN: usize, const MN: usize>(
     );
     let config = solve_config();
     let mut x = FixedVector::from_array([0.0; N]);
-    let report = solve_constrained_projected_first_order(
+    let report = device::solve_constrained(
         &*problem,
         &mut x,
         &mut workspace,
@@ -353,7 +351,7 @@ fn run_device<const N: usize, const M: usize, const NN: usize, const MN: usize>(
             infeasibility_evidence: report.infeasibility_evidence(),
         },
         footprint_bytes:
-            <ConstrainedProjectedWorkspace<f64, N, M> as WorkspaceFootprint>::footprint_bytes(),
+            <device::ConstrainedWorkspace<f64, N, M> as WorkspaceFootprint>::footprint_bytes(),
         documented_bytes: (3 * N + 2 * M) * core::mem::size_of::<f64>() + 16,
     })
 }
@@ -500,7 +498,7 @@ pub fn measure(family: Family) -> Result<Measured, String> {
 /// figures can read it without a second solve.
 pub fn measure_with_iterate(family: Family) -> Result<(Measured, Vec<f64>), String> {
     let program = Program::new(family).map_err(|e| format!("corpus rejected: {e:?}"))?;
-    let mut workspace = ClusterConstrainedWorkspace::new(family.n, family.m)
+    let mut workspace = ConstrainedWorkspace::new(family.n, family.m)
         .map_err(|e| format!("workspace rejected: {e:?}"))?;
     let config = solve_config();
     let context = ClusterExecutionContext::new(
@@ -509,14 +507,8 @@ pub fn measure_with_iterate(family: Family) -> Result<(Measured, Vec<f64>), Stri
         ClusterValidationPolicy::ValidateAllInputs,
     );
     let mut x = vector(vec![0.0; family.n]).map_err(|e| format!("start rejected: {e:?}"))?;
-    let record = solve_constrained_projected_first_order_dyn(
-        &program,
-        &mut x,
-        &mut workspace,
-        &config,
-        &context,
-    )
-    .map_err(|e| format!("solve failed: {e:?}"))?;
+    let record = solve_constrained(&program, &mut x, &mut workspace, &config, &context)
+        .map_err(|e| format!("solve failed: {e:?}"))?;
     let iterate: Vec<f64> = (0..family.n)
         .map(|i| x.get(i))
         .collect::<Result<_, _>>()
@@ -613,7 +605,7 @@ pub fn row(axis: Axis, family: Family, measured: &Measured, derived: &Derived) -
 /// The legend printed beneath the table. It states what each label means in words.
 pub fn legend() -> String {
     [
-        "[m] measured: read from the solve record (ConstrainedSolveRecord, SolveReport).",
+        "[m] measured: read from the solve record (ClusterRecord, ConstrainedReport).",
         "[d] derived: computed from the algorithm. Not measured; the kernels are not instrumented.",
         "    Qx mul-add  = n² per outer iteration (dense Q·x).",
         "    proj ops ≤  = projection_max_sweeps · m · n per outer iteration: an upper bound,",

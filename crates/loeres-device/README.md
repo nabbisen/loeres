@@ -7,18 +7,20 @@ Deterministic, bounded-iteration, panic-averse edge solver entrypoints with call
 
 ## Public surface
 
-- `problem` (feature `owned-arrays`): `ProjectedFirstOrderProblem`, a
-  box-bounded problem of a size fixed at compile time.
-- `solve`: `solve_projected_first_order`, `DeviceSolveReport`, and the
-  caller-owned `ProjectedFirstOrderWorkspace`, all behind `owned-arrays`.
-- `solve` (constrained, RFC 027): `solve_constrained_projected_first_order`, for
+- The crate root re-exports the `loeres` traits, configs, reports and error that
+  the solves name, and, with `owned-arrays`, `FixedVector`, `FixedMatrix` and
+  `WorkspaceFootprint`.
+- `solve`: `solve_box`, for a `loeres::BoxBounds` problem with no inequalities,
+  and the caller-owned `BoxWorkspace`, both behind `owned-arrays`.
+- `solve` (constrained, RFC 027): `solve_constrained`, for
   a `loeres::QuadraticProgram` with `M >= 1` linear inequalities `Ax <= b` over a
-  box, with `ConstrainedSolveConfig`, `ConstrainedSolveReport`, and the
-  caller-owned `ConstrainedProjectedWorkspace<S, N, M>` (footprint
+  box, with `loeres::ConstrainedConfig`, `loeres::ConstrainedReport`, and the
+  caller-owned `ConstrainedWorkspace<S, N, M>` (footprint
   `(3N + 2M)·size_of::<S>()` plus a 16-byte header), all behind `owned-arrays`.
-  A device problem with **no** inequalities uses `solve_projected_first_order`
+  A device problem with **no** inequalities uses `solve_box`
   instead; `M >= 1` is a compile-time assertion.
-- `config`: validated `DeviceSolveConfig` and `TimingMode`; optional
+- `config`: `TimingMode`; the step, caps and tolerances are in
+  `loeres::BoxConfig` and `loeres::ConstrainedConfig`. Optional
   constant-iteration behavior is not a cryptographic constant-time claim.
   Under `ConstantIteration` neither the iteration count nor, in the constrained
   kernel, the sweep count of a projection depends on the data, and every sweep
@@ -37,8 +39,8 @@ panic-freedom proofs.
 ### After an error
 
 After any error, `x` holds the last completed iterate, or the initial guess.
-The box kernel also checks its own bounds, whatever `validate_boundary` does:
-an inverted or non-finite bound is an error.
+The box kernel checks the bounds itself, before it calls the problem's
+`validate`: an inverted or non-finite bound is an error.
 
 ### Reading a constrained solve
 
@@ -77,8 +79,8 @@ cut off can still show a violation of `0`.
   cap), and missing most weakly infeasible systems.
 - The projection is inexact by design: it converges linearly at a rate set by
   the angles between constraint normals, and nearly parallel constraints can make
-  the inner cap bind routinely. `projection_max_sweeps` has no default and must
-  suit `projection_tolerance`.
+  the inner cap bind routinely. `projection_max_sweeps`, 100,000 unless changed,
+  must suit `projection_tolerance`.
 - The step is bounded, not chosen for you (RFC 032): for symmetric positive
   semidefinite `Q`, `curvature_bounds()` gives `U ≥ λ_max` and `L ≤ λ_max` (up to
   rounding over `f32` and `f64`). A step `≥ 2/L` can diverge and is rejected as
@@ -98,7 +100,7 @@ gates no code today: enabling it changes nothing.
 
 | Feature | Default | What it does |
 |---|---|---|
-| `owned-arrays` | off | the concrete projected first-order kernel (`problem`, `solve`) over fixed-size workspaces; forwards `loeres-backend-static/owned-arrays` |
+| `owned-arrays` | off | the concrete projected first-order kernels (`solve`) over fixed-size workspaces; forwards `loeres-backend-static/owned-arrays` |
 | `constant-iteration` | off | a timing-stabilized mode, `TimingMode::ConstantIteration`, that runs fixed iteration and sweep counts; not constant-time in the cryptographic sense |
 | `diagnostic-snapshot` | off | reserved; no effect yet |
 | `panic-gate` | off | reserved; no effect yet (panic paths are checked by `cargo xtask panic-audit`) |

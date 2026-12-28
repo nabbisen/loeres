@@ -22,7 +22,7 @@
 use loeres::{BoxBounds, BoxConfig, NoInequalities, Objective, SolveStatus, SolverError, Step};
 use loeres_backend_static::array::FixedVector;
 use loeres_device::config::TimingMode;
-use loeres_device::solve::{ProjectedFirstOrderWorkspace, solve_projected_first_order};
+use loeres_device::solve::{BoxWorkspace, solve_box};
 
 /// Problem dimension. One const generic ties the iterate, the gradient scratch,
 /// and the bounds together at compile time.
@@ -99,7 +99,7 @@ fn main() -> Result<(), SolverError> {
     // separate `&mut x` — and is built once here, then reused for every case
     // below. On a device this buffer would live in a static or on the caller's
     // stack; nothing in the solve path allocates.
-    let mut workspace = ProjectedFirstOrderWorkspace::new(FixedVector::from_array([0.0; N]));
+    let mut workspace = BoxWorkspace::new(FixedVector::from_array([0.0; N]));
 
     for case in cases() {
         let mut config = BoxConfig::new(Step::Uniform(case.step_scale), 1e-9);
@@ -111,8 +111,7 @@ fn main() -> Result<(), SolverError> {
         let timing = TimingMode::EarlyExitAllowed;
 
         let mut x = FixedVector::from_array(case.initial);
-        let report =
-            solve_projected_first_order(&case.problem, &mut x, &mut workspace, &config, timing)?;
+        let report = solve_box(&case.problem, &mut x, &mut workspace, &config, timing)?;
 
         // Non-convergence at the cap is a *status*, not an error: the solve
         // returned `Ok` and `x` holds the last projected iterate.

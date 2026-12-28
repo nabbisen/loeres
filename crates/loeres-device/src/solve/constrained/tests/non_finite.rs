@@ -3,7 +3,7 @@
 //! Four variables, `Q = 0` and `c = 0`, so the candidate is the initial guess,
 //! in a box of `±1.6e308`.
 
-use super::super::ConstrainedProjectedWorkspace;
+use super::super::ConstrainedWorkspace;
 use super::{Run, solve_stepped};
 use crate::config::TimingMode;
 use loeres::{BoxBounds, LinearInequalities, QuadraticObjective, SolveStatus, SolverError};
@@ -85,7 +85,7 @@ fn solve<const M: usize, const MN: usize>(
         a: FixedMatrix::from_row_major_array(a),
         b: FixedVector::from_array(b),
     };
-    let mut workspace = ConstrainedProjectedWorkspace::<f64, 4, M>::new(
+    let mut workspace = ConstrainedWorkspace::<f64, 4, M>::new(
         FixedVector::from_array([0.0; 4]),
         FixedVector::from_array([0.0; 4]),
         FixedVector::from_array([0.0; 4]),

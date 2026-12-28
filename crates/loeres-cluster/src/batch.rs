@@ -10,9 +10,9 @@
 //!
 //! RFC 042: a constrained item's `Solved` outcome also carries what its job
 //! computed beyond the report — `projection_cap_hits`, `max_constraint_violation`
-//! and `infeasibility_evidence` — the same fields
-//! [`ConstrainedSolveRecord`](crate::ConstrainedSolveRecord) gives a direct
-//! caller, under the same warnings. `Solved` is `#[non_exhaustive]` so the
+//! and `infeasibility_evidence` — the same fields a
+//! [`ConstrainedReport`](loeres::ConstrainedReport) gives a direct caller, under
+//! the same warnings. `Solved` is `#[non_exhaustive]` so the
 //! *next* field does not break a caller who already matches `Solved { .. }`
 //! (RFC 042 §2.2's decision: enum-variant fields always share the variant's
 //! own visibility — Rust has no per-field privacy there — so RFC 014 §311's
@@ -61,7 +61,7 @@ pub struct ConstrainedBatchDetail<S> {
     /// infeasible systems and can be set on a feasible problem whose
     /// projection needed more than the sweep cap. Not a status; never for
     /// control flow. See
-    /// [`ConstrainedSolveRecord::infeasibility_evidence`](crate::ConstrainedSolveRecord)
+    /// [`ConstrainedReport::infeasibility_evidence`](loeres::ConstrainedReport::infeasibility_evidence)
     /// for the measured error rates this crosses the seam unweakened.
     pub infeasibility_evidence: bool,
 }

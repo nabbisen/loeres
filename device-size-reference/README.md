@@ -3,7 +3,7 @@
 This is a **measurement fixture**, not an example. It exists only so
 `cargo xtask size-budget` has one concrete instantiation of the device-constrained
 kernel to measure: generic code has no size until it is instantiated, and this crate's
-`reference_solve` calls `solve_constrained_projected_first_order` at a fixed
+`reference_solve` calls `solve_constrained` at a fixed
 `(N, M) = (8, 4)` with a genuine runtime input, so the monomorphised solver code is
 actually emitted (RFC 040 §2.1, §0.2 — an instantiation that only computes
 `size_of::<Workspace>()` measures nothing, because that is a compile-time constant).

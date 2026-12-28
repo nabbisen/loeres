@@ -28,8 +28,8 @@ use loeres::{
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
-    ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterValidationPolicy, solve_constrained_projected_first_order_dyn,
+    ClusterCancellationToken, ClusterExecutionContext, ClusterValidationPolicy,
+    ConstrainedWorkspace, solve_constrained,
 };
 
 use super::exact::{self, DenseQp};
@@ -215,7 +215,7 @@ fn render_status(status: SolveStatus) -> String {
 /// outcome plus its deviation from the exact LP optimum when in scope.
 pub fn measure(problem: &DenseQp, step_scale: f64, cap: u32) -> Result<LpOutcome, String> {
     let program = LpProgram::new(problem).map_err(|e| format!("corpus rejected: {e:?}"))?;
-    let mut workspace = ClusterConstrainedWorkspace::new(problem.n, problem.b.len())
+    let mut workspace = ConstrainedWorkspace::new(problem.n, problem.b.len())
         .map_err(|e| format!("workspace rejected: {e:?}"))?;
     let step = Step::Uniform(step_scale);
     let mut config = ConstrainedConfig::new(step, TOLERANCE, PROJECTION_TOLERANCE);
@@ -227,14 +227,8 @@ pub fn measure(problem: &DenseQp, step_scale: f64, cap: u32) -> Result<LpOutcome
         ClusterValidationPolicy::ValidateAllInputs,
     );
     let mut x = vector(vec![0.0; problem.n]).map_err(|e| format!("start rejected: {e:?}"))?;
-    let record = solve_constrained_projected_first_order_dyn(
-        &program,
-        &mut x,
-        &mut workspace,
-        &config,
-        &context,
-    )
-    .map_err(|e| format!("solve failed: {e:?}"))?;
+    let record = solve_constrained(&program, &mut x, &mut workspace, &config, &context)
+        .map_err(|e| format!("solve failed: {e:?}"))?;
     let iterate: Vec<f64> = (0..problem.n)
         .map(|i| x.get(i))
         .collect::<Result<_, _>>()

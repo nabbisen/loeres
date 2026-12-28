@@ -62,7 +62,7 @@ fn solve(
         bad,
     };
     let mut x = dv(&x0);
-    let mut workspace = ClusterProjectedFirstOrderWorkspace::new(2).unwrap();
+    let mut workspace = BoxWorkspace::new(2).unwrap();
     let result = solve_stepped(
         &problem,
         &mut x,

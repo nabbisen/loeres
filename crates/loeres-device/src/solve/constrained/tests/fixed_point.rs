@@ -4,7 +4,7 @@
 //! own site and no earlier one, so that removing that check is what fails it.
 //! `Q32<24>` ends at `±128`.
 
-use super::super::ConstrainedProjectedWorkspace;
+use super::super::ConstrainedWorkspace;
 use super::{Run, solve_stepped};
 use crate::config::TimingMode;
 use loeres::ConstrainedReport;
@@ -93,7 +93,7 @@ fn solve<const F: u32, const N: usize, const M: usize, const NN: usize, const MN
         a: FixedMatrix::from_row_major_array(setup.a.map(q)),
         b: FixedVector::from_array(setup.b.map(q)),
     };
-    let mut workspace = ConstrainedProjectedWorkspace::<Q32<F>, N, M>::new(
+    let mut workspace = ConstrainedWorkspace::<Q32<F>, N, M>::new(
         FixedVector::from_array([Q32::zero(); N]),
         FixedVector::from_array([Q32::zero(); N]),
         FixedVector::from_array([Q32::zero(); N]),

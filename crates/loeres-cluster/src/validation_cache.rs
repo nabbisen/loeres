@@ -11,7 +11,7 @@ use loeres::validation::ValidationScope;
 use loeres::{BoxBounds, BoxOnly, Fault, Input, Objective, SolverError};
 
 use crate::fault::invalid;
-use crate::model::ProjectedFirstOrderFiniteEvidence;
+use crate::model::FiniteEvidence;
 
 static NEXT_MODEL_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -138,7 +138,7 @@ pub struct CachedValidationEvidence {
     /// Model-owned scopes checked by the scan that produced this evidence.
     pub model_checked_scope: ValidationScope,
     /// How model-owned finite evidence was discharged.
-    pub finite: ProjectedFirstOrderFiniteEvidence,
+    pub finite: FiniteEvidence,
 }
 
 impl CachedValidationEvidence {
@@ -154,10 +154,9 @@ impl CachedValidationEvidence {
             return Err(SolverError::UnsupportedProblemStructure);
         }
         match self.finite {
-            ProjectedFirstOrderFiniteEvidence::Scanned
-            | ProjectedFirstOrderFiniteEvidence::Cached => Ok(()),
-            ProjectedFirstOrderFiniteEvidence::Trusted(_) => Err(MISMATCH),
-            ProjectedFirstOrderFiniteEvidence::DomainInapplicable => Err(MISMATCH),
+            FiniteEvidence::Scanned | FiniteEvidence::Cached => Ok(()),
+            FiniteEvidence::Trusted(_) => Err(MISMATCH),
+            FiniteEvidence::DomainInapplicable => Err(MISMATCH),
         }
     }
 }
@@ -230,14 +229,14 @@ impl ValidationEvidenceCache {
 }
 
 /// Loeres-owned identity/epoch carrier for cacheable projected-first-order models.
-pub struct CacheableProjectedFirstOrderProblem<P> {
+pub struct CacheableBoxProblem<P> {
     identity: ModelIdentity,
     epoch: MutationEpoch,
     inner: P,
     cacheable: bool,
 }
 
-impl<P> CacheableProjectedFirstOrderProblem<P> {
+impl<P> CacheableBoxProblem<P> {
     /// Wrap a problem in a generated model identity at the initial epoch.
     ///
     /// # Errors
@@ -300,7 +299,7 @@ impl<P> CacheableProjectedFirstOrderProblem<P> {
 
     /// Exact key for projected-first-order `f64` model-owned evidence.
     #[must_use]
-    pub fn projected_first_order_key(&self) -> ValidationEvidenceKey {
+    pub fn evidence_key(&self) -> ValidationEvidenceKey {
         ValidationEvidenceKey {
             model_identity: self.identity,
             mutation_epoch: self.epoch,
@@ -312,15 +311,15 @@ impl<P> CacheableProjectedFirstOrderProblem<P> {
 
     /// Lookup for projected-first-order model-owned finite evidence.
     #[must_use]
-    pub fn projected_first_order_lookup(&self) -> ValidationEvidenceLookup {
+    pub fn evidence_lookup(&self) -> ValidationEvidenceLookup {
         ValidationEvidenceLookup {
-            key: self.projected_first_order_key(),
+            key: self.evidence_key(),
             required_model_scope: ValidationScope::FINITE,
         }
     }
 }
 
-impl<P: Clone> Clone for CacheableProjectedFirstOrderProblem<P> {
+impl<P: Clone> Clone for CacheableBoxProblem<P> {
     fn clone(&self) -> Self {
         let identity = next_model_identity().unwrap_or(ModelIdentity::NON_CACHEABLE);
         Self {
@@ -332,7 +331,7 @@ impl<P: Clone> Clone for CacheableProjectedFirstOrderProblem<P> {
     }
 }
 
-impl<P: Objective> Objective for CacheableProjectedFirstOrderProblem<P> {
+impl<P: Objective> Objective for CacheableBoxProblem<P> {
     type Scalar = P::Scalar;
 
     fn variables(&self) -> usize {
@@ -350,7 +349,7 @@ impl<P: Objective> Objective for CacheableProjectedFirstOrderProblem<P> {
 
 /// A box problem over a box problem: the cached solve is a box solve, so a
 /// problem with inequalities is not carried.
-impl<P> BoxBounds for CacheableProjectedFirstOrderProblem<P>
+impl<P> BoxBounds for CacheableBoxProblem<P>
 where
     P: BoxBounds,
     P::Inequalities: BoxOnly,

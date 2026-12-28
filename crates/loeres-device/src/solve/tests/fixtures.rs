@@ -1,7 +1,7 @@
 //! Shared test fixtures for the projected first-order kernel tests.
 
 use crate::config::TimingMode;
-use crate::solve::{ProjectedFirstOrderWorkspace, solve_projected_first_order};
+use crate::solve::{BoxWorkspace, solve_box};
 use crate::workspace::WorkspaceFor;
 use loeres::{
     AccumulateScalar, BoxBounds, BoxConfig, BoxReport, Fault, FiniteScalar, Input, InputFault,
@@ -49,10 +49,10 @@ impl<const N: usize> Stepped for Quadratic<N> {
 }
 
 impl<const N: usize> WorkspaceFor<Quadratic<N>> for Quadratic<N> {
-    type Workspace = ProjectedFirstOrderWorkspace<f64, N>;
+    type Workspace = BoxWorkspace<f64, N>;
 
     fn required_workspace_bytes() -> usize {
-        core::mem::size_of::<ProjectedFirstOrderWorkspace<f64, N>>()
+        core::mem::size_of::<BoxWorkspace<f64, N>>()
     }
 }
 
@@ -116,8 +116,8 @@ pub(super) fn quad2() -> Quadratic<2> {
     }
 }
 
-pub(super) fn workspace<const N: usize>() -> ProjectedFirstOrderWorkspace<f64, N> {
-    ProjectedFirstOrderWorkspace::new(FixedVector::from_array([0.0; N]))
+pub(super) fn workspace<const N: usize>() -> BoxWorkspace<f64, N> {
+    BoxWorkspace::new(FixedVector::from_array([0.0; N]))
 }
 
 /// How a test runs a solve. The step is the problem's, through [`Stepped`].
@@ -145,7 +145,7 @@ pub(super) trait Stepped: BoxBounds {
 pub(super) fn solve_stepped<P, S, const N: usize>(
     problem: &P,
     x: &mut FixedVector<S, N>,
-    workspace: &mut ProjectedFirstOrderWorkspace<S, N>,
+    workspace: &mut BoxWorkspace<S, N>,
     run: &Run<S>,
 ) -> Result<BoxReport<S>, SolverError>
 where
@@ -154,7 +154,7 @@ where
 {
     let mut config = BoxConfig::new(Step::Uniform(problem.step()), run.tolerance);
     config.max_iterations = run.max_iterations;
-    solve_projected_first_order(problem, x, workspace, &config, run.timing_mode)
+    solve_box(problem, x, workspace, &config, run.timing_mode)
 }
 pub(super) struct Mismatch {
     pub(super) lo: FixedVector<f64, 2>,

@@ -8,8 +8,8 @@ use loeres::{
 };
 use loeres_backend_std::DenseVector;
 use loeres_cluster::{
-    ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext, ClusterRecord,
-    ClusterValidationPolicy, solve_constrained_projected_first_order_dyn,
+    ClusterCancellationToken, ClusterExecutionContext, ClusterRecord, ClusterValidationPolicy,
+    ConstrainedWorkspace, solve_constrained,
 };
 
 use crate::read::{Config, Problem, input_of_key};
@@ -69,7 +69,7 @@ pub const ZERO_MAX_ITERATIONS_DETAIL: &str = "`[config].max_iterations` is `0`, 
     asked to stop before it takes a step; omit the key for this door's default of `5000`";
 
 /// RFC 072 §2.1 row 3: `tolerance <= 0`, which this door refuses itself
-/// ([`refuse_non_positive_tolerance`]), reached only once `tolerance` is
+/// (`refuse_non_positive_tolerance`), reached only once `tolerance` is
 /// already known finite -- non-finite `tolerance` is a different code,
 /// diagnosed in S2.
 pub const NON_POSITIVE_TOLERANCE_DETAIL: &str = "`[config].tolerance` is not positive, and a \
@@ -487,7 +487,7 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
             return refused(error, problem, Some((step_scale, step_scale_origin)));
         }
     };
-    let mut workspace = match ClusterConstrainedWorkspace::new(shape.variables, shape.constraints) {
+    let mut workspace = match ConstrainedWorkspace::new(shape.variables, shape.constraints) {
         Ok(workspace) => workspace,
         Err(error) => {
             return refused(error, problem, Some((step_scale, step_scale_origin)));
@@ -510,13 +510,7 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
         return refused(error, problem, Some((step_scale, step_scale_origin)));
     }
 
-    match solve_constrained_projected_first_order_dyn(
-        &program,
-        &mut x,
-        &mut workspace,
-        &kernel_config,
-        &context,
-    ) {
+    match solve_constrained(&program, &mut x, &mut workspace, &kernel_config, &context) {
         Ok(record) => Outcome::Solved(Box::new(Solved {
             x,
             record,

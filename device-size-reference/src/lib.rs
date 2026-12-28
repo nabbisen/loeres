@@ -1,6 +1,6 @@
 //! RFC 040 measurement fixture.
 //!
-//! Calls `solve_constrained_projected_first_order` at one fixed `(N, M) = (8, 4)` so
+//! Calls `solve_constrained` at one fixed `(N, M) = (8, 4)` so
 //! the monomorphised solver code is emitted and reachable, then measured on this
 //! crate's own compiled object (`cargo rustc --release --target thumbv7em-none-eabihf
 //! -- --emit=obj`, summing `.text*`/`.rodata*` with `size -A`). This is a measurement
@@ -8,7 +8,7 @@
 //!
 //! **An instantiation that does not call the kernel measures nothing.** The
 //! architect's first probe (RFC 040 §0.2) computed only
-//! `size_of::<ConstrainedProjectedWorkspace<f64, 8, 4>>()`, a compile-time constant
+//! `size_of::<ConstrainedWorkspace<f64, 8, 4>>()`, a compile-time constant
 //! that never reaches the solver, and measured 14 bytes — the wrapper and a panic
 //! shim. `reference_solve` below takes `seed` as a genuine runtime argument (not a
 //! literal), so the compiler cannot constant-fold the solve away.
@@ -25,9 +25,7 @@ use loeres::{
 };
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 use loeres_device::config::TimingMode;
-use loeres_device::solve::{
-    ConstrainedProjectedWorkspace, solve_constrained_projected_first_order,
-};
+use loeres_device::solve::{ConstrainedWorkspace, solve_constrained};
 
 /// The reference instantiation's declared dimensions. A different `(N, M)` is a
 /// different number (RFC 040 §2.1).
@@ -111,7 +109,7 @@ fn problem(seed: f64) -> Problem {
 #[unsafe(no_mangle)]
 pub extern "C" fn reference_solve(seed: f64) -> u32 {
     let problem = problem(seed);
-    let mut workspace = ConstrainedProjectedWorkspace::<f64, N, M>::new(
+    let mut workspace = ConstrainedWorkspace::<f64, N, M>::new(
         FixedVector::from_array([0.0; N]),
         FixedVector::from_array([0.0; N]),
         FixedVector::from_array([0.0; N]),
@@ -123,8 +121,7 @@ pub extern "C" fn reference_solve(seed: f64) -> u32 {
     config.projection_max_sweeps = 100;
     let timing = TimingMode::EarlyExitAllowed;
     let mut x = FixedVector::from_array([0.0; N]);
-    match solve_constrained_projected_first_order(&problem, &mut x, &mut workspace, &config, timing)
-    {
+    match solve_constrained(&problem, &mut x, &mut workspace, &config, timing) {
         Ok(report) => report.iterations_executed() ^ report.projection_cap_hits(),
         Err(_) => u32::MAX,
     }

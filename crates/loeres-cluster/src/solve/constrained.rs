@@ -2,7 +2,7 @@
 //! cluster kernel and its thin `ClusterJob` adapter.
 //!
 //! The same algorithm as the device kernel (`loeres-device`'s
-//! `solve_constrained_projected_first_order`), over runtime-sized storage:
+//! `solve_constrained`), over runtime-sized storage:
 //! bounded Dykstra over `m + 1` sets (RFC 027 Amendment 3, §0.3.1) — each
 //! halfspace `{aᵢᵀx ≤ bᵢ}` is its own set whose increment, always parallel to
 //! `aᵢ`, is the scalar multiplier `λᵢ`; the box is the one remaining set, exact
@@ -39,7 +39,7 @@ use loeres_backend_std::DenseVector;
 
 use crate::batch::{BatchItemOutcome, ClusterSolution, ConstrainedBatchDetail};
 use crate::fault::{bad_size, invalid, non_finite, require_size, scan_slice};
-use crate::model::{ClusterRecord, ProjectedFirstOrderFiniteEvidence, try_zeros};
+use crate::model::{ClusterRecord, FiniteEvidence, try_zeros};
 use crate::runtime::ClusterValidationPolicy;
 use crate::solve::{ClusterExecutionContext, ClusterJob, uniform_step};
 
@@ -81,7 +81,7 @@ fn set_slot<S>(values: &mut [S], index: usize, value: S) -> Result<(), SolverErr
 /// reuses it as the per-sweep "iterate before this sweep" snapshot. `m` may be
 /// zero, in which case the two `m`-length buffers are empty.
 #[derive(Clone, Debug)]
-pub struct ClusterConstrainedWorkspace<S> {
+pub struct ConstrainedWorkspace<S> {
     gradient: DenseVector<S>,
     outer_previous: DenseVector<S>,
     box_increment: DenseVector<S>,
@@ -89,7 +89,7 @@ pub struct ClusterConstrainedWorkspace<S> {
     row_norms_sq: Vec<S>,
 }
 
-impl<S: FiniteScalar + MetricScalar> ClusterConstrainedWorkspace<S> {
+impl<S: FiniteScalar + MetricScalar> ConstrainedWorkspace<S> {
     /// Allocate scratch for `variables = n` and `constraints = m`.
     ///
     /// # Errors
@@ -214,7 +214,7 @@ where
 fn dykstra_project<P, S>(
     problem: &P,
     x: &mut DenseVector<S>,
-    workspace: &mut ClusterConstrainedWorkspace<S>,
+    workspace: &mut ConstrainedWorkspace<S>,
     config: &ConstrainedConfig<S>,
     ctx: &ClusterExecutionContext,
     m: usize,
@@ -643,10 +643,10 @@ where
 ///   rounded up.
 /// - `Q` symmetric positive semidefinite is a caller precondition, not verified.
 /// - Device and cluster results agree within tolerance, not bitwise (RFC 013).
-pub fn solve_constrained_projected_first_order_dyn<P>(
+pub fn solve_constrained<P>(
     problem: &P,
     x: &mut DenseVector<P::Scalar>,
-    workspace: &mut ClusterConstrainedWorkspace<P::Scalar>,
+    workspace: &mut ConstrainedWorkspace<P::Scalar>,
     config: &ConstrainedConfig<P::Scalar>,
     ctx: &ClusterExecutionContext,
 ) -> Result<ClusterRecord<ConstrainedReport<P::Scalar>>, SolverError>
@@ -683,14 +683,11 @@ where
         ClusterValidationPolicy::TrustedByCaller(t)
             if t.scope.contains(ValidationScope::FINITE) =>
         {
-            ProjectedFirstOrderFiniteEvidence::Trusted(t)
+            FiniteEvidence::Trusted(t)
         }
-        _ => ProjectedFirstOrderFiniteEvidence::Scanned,
+        _ => FiniteEvidence::Scanned,
     };
-    let finite_trusted = matches!(
-        finite_evidence,
-        ProjectedFirstOrderFiniteEvidence::Trusted(_)
-    );
+    let finite_trusted = matches!(finite_evidence, FiniteEvidence::Trusted(_));
     if !finite_trusted {
         scan_slice(problem.linear_term(), Input::LinearTerm)?;
         scan_matrix(problem.hessian(), Input::Hessian)?;
@@ -859,7 +856,7 @@ where
 }
 
 /// A `&self`-safe template adapter erasing a constrained solve into a
-/// [`ClusterJob`], as [`crate::ClusterProjectedFirstOrderJob`] does: it holds
+/// [`ClusterJob`], as [`crate::BoxJob`] does: it holds
 /// only immutable inputs, and each `run_boxed` allocates a local iterate clone
 /// and workspace once, before the loop.
 ///
@@ -868,14 +865,14 @@ where
 /// [`BatchItemOutcome::constrained_detail`] (RFC 042) — `None` when the
 /// problem had no linear inequalities. Callers who need the typed solution
 /// directly, rather than the erased [`ClusterSolution`], still use
-/// [`solve_constrained_projected_first_order_dyn`].
-pub struct ClusterConstrainedJob<P, S> {
+/// [`solve_constrained`].
+pub struct ConstrainedJob<P, S> {
     problem: P,
     initial: DenseVector<S>,
     config: ConstrainedConfig<S>,
 }
 
-impl<P, S> ClusterConstrainedJob<P, S> {
+impl<P, S> ConstrainedJob<P, S> {
     /// Build a job from the problem, a starting iterate, and the config.
     pub fn new(problem: P, initial: DenseVector<S>, config: ConstrainedConfig<S>) -> Self {
         Self {
@@ -886,7 +883,7 @@ impl<P, S> ClusterConstrainedJob<P, S> {
     }
 }
 
-impl<P, S> ClusterJob<S> for ClusterConstrainedJob<P, S>
+impl<P, S> ClusterJob<S> for ConstrainedJob<P, S>
 where
     P: QuadraticProgram<Scalar = S> + Send + Sync + 'static,
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar + Send + Sync + 'static,
@@ -897,18 +894,11 @@ where
             Ok(shape) => shape,
             Err(error) => return BatchItemOutcome::Failed { error },
         };
-        let mut workspace =
-            match ClusterConstrainedWorkspace::new(shape.variables, shape.constraints) {
-                Ok(w) => w,
-                Err(error) => return BatchItemOutcome::Failed { error },
-            };
-        match solve_constrained_projected_first_order_dyn(
-            &self.problem,
-            &mut x,
-            &mut workspace,
-            &self.config,
-            ctx,
-        ) {
+        let mut workspace = match ConstrainedWorkspace::new(shape.variables, shape.constraints) {
+            Ok(w) => w,
+            Err(error) => return BatchItemOutcome::Failed { error },
+        };
+        match solve_constrained(&self.problem, &mut x, &mut workspace, &self.config, ctx) {
             Ok(record) => BatchItemOutcome::Solved {
                 solution: ClusterSolution::DenseVector(x),
                 report: record.report().core(),
