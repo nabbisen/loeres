@@ -6,14 +6,11 @@
 //! `AsCoreReport` round-trip (§6.4), and the RFC 003 reconciliation (§6.6).
 
 use crate::error::{Extent, Fault, Input, InputFault, SolverError, error_code_to_str};
-use crate::solver::{
-    AsCoreReport, IterationReport, SolveReport, SolveStatus, StepOutcome, TerminationReason,
-};
+use crate::solver::{AsCoreReport, IterationReport, SolveReport, SolveStatus, TerminationReason};
 
 #[test]
 fn size_budgets() {
     use core::mem::size_of;
-    assert!(size_of::<StepOutcome>() <= 2);
     assert!(size_of::<SolveStatus>() <= 2);
     assert!(size_of::<TerminationReason>() <= 2);
     assert!(size_of::<IterationReport>() <= 12);
@@ -23,16 +20,8 @@ fn size_budgets() {
 #[test]
 fn data_free_enums_are_one_byte_under_repr_u8() {
     use core::mem::size_of;
-    assert_eq!(size_of::<StepOutcome>(), 1);
     assert_eq!(size_of::<SolveStatus>(), 1);
     assert_eq!(size_of::<TerminationReason>(), 1);
-}
-
-#[test]
-fn step_outcomes_are_distinct() {
-    assert_ne!(StepOutcome::Continue, StepOutcome::Converged);
-    assert_ne!(StepOutcome::Converged, StepOutcome::NoProgress);
-    assert_ne!(StepOutcome::Continue, StepOutcome::NoProgress);
 }
 
 #[test]

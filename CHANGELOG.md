@@ -18,6 +18,10 @@ one: it names a version that was never tagged or published, and the line says so
 
 The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
 
+### A type nothing returned
+
+**Breaking.** `loeres::StepOutcome` is removed (RFC 082 §3.7). No function returned it.
+
 ### Batch configuration
 
 **Breaking.** `ClusterSolveConfig` is `#[non_exhaustive]`, as the other configs are.

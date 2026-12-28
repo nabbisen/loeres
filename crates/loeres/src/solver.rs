@@ -14,21 +14,6 @@
 //! an `Err`. Every type here is `Copy` plain data: no `std`, no `alloc`, no
 //! scalar generic, no allocation.
 
-/// Outcome of a single solver step. A step never reports reaching the iteration
-/// cap — that is a property of the bounded driver loop, not of any one step.
-#[repr(u8)]
-#[non_exhaustive]
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub enum StepOutcome {
-    /// The step made usable progress; the driver may continue iterating.
-    Continue,
-    /// The convergence criterion was satisfied at this step.
-    Converged,
-    /// The step produced no usable progress (below the configured floor); the
-    /// driver decides whether this is terminal under the active timing policy.
-    NoProgress,
-}
-
 /// Did the solver meet its convergence criterion? Returned (inside a
 /// [`SolveReport`]) in `Ok` — both variants are expected, bounded outcomes.
 #[repr(u8)]
@@ -224,7 +209,6 @@ pub trait AsCoreReport {
 // RFC 014 §4.1: data-free enums are one byte under `#[repr(u8)]`; the reports
 // stay within the same 16-byte ceiling used for `SolverError`.
 const _: () = {
-    assert!(core::mem::size_of::<StepOutcome>() <= 2);
     assert!(core::mem::size_of::<SolveStatus>() <= 2);
     assert!(core::mem::size_of::<TerminationReason>() <= 2);
     assert!(core::mem::size_of::<IterationReport>() <= 12);

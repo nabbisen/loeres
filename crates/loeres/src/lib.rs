@@ -56,9 +56,7 @@ pub use scalar::{
     AccumulateScalar, AdvancedNumericalScalar, BaseScalar, DivisibleScalar, FiniteScalar,
     FloatScalar, MetricScalar, Narrowed, OrderedScalar,
 };
-pub use solver::{
-    AsCoreReport, IterationReport, SolveReport, SolveStatus, StepOutcome, TerminationReason,
-};
+pub use solver::{AsCoreReport, IterationReport, SolveReport, SolveStatus, TerminationReason};
 pub use validation::{
     FiniteCoverage, TrustKind, TrustToken, TrustedByCaller, ValidationCoverage, ValidationScope,
     ValidationState,
