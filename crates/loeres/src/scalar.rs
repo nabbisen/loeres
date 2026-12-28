@@ -31,6 +31,7 @@
 //! The kernels build whatever they report with [`AccumulateScalar`]. [`BaseScalar`] stays
 //! saturating, and stays the bound for code that only stores or compares values.
 
+use crate::access::MatrixAccess;
 use crate::error::SolverError;
 
 mod accumulate;
@@ -153,6 +154,28 @@ pub trait MetricScalar: OrderedScalar {
     #[inline]
     fn lte_tolerance(self, tolerance: Self) -> bool {
         self.abs() <= tolerance
+    }
+
+    /// The check that a matrix of this number type is positive semidefinite,
+    /// where there is one; `None` unless the type says otherwise (RFC 081 §7).
+    ///
+    /// A solve over a [`QuadraticObjective`](crate::QuadraticObjective) runs
+    /// what this returns, through
+    /// [`Objective::check_convexity`](crate::Objective::check_convexity): the
+    /// function is given an `n × n` matrix and `n * n` values of scratch, and
+    /// refuses with [`SolverError::InvalidInput`],
+    /// [`NotPositiveSemidefinite`](crate::Fault::NotPositiveSemidefinite).
+    ///
+    /// `f32` and `f64` return
+    /// [`require_positive_semidefinite`](crate::access::require_positive_semidefinite).
+    /// `Q32` returns `None`: its `require_positive_semidefinite_fixed` needs
+    /// `f64` scratch, and stays a check you call.
+    #[inline]
+    // Spelled out: a named alias would be one more public item.
+    #[allow(clippy::type_complexity)]
+    fn semidefinite_check<M: MatrixAccess<Scalar = Self>>()
+    -> Option<fn(&M, &mut [Self]) -> Result<(), SolverError>> {
+        None
     }
 }
 

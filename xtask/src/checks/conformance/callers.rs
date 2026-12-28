@@ -8,7 +8,8 @@ use loeres_device::{
     Objective, QuadraticObjective, SolverError,
 };
 
-use loeres::ScalarOf;
+use loeres::validation::ValidationScope;
+use loeres::{FiniteScalar, MetricScalar, ScalarOf};
 
 /// `½ xᵀQx + cᵀx` in a box with one row, written once for both crates.
 pub(super) struct Portfolio {
@@ -162,6 +163,16 @@ impl<P: Objective> Objective for Forwarded<P> {
         gradient: &mut [P::Scalar],
     ) -> Result<(), SolverError> {
         self.0.gradient_into(x, gradient)
+    }
+    fn check_convexity(
+        &self,
+        trusted: ValidationScope,
+        scratch: &mut [P::Scalar],
+    ) -> Result<ValidationScope, SolverError>
+    where
+        P::Scalar: FiniteScalar + MetricScalar,
+    {
+        self.0.check_convexity(trusted, scratch)
     }
 }
 

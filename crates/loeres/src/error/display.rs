@@ -49,6 +49,9 @@ const fn fault_words(fault: Fault) -> &'static str {
         Fault::DuplicateEntry => "the same entry is given twice",
         Fault::IndexOutOfRange => "index out of range",
         Fault::EvidenceMismatch => "does not match this solve",
+        Fault::NotSymmetric => "not symmetric",
+        Fault::NotPositiveSemidefinite => "not positive semidefinite",
+        Fault::TooLargeToCheck => "too large for the convexity check",
         Fault::Rejected => "rejected, with no further detail",
     }
 }
@@ -107,10 +110,7 @@ impl fmt::Display for SolverError {
             Self::InvalidDimension(fault)
             | Self::InvalidInput(fault)
             | Self::NonFiniteInput(fault) => return fault.fmt(f),
-            Self::UnsupportedProblemStructure => {
-                "this problem's structure is not supported (for example, an asymmetric or \
-                 indefinite quadratic matrix)"
-            }
+            Self::UnsupportedProblemStructure => "this problem's structure is not supported",
             Self::SingularMatrix => "the matrix is singular",
             Self::IllConditioned => "the problem is too badly conditioned for this solver",
             Self::NumericalDomain => "the computation produced a value the solver cannot use",

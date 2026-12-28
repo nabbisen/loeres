@@ -1,6 +1,8 @@
 use super::*;
 use loeres::validation::{TrustToken, TrustedByCaller};
-use loeres::{BoxBounds, Fault, Input, InputFault, NoInequalities, Objective};
+use loeres::{
+    BoxBounds, Fault, Input, InputFault, MatrixView, NoInequalities, Objective, QuadraticObjective,
+};
 use loeres_backend_std::DenseVector;
 
 fn key(identity: ModelIdentity, epoch: MutationEpoch) -> ValidationEvidenceKey {
@@ -367,4 +369,29 @@ fn identities_are_shared_out_exactly_once_up_to_the_saturation_boundary() {
             "attempt {attempt}: exactly the remaining identities may be issued"
         );
     }
+}
+
+/// RFC 081 §7: without it, a cached solve would lose the check and nothing
+/// would say so.
+#[test]
+fn the_carrier_forwards_the_convexity_check() {
+    struct Indefinite;
+    static Q: [f64; 4] = [1.0, 2.0, 2.0, 1.0];
+    static VIEW: std::sync::OnceLock<MatrixView<'static, f64>> = std::sync::OnceLock::new();
+    impl QuadraticObjective for Indefinite {
+        type Hessian = MatrixView<'static, f64>;
+        fn hessian(&self) -> &Self::Hessian {
+            VIEW.get_or_init(|| MatrixView::from_row_major(&Q, 2, 2).unwrap())
+        }
+        fn linear_term(&self) -> &[f64] {
+            &[0.0, 0.0]
+        }
+    }
+
+    let carrier = CacheableBoxProblem::new(Indefinite).unwrap();
+    let refused = InputFault::new(Input::Hessian, Fault::NotPositiveSemidefinite);
+    assert_eq!(
+        carrier.check_convexity(ValidationScope::EMPTY, &mut [0.0; 4]),
+        Err(SolverError::InvalidInput(refused))
+    );
 }

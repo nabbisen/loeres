@@ -137,7 +137,9 @@ pub const fn error_code_to_str(err: SolverError) -> &'static str {
 /// / environmental failures, which are not part of that vocabulary. RFC 058
 /// S1 adds two file-level cases that both surface as
 /// [`UnsupportedProblemStructure`](SolverError::UnsupportedProblemStructure):
-/// both objective forms present, and an asymmetric `Q`.
+/// both objective forms present, and an asymmetric `Q`, as the command line
+/// reports them. The library's own check of `Q` says
+/// [`InvalidInput`](SolverError::InvalidInput) (RFC 081 §7).
 ///
 /// Exhaustive by construction (no wildcard arm): adding a variant to
 /// `SolverError` without extending this match is a compile error — "no

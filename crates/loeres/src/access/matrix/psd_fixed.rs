@@ -18,10 +18,10 @@ use crate::scalar::Q32;
 /// rounded to `Q32` moves its eigenvalues by at most `τ/2`, so it is still
 /// accepted, singular or not.
 ///
-/// It is a setup check, opt-in like the float one, and never runs inside a
-/// solve. It uses `f64`, which is software arithmetic on a device without a
-/// double-precision unit. `O(n³)` time; `n*n` values of `workspace`, whose
-/// contents afterwards are not meaningful.
+/// It is a setup check you call: no solve runs it, where a cluster solve runs
+/// the float one. It uses `f64`, which is software arithmetic on a device
+/// without a double-precision unit. `O(n³)` time; `n*n` values of `workspace`,
+/// whose contents afterwards are not meaningful.
 ///
 /// **Symmetry is a precondition, not checked here.** Only the lower triangle is
 /// read; see [`require_symmetric`](super::require_symmetric).
@@ -30,8 +30,9 @@ use crate::scalar::Q32;
 ///
 /// [`SolverError::InvalidDimension`] if `m` is not square.
 /// [`SolverError::WorkspaceTooSmall`] if `workspace.len() < n*n`.
-/// [`SolverError::UnsupportedProblemStructure`] if a pivot of `Q + τI` is not
-/// positive. Element-access errors propagate unchanged.
+/// [`SolverError::InvalidInput`],
+/// [`Fault::NotPositiveSemidefinite`](crate::Fault::NotPositiveSemidefinite), if
+/// a pivot of `Q + τI` is not positive. Element-access errors propagate unchanged.
 pub fn require_positive_semidefinite_fixed<M, const F: u32>(
     m: &M,
     workspace: &mut [f64],
@@ -67,7 +68,7 @@ where
             pivot -= l * l * load(a, p * n + p)?;
         }
         if pivot.is_nan() || pivot <= 0.0 {
-            return Err(SolverError::UnsupportedProblemStructure);
+            return Err(super::NOT_SEMIDEFINITE);
         }
         store(a, k * n + k, pivot)?;
 

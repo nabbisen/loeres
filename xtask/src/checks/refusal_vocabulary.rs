@@ -23,7 +23,7 @@
 
 #![cfg(test)]
 
-use loeres::{SolverError, refusal_vocabulary_case};
+use loeres::{Fault, Input, InputFault, SolverError, refusal_vocabulary_case};
 
 /// The full vocabulary, named once, for a human reader. The first case names
 /// a status (`SolveStatus::NotConverged`), not a `SolverError`, and is not
@@ -73,24 +73,19 @@ mod tests {
     /// caught before any problem ever reaches a kernel, so it never produces
     /// a `SolverError` in practice. The asymmetric-`Q` case is a
     /// *kernel-level* refusal: `require_symmetric` is reachable from a
-    /// problem that already parsed, so it does produce a real
-    /// `SolverError::UnsupportedProblemStructure`. Both are named by the same
-    /// vocabulary string in `refusal_vocabulary_case` because they are the
-    /// same honest answer — "this problem is outside the class this solver
-    /// accepts" — asserted at the layer where each is actually caught.
+    /// problem that already parsed, and since RFC 081 §7 it names the entry as
+    /// an input error. The command line reports it as
+    /// `SolverError::UnsupportedProblemStructure`, the other case here.
     ///
     /// RFC 058 S2's real `require_symmetric` refusal, exercised end to end,
-    /// resolves to the vocabulary case it claims — not merely a constructed
-    /// `SolverError::UnsupportedProblemStructure` value.
+    /// resolves to a case of the vocabulary — not merely a constructed value.
     #[test]
     fn an_asymmetric_matrix_refusal_resolves_to_its_claimed_vocabulary_case() {
         let asymmetric = [1.0, 2.0, 0.0, 3.0]; // Q[0][1]=2.0 != Q[1][0]=0.0
         let view = loeres::MatrixView::from_row_major(&asymmetric, 2, 2).unwrap();
         let err = loeres::require_symmetric(&view).unwrap_err();
-        assert_eq!(err, SolverError::UnsupportedProblemStructure);
-        assert_eq!(
-            refusal_vocabulary_case(err),
-            "both objective forms present, or an asymmetric Q, or a problem outside this class"
-        );
+        let fault = InputFault::new(Input::Matrix, Fault::NotSymmetric);
+        assert_eq!(err, SolverError::InvalidInput(fault.at_entry(0, 1)));
+        assert_eq!(refusal_vocabulary_case(err), "an out-of-scope file");
     }
 }

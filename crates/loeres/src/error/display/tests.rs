@@ -26,7 +26,7 @@ const fn mismatch(input: Input, extent: Extent, expected: u32, actual: u32) -> S
 
 /// One line for each `(Input, Fault)` a caller can produce, and, at the end,
 /// three no code of this workspace raises.
-fn faults() -> [(SolverError, &'static str); 40] {
+fn faults() -> [(SolverError, &'static str); 45] {
     use Fault as F;
     use Input as I;
     let nf = |found| SolverError::NonFiniteInput(found);
@@ -58,6 +58,26 @@ fn faults() -> [(SolverError, &'static str); 40] {
         (
             nf(non_finite(I::ConstraintMatrix).at_entry(1, 2)),
             "constraint matrix, row 1, column 2: not a finite number",
+        ),
+        (
+            invalid(fault(I::Hessian, F::NotSymmetric).at_entry(0, 1)),
+            "quadratic matrix, row 0, column 1: not symmetric",
+        ),
+        (
+            invalid(fault(I::Hessian, F::NotPositiveSemidefinite)),
+            "quadratic matrix: not positive semidefinite",
+        ),
+        (
+            invalid(fault(I::Matrix, F::NotSymmetric).at_entry(0, 1)),
+            "matrix, row 0, column 1: not symmetric",
+        ),
+        (
+            invalid(fault(I::Matrix, F::NotPositiveSemidefinite)),
+            "matrix: not positive semidefinite",
+        ),
+        (
+            size(I::Variables, F::TooLargeToCheck),
+            "number of variables: too large for the convexity check",
         ),
         (
             invalid(fault(I::ConstraintMatrix, F::ZeroRow).at_row(1)),
@@ -265,8 +285,7 @@ fn others() -> [(SolverError, &'static str); 10] {
     [
         (
             S::UnsupportedProblemStructure,
-            "this problem's structure is not supported (for example, an asymmetric or \
-             indefinite quadratic matrix)",
+            "this problem's structure is not supported",
         ),
         (S::SingularMatrix, "the matrix is singular"),
         (

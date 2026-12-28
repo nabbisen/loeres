@@ -8,6 +8,14 @@ use crate::scalar::FloatScalar;
 const MAX_N: usize = 5;
 const CELLS: usize = MAX_N * MAX_N;
 
+/// RFC 081 §7: what the check refuses.
+fn not_semidefinite() -> SolverError {
+    SolverError::InvalidInput(InputFault::new(
+        Input::Matrix,
+        Fault::NotPositiveSemidefinite,
+    ))
+}
+
 fn verdict<S: FloatScalar>(q: &[S], n: usize) -> Result<(), SolverError> {
     let view = MatrixView::from_row_major(q, n, n)?;
     require_positive_semidefinite(&view, &mut [S::zero(); CELLS])
@@ -17,7 +25,7 @@ fn verdict<S: FloatScalar>(q: &[S], n: usize) -> Result<(), SolverError> {
 fn a_matrix_whose_row_bound_underflows_is_refused() {
     assert_eq!(
         verdict(&[0.0, 1e-200, 1e-200, 0.0], 2),
-        Err(SolverError::UnsupportedProblemStructure)
+        Err(not_semidefinite())
     );
 }
 
@@ -47,11 +55,7 @@ fn a_finite_matrix_is_never_answered_with_overflow() {
         [1e-300, f64::MAX, f64::MAX, 1e-300],
         [f64::MAX, f64::MAX, f64::MAX, -f64::MAX],
     ] {
-        assert_eq!(
-            verdict(&q, 2),
-            Err(SolverError::UnsupportedProblemStructure),
-            "{q:?}"
-        );
+        assert_eq!(verdict(&q, 2), Err(not_semidefinite()), "{q:?}");
     }
     assert_eq!(verdict(&[f64::MAX; 4], 2), Ok(()));
     assert_eq!(verdict(&[f64::from_bits(1); 4], 2), Ok(()));

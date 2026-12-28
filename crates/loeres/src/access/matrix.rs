@@ -56,6 +56,12 @@ pub trait ContiguousMatrixAccess: MatrixAccess {
 const NOT_SQUARE: SolverError =
     SolverError::InvalidDimension(InputFault::new(Input::Matrix, Fault::NotSquare));
 
+/// What a semidefiniteness check refuses (RFC 081 §7).
+pub(crate) const NOT_SEMIDEFINITE: SolverError = SolverError::InvalidInput(InputFault::new(
+    Input::Matrix,
+    Fault::NotPositiveSemidefinite,
+));
+
 /// A declared shape whose element count does not fit `usize`.
 const TOO_LARGE: SolverError =
     SolverError::InvalidDimension(InputFault::new(Input::Matrix, Fault::TooLarge));
@@ -97,28 +103,43 @@ fn checked_offset(row: usize, col: usize, rows: usize, cols: usize) -> Result<us
 /// equality (the mechanical errors this exists to catch — a transposition
 /// typo, a row/column mix-up — produce an exact mismatch, not a near one).
 ///
-/// Opt-in: nothing calls this automatically. A caller who does not call it
-/// sees no change — in particular it never runs inside a solve loop.
+/// A cluster solve runs this check of `Q` before its first step (see
+/// [`Objective::check_convexity`](crate::Objective::check_convexity)). It never
+/// runs inside a solve loop.
 ///
 /// # Errors
 /// [`SolverError::InvalidDimension`] if `m` is not square.
-/// [`SolverError::UnsupportedProblemStructure`] if `m[i][j] != m[j][i]` for
-/// some `i != j` — an asymmetric matrix is not a problem in the class this
-/// checks for (RFC 058 §4.3).
+/// [`SolverError::InvalidInput`], [`Fault::NotSymmetric`], if
+/// `m[i][j] != m[j][i]` for some `i != j`; the fault is at the first such
+/// entry, row by row, with `i < j`.
 pub fn require_symmetric<M: MatrixAccess>(m: &M) -> Result<(), SolverError> {
     let dims = m.dims();
-    let (rows, cols) = (dims.rows, dims.cols);
-    if rows != cols {
+    if dims.rows != dims.cols {
         return Err(NOT_SQUARE);
     }
-    for i in 0..rows {
-        for j in (i + 1)..cols {
+    match first_asymmetry(m)? {
+        None => Ok(()),
+        Some((row, column)) => {
+            let fault = InputFault::new(Input::Matrix, Fault::NotSymmetric);
+            Err(SolverError::InvalidInput(fault.at_entry(row, column)))
+        }
+    }
+}
+
+/// The first entry above the diagonal of a square `m`, row by row, that does
+/// not equal its mirror.
+pub(crate) fn first_asymmetry<M: MatrixAccess + ?Sized>(
+    m: &M,
+) -> Result<Option<(usize, usize)>, SolverError> {
+    let dims = m.dims();
+    for i in 0..dims.rows {
+        for j in (i + 1)..dims.cols {
             if m.get(i, j)? != m.get(j, i)? {
-                return Err(SolverError::UnsupportedProblemStructure);
+                return Ok(Some((i, j)));
             }
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// `a[i * n + j]`, or [`SolverError::InternalInvariantViolation`] if a prior
@@ -245,8 +266,8 @@ fn scale_to_unit<S: FloatScalar>(a: &mut [S]) -> Result<(), SolverError> {
 /// §2.2's mandatory `lo ≤ x ≤ hi` keeps the feasible set compact, so a
 /// residue of that order cannot produce unbounded descent.
 ///
-/// Opt-in: nothing calls this automatically, and it never runs inside a
-/// solve loop, exactly as [`require_symmetric`] does not.
+/// A cluster solve over `f32` or `f64` runs this check of `Q` before its first
+/// step, as it runs [`require_symmetric`]. It never runs inside a solve loop.
 ///
 /// **The size of the units `Q` is written in does not decide the verdict**
 /// (RFC 078 §3.1). The workspace copy is first multiplied by the power of two
@@ -285,13 +306,9 @@ let _ = require_positive_semidefinite(&q, &mut workspace);
 /// [`SolverError::InvalidDimension`] if `m` is not square.
 /// [`SolverError::WorkspaceTooSmall`] if `workspace.len() < n*n`.
 /// [`SolverError::NonFiniteInput`] if an element is NaN or infinite.
-/// [`SolverError::UnsupportedProblemStructure`] if a pivot is negative beyond
-/// the tolerance above, a near-zero pivot's row fails the bound above, or a
-/// pivot or an updated entry is not finite —
-/// an indefinite matrix is not a problem in the class this checks for, the
-/// same variant [`require_symmetric`] uses for "not a problem in the class
-/// this checks for" (RFC 058 §4.3's convention: prefer an existing variant
-/// over a new one).
+/// [`SolverError::InvalidInput`], [`Fault::NotPositiveSemidefinite`], if a
+/// pivot is negative beyond the tolerance above, a near-zero pivot's row fails
+/// the bound above, or a pivot or an updated entry is not finite.
 ///
 /// A finite matrix is never answered with [`SolverError::Overflow`]: a
 /// semidefinite matrix cannot overflow the factorization after scaling, so an
@@ -370,7 +387,7 @@ where
 
         let d = flat_get(a, k, k, n)?;
         if !d.is_finite() || d < refuse_below {
-            return Err(SolverError::UnsupportedProblemStructure);
+            return Err(NOT_SEMIDEFINITE);
         }
 
         if d.abs() <= tolerance {
@@ -383,7 +400,7 @@ where
             for j in (k + 1)..n {
                 let entry = flat_get(a, k, j, n)?;
                 if entry.mul(entry) > bound {
-                    return Err(SolverError::UnsupportedProblemStructure);
+                    return Err(NOT_SEMIDEFINITE);
                 }
             }
             continue;
@@ -393,15 +410,13 @@ where
             let numerator = flat_get(a, i, k, n)?;
             // `d` is not zero here, so the one failure is a quotient past
             // the range.
-            let l = numerator
-                .checked_div(d)
-                .map_err(|_| SolverError::UnsupportedProblemStructure)?;
+            let l = numerator.checked_div(d).map_err(|_| NOT_SEMIDEFINITE)?;
             for j in (k + 1)..n {
                 let pivot_row_entry = flat_get(a, k, j, n)?;
                 let current = flat_get(a, i, j, n)?;
                 let updated = current.sub(l.mul(pivot_row_entry));
                 if !updated.is_finite() {
-                    return Err(SolverError::UnsupportedProblemStructure);
+                    return Err(NOT_SEMIDEFINITE);
                 }
                 flat_set(a, i, j, n, updated)?;
             }

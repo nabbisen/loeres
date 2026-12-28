@@ -8,7 +8,9 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use loeres::validation::ValidationScope;
-use loeres::{BoxBounds, BoxOnly, Fault, Input, Objective, SolverError};
+use loeres::{
+    BoxBounds, BoxOnly, Fault, FiniteScalar, Input, MetricScalar, Objective, SolverError,
+};
 
 use crate::fault::invalid;
 use crate::model::FiniteEvidence;
@@ -344,6 +346,19 @@ impl<P: Objective> Objective for CacheableBoxProblem<P> {
         gradient: &mut [P::Scalar],
     ) -> Result<(), SolverError> {
         self.inner.gradient_into(x, gradient)
+    }
+
+    // Without this a cached solve would run no convexity check, and nothing
+    // would say so (RFC 081 §7).
+    fn check_convexity(
+        &self,
+        trusted: ValidationScope,
+        scratch: &mut [P::Scalar],
+    ) -> Result<ValidationScope, SolverError>
+    where
+        P::Scalar: FiniteScalar + MetricScalar,
+    {
+        self.inner.check_convexity(trusted, scratch)
     }
 }
 

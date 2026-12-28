@@ -14,6 +14,7 @@ use super::{
     AccumulateScalar, BaseScalar, DivisibleScalar, FiniteScalar, FloatScalar, MetricScalar,
     Narrowed, OrderedScalar,
 };
+use crate::access::{MatrixAccess, require_positive_semidefinite};
 use crate::error::SolverError;
 
 macro_rules! impl_float_scalar {
@@ -146,6 +147,12 @@ macro_rules! impl_float_scalar {
         impl FloatScalar for $t {}
 
         impl MetricScalar for $t {
+            #[inline]
+            fn semidefinite_check<M: MatrixAccess<Scalar = Self>>()
+            -> Option<fn(&M, &mut [Self]) -> Result<(), SolverError>> {
+                Some(require_positive_semidefinite::<M, Self>)
+            }
+
             #[inline]
             fn abs(self) -> Self {
                 self.abs()

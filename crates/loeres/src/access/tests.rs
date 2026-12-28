@@ -24,6 +24,21 @@ use crate::dimension::{Dim2, DimensionKind};
 use crate::error::SolverError;
 use crate::error::{Extent, Fault, Input, InputFault};
 
+/// RFC 081 §7: what the symmetry check refuses, at the first entry that does
+/// not match its mirror.
+fn not_symmetric(row: usize, column: usize) -> SolverError {
+    let fault = InputFault::new(Input::Matrix, Fault::NotSymmetric);
+    SolverError::InvalidInput(fault.at_entry(row, column))
+}
+
+/// RFC 081 §7: what a semidefiniteness check refuses.
+fn not_semidefinite() -> SolverError {
+    SolverError::InvalidInput(InputFault::new(
+        Input::Matrix,
+        Fault::NotPositiveSemidefinite,
+    ))
+}
+
 /// RFC 082 §3.5, rule 3: the refusal of an index the vector does not have.
 fn no_element(index: usize) -> SolverError {
     let fault = InputFault::new(Input::Vector, Fault::IndexOutOfRange);
@@ -362,10 +377,7 @@ fn require_symmetric_accepts_a_symmetric_matrix() {
 fn require_symmetric_refuses_an_asymmetric_matrix() {
     let q = [2.0_f64, 1.0, 5.0, 3.0];
     let v = MatrixView::from_row_major(&q, 2, 2).unwrap();
-    assert_eq!(
-        require_symmetric(&v),
-        Err(SolverError::UnsupportedProblemStructure)
-    );
+    assert_eq!(require_symmetric(&v), Err(not_symmetric(0, 1)));
 }
 
 #[test]
@@ -430,7 +442,7 @@ fn require_positive_semidefinite_proof_2_refuses_the_indefinite_case() {
     let mut ws = [0.0_f64; 4];
     assert_eq!(
         require_positive_semidefinite(&v, &mut ws),
-        Err(SolverError::UnsupportedProblemStructure)
+        Err(not_semidefinite())
     );
 }
 
@@ -449,7 +461,7 @@ fn require_positive_semidefinite_refuses_a_zero_diagonal_with_a_nonzero_off_diag
     let mut ws = [0.0_f64; 4];
     assert_eq!(
         require_positive_semidefinite(&v, &mut ws),
-        Err(SolverError::UnsupportedProblemStructure)
+        Err(not_semidefinite())
     );
 }
 
@@ -469,7 +481,7 @@ fn require_positive_semidefinite_proof_3_is_instantiable_over_f32_not_advanced_n
     let mut wsi = [0.0_f32; 4];
     assert_eq!(
         require_positive_semidefinite(&vi, &mut wsi),
-        Err(SolverError::UnsupportedProblemStructure)
+        Err(not_semidefinite())
     );
 }
 
@@ -527,7 +539,7 @@ fn require_positive_semidefinite_proof_7_verdict_is_invariant_to_the_units_q_is_
         let mut ws = [0.0_f64; 4];
         assert_eq!(
             require_positive_semidefinite(&v, &mut ws),
-            Err(SolverError::UnsupportedProblemStructure),
+            Err(not_semidefinite()),
             "{q:?}"
         );
     }
@@ -587,10 +599,10 @@ fn require_positive_semidefinite_proof_7b_randomized_differential_test() {
         let vi = MatrixView::from_row_major(&q, n, n).unwrap();
         let mut wsi = vec![0.0_f64; n * n];
         match require_positive_semidefinite(&vi, &mut wsi) {
-            Err(SolverError::UnsupportedProblemStructure) => refused_indefinite += 1,
+            Err(e) if e == not_semidefinite() => refused_indefinite += 1,
             other => panic!(
                 "seed {seed}: n={n} rank={rank} flip={flip}: indefinite Q not refused as \
-                 UnsupportedProblemStructure: {other:?}"
+                 not positive semidefinite: {other:?}"
             ),
         }
     }

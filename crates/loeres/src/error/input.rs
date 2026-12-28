@@ -84,6 +84,13 @@ pub enum Fault {
     IndexOutOfRange,
     /// Validation evidence that does not match this solve.
     EvidenceMismatch,
+    /// An entry that does not equal its mirror across the diagonal.
+    NotSymmetric,
+    /// A matrix that is not positive semidefinite.
+    NotPositiveSemidefinite,
+    /// More variables than a solve checks for convexity, unless the caller
+    /// vouches for the matrix.
+    TooLargeToCheck,
     /// Rejected, with no further detail.
     Rejected,
 }

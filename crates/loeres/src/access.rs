@@ -25,6 +25,7 @@ mod vector;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use matrix::first_asymmetry;
 #[cfg(feature = "fixed-point-hooks")]
 pub use matrix::require_positive_semidefinite_fixed;
 pub use matrix::{

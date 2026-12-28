@@ -1294,6 +1294,12 @@ mod tests {
         }
     }
 
+    /// What the library says of a `Q` whose entry `(0, 1)` is not its mirror.
+    fn not_symmetric() -> loeres::SolverError {
+        let fault = loeres::InputFault::new(loeres::Input::Matrix, loeres::Fault::NotSymmetric);
+        loeres::SolverError::InvalidInput(fault.at_entry(0, 1))
+    }
+
     /// RFC 058 S2 proof: an asymmetric `Q` is refused when symmetry coverage
     /// is requested, and a symmetric one is accepted.
     #[test]
@@ -1311,10 +1317,7 @@ mod tests {
 
         let mut asymmetric = symmetric.clone();
         asymmetric.problem.quadratic = Some(vec![2.0, 1.0, 5.0, 3.0]);
-        assert_eq!(
-            symmetry_coverage_of(&asymmetric),
-            Err(loeres::SolverError::UnsupportedProblemStructure)
-        );
+        assert_eq!(symmetry_coverage_of(&asymmetric), Err(not_symmetric()));
     }
 
     /// RFC 058 S2 proof: a `quadratic_diag`-sourced problem reports
@@ -1389,8 +1392,8 @@ mod tests {
     }
 
     /// RFC 058 Amendment 6, §5 proof 4: transpose-breaking the real
-    /// fixture's `Q` (so `q[0*n+1] != q[1*n+0]`) is refused with
-    /// `UnsupportedProblemStructure` — the first time S2's check has had
+    /// fixture's `Q` (so `q[0*n+1] != q[1*n+0]`) is refused, at that entry —
+    /// the first time S2's check has had
     /// anything real to catch, since every other constrained fixture's `Q`
     /// is diagonal and a diagonal matrix cannot be asymmetric.
     #[test]
@@ -1404,9 +1407,6 @@ mod tests {
         );
         q[row0_col1] += 1.0;
         f.problem.quadratic = Some(q);
-        assert_eq!(
-            symmetry_coverage_of(&f),
-            Err(loeres::SolverError::UnsupportedProblemStructure)
-        );
+        assert_eq!(symmetry_coverage_of(&f), Err(not_symmetric()));
     }
 }

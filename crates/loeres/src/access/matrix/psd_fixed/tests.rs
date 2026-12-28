@@ -13,11 +13,19 @@ fn verdict<const F: u32>(values: &[f64], n: usize) -> Result<(), SolverError> {
     require_positive_semidefinite_fixed(&matrix, &mut workspace)
 }
 
+/// RFC 081 §7: what the check refuses.
+fn not_semidefinite() -> SolverError {
+    SolverError::InvalidInput(InputFault::new(
+        Input::Matrix,
+        Fault::NotPositiveSemidefinite,
+    ))
+}
+
 /// RFC 077 F2: the float check accepted both over `Q32<16>`, one because a
 /// square rounded to zero and one because a square clamped.
 #[test]
 fn the_two_indefinite_matrices_of_f2_are_refused() {
-    let refused = Err(SolverError::UnsupportedProblemStructure);
+    let refused = Err(not_semidefinite());
     assert_eq!(verdict::<16>(&[0.0, 0.003, 0.003, 0.0], 2), refused);
     assert_eq!(verdict::<16>(&[1.0, 200.0, 200.0, 32767.999], 2), refused);
 }
@@ -36,10 +44,7 @@ fn definite_and_singular_matrices_are_accepted() {
 fn the_shift_is_the_boundary() {
     let unit = 2f64.powi(-16);
     assert_eq!(verdict::<16>(&[0.0], 1), Ok(()));
-    assert_eq!(
-        verdict::<16>(&[-unit], 1),
-        Err(SolverError::UnsupportedProblemStructure)
-    );
+    assert_eq!(verdict::<16>(&[-unit], 1), Err(not_semidefinite()));
 }
 
 #[test]

@@ -56,6 +56,9 @@ use crate::scalar::{
     AccumulateScalar, BaseScalar, DivisibleScalar, FiniteScalar, MetricScalar, Narrowed,
     OrderedScalar,
 };
+use crate::validation::ValidationScope;
+
+mod convexity;
 
 /// The number type of a matrix.
 pub type ScalarOf<M> = <M as MatrixAccess>::Scalar;
@@ -94,6 +97,68 @@ pub trait Objective {
         x: &[Self::Scalar],
         gradient: &mut [Self::Scalar],
     ) -> Result<(), SolverError>;
+
+    /// Refuse an objective that is visibly not convex, before the first step,
+    /// and say what was checked (RFC 081 §7).
+    ///
+    /// A solve calls it after its checks of the sizes. `trusted` is what needs
+    /// no check: what the caller vouched for, what cached evidence covers, or
+    /// what the solve has scanned already. The scopes returned are the ones
+    /// checked here, of [`FINITE`](ValidationScope::FINITE),
+    /// [`SYMMETRY`](ValidationScope::SYMMETRY) and
+    /// [`POSITIVE_SEMIDEFINITE`](ValidationScope::POSITIVE_SEMIDEFINITE).
+    ///
+    /// **`scratch` is memory to work in, and may be empty.** Every solve first
+    /// passes an empty one, for what needs none. A cluster solve then passes one
+    /// value, unless the caller vouched for both symmetry and semidefiniteness.
+    /// A method that has a check left which needs more returns
+    /// [`SolverError::WorkspaceTooSmall`], and the solve calls it again with
+    /// `n × n` values. Above 4,096 variables the solve makes no such call: it
+    /// refuses.
+    ///
+    /// # A custom objective
+    ///
+    /// It need not write this. The method here checks nothing and returns the
+    /// empty scope, and that the objective is convex stays the caller's promise.
+    ///
+    /// A type that wraps an objective, and forwards `gradient_into` but not this,
+    /// loses the check of what it wraps: a solve runs no check, and nothing says
+    /// so. A wrapper that implements [`QuadraticObjective`] has the check
+    /// already.
+    ///
+    /// # A quadratic
+    ///
+    /// Every [`QuadraticObjective`] does these, in this order, and refuses at the
+    /// first that fails:
+    ///
+    /// | check | when | refusal |
+    /// |---|---|---|
+    /// | `Q` is `n × n` | always | [`SolverError::DimensionMismatch`] |
+    /// | every entry of `c`, then of `Q`, is finite | `trusted` lacks `FINITE` | [`SolverError::NonFiniteInput`] |
+    /// | no diagonal entry of `Q` is negative | always | [`SolverError::InvalidInput`], [`Fault::Negative`] |
+    /// | `Q` is symmetric, exactly | `scratch` holds `n × n`, and `trusted` lacks `SYMMETRY` | [`Fault::NotSymmetric`] |
+    /// | `Q` is positive semidefinite | `scratch` holds `n × n`, `trusted` lacks `POSITIVE_SEMIDEFINITE`, and the number type has a check | [`Fault::NotPositiveSemidefinite`] |
+    ///
+    /// The last two are [`require_symmetric`](crate::access::require_symmetric)
+    /// and what [`MetricScalar::semidefinite_check`] returns, with their
+    /// tolerances. Where `trusted` contains `FINITE` and one of them meets a
+    /// value that is not finite, it judges nothing and returns neither scope:
+    /// the solve's loop reports the value.
+    ///
+    /// # Errors
+    ///
+    /// As in the table. Element-access errors propagate unchanged.
+    fn check_convexity(
+        &self,
+        trusted: ValidationScope,
+        scratch: &mut [Self::Scalar],
+    ) -> Result<ValidationScope, SolverError>
+    where
+        Self::Scalar: FiniteScalar + MetricScalar,
+    {
+        let _ = (trusted, scratch);
+        Ok(ValidationScope::EMPTY)
+    }
 }
 
 /// The objective `f(x) = ½ xᵀQx + cᵀx`.
@@ -350,6 +415,17 @@ impl<P: QuadraticObjective + ?Sized> Objective for P {
         gradient: &mut [Self::Scalar],
     ) -> Result<(), SolverError> {
         self.quadratic_gradient_into(x, gradient)
+    }
+
+    fn check_convexity(
+        &self,
+        trusted: ValidationScope,
+        scratch: &mut [Self::Scalar],
+    ) -> Result<ValidationScope, SolverError>
+    where
+        Self::Scalar: FiniteScalar + MetricScalar,
+    {
+        convexity::check(self, trusted, scratch)
     }
 }
 

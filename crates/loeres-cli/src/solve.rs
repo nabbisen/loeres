@@ -429,16 +429,18 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
     // order -- `LDLᵗ` over an asymmetric matrix is meaningless.
     if let Err(error) = require_symmetric(program.hessian()) {
         // Architect review 180 §5 (N3): `require_symmetric` returns
-        // `InvalidDimension` for a non-square `m` and
-        // `UnsupportedProblemStructure` for asymmetry (both documented at
-        // its own `# Errors`), and only the latter is this constant's claim.
+        // `InvalidDimension` for a non-square `m` and `InvalidInput`,
+        // `NotSymmetric`, for asymmetry (both documented at its own
+        // `# Errors`), and only the latter is this constant's claim.
         // `shape()`, above, has already required a square Hessian, so the
         // `InvalidDimension` arm cannot be reached today -- but matching on
         // the error, rather than asserting a reason in prose, means that
         // stays true even if that guarantee ever moved.
         return Outcome::Refused(match error {
-            SolverError::UnsupportedProblemStructure => Refusal {
-                error,
+            SolverError::InvalidInput(fault) if fault.fault() == Fault::NotSymmetric => Refusal {
+                // To the tool an asymmetric `Q` is a problem of the wrong
+                // class (RFC 079), where the library says which value broke.
+                error: SolverError::UnsupportedProblemStructure,
                 detail: Some(ASYMMETRIC_QUADRATIC_DETAIL),
                 second_clause: first_asymmetric_pair(program.hessian())
                     .map(|pair| SecondClause::MismatchedPair(pair.0, pair.1)),
@@ -452,6 +454,12 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
     }
     let mut psd_workspace = vec![0.0_f64; shape.variables * shape.variables];
     if let Err(error) = require_positive_semidefinite(program.hessian(), &mut psd_workspace) {
+        let error = match error {
+            SolverError::InvalidInput(fault) if fault.fault() == Fault::NotPositiveSemidefinite => {
+                SolverError::UnsupportedProblemStructure
+            }
+            other => other,
+        };
         return Outcome::Refused(Refusal {
             error,
             detail: Some(NOT_POSITIVE_SEMIDEFINITE_DETAIL),
@@ -877,7 +885,7 @@ fn largest_diagonal(problem: &Problem) -> Option<f64> {
 }
 
 /// RFC 071 §2.1: on the refusal path only, called after `require_symmetric`
-/// has returned `Err(UnsupportedProblemStructure)` -- which it only reaches
+/// has refused the matrix as not symmetric -- which it only reaches
 /// once its own dimension check has passed (it returns `InvalidDimension`
 /// first otherwise), so the matrix is square here. The scan below uses the
 /// same order `require_symmetric` itself scans in

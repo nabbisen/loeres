@@ -1,4 +1,4 @@
-use loeres::{Extent, Input, SolveStatus};
+use loeres::{Extent, Input, Objective, SolveStatus, ValidationScope};
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{ClusterCancellationToken, ClusterExecutionContext, ClusterValidationPolicy};
 use loeres_device::config::TimingMode;
@@ -174,6 +174,23 @@ fn a_box_solve_names_a_hessian_of_the_wrong_size_and_leaves_x() {
     let result = loeres_cluster::solve_box(&problem, &mut y, &mut workspace, &config, &context());
     assert_eq!(result.err(), Some(expected));
     assert_eq!(y.as_slice(), &[0.25, -0.25]);
+}
+
+/// RFC 081 §7: a wrapper that forwards the check keeps it.
+#[test]
+fn a_wrapper_over_any_objective_forwards_the_convexity_check() {
+    let problem = Forwarded(WrongHessian {
+        q: DenseMatrix::from_row_major_vec(3, 3, vec![0.0; 9]).unwrap(),
+    });
+    assert_eq!(
+        problem.check_convexity(ValidationScope::EMPTY, &mut []),
+        Err(SolverError::DimensionMismatch {
+            input: Input::Hessian,
+            extent: Extent::Rows,
+            expected: 2,
+            actual: 3,
+        })
+    );
 }
 
 /// Whatever it takes to write a problem, call a solve, and read all it returns

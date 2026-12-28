@@ -3,6 +3,7 @@
 //! backends' consumers (`loeres-device`, `loeres-cluster`), so neither backend
 //! is imported here or by the other.
 
+mod convexity;
 #[cfg(feature = "fixed-point-hooks")]
 mod fixed_point;
 
