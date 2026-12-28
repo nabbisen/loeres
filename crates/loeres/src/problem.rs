@@ -421,7 +421,10 @@ pub trait BoxBounds: Objective {
 /// `solve_box` still accepts:
 ///
 /// ```
-/// use loeres::{BoxBounds, HasInequalities, LinearInequalities, MatrixView, QuadraticObjective};
+/// use loeres::{
+///     BoxBounds, HasInequalities, LinearInequalities, MatrixView, NoInequalities,
+///     QuadraticObjective,
+/// };
 ///
 /// struct Program<'a> {
 ///     q: MatrixView<'a, f64>,
@@ -450,8 +453,11 @@ pub trait BoxBounds: Objective {
 ///
 /// The same with `NoInequalities` does not compile:
 ///
-/// ```compile_fail
-/// use loeres::{BoxBounds, LinearInequalities, MatrixView, NoInequalities, QuadraticObjective};
+/// ```compile_fail,E0271
+/// use loeres::{
+///     BoxBounds, HasInequalities, LinearInequalities, MatrixView, NoInequalities,
+///     QuadraticObjective,
+/// };
 ///
 /// struct Program<'a> {
 ///     q: MatrixView<'a, f64>,

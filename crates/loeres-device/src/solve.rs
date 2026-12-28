@@ -173,6 +173,108 @@ mod owned {
     /// reserved for invalid configuration, invalid bounds, dimension mismatch,
     /// and oracle failures. After any error `x` holds the last completed
     /// iterate, or the initial guess (RFC 078 §3.5).
+    ///
+    /// # A problem with linear inequalities
+    ///
+    /// It goes to [`solve_constrained`](crate::solve::solve_constrained):
+    ///
+    /// ```
+    /// use loeres_device::config::TimingMode;
+    /// use loeres_device::solve::{BoxWorkspace, ConstrainedWorkspace, solve_box, solve_constrained};
+    /// use loeres_device::{
+    ///     BoxBounds, BoxConfig, ConstrainedConfig, FixedMatrix, FixedVector, HasInequalities,
+    ///     LinearInequalities, QuadraticObjective, SolverError, Step,
+    /// };
+    ///
+    /// struct Program {
+    ///     q: FixedMatrix<f64, 1, 1, 1>,
+    ///     a: FixedMatrix<f64, 1, 1, 1>,
+    /// }
+    ///
+    /// impl QuadraticObjective for Program {
+    ///     type Hessian = FixedMatrix<f64, 1, 1, 1>;
+    ///     fn hessian(&self) -> &Self::Hessian { &self.q }
+    ///     fn linear_term(&self) -> &[f64] { &[-1.0] }
+    /// }
+    ///
+    /// impl BoxBounds for Program {
+    ///     type Inequalities = HasInequalities;
+    ///     fn lower_bounds(&self) -> &[f64] { &[0.0] }
+    ///     fn upper_bounds(&self) -> &[f64] { &[1.0] }
+    /// }
+    ///
+    /// impl LinearInequalities for Program {
+    ///     type Constraints = FixedMatrix<f64, 1, 1, 1>;
+    ///     fn constraint_matrix(&self) -> &Self::Constraints { &self.a }
+    ///     fn constraint_rhs(&self) -> &[f64] { &[0.5] }
+    /// }
+    ///
+    /// fn main() -> Result<(), SolverError> {
+    ///     let program = Program {
+    ///         q: FixedMatrix::from_row_major_array([1.0]),
+    ///         a: FixedMatrix::from_row_major_array([1.0]),
+    ///     };
+    ///     let mut x = FixedVector::from_array([0.0]);
+    ///     let timing = TimingMode::EarlyExitAllowed;
+    ///     let mut box_workspace = BoxWorkspace::<f64, 1>::filled(0.0);
+    ///     let box_config = BoxConfig::new(Step::Uniform(0.5), 1e-9);
+    ///     let mut workspace = ConstrainedWorkspace::<f64, 1, 1>::filled(0.0);
+    ///     let config = ConstrainedConfig::new(Step::Uniform(0.5), 1e-9, 1e-9);
+    ///
+    ///     solve_constrained(&program, &mut x, &mut workspace, &config, timing)?;
+    ///     Ok(())
+    /// }
+    /// ```
+    ///
+    /// Passed to `solve_box`, which would ignore `A x <= b`, it does not compile:
+    ///
+    /// ```compile_fail,E0277
+    /// use loeres_device::config::TimingMode;
+    /// use loeres_device::solve::{BoxWorkspace, ConstrainedWorkspace, solve_box, solve_constrained};
+    /// use loeres_device::{
+    ///     BoxBounds, BoxConfig, ConstrainedConfig, FixedMatrix, FixedVector, HasInequalities,
+    ///     LinearInequalities, QuadraticObjective, SolverError, Step,
+    /// };
+    ///
+    /// struct Program {
+    ///     q: FixedMatrix<f64, 1, 1, 1>,
+    ///     a: FixedMatrix<f64, 1, 1, 1>,
+    /// }
+    ///
+    /// impl QuadraticObjective for Program {
+    ///     type Hessian = FixedMatrix<f64, 1, 1, 1>;
+    ///     fn hessian(&self) -> &Self::Hessian { &self.q }
+    ///     fn linear_term(&self) -> &[f64] { &[-1.0] }
+    /// }
+    ///
+    /// impl BoxBounds for Program {
+    ///     type Inequalities = HasInequalities;
+    ///     fn lower_bounds(&self) -> &[f64] { &[0.0] }
+    ///     fn upper_bounds(&self) -> &[f64] { &[1.0] }
+    /// }
+    ///
+    /// impl LinearInequalities for Program {
+    ///     type Constraints = FixedMatrix<f64, 1, 1, 1>;
+    ///     fn constraint_matrix(&self) -> &Self::Constraints { &self.a }
+    ///     fn constraint_rhs(&self) -> &[f64] { &[0.5] }
+    /// }
+    ///
+    /// fn main() -> Result<(), SolverError> {
+    ///     let program = Program {
+    ///         q: FixedMatrix::from_row_major_array([1.0]),
+    ///         a: FixedMatrix::from_row_major_array([1.0]),
+    ///     };
+    ///     let mut x = FixedVector::from_array([0.0]);
+    ///     let timing = TimingMode::EarlyExitAllowed;
+    ///     let mut box_workspace = BoxWorkspace::<f64, 1>::filled(0.0);
+    ///     let box_config = BoxConfig::new(Step::Uniform(0.5), 1e-9);
+    ///     let mut workspace = ConstrainedWorkspace::<f64, 1, 1>::filled(0.0);
+    ///     let config = ConstrainedConfig::new(Step::Uniform(0.5), 1e-9, 1e-9);
+    ///
+    ///     solve_box(&program, &mut x, &mut box_workspace, &box_config, timing)?;
+    ///     Ok(())
+    /// }
+    /// ```
     pub fn solve_box<P, S, const N: usize>(
         problem: &P,
         x: &mut FixedVector<S, N>,

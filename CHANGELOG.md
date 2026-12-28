@@ -18,6 +18,63 @@ one: it names a version that was never tagged or published, and the line says so
 
 The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
 
+### One problem description, one shape on both sides
+
+**Breaking.** A problem is described once, in `loeres`, and both sides solve it (RFC 082). Vectors
+are slices. No computed number changes: a solve that succeeded returns the same iterate, iteration
+count, status and violation, bit for bit. The old names are removed, with no deprecated aliases.
+
+| `0.33.0` | `0.34.0` |
+|---|---|
+| `ProjectedFirstOrderProblem`, `ClusterProjectedFirstOrderProblem` | `Objective` or `QuadraticObjective`, with `BoxBounds` |
+| `loeres_device::problem` | `loeres::problem`, re-exported at both crate roots |
+| `QuadraticObjective<S>`, `BoxBounds<S>`, `LinearInequalities<S>`, `QuadraticProgram<S>` | no type parameter; `type Inequalities` on `BoxBounds` |
+| `validate_boundary` | `BoxBounds::validate` |
+| `bounds`, `lower_bound`, `upper_bound` | `lower_bounds`, `upper_bounds` |
+| `gradient_at` | `gradient_into` |
+| `objective_at` | removed |
+| `step_scale` on the problem | `Step::Uniform(..)`, an argument of the config's `new` |
+| `solve_projected_first_order`, `_dyn` | `solve_box` |
+| `solve_projected_first_order_dyn_cached` | `solve_box_cached` |
+| `solve_constrained_projected_first_order`, `_dyn` | `solve_constrained` |
+| `ProjectedFirstOrderWorkspace`, `ClusterProjectedFirstOrderWorkspace` | `BoxWorkspace` |
+| `ConstrainedProjectedWorkspace`, `ClusterConstrainedWorkspace` | `ConstrainedWorkspace` |
+| the device workspaces' `new` from buffers | `filled(value)`, a `const fn` |
+| `ClusterProjectedFirstOrderJob`, `ClusterConstrainedJob` | `BoxJob`, `ConstrainedJob` |
+| `DeviceSolveConfig`, `ProjectedFirstOrderConfig` | `BoxConfig` |
+| `ConstrainedSolveConfig`, `ConstrainedProjectedConfig` | `ConstrainedConfig` |
+| the `timing_mode` field of a config | the `TimingMode` argument of a device solve |
+| `DeviceSolveReport`, `ConstrainedSolveReport` | `BoxReport`, `ConstrainedReport` |
+| `from_core` on either | `new` |
+| `ProjectedFirstOrderSolveRecord`, `ConstrainedSolveRecord` | `ClusterRecord<R>` |
+| a record's public fields | `report()`, `checked_scope()`, `finite()` |
+| `ProjectedFirstOrderFiniteEvidence` | `FiniteEvidence` |
+| `ProjectedFirstOrderSolveOptions` | `BoxCacheOptions` |
+| `CacheableProjectedFirstOrderProblem` | `CacheableBoxProblem` |
+| `projected_first_order_key`, `projected_first_order_lookup` | `evidence_key`, `evidence_lookup` |
+| `WorkspaceFor`, `DeviceWorkspaceDiagnostic`, `DiagnosticSnapshot`, `DiagnosticCode` | removed |
+| the `diagnostic-snapshot` features | removed; a manifest that names one no longer resolves |
+
+- A solve takes the problem, `x`, the workspace and the config, then the `TimingMode` on a device
+  or the context in the cluster.
+- A problem with linear inequalities no longer compiles with `solve_box`, which would ignore them.
+- A config's `new` sets `max_iterations` to 5,000, and `projection_max_sweeps` to 100,000. Under
+  `ConstantIteration` a device solve runs every one of them, so set the caps you can afford.
+- A box solve sees an `Objective`, so a `Q` of the wrong size is found at the first gradient:
+  `DimensionMismatch` on the matrix, with `x` untouched.
+- `DenseVector` gains `as_slice` and `as_mut_slice`.
+
+Three changes of behaviour:
+
+- **A tolerance of zero is accepted on both sides**; a server refused it. Below zero both now say
+  `must not be negative`. The command line still refuses zero and below, as before.
+- **Both sides check in one order**: cancellation (cluster), the config with the step, the sizes,
+  finite values, the step size, the bounds' order, the rows of `A`, then the problem's own check.
+  Where two things are wrong, the one named can differ from `0.33.0`. A batch job checks
+  cancellation and the config before it sizes its workspace.
+- **`validate` is called last**, and may assume everything checked before it. A cluster context that
+  trusts or has cached finite values still skips that one check.
+
 ### Errors name the input
 
 **Breaking.** Four variants of `SolverError` now carry what was wrong (RFC 082). `Input`, `Fault`,
