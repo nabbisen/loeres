@@ -158,7 +158,7 @@ where
         Input::Workspace,
         Extent::Variables,
         n,
-        workspace.dimension(),
+        workspace.variables(),
     )?;
 
     // (b) Finite-value scans — policy-governed (C2: the step is config, above).

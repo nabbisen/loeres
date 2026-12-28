@@ -15,14 +15,14 @@ fn workspace_rejects_zero_dimension() {
 #[test]
 fn workspace_sizes_to_dimension() {
     let ws = BoxWorkspace::<f64>::new(3).unwrap();
-    assert_eq!(ws.dimension(), 3);
+    assert_eq!(ws.variables(), 3);
 }
 
 #[test]
 fn workspace_reset_preserves_dimension() {
     let mut ws = BoxWorkspace::<f64>::new(2).unwrap();
     ws.reset_for_entry();
-    assert_eq!(ws.dimension(), 2);
+    assert_eq!(ws.variables(), 2);
 }
 
 // ---------------------------------------------------------------------------

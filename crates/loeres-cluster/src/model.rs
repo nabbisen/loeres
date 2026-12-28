@@ -29,7 +29,7 @@ where
 
 /// Reusable single-scratch workspace for the typed solve entrypoint.
 ///
-/// Holds one gradient-scratch vector sized to `dimension`, allocated at
+/// Holds one gradient-scratch vector of length `variables`, allocated at
 /// construction and reused via [`reset_for_entry`](Self::reset_for_entry). The
 /// candidate iterate is computed with scalar temporaries and written into `x` in
 /// place, so no second vector and no per-iteration allocation are needed (C4).
@@ -39,22 +39,22 @@ pub struct BoxWorkspace<S> {
 }
 
 impl<S: FiniteScalar + MetricScalar> BoxWorkspace<S> {
-    /// Allocate scratch sized to `dimension`.
+    /// Allocate scratch for a problem with `variables` variables.
     ///
     /// # Errors
-    /// [`SolverError::InvalidDimension`] when `dimension == 0`, or when that
+    /// [`SolverError::InvalidDimension`] when `variables == 0`, or when that
     /// much cannot be allocated.
-    pub fn new(dimension: usize) -> Result<Self, SolverError> {
-        if dimension == 0 {
+    pub fn new(variables: usize) -> Result<Self, SolverError> {
+        if variables == 0 {
             return Err(bad_size(Input::Variables, Fault::NotPositive));
         }
-        let gradient = DenseVector::from_vec(try_zeros(dimension)?)?;
+        let gradient = DenseVector::from_vec(try_zeros(variables)?)?;
         Ok(Self { gradient })
     }
 
-    /// The dimension this workspace was sized for.
+    /// The number of variables this workspace was built for.
     #[must_use]
-    pub fn dimension(&self) -> usize {
+    pub fn variables(&self) -> usize {
         self.gradient.len()
     }
 
