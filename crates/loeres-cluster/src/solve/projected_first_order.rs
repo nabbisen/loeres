@@ -27,7 +27,7 @@ use crate::validation_cache::{
 
 /// One coordinate of the step: `clamp(xi − α·gi, loi, hii)`. A non-finite
 /// gradient, bound or result is [`SolverError::NumericalDomain`] (F4/C3) —
-/// never `Solved` over NaN/Inf, even under `TrustedByCaller`.
+/// never `Finished` over NaN/Inf, even under `TrustedByCaller`.
 ///
 /// Over a bounded scalar a step past the range is also past the bound on that
 /// side, so the bound is its exact projection (RFC 077 §4.2).

@@ -1577,7 +1577,7 @@ fn finite_scans_cover_every_input_and_are_skippable_under_trust() {
     );
 
     // Under trust the pre-loop scan is skipped and the record says so; a NaN
-    // in `c` then reaches the hot loop and is NumericalDomain, never `Solved`
+    // in `c` then reaches the hot loop and is NumericalDomain, never `Finished`
     // over NaN (never skippable).
     let trust = TrustedByCaller::caller_assertion(ValidationScope::ALL, TrustToken::new(1), None);
     let trusted = ClusterValidationPolicy::TrustedByCaller(trust);

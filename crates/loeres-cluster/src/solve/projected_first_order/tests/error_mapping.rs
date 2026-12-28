@@ -56,7 +56,7 @@ fn non_finite_bound_under_validate_all_inputs() {
 #[test]
 fn non_finite_bound_under_trust_is_numerical_domain() {
     // FINITE trusted away -> pre-loop scan skipped; the non-finite bound is caught
-    // in the hot loop as NumericalDomain, never Solved (C3).
+    // in the hot loop as NumericalDomain, never Finished (C3).
     let p = Quadratic {
         weights: vec![1.0],
         centers: vec![0.0],

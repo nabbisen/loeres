@@ -18,6 +18,12 @@ one: it names a version that was never tagged or published, and the line says so
 
 The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
 
+### Everything a solve needs is at each crate's root
+
+`loeres-device` and `loeres-cluster` export at their roots whatever it takes to write a problem,
+call a solve, and read all it returns or refuses; `loeres-cluster` exports the dense vector and
+matrix too. The module paths stay. Sparse matrices still come from `loeres-backend-std`.
+
 ### A matrix with no rows
 
 `DenseMatrix`, by both constructors, and `SparseMatrix` accept `rows == 0` with `cols >= 1` and no
