@@ -768,6 +768,13 @@ where
 /// input and place. One that the solve itself produces, such as a gradient that
 /// is not finite, is [`SolverError::NumericalDomain`].
 ///
+/// Before the first iteration the kernel checks, in this order and as the
+/// cluster one does after cancellation: the configuration; the sizes, those of the
+/// program, then `x`, then the workspace; that `c`, `Q`, the bounds, `A`, `b`
+/// and `x` are finite; the step size against `Q`'s
+/// diagonal; `lo <= hi`; the rows of `A`; and last
+/// [`BoxBounds::validate`](loeres::BoxBounds::validate).
+///
 /// A value that does not fit the scalar is [`SolverError::Overflow`], never a
 /// clamped number (RFC 077). After an error `x` holds the last completed outer
 /// iterate, or the initial guess, never a candidate awaiting projection.
@@ -788,7 +795,7 @@ where
 ///   also end in [`SolverError::Overflow`] or [`SolverError::NumericalDomain`]:
 ///   the multipliers grow at every sweep and can leave the scalar's range, over
 ///   `Q32` at a large enough cap, over `f32` and `f64` only at extreme
-///   magnitudes. The record's `infeasibility_evidence` is a heuristic hint, wrong in
+///   magnitudes. The report's `infeasibility_evidence` is a heuristic hint, wrong in
 ///   both directions (RFC 034 Amendment 2): see its documentation for the measured
 ///   rates and the reason.
 /// - The projection is inexact by design. Dykstra converges linearly at a rate

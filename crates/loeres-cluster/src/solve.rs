@@ -167,6 +167,19 @@ fn uniform_step<S: Copy>(step: Step<S>) -> Result<S, SolverError> {
     }
 }
 
+/// What a job checks before it builds its workspace from the problem's sizes:
+/// cancellation, then the config, which is the order a solve checks in. Without
+/// it a size would be named before them (RFC 082).
+fn checked_before_sizing(
+    ctx: &ClusterExecutionContext,
+    config: Result<(), SolverError>,
+) -> Result<(), SolverError> {
+    if ctx.is_cancelled() {
+        return Err(SolverError::Cancelled);
+    }
+    config
+}
+
 mod constrained;
 pub use constrained::{ConstrainedJob, ConstrainedWorkspace, solve_constrained};
 mod projected_first_order;

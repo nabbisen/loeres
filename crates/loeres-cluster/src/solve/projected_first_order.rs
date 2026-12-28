@@ -19,7 +19,7 @@ use crate::batch::{BatchItemOutcome, ClusterSolution};
 use crate::fault::{bad_size, invalid, require_size, scan_slice};
 use crate::model::{BoxWorkspace, ClusterRecord, FiniteEvidence};
 use crate::runtime::ClusterValidationPolicy;
-use crate::solve::{ClusterExecutionContext, ClusterJob, uniform_step};
+use crate::solve::{ClusterExecutionContext, ClusterJob, checked_before_sizing, uniform_step};
 use crate::validation_cache::{
     CacheableBoxProblem, ProvidedValidationEvidence, ValidationEvidenceCache,
     ValidationEvidenceLookup,
@@ -140,6 +140,7 @@ where
 
     // D6: numeric config.
     config.validate()?;
+    let alpha = uniform_step(config.step)?;
     workspace.reset_for_entry();
 
     // (a) Structural checks — always run, never skippable (F3/F6).
@@ -147,7 +148,11 @@ where
     if n == 0 {
         return Err(bad_size(Input::Variables, Fault::NotPositive));
     }
+    // The problem's parts, then `x`, then the workspace (one order on both
+    // sides, RFC 082).
     let (lo, hi) = (problem.lower_bounds(), problem.upper_bounds());
+    require_size(Input::LowerBound, Extent::Length, n, lo.len())?;
+    require_size(Input::UpperBound, Extent::Length, n, hi.len())?;
     require_size(Input::Start, Extent::Length, n, x.len())?;
     require_size(
         Input::Workspace,
@@ -155,11 +160,8 @@ where
         n,
         workspace.dimension(),
     )?;
-    require_size(Input::LowerBound, Extent::Length, n, lo.len())?;
-    require_size(Input::UpperBound, Extent::Length, n, hi.len())?;
-    let alpha = uniform_step(config.step)?;
 
-    // (b) Finite-value scans — policy-governed (C2: step_scale is structural above).
+    // (b) Finite-value scans — policy-governed (C2: the step is config, above).
     let finite_evidence = match ctx.validation_policy() {
         ClusterValidationPolicy::TrustedByCaller(t)
             if t.scope.contains(ValidationScope::FINITE) =>
@@ -191,7 +193,7 @@ where
         }
     }
 
-    // The problem's own check (F3), after the universal checks.
+    // The problem's own check (F3), last: it may assume all of the above.
     problem.validate()?;
 
     // checked_scope: PROBLEM_CONFIG always (universal checks ran); FINITE only
@@ -249,6 +251,13 @@ where
 /// # Errors
 /// Structural/validation failures and in-loop numerical-domain failures per the
 /// RFC 016 §3.7 error mapping.
+///
+/// Before the first iteration the kernel checks, in this order and as the
+/// device one does: cancellation; the configuration
+/// ([`BoxConfig::validate`](loeres::BoxConfig::validate)); the sizes, both
+/// bounds, then `x`, then the workspace; that the bounds and `x` are finite, as
+/// the context's policy governs; `lo <= hi`; and last
+/// [`BoxBounds::validate`](loeres::BoxBounds::validate).
 pub fn solve_box<P>(
     problem: &P,
     x: &mut DenseVector<P::Scalar>,
@@ -338,6 +347,11 @@ where
     S: FiniteScalar + MetricScalar + AccumulateScalar + Send + Sync + 'static,
 {
     fn run_boxed(&self, ctx: &ClusterExecutionContext) -> BatchItemOutcome<S> {
+        // What the solve checks first, before this sizes anything from the
+        // problem.
+        if let Err(error) = checked_before_sizing(ctx, self.config.validate()) {
+            return BatchItemOutcome::Failed { error };
+        }
         let mut x = self.initial.clone();
         let mut workspace = match BoxWorkspace::new(self.problem.variables()) {
             Ok(w) => w,

@@ -392,10 +392,15 @@ pub trait BoxBounds: Objective {
     /// The upper bound `hi` (length `n`).
     fn upper_bounds(&self) -> &[Self::Scalar];
 
-    /// What else the problem must check; called once before every solve.
+    /// What else the problem must check; a solve calls it once, after its own
+    /// checks and before the first iteration.
     ///
-    /// A solve checks sizes, finiteness and `lo ≤ hi` itself, so this is for
-    /// what else makes a problem unfit to solve.
+    /// By then the solve has checked the config, the sizes, that the values it
+    /// reads are finite, and `lo ≤ hi`; a constrained solve also the step size
+    /// and the rows of `A`. An implementation may assume those, and is for what
+    /// else makes a problem unfit to solve. One exception: a cluster context
+    /// that trusts finite values, or holds cached evidence for them, skips that
+    /// check.
     ///
     /// # Errors
     ///

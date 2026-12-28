@@ -1702,6 +1702,33 @@ fn a_job_with_an_invalid_problem_fails_per_item() {
     assert_eq!(report.summary.failed, 1);
 }
 
+/// A job sizes its workspace from the problem before it solves. It must not
+/// name a size before what a solve names first (RFC 082, one order of checks).
+#[test]
+fn a_job_checks_cancellation_and_config_before_the_shape() {
+    let mut bad = projection(2, &[1.0, 1.0], &[1.0], &[0.0, 0.0]);
+    bad.lo = dv(&[0.0, 0.0, 0.0]);
+    let mut config = cfg(1e-12, 100);
+    config.max_iterations = 0;
+    let job = ConstrainedJob::new(bad, dv(&[0.0, 0.0]), config);
+    let fault = InputFault::new(Input::MaxIterations, Fault::NotPositive);
+    assert!(matches!(
+        job.run_boxed(&scan()),
+        BatchItemOutcome::Failed { error } if error == SolverError::InvalidInput(fault)
+    ));
+
+    let token = ClusterCancellationToken::new();
+    token.cancel();
+    let cancelled =
+        ClusterExecutionContext::new(token, 0, ClusterValidationPolicy::ValidateAllInputs);
+    assert!(matches!(
+        job.run_boxed(&cancelled),
+        BatchItemOutcome::Failed {
+            error: SolverError::Cancelled
+        }
+    ));
+}
+
 #[test]
 fn a_constrained_workspace_too_large_to_allocate_is_an_error_not_a_panic() {
     for (variables, constraints) in [

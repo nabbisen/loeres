@@ -41,7 +41,7 @@ use crate::batch::{BatchItemOutcome, ClusterSolution, ConstrainedBatchDetail};
 use crate::fault::{bad_size, invalid, non_finite, require_size, scan_slice};
 use crate::model::{ClusterRecord, FiniteEvidence, try_zeros};
 use crate::runtime::ClusterValidationPolicy;
-use crate::solve::{ClusterExecutionContext, ClusterJob, uniform_step};
+use crate::solve::{ClusterExecutionContext, ClusterJob, checked_before_sizing, uniform_step};
 
 /// The value, or [`SolverError::Overflow`] if it is outside the scalar's range.
 #[inline]
@@ -599,6 +599,14 @@ where
 /// [`SolverError::Overflow`] for a constraint row whose squared norm overflows;
 /// in-loop non-finite values map to [`SolverError::NumericalDomain`].
 ///
+/// Before the first iteration the kernel checks, in this order and as the
+/// device one does: cancellation; the configuration; the sizes, those of the
+/// program, then `x`, then the workspace; that `c`, `Q`, the bounds, `A`, `b`
+/// and `x` are finite, as the context's policy
+/// governs; the step size against `Q`'s
+/// diagonal; `lo <= hi`; the rows of `A`; and last
+/// [`BoxBounds::validate`](loeres::BoxBounds::validate).
+///
 /// A value that does not fit the scalar is [`SolverError::Overflow`], never a
 /// clamped number (RFC 077), and a non-zero row whose squared norm rounds to
 /// zero is [`SolverError::NumericalDomain`]. After any error, cancellation
@@ -621,13 +629,15 @@ where
 ///   also end in [`SolverError::Overflow`] or [`SolverError::NumericalDomain`]:
 ///   the multipliers grow at every sweep and can leave the scalar's range, over
 ///   `Q32` at a large enough cap, over `f32` and `f64` only at extreme
-///   magnitudes. The record's `infeasibility_evidence` is a heuristic hint, wrong in
+///   magnitudes. The report's `infeasibility_evidence` is a heuristic hint, wrong in
 ///   both directions (RFC 034 Amendment 2): see its documentation for the measured
 ///   rates and the reason.
 /// - The projection is inexact by design. Dykstra converges linearly at a rate
 ///   set by the angles between constraint normals; nearly parallel constraints
-///   can make the inner cap bind routinely. `projection_max_sweeps` has no
-///   default and must suit `projection_tolerance`.
+///   can make the inner cap bind routinely.
+///   [`ConstrainedConfig::new`](loeres::ConstrainedConfig::new) sets
+///   `projection_max_sweeps` to 100,000; the cap must suit
+///   `projection_tolerance`.
 /// - **`Converged` is no proof of a minimum.** A projection stops on how little
 ///   one sweep moved, so it can meet its test far from the true projection.
 /// - The step is bounded, not chosen for you (RFC 032). For symmetric positive
@@ -636,7 +646,7 @@ where
 ///   have held it; `step_scale < 2/U` (`U = maxᵢ Σⱼ|Qᵢⱼ| ≥ λ_max`) converges
 ///   with an exact projection, which this one is not, so no convergence claim is
 ///   made; the band `2/U ≤ step_scale < 2/L` is accepted. See
-///   `QuadraticProgram::curvature_bounds` and `suggested_step_scale`. No numeric
+///   `QuadraticObjective::curvature_bounds` and `suggested_step_scale`. No numeric
 ///   convergence rate is claimed.
 /// - Over `f32` and `f64` the violation is computed in rounded arithmetic, which
 ///   can hide one that is small beside a row's terms. Over `Q32` each row is
@@ -658,6 +668,7 @@ where
         return Err(SolverError::Cancelled);
     }
     config.validate()?;
+    let step_scale = uniform_step(config.step)?;
     workspace.reset_for_entry();
 
     // (a) Structural checks — always run, never skippable.
@@ -676,7 +687,6 @@ where
         m,
         workspace.constraints(),
     )?;
-    let step_scale = uniform_step(config.step)?;
 
     // (b) Finite scans — policy-governed.
     let finite_evidence = match ctx.validation_policy() {
@@ -774,7 +784,7 @@ where
         }
     }
 
-    // The problem's own check, after the library's.
+    // The problem's own check, last: it may assume all of the above.
     problem.validate()?;
 
     let checked_scope = if finite_trusted {
@@ -889,6 +899,11 @@ where
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar + Send + Sync + 'static,
 {
     fn run_boxed(&self, ctx: &ClusterExecutionContext) -> BatchItemOutcome<S> {
+        // What the solve checks first, before this sizes anything from the
+        // problem.
+        if let Err(error) = checked_before_sizing(ctx, self.config.validate()) {
+            return BatchItemOutcome::Failed { error };
+        }
         let mut x = self.initial.clone();
         let shape = match self.problem.shape() {
             Ok(shape) => shape,

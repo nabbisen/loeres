@@ -39,3 +39,49 @@ fn job_maps_cancellation_to_cancelled_outcome() {
     let report = solve_batch(jobs, ClusterSolveConfig::default(), cancel).unwrap();
     assert_eq!(report.summary.cancelled, 1);
 }
+
+/// No variables, which no workspace can be built for.
+struct Empty;
+
+impl Objective for Empty {
+    type Scalar = f64;
+    fn variables(&self) -> usize {
+        0
+    }
+    fn gradient_into(&self, _: &[f64], _: &mut [f64]) -> Result<(), SolverError> {
+        Ok(())
+    }
+}
+
+impl BoxBounds for Empty {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        &[]
+    }
+    fn upper_bounds(&self) -> &[f64] {
+        &[]
+    }
+}
+
+#[test]
+fn a_job_checks_cancellation_and_config_before_the_size() {
+    let config = BoxConfig::new(Step::Uniform(0.5), -1.0);
+    let job = BoxJob::new(Empty, dv(&[0.0]), config);
+    let ctx = |cancel| {
+        ClusterExecutionContext::new(cancel, 0, ClusterValidationPolicy::ValidateAllInputs)
+    };
+    let fault = InputFault::new(Input::Tolerance, Fault::Negative);
+    assert!(matches!(
+        job.run_boxed(&ctx(ClusterCancellationToken::new())),
+        BatchItemOutcome::Failed { error } if error == SolverError::InvalidInput(fault)
+    ));
+
+    let cancel = ClusterCancellationToken::new();
+    cancel.cancel();
+    assert!(matches!(
+        job.run_boxed(&ctx(cancel)),
+        BatchItemOutcome::Failed {
+            error: SolverError::Cancelled
+        }
+    ));
+}

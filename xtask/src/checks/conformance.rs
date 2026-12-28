@@ -22,10 +22,14 @@ use loeres_cluster::{
 use loeres_device::config::TimingMode;
 use serde::Deserialize;
 
+#[cfg(test)]
+mod callers;
 mod constrained;
 mod difficulty;
 /// RFC 082: what every solve computes, recorded before `0.34.0` renames the
 /// calls. Retired by S4.
+#[cfg(test)]
+mod order;
 #[cfg(test)]
 mod record;
 #[cfg(test)]
