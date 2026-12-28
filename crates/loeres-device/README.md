@@ -7,8 +7,9 @@ Deterministic, bounded-iteration, panic-averse edge solver entrypoints with call
 
 ## Public surface
 
-- The crate root re-exports the `loeres` traits, configs, reports and error that
-  the solves name, and, with `owned-arrays`, `FixedVector`, `FixedMatrix` and
+- The crate root exports everything it takes to write a problem, call a solve,
+  and read what it returns or refuses. With `owned-arrays` that includes the
+  solves, their workspaces, `FixedVector`, `FixedMatrix` and
   `WorkspaceFootprint`.
 - `solve`: `solve_box`, for a `loeres::BoxBounds` problem with no inequalities,
   and the caller-owned `BoxWorkspace`, both behind `owned-arrays`.

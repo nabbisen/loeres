@@ -175,3 +175,27 @@ fn a_box_solve_names_a_hessian_of_the_wrong_size_and_leaves_x() {
     assert_eq!(result.err(), Some(expected));
     assert_eq!(y.as_slice(), &[0.25, -0.25]);
 }
+
+/// Whatever it takes to write a problem, call a solve, and read all it returns
+/// or refuses, under one crate's own path (RFC 082 §3.2). Compiling is the test.
+mod exported_by_the_cluster_root {
+    #[allow(unused_imports)]
+    use loeres_cluster::{
+        AsCoreReport, BaseScalar, BoxBounds, BoxReport, ConstrainedReport, CurvatureBounds,
+        DenseIngestOptions, DenseMatrix, DenseVector, Dim2, DimensionKind, Extent, Fault,
+        InequalityKind, Input, InputFault, IterationReport, MatrixAccess, MatrixView, Narrowed,
+        OrderedScalar, Position, ProgramShape, ScalarOf, SolveReport, SolveStatus,
+        TerminationReason, TrustKind, TrustToken, TrustedByCaller, ValidationScope,
+    };
+}
+
+mod exported_by_the_device_root {
+    #[allow(unused_imports)]
+    use loeres_device::{
+        AsCoreReport, BaseScalar, BoxBounds, BoxReport, BoxWorkspace, ConstrainedReport,
+        ConstrainedWorkspace, CurvatureBounds, Dim2, DimensionKind, Extent, Fault, InequalityKind,
+        Input, InputFault, IterationReport, MatrixAccess, MatrixView, Narrowed, OrderedScalar,
+        Position, ProgramShape, ScalarOf, SolveReport, SolveStatus, TerminationReason, TimingMode,
+        solve_box, solve_constrained,
+    };
+}

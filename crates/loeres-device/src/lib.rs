@@ -17,10 +17,66 @@
 //! **The kernels need the `owned-arrays` feature**: their workspaces are fixed
 //! arrays.
 //!
-//! The crate root re-exports what a caller needs to write a problem and solve it:
-//! the [`loeres`] traits, configs, reports and error that the solves name, and,
-//! with `owned-arrays`, [`FixedVector`], [`FixedMatrix`] and
-//! [`WorkspaceFootprint`].
+//! # Using it
+//!
+//! Everything it takes to write a problem, call a solve, and read what it
+//! returns or refuses is at this crate's root:
+//!
+//! ```
+//! # #[cfg(feature = "owned-arrays")]
+//! # mod example {
+//! use loeres_device::{
+//!     BoxBounds, BoxConfig, BoxWorkspace, FixedMatrix, FixedVector, Input, NoInequalities,
+//!     QuadraticObjective, SolveStatus, SolverError, Step, TimingMode, solve_box,
+//! };
+//!
+//! /// Minimize `x² − 2x` over `0 <= x <= 2`.
+//! struct Problem {
+//!     q: FixedMatrix<f64, 1, 1, 1>,
+//! }
+//!
+//! impl QuadraticObjective for Problem {
+//!     type Hessian = FixedMatrix<f64, 1, 1, 1>;
+//!     fn hessian(&self) -> &Self::Hessian { &self.q }
+//!     fn linear_term(&self) -> &[f64] { &[-2.0] }
+//! }
+//!
+//! impl BoxBounds for Problem {
+//!     type Inequalities = NoInequalities;
+//!     fn lower_bounds(&self) -> &[f64] { &[0.0] }
+//!     fn upper_bounds(&self) -> &[f64] { &[2.0] }
+//! }
+//!
+//! pub fn run() -> Result<(), SolverError> {
+//!     let problem = Problem { q: FixedMatrix::from_row_major_array([2.0]) };
+//!     let mut x = FixedVector::from_array([0.0]);
+//!     let mut workspace = BoxWorkspace::filled(0.0);
+//!     let timing = TimingMode::EarlyExitAllowed;
+//!
+//!     let mut config = BoxConfig::new(Step::Uniform(0.25), 1e-9);
+//!     let report = solve_box(&problem, &mut x, &mut workspace, &config, timing)?;
+//!     match report.status() {
+//!         SolveStatus::Converged => assert!((x.as_slice()[0] - 1.0).abs() < 1e-6),
+//!         status => panic!("{status:?}"),
+//!     }
+//!
+//!     config.tolerance = -1.0;
+//!     let refused = solve_box(&problem, &mut x, &mut workspace, &config, timing);
+//!     assert!(matches!(
+//!         refused,
+//!         Err(SolverError::InvalidInput(fault)) if fault.input() == Input::Tolerance
+//!     ));
+//!     Ok(())
+//! }
+//! # }
+//! # fn main() {
+//! #     #[cfg(feature = "owned-arrays")]
+//! #     assert_eq!(example::run(), Ok(()));
+//! # }
+//! ```
+//!
+//! The solves and their workspaces need `owned-arrays`, as [`FixedVector`],
+//! [`FixedMatrix`] and [`WorkspaceFootprint`] do.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
@@ -30,12 +86,16 @@ pub mod config;
 pub mod solve;
 pub mod workspace;
 
-// What the solves' signatures name, and what a problem passed to them implements.
+// What it takes to write a problem, call a solve, and read all it returns or
+// refuses (RFC 082 §3.2).
+pub use config::TimingMode;
 pub use loeres::{
-    AccumulateScalar, BoxBounds, BoxConfig, BoxOnly, BoxReport, ConstrainedConfig,
-    ConstrainedReport, DivisibleScalar, FiniteScalar, HasInequalities, LinearInequalities,
-    MetricScalar, NoInequalities, Objective, QuadraticObjective, QuadraticProgram, SolverError,
-    Step,
+    AccumulateScalar, AsCoreReport, BaseScalar, BoxBounds, BoxConfig, BoxOnly, BoxReport,
+    ConstrainedConfig, ConstrainedReport, CurvatureBounds, Dim2, DimensionKind, DivisibleScalar,
+    Extent, Fault, FiniteScalar, HasInequalities, InequalityKind, Input, InputFault,
+    IterationReport, LinearInequalities, MatrixAccess, MatrixView, MetricScalar, Narrowed,
+    NoInequalities, Objective, OrderedScalar, Position, ProgramShape, QuadraticObjective,
+    QuadraticProgram, ScalarOf, SolveReport, SolveStatus, SolverError, Step, TerminationReason,
 };
 #[cfg(feature = "owned-arrays")]
 #[cfg_attr(docsrs, doc(cfg(feature = "owned-arrays")))]
@@ -43,3 +103,6 @@ pub use loeres_backend_static::array::{FixedMatrix, FixedVector};
 #[cfg(feature = "owned-arrays")]
 #[cfg_attr(docsrs, doc(cfg(feature = "owned-arrays")))]
 pub use loeres_backend_static::workspace::WorkspaceFootprint;
+#[cfg(feature = "owned-arrays")]
+#[cfg_attr(docsrs, doc(cfg(feature = "owned-arrays")))]
+pub use solve::{BoxWorkspace, ConstrainedWorkspace, solve_box, solve_constrained};

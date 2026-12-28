@@ -10,8 +10,9 @@ reserved for a future separately reviewed native/legacy adapter. **Server-only.*
 
 ## Public surface
 
-- The crate root re-exports the `loeres` traits, configs, reports and error that
-  the solves name.
+- The crate root exports everything it takes to write a problem, call a solve,
+  and read what it returns or refuses, `DenseVector` and `DenseMatrix` included.
+  Sparse matrices come from `loeres-backend-std`.
 - `batch` — the per-item outcome contract: `BatchItemOutcome` (`Solved` / `Failed` /
   `Cancelled` / `Panicked`, preserving the RFC 014 status/error split — a non-converged
   but terminal solve is `Solved`, never `Failed`), `ClusterSolution`, `BatchSolveReport`,
