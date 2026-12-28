@@ -1,6 +1,6 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26).
+**Status.** Accepted (design frozen 2026-12-26). Amendment 1 is proposed and awaits the owner.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
@@ -15,6 +15,26 @@ S8, with the test for `converged` the owner approved in its §8.1.
 status. RFC 034: its heuristic field is removed. RFC 027 §11.5 where it says the kernels judge
 nothing about `Q`.
 **Measured in.** `rfcs/handoffs/0.34.0-scope/rfc081-verification.md`.
+
+## 0.1 Amendment 1 — the convexity check, checked against the code (2026-12-28, proposed)
+
+1. **Fixed point has no semidefiniteness check.** §7 says the cluster runs both checks on a
+   quadratic. The semidefiniteness check is for `f32` and `f64` only, since RFC 078. On a `Q32`
+   solve the cluster checks the diagonal and symmetry, `checked_scope` says `SYMMETRY` and not
+   `POSITIVE_SEMIDEFINITE`, and that part of convexity stays the caller's promise, as on a device.
+2. **A box solve now reads `Q` before its first step.** It never saw `Q` before, so an entry that was
+   not finite was found by the loop and reported as `NumericalDomain`. Every kernel now names it,
+   `NonFiniteInput` on the quadratic matrix, unless the policy trusts or has cached finite values.
+   The expected error of one conformance path changes with it
+   (`pfo-cache-hot-loop-numerical-domain-001`, server, every input validated). No computed number
+   changes.
+3. **A large problem can now be refused, or wait long.** The check takes `n²` values of memory and
+   about `n³/6` operations, also where `Q` is sparse. At 4,096 variables, the most the tool takes,
+   that is 128 MiB and about 1.1·10¹⁰ operations (computed, not measured). A sparse problem of many
+   more variables solves today, and would now be refused as too large for the workspace, or spend
+   hours before its first step; it cannot be cancelled there until RFC 083 is implemented. The way
+   out is the one §7 leaves: a caller who knows `Q` passes another validation policy, such as trust
+   in `SYMMETRY` and `POSITIVE_SEMIDEFINITE`, which keeps the finite scans and the diagonal check.
 
 ## 1. Summary
 

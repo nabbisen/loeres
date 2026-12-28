@@ -1,7 +1,7 @@
 # Implementation handoff — `0.34.0` slice S3b: batches, and the rest of the API shape
 
 **Architect, 2026-12-28.** RFC 082 §3.6 and what is left of §3.7.
-**In force: S3a passed review on 2026-12-28.**
+**Passed review 2026-12-28.** Two items carried into S4a.
 
 **No computed number changes.** `record.txt` stays as it is and passes.
 
