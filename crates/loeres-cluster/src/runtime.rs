@@ -29,22 +29,6 @@ pub enum BatchExecutionPolicy {
     Parallel,
 }
 
-/// Reserved knob for future budget-aware dispatch (RFC 008 §3.4 / D8 / T3).
-///
-/// In v0.13.0 this does not yet affect dispatch: with a single solution variant
-/// and no production kernel there is no monomorphization spread to arbitrate,
-/// and the enforcing size-budget gate is owned by RFC 010. The variant set is
-/// deliberately small and active; `AutoByBudget` is intentionally **absent**
-/// until RFC 010 supplies a real metric.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
-pub enum DispatchPolicy {
-    /// Prefer fully generic kernels (default).
-    #[default]
-    PreferGenericKernels,
-    /// Prefer routing through the dynamic dispatch barrier.
-    PreferHybridDispatch,
-}
-
 /// Cluster validation policy, mapped onto the RFC 012 vocabulary (RFC 008 §3.1 /
 /// F1 / D9). This is **not** a parallel trust model. The policy is *resolved*
 /// against supplied evidence by [`resolve`](Self::resolve), which performs **no
@@ -162,7 +146,11 @@ fn state_scope(state: &ValidationState) -> ValidationScope {
 }
 
 /// Server-side batch configuration. Runtime-agnostic and `std`.
+///
+/// Built by [`default`](Self::default), which is sequential, or, with
+/// `parallel-rayon`, by `parallel`; the fields are public and are changed after.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct ClusterSolveConfig {
     /// An upper limit on worker threads (must be non-zero). A parallel batch
     /// runs on at most this many, at most one for each job, and at most what
@@ -182,8 +170,6 @@ pub struct ClusterSolveConfig {
     pub cancellation_poll_interval: u32,
     /// Validation policy (RFC 012 vocabulary).
     pub validation_policy: ClusterValidationPolicy,
-    /// Reserved dispatch knob.
-    pub dispatch_policy: DispatchPolicy,
     /// Sequential vs parallel execution.
     pub execution_policy: BatchExecutionPolicy,
 }
@@ -195,13 +181,30 @@ impl Default for ClusterSolveConfig {
             timeout: None,
             cancellation_poll_interval: 0,
             validation_policy: ClusterValidationPolicy::ValidateAllInputs,
-            dispatch_policy: DispatchPolicy::PreferGenericKernels,
             execution_policy: BatchExecutionPolicy::Sequential,
         }
     }
 }
 
 impl ClusterSolveConfig {
+    /// The default, run in parallel: `execution_policy` is
+    /// [`Parallel`](BatchExecutionPolicy::Parallel) and `max_parallelism` is
+    /// `usize::MAX`, which the pool holds to one thread for each job and to
+    /// what the machine reports.
+    ///
+    /// **Jobs must not wait on one another.** There may be fewer threads than
+    /// jobs, and a job that waits for one not yet started can then wait forever.
+    #[cfg(feature = "parallel-rayon")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "parallel-rayon")))]
+    #[must_use]
+    pub fn parallel() -> Self {
+        Self {
+            max_parallelism: usize::MAX,
+            execution_policy: BatchExecutionPolicy::Parallel,
+            ..Self::default()
+        }
+    }
+
     /// Validate global configuration before dispatch.
     ///
     /// # Errors

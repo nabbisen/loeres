@@ -19,8 +19,8 @@ use loeres::{
 };
 use loeres_backend_std::DenseVector;
 use loeres_cluster::{
-    BatchExecutionPolicy, BatchItemOutcome, BoxJob, ClusterCancellationToken, ClusterError,
-    ClusterJob, ClusterSolution, ClusterSolveConfig, solve_batch,
+    BatchItemOutcome, BoxJob, ClusterCancellationToken, ClusterError, ClusterJob, ClusterSolution,
+    ClusterSolveConfig, solve_batch,
 };
 
 /// Separable quadratic `f(x) = ½ Σ wᵢ (xᵢ − cᵢ)²` over a box, dimensioned at
@@ -77,11 +77,8 @@ fn main() -> Result<(), ClusterError> {
         .map(|(_, job)| Box::new(job) as Box<dyn ClusterJob<f64>>)
         .collect();
 
-    let config = ClusterSolveConfig {
-        max_parallelism: 4,
-        execution_policy: BatchExecutionPolicy::Parallel,
-        ..ClusterSolveConfig::default()
-    };
+    // Sequential is the default; this asks for the thread pool.
+    let config = ClusterSolveConfig::parallel();
 
     // A top-level `Err` here would mean an *orchestration* failure — invalid
     // global config, worker-pool init, runtime shutdown. Per-item solver

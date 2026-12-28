@@ -122,7 +122,7 @@ pub use observe::{
 };
 pub use runtime::{
     BatchExecutionPolicy, ClusterCancellationToken, ClusterError, ClusterSolveConfig,
-    ClusterValidationPolicy, DispatchPolicy, MissingCoverage,
+    ClusterValidationPolicy, MissingCoverage,
 };
 pub use solve::{
     BoxCacheOptions, BoxJob, ClusterExecutionContext, ClusterJob, ConstrainedJob,

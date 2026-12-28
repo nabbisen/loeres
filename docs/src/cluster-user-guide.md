@@ -42,9 +42,11 @@ it:
 monomorphized kernel is erased once, at the orchestration boundary, so batch
 handling stays one code path regardless of how many problem types you submit.
 
-**3. Configure the batch.** `ClusterSolveConfig` carries `max_parallelism`, an
-optional cooperative `timeout` observed at item boundaries, a cancellation poll
-hint, the validation policy, and the execution policy. `BatchExecutionPolicy`
+**3. Configure the batch.** `ClusterSolveConfig::default()` runs the jobs one at
+a time. `ClusterSolveConfig::parallel()`, with `parallel-rayon`, runs them on a
+thread pool. Its fields are public: `max_parallelism`, an optional cooperative
+`timeout` observed at item boundaries, a cancellation poll hint, the validation
+policy, and the execution policy. `BatchExecutionPolicy`
 normalizes `Parallel` to `Sequential` when `parallel-rayon` is not compiled in,
 so a build without the feature behaves deterministically rather than failing.
 `max_parallelism` is an upper limit: a batch starts at most one thread for each

@@ -19,8 +19,9 @@ reserved for a future separately reviewed native/legacy adapter. **Server-only.*
   direct call returns, `Box` or `Constrained`), `ClusterSolution`, `BatchSolveReport`,
   and `BatchSummary`, which counts `converged`, `not_converged`, `failed`, `cancelled`
   and `panicked`.
-- `runtime` — `ClusterSolveConfig`, `BatchExecutionPolicy`, `DispatchPolicy`
-  (reserved: it changes nothing), `ClusterValidationPolicy` (consuming the RFC 012 validation
+- `runtime` — `ClusterSolveConfig` (`default()`, which is sequential, or
+  `parallel()` with `parallel-rayon`), `BatchExecutionPolicy`,
+  `ClusterValidationPolicy` (consuming the RFC 012 validation
   vocabulary; `resolve` performs no scans — it resolves policy against recorded
   evidence), the cluster-owned `ClusterCancellationToken`, and a small `ClusterError`.
 - `solve` — the `ClusterJob` hybrid-dispatch seam, `ClusterExecutionContext`,

@@ -143,11 +143,9 @@ fn time_one_batch(
             solve_config(),
         )));
     }
-    let config = ClusterSolveConfig {
-        max_parallelism: threads,
-        execution_policy: policy,
-        ..ClusterSolveConfig::default()
-    };
+    let mut config = ClusterSolveConfig::default();
+    config.max_parallelism = threads;
+    config.execution_policy = policy;
     let started = Instant::now();
     let report = solve_batch(jobs, config, ClusterCancellationToken::new())
         .map_err(|e| format!("batch rejected: {e:?}"))?;
@@ -304,13 +302,9 @@ fn repeat_batch(policy: BatchExecutionPolicy, threads: usize) -> Result<BatchSum
         times.push(elapsed);
         converged = count;
     }
-    let effective = policy_name(
-        ClusterSolveConfig {
-            execution_policy: policy,
-            ..ClusterSolveConfig::default()
-        }
-        .effective_execution(),
-    );
+    let mut asked = ClusterSolveConfig::default();
+    asked.execution_policy = policy;
+    let effective = policy_name(asked.effective_execution());
     Ok(BatchSummary {
         median: median(&times).ok_or("no batch repeats")?,
         spread: spread(&times).ok_or("no batch repeats")?,

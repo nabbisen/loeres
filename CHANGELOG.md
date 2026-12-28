@@ -18,6 +18,17 @@ one: it names a version that was never tagged or published, and the line says so
 
 The cycle's record is `rfcs/handoffs/0.34.0-scope/scope-and-decision-points.md`.
 
+### Batch configuration
+
+**Breaking.** `ClusterSolveConfig` is `#[non_exhaustive]`, as the other configs are.
+
+- `DispatchPolicy` and the `dispatch_policy` field are removed. They changed nothing.
+- Build the struct with `default()`, or with `parallel()`, and change its fields. A struct literal,
+  `..ClusterSolveConfig::default()` included, no longer compiles outside the crate.
+- `ClusterSolveConfig::parallel()`, with `parallel-rayon`, is the default run on a thread pool,
+  with `max_parallelism` at `usize::MAX`; the pool is held to the number of jobs and to what the
+  machine reports. Jobs must not wait on one another. The default stays sequential.
+
 ### A batch item says what a direct call says
 
 **Breaking.** A finished item carries the report a direct call returns, and no longer a part of it

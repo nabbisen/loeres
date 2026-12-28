@@ -164,3 +164,25 @@ fn the_cluster_s_errors_print_their_line() {
         "the validation done does not cover what dispatch requires"
     );
 }
+
+#[cfg(feature = "parallel-rayon")]
+#[test]
+fn parallel_asks_for_as_many_threads_as_the_batch_and_machine_allow() {
+    let config = ClusterSolveConfig::parallel();
+    assert_eq!(config.execution_policy, BatchExecutionPolicy::Parallel);
+    assert_eq!(config.max_parallelism, usize::MAX);
+    let default = ClusterSolveConfig::default();
+    assert_eq!(config.timeout, default.timeout);
+    assert_eq!(
+        config.cancellation_poll_interval,
+        default.cancellation_poll_interval
+    );
+    assert_eq!(config.validation_policy, default.validation_policy);
+    assert_eq!(config.validate(), Ok(()));
+}
+
+#[test]
+fn the_default_is_sequential() {
+    let config = ClusterSolveConfig::default();
+    assert_eq!(config.execution_policy, BatchExecutionPolicy::Sequential);
+}
