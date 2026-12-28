@@ -317,8 +317,12 @@ pub trait QuadraticObjective {
     /// **extent**, not from `curvature_bounds`: the iteration count to
     /// traverse an unopposed direction is about `extent / (α · |c|)`
     /// (RFC 039). Both the projection's sweep cap and the outer iteration cap
-    /// are where non-convergence then shows up, and `projection_cap_hits`
-    /// tells them apart — nonzero for the former, zero for the latter.
+    /// are where non-convergence then shows up, and a report's `termination()`
+    /// tells them apart: [`NoProgress`](crate::TerminationReason::NoProgress)
+    /// where the point stopped on a projection that was cut off,
+    /// [`IterationCap`](crate::TerminationReason::IterationCap) where it was
+    /// still moving. `projection_cap_hits` does not: it can be above zero
+    /// either way.
     fn suggested_step_scale(&self) -> Result<ScalarOf<Self::Hessian>, SolverError>
     where
         ScalarOf<Self::Hessian>: FiniteScalar + MetricScalar + DivisibleScalar,

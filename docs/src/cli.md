@@ -306,8 +306,10 @@ naming what is wrong: this objective has no curvature (`quadratic` or
 that no projection was cut off and that `max_constraint_violation`, as computed,
 is within `projection_tolerance`. An inadequate `projection_max_sweeps` becomes
 status `1`, not status `0`. The status line then says
-how many projections were cut off, which tells apart a projection that needed
-more sweeps from an outer loop that needed more iterations.
+how many projections were cut off. The count does not tell a projection that
+needed more sweeps from an outer loop that needed more iterations; the line's
+words do: `not accepted: the point stopped moving …` for the first,
+`not converged: the point was still moving …` for the second.
 
 ## 5. Exit statuses
 
