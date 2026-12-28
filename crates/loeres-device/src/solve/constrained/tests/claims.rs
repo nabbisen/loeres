@@ -2,17 +2,16 @@
 //! (RFC 080 §2). Each test is one case of that table, so the documents that
 //! describe it cannot go stale unnoticed.
 
-use super::super::{
-    ConstrainedSolveConfig, ConstrainedSolveReport, solve_constrained_projected_first_order,
-};
 use super::{Qp2x1, Qp2x2, identity_2x2, workspace_2x1, workspace_2x2};
+use super::{Run, solve_stepped};
 use crate::config::TimingMode;
-use loeres::{Fault, Input, InputFault, QuadraticProgram, SolveStatus, SolverError};
+use loeres::ConstrainedReport;
+use loeres::{Fault, Input, InputFault, QuadraticObjective, SolveStatus, SolverError};
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 
 /// The command line's defaults, with the given projection cap.
-fn config(projection_max_sweeps: u32) -> ConstrainedSolveConfig<f64> {
-    ConstrainedSolveConfig {
+fn config(projection_max_sweeps: u32) -> Run<f64> {
+    Run {
         max_iterations: 5_000,
         tolerance: 1e-10,
         timing_mode: TimingMode::EarlyExitAllowed,
@@ -27,15 +26,9 @@ fn one_row(
     step: f64,
     start: [f64; 2],
     sweeps: u32,
-) -> Result<(ConstrainedSolveReport<f64>, [f64; 2]), SolverError> {
+) -> Result<(ConstrainedReport<f64>, [f64; 2]), SolverError> {
     let mut x = FixedVector::from_array(start);
-    let report = solve_constrained_projected_first_order(
-        problem,
-        step,
-        &mut x,
-        &mut workspace_2x1(),
-        &config(sweeps),
-    )?;
+    let report = solve_stepped(problem, step, &mut x, &mut workspace_2x1(), &config(sweeps))?;
     Ok((report, [x.as_slice()[0], x.as_slice()[1]]))
 }
 
@@ -43,15 +36,9 @@ fn one_row(
 fn two_rows(
     problem: &Qp2x2,
     start: [f64; 2],
-) -> Result<(ConstrainedSolveReport<f64>, [f64; 2]), SolverError> {
+) -> Result<(ConstrainedReport<f64>, [f64; 2]), SolverError> {
     let mut x = FixedVector::from_array(start);
-    let report = solve_constrained_projected_first_order(
-        problem,
-        1.0,
-        &mut x,
-        &mut workspace_2x2(),
-        &config(100_000),
-    )?;
+    let report = solve_stepped(problem, 1.0, &mut x, &mut workspace_2x2(), &config(100_000))?;
     Ok((report, [x.as_slice()[0], x.as_slice()[1]]))
 }
 

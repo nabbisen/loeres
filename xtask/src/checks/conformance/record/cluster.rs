@@ -2,13 +2,13 @@
 
 use loeres::scalar::Q32;
 use loeres::{
-    BoxBounds, LinearInequalities, MatrixView, QuadraticObjective, SolverError, VectorAccess,
+    BoxBounds, BoxConfig, ConstrainedConfig, HasInequalities, LinearInequalities, MatrixView,
+    NoInequalities, QuadraticObjective, Step, VectorAccess,
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
     ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterProjectedFirstOrderProblem, ClusterProjectedFirstOrderWorkspace,
-    ClusterValidationPolicy, ConstrainedProjectedConfig, ProjectedFirstOrderConfig,
+    ClusterProjectedFirstOrderWorkspace, ClusterValidationPolicy,
     solve_constrained_projected_first_order_dyn, solve_projected_first_order_dyn,
 };
 
@@ -47,36 +47,25 @@ struct BoxQp<S> {
     c: DenseVector<S>,
     lower: DenseVector<S>,
     upper: DenseVector<S>,
-    step: S,
 }
 
-impl<S: RecordScalar> QuadraticObjective<S> for BoxQp<S> {
+impl<S: RecordScalar> QuadraticObjective for BoxQp<S> {
     type Hessian = DenseMatrix<S>;
-    type Linear = DenseVector<S>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[S] {
+        self.c.as_slice()
     }
 }
 
-impl<S: RecordScalar> ClusterProjectedFirstOrderProblem<S> for BoxQp<S> {
-    fn dimension(&self) -> usize {
-        self.c.len()
+impl<S: RecordScalar> BoxBounds for BoxQp<S> {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[S] {
+        self.lower.as_slice()
     }
-    fn bounds(&self) -> (&DenseVector<S>, &DenseVector<S>) {
-        (&self.lower, &self.upper)
-    }
-    fn gradient_at(
-        &self,
-        x: &DenseVector<S>,
-        grad: &mut DenseVector<S>,
-    ) -> Result<(), SolverError> {
-        QuadraticObjective::gradient_into(self, x, grad)
-    }
-    fn step_scale(&self) -> S {
-        self.step
+    fn upper_bounds(&self) -> &[S] {
+        self.upper.as_slice()
     }
 }
 
@@ -86,18 +75,16 @@ fn solve_box<S: RecordScalar>(name: &str, problem: &Problem) -> Result<String, S
         c: dense(&problem.c)?,
         lower: dense(&problem.lower)?,
         upper: dense(&problem.upper)?,
-        step: S::from_units(problem.step),
     };
     let mut x = dense::<S>(&problem.start)?;
     let mut workspace =
         ClusterProjectedFirstOrderWorkspace::new(problem.n).map_err(|error| format!("{error}"))?;
-    let config = ProjectedFirstOrderConfig {
-        max_iterations: problem.max_iterations,
-        tolerance: S::from_units(problem.tolerance),
-    };
+    let step = Step::Uniform(S::from_units(problem.step));
+    let mut config = BoxConfig::new(step, S::from_units(problem.tolerance));
+    config.max_iterations = problem.max_iterations;
     let result = solve_projected_first_order_dyn(&qp, &mut x, &mut workspace, &config, &context())
         .map(|record| Finished {
-            report: record.report,
+            report: record.report().core(),
             constraints: None,
         });
     Ok(line(
@@ -115,38 +102,36 @@ struct ConstrainedQp<'a, S: RecordScalar> {
     lower: DenseVector<S>,
     upper: DenseVector<S>,
     a: MatrixView<'a, S>,
-    b: loeres::VectorView<'a, S>,
+    b: &'a [S],
 }
 
-impl<S: RecordScalar> QuadraticObjective<S> for ConstrainedQp<'_, S> {
+impl<S: RecordScalar> QuadraticObjective for ConstrainedQp<'_, S> {
     type Hessian = DenseMatrix<S>;
-    type Linear = DenseVector<S>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[S] {
+        self.c.as_slice()
     }
 }
 
-impl<S: RecordScalar> BoxBounds<S> for ConstrainedQp<'_, S> {
-    type Bound = DenseVector<S>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lower
+impl<S: RecordScalar> BoxBounds for ConstrainedQp<'_, S> {
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[S] {
+        self.lower.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.upper
+    fn upper_bounds(&self) -> &[S] {
+        self.upper.as_slice()
     }
 }
 
-impl<'a, S: RecordScalar> LinearInequalities<S> for ConstrainedQp<'a, S> {
+impl<'a, S: RecordScalar> LinearInequalities for ConstrainedQp<'a, S> {
     type Constraints = MatrixView<'a, S>;
-    type Rhs = loeres::VectorView<'a, S>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[S] {
+        self.b
     }
 }
 
@@ -160,31 +145,31 @@ fn solve_constrained<S: RecordScalar>(name: &str, problem: &Problem) -> Result<S
         upper: dense(&problem.upper)?,
         a: MatrixView::from_row_major(&a, problem.rows.len(), problem.n)
             .map_err(|error| format!("{error}"))?,
-        b: loeres::VectorView::from_slice(&b),
+        b: &b,
     };
     let mut x = dense::<S>(&problem.start)?;
     let mut workspace = ClusterConstrainedWorkspace::new(problem.n, problem.rows.len())
         .map_err(|error| format!("{error}"))?;
-    let config = ConstrainedProjectedConfig {
-        max_iterations: problem.max_iterations,
-        tolerance: S::from_units(problem.tolerance),
-        projection_max_sweeps: problem.projection_max_sweeps,
-        projection_tolerance: S::from_units(problem.projection_tolerance),
-    };
+    let mut config = ConstrainedConfig::new(
+        Step::Uniform(S::from_units(problem.step)),
+        S::from_units(problem.tolerance),
+        S::from_units(problem.projection_tolerance),
+    );
+    config.max_iterations = problem.max_iterations;
+    config.projection_max_sweeps = problem.projection_max_sweeps;
     let result = solve_constrained_projected_first_order_dyn(
         &qp,
-        S::from_units(problem.step),
         &mut x,
         &mut workspace,
         &config,
         &context(),
     )
     .map(|record| Finished {
-        report: record.report,
+        report: record.report().core(),
         constraints: Some((
-            record.max_constraint_violation,
-            record.projection_cap_hits,
-            record.infeasibility_evidence,
+            record.report().max_constraint_violation(),
+            record.report().projection_cap_hits(),
+            record.report().infeasibility_evidence(),
         )),
     });
     Ok(line(

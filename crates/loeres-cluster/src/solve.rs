@@ -7,6 +7,8 @@
 //! behavior). A job produces a per-item [`BatchItemOutcome`]; solver-domain
 //! failures belong in that outcome, never in a top-level [`ClusterError`].
 
+use loeres::{SolverError, Step};
+
 use crate::batch::{BatchItemOutcome, BatchSolveReport};
 use crate::runtime::executor;
 use crate::runtime::{
@@ -156,10 +158,18 @@ where
         .map_err(|_| ClusterError::Shutdown)?
 }
 
+/// The step of a uniform [`Step`]. A variant this release does not know is not
+/// guessed at.
+fn uniform_step<S: Copy>(step: Step<S>) -> Result<S, SolverError> {
+    match step {
+        Step::Uniform(step) => Ok(step),
+        _ => Err(SolverError::InternalInvariantViolation),
+    }
+}
+
 mod constrained;
 pub use constrained::{
-    ClusterConstrainedJob, ClusterConstrainedWorkspace, ConstrainedProjectedConfig,
-    ConstrainedSolveRecord, solve_constrained_projected_first_order_dyn,
+    ClusterConstrainedJob, ClusterConstrainedWorkspace, solve_constrained_projected_first_order_dyn,
 };
 mod projected_first_order;
 pub use projected_first_order::{

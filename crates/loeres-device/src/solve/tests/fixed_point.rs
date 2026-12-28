@@ -1,11 +1,12 @@
 //! RFC 077 §4.2: the box kernel over `Q32`. Its step is projected, never
 //! refused: a step past the range is past the bound on that side.
 
-use crate::config::{DeviceSolveConfig, TimingMode};
-use crate::problem::ProjectedFirstOrderProblem;
-use crate::solve::{ProjectedFirstOrderWorkspace, solve_projected_first_order};
+use super::fixtures::{Run, Stepped, solve_stepped};
+use crate::config::TimingMode;
+use crate::solve::ProjectedFirstOrderWorkspace;
 use loeres::scalar::Q32;
-use loeres::{BaseScalar, SolverError, VectorAccessMut};
+use loeres::{BaseScalar, SolverError};
+use loeres::{BoxBounds, NoInequalities, Objective};
 use loeres_backend_static::array::FixedVector;
 
 type Q = Q32<24>;
@@ -24,29 +25,30 @@ struct Constant {
     step: Q,
 }
 
-impl ProjectedFirstOrderProblem<Q, 1> for Constant {
-    type Bounds = FixedVector<Q, 1>;
-    fn validate_boundary(&self) -> Result<(), SolverError> {
+impl Objective for Constant {
+    type Scalar = Q;
+    fn variables(&self) -> usize {
+        1
+    }
+    fn gradient_into(&self, _: &[Q], grad: &mut [Q]) -> Result<(), SolverError> {
+        grad.fill(self.gradient);
         Ok(())
     }
-    fn lower_bound(&self) -> &Self::Bounds {
-        &self.lower
+}
+
+impl BoxBounds for Constant {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[Q] {
+        self.lower.as_slice()
     }
-    fn upper_bound(&self) -> &Self::Bounds {
-        &self.upper
+    fn upper_bounds(&self) -> &[Q] {
+        self.upper.as_slice()
     }
-    fn step_scale(&self) -> Q {
+}
+
+impl Stepped for Constant {
+    fn step(&self) -> Q {
         self.step
-    }
-    fn gradient_at(
-        &self,
-        _: &FixedVector<Q, 1>,
-        grad: &mut FixedVector<Q, 1>,
-    ) -> Result<(), SolverError> {
-        grad.set(0, self.gradient)
-    }
-    fn objective_at(&self, _: &FixedVector<Q, 1>) -> Result<Q, SolverError> {
-        Ok(Q::zero())
     }
 }
 
@@ -59,13 +61,13 @@ fn one_step(x0: f64, gradient: f64, step: f64) -> f64 {
         step: q(step),
     };
     let mut workspace = ProjectedFirstOrderWorkspace::new(FixedVector::from_array([Q::zero()]));
-    let config = DeviceSolveConfig {
+    let config = Run {
         max_iterations: 1,
         tolerance: Q::from_raw(1),
         timing_mode: TimingMode::EarlyExitAllowed,
     };
     let mut x = FixedVector::from_array([q(x0)]);
-    let report = solve_projected_first_order(&problem, &mut x, &mut workspace, &config);
+    let report = solve_stepped(&problem, &mut x, &mut workspace, &config);
     assert!(report.is_ok(), "the step was refused: {:?}", report.err());
     x.as_slice()[0].to_f64()
 }

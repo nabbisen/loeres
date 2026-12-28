@@ -23,7 +23,7 @@ fn solve(
     finite: ProjectedFirstOrderFiniteEvidence,
     through_cache: bool,
     policy: ClusterValidationPolicy,
-) -> Result<ProjectedFirstOrderSolveRecord, SolverError> {
+) -> Result<ClusterRecord<BoxReport<f64>>, SolverError> {
     let provided = ProvidedValidationEvidence {
         key: problem.projected_first_order_key(),
         evidence: CachedValidationEvidence {
@@ -39,7 +39,7 @@ fn solve(
     };
     let mut x = dv(&[0.0]);
     let mut workspace = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    solve_projected_first_order_dyn_cached(
+    solve_cached_stepped(
         problem,
         &mut x,
         &mut workspace,
@@ -74,7 +74,7 @@ fn evidence_skips_no_scan_under_the_other_policies() {
                 "{policy:?}, through cache = {through_cache}"
             );
             assert_eq!(
-                solve(&problem(10.0), scanned, through_cache, policy).map(|r| r.finite),
+                solve(&problem(10.0), scanned, through_cache, policy).map(|r| r.finite()),
                 Ok(scanned),
                 "{policy:?}, through cache = {through_cache}"
             );
@@ -93,7 +93,10 @@ fn a_solve_that_relied_on_evidence_says_cached() {
         for through_cache in [true, false] {
             let record = solve(&problem(10.0), finite, through_cache, policy);
             assert_eq!(
-                record.map(|r| (r.finite, r.checked_scope.contains(ValidationScope::FINITE))),
+                record.map(|r| (
+                    r.finite(),
+                    r.checked_scope().contains(ValidationScope::FINITE)
+                )),
                 Ok((ProjectedFirstOrderFiniteEvidence::Cached, true)),
                 "{finite:?}, through cache = {through_cache}"
             );
@@ -110,7 +113,7 @@ fn a_solve_that_relied_on_evidence_says_cached() {
 fn a_solve_without_evidence_says_scanned() {
     let mut x = dv(&[0.0]);
     let mut workspace = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let record = solve_projected_first_order_dyn_cached(
+    let record = solve_cached_stepped(
         &problem(10.0),
         &mut x,
         &mut workspace,
@@ -119,7 +122,7 @@ fn a_solve_without_evidence_says_scanned() {
         &ProjectedFirstOrderSolveOptions::default(),
     );
     assert_eq!(
-        record.map(|r| r.finite),
+        record.map(|r| r.finite()),
         Ok(ProjectedFirstOrderFiniteEvidence::Scanned)
     );
 }
@@ -138,7 +141,7 @@ fn evidence_for_another_model_is_refused_under_every_policy() {
     ] {
         let mut x = dv(&[0.0]);
         let mut workspace = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-        let record = solve_projected_first_order_dyn_cached(
+        let record = solve_cached_stepped(
             &problem(10.0),
             &mut x,
             &mut workspace,

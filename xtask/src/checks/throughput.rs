@@ -24,10 +24,10 @@ use std::time::{Duration, Instant};
 
 use loeres_cluster::{
     BatchExecutionPolicy, BatchItemOutcome, ClusterCancellationToken, ClusterConstrainedJob,
-    ClusterJob, ClusterSolveConfig, ConstrainedProjectedConfig, solve_batch,
+    ClusterJob, ClusterSolveConfig, solve_batch,
 };
 
-use super::bench::{Family, PROJECTION_TOLERANCE, Program, STEP_SCALE, measure};
+use super::bench::{Family, Program, measure, solve_config};
 
 /// Repeats for the single-solve figure. Enough for a median to settle.
 const SINGLE_REPEATS: usize = 50;
@@ -95,15 +95,6 @@ fn toolchain() -> String {
         .unwrap_or_else(|| "rustc version unknown".to_owned())
 }
 
-fn constrained_config() -> ConstrainedProjectedConfig<f64> {
-    ConstrainedProjectedConfig {
-        max_iterations: 20_000,
-        tolerance: 1e-10,
-        projection_max_sweeps: 500,
-        projection_tolerance: PROJECTION_TOLERANCE,
-    }
-}
-
 /// One single-solve timing: the solve only, not the program construction.
 fn time_one_solve() -> Result<Duration, String> {
     let program = Program::new(FAMILY).map_err(|e| format!("corpus rejected: {e:?}"))?;
@@ -131,10 +122,9 @@ fn measure_with(program: &Program) -> Result<(), String> {
         .map_err(|e| format!("start rejected: {e:?}"))?;
     solve_constrained_projected_first_order_dyn(
         program,
-        STEP_SCALE,
         &mut x,
         &mut workspace,
-        &constrained_config(),
+        &solve_config(),
         &context,
     )
     .map(|_| ())
@@ -155,9 +145,8 @@ fn time_one_batch(
             .map_err(|e| format!("start rejected: {e:?}"))?;
         jobs.push(Box::new(ClusterConstrainedJob::new(
             program,
-            STEP_SCALE,
             initial,
-            constrained_config(),
+            solve_config(),
         )));
     }
     let config = ClusterSolveConfig {

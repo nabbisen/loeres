@@ -3,9 +3,8 @@
 //! Four variables, `Q = 0` and `c = 0`, so the candidate is the initial guess,
 //! in a box of `±1.6e308`.
 
-use super::super::{
-    ConstrainedProjectedWorkspace, ConstrainedSolveConfig, solve_constrained_projected_first_order,
-};
+use super::super::ConstrainedProjectedWorkspace;
+use super::{Run, solve_stepped};
 use crate::config::TimingMode;
 use loeres::{BoxBounds, LinearInequalities, QuadraticObjective, SolveStatus, SolverError};
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
@@ -40,35 +39,33 @@ struct Rows<const M: usize, const MN: usize> {
     b: FixedVector<f64, M>,
 }
 
-impl<const M: usize, const MN: usize> QuadraticObjective<f64> for Rows<M, MN> {
+impl<const M: usize, const MN: usize> QuadraticObjective for Rows<M, MN> {
     type Hessian = FixedMatrix<f64, 4, 4, 16>;
-    type Linear = FixedVector<f64, 4>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
 
-impl<const M: usize, const MN: usize> BoxBounds<f64> for Rows<M, MN> {
-    type Bound = FixedVector<f64, 4>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+impl<const M: usize, const MN: usize> BoxBounds for Rows<M, MN> {
+    type Inequalities = loeres::HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
     }
 }
 
-impl<const M: usize, const MN: usize> LinearInequalities<f64> for Rows<M, MN> {
+impl<const M: usize, const MN: usize> LinearInequalities for Rows<M, MN> {
     type Constraints = FixedMatrix<f64, M, 4, MN>;
-    type Rhs = FixedVector<f64, M>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
@@ -95,7 +92,7 @@ fn solve<const M: usize, const MN: usize>(
         FixedVector::from_array([0.0; M]),
         FixedVector::from_array([0.0; M]),
     );
-    let config = ConstrainedSolveConfig {
+    let config = Run {
         max_iterations: limits.0,
         tolerance: 1e-10,
         timing_mode: TimingMode::EarlyExitAllowed,
@@ -104,8 +101,7 @@ fn solve<const M: usize, const MN: usize>(
     };
     let mut x = FixedVector::from_array(x0);
     let result =
-        solve_constrained_projected_first_order(&problem, 1.0, &mut x, &mut workspace, &config)
-            .map(|report| report.status());
+        solve_stepped(&problem, 1.0, &mut x, &mut workspace, &config).map(|report| report.status());
     let mut after = [0.0; 4];
     after.copy_from_slice(x.as_slice());
     (result, after)

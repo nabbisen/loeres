@@ -18,20 +18,21 @@
 
 use loeres::validation::{TrustToken, TrustedByCaller, ValidationScope};
 use loeres::{
-    BoxBounds, LinearInequalities, MatrixView, QuadraticObjective, SolveReport, SolveStatus,
-    SolverError, TerminationReason, VectorAccess, VectorAccessMut, VectorView, error_code_to_str,
+    BoxBounds, BoxConfig, ConstrainedConfig as KernelConfig, HasInequalities, LinearInequalities,
+    MatrixView, QuadraticObjective, SolveReport, SolveStatus, SolverError, Step, TerminationReason,
+    VectorAccess, error_code_to_str,
 };
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
     ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterProjectedFirstOrderWorkspace, ClusterValidationPolicy, ConstrainedProjectedConfig,
-    ProjectedFirstOrderConfig, ProjectedFirstOrderFiniteEvidence,
-    solve_constrained_projected_first_order_dyn, solve_projected_first_order_dyn,
+    ClusterProjectedFirstOrderWorkspace, ClusterValidationPolicy,
+    ProjectedFirstOrderFiniteEvidence, solve_constrained_projected_first_order_dyn,
+    solve_projected_first_order_dyn,
 };
 use loeres_device::config::TimingMode;
 use loeres_device::solve::{
-    ConstrainedProjectedWorkspace, ConstrainedSolveConfig, solve_constrained_projected_first_order,
+    ConstrainedProjectedWorkspace, solve_constrained_projected_first_order,
 };
 use serde::Deserialize;
 
@@ -56,50 +57,44 @@ struct FixtureOracleProgram {
     lo: DenseVector<f64>,
     hi: DenseVector<f64>,
     a: MatrixView<'static, f64>,
-    b: VectorView<'static, f64>,
+    b: &'static [f64],
     q_diag: [f64; 2],
     center: [f64; 2],
 }
 
-impl QuadraticObjective<f64> for FixtureOracleProgram {
+impl QuadraticObjective for FixtureOracleProgram {
     type Hessian = DenseMatrix<f64>;
-    type Linear = DenseVector<f64>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
-    fn gradient_into<X, G>(&self, x: &X, grad: &mut G) -> Result<(), SolverError>
-    where
-        X: VectorAccess<Scalar = f64>,
-        G: VectorAccessMut<Scalar = f64>,
-    {
+    fn quadratic_gradient_into(&self, x: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
         for i in 0..2 {
-            grad.set(i, self.q_diag[i] * (x.get(i)? - self.center[i]))?;
+            grad[i] = self.q_diag[i] * (x[i] - self.center[i]);
         }
         Ok(())
     }
 }
 
-impl BoxBounds<f64> for FixtureOracleProgram {
-    type Bound = DenseVector<f64>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+impl BoxBounds for FixtureOracleProgram {
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
     }
 }
 
-impl LinearInequalities<f64> for FixtureOracleProgram {
+impl LinearInequalities for FixtureOracleProgram {
     type Constraints = MatrixView<'static, f64>;
-    type Rhs = VectorView<'static, f64>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b
     }
 }
 
@@ -133,10 +128,9 @@ pub(super) fn run_rfc016(
     let mut x = super::dense(&fixture.problem.initial)?;
     let mut workspace = ClusterProjectedFirstOrderWorkspace::new(2)
         .map_err(|e| format!("cluster workspace init failed: {e:?}"))?;
-    let config = ProjectedFirstOrderConfig {
-        max_iterations: fixture.config.max_iterations,
-        tolerance: fixture.config.tolerance,
-    };
+    let step = Step::Uniform(fixture.config.step_scale);
+    let mut config = BoxConfig::new(step, fixture.config.tolerance);
+    config.max_iterations = fixture.config.max_iterations;
     Ok(solve_projected_first_order_dyn(
         &problem,
         &mut x,
@@ -144,7 +138,7 @@ pub(super) fn run_rfc016(
         &config,
         &policy_context(policy),
     )
-    .and_then(|record| Ok((record.report, pair(&x)?))))
+    .and_then(|record| Ok((record.report().core(), pair(&x)?))))
 }
 
 pub(super) fn run_constrained_m0(
@@ -161,28 +155,25 @@ pub(super) fn run_constrained_m0(
         lo: super::dense(&fixture.problem.lower)?,
         hi: super::dense(&fixture.problem.upper)?,
         a: MatrixView::from_row_major(EMPTY, 0, 2).map_err(|e| format!("A init failed: {e:?}"))?,
-        b: VectorView::from_slice(EMPTY),
+        b: EMPTY,
         q_diag,
         center,
     };
     let mut x = super::dense(&fixture.problem.initial)?;
     let mut workspace = ClusterConstrainedWorkspace::new(2, 0)
         .map_err(|e| format!("constrained workspace init failed: {e:?}"))?;
-    let config = ConstrainedProjectedConfig {
-        max_iterations: fixture.config.max_iterations,
-        tolerance: fixture.config.tolerance,
-        projection_max_sweeps: 1,
-        projection_tolerance: 1e-12,
-    };
+    let step = Step::Uniform(fixture.config.step_scale);
+    let mut config = KernelConfig::new(step, fixture.config.tolerance, 1e-12);
+    config.max_iterations = fixture.config.max_iterations;
+    config.projection_max_sweeps = 1;
     Ok(solve_constrained_projected_first_order_dyn(
         &problem,
-        fixture.config.step_scale,
         &mut x,
         &mut workspace,
         &config,
         &policy_context(policy),
     )
-    .and_then(|record| Ok((record.report, pair(&x)?))))
+    .and_then(|record| Ok((record.report().core(), pair(&x)?))))
 }
 
 fn pair(x: &DenseVector<f64>) -> Result<[f64; 2], SolverError> {
@@ -642,42 +633,52 @@ struct DeviceQp<const N: usize, const M: usize, const NN: usize, const MN: usize
     b: FixedVector<f64, M>,
 }
 
-impl<const N: usize, const M: usize, const NN: usize, const MN: usize> QuadraticObjective<f64>
+impl<const N: usize, const M: usize, const NN: usize, const MN: usize> QuadraticObjective
     for DeviceQp<N, M, NN, MN>
 {
     type Hessian = FixedMatrix<f64, N, N, NN>;
-    type Linear = FixedVector<f64, N>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
 
-impl<const N: usize, const M: usize, const NN: usize, const MN: usize> BoxBounds<f64>
+impl<const N: usize, const M: usize, const NN: usize, const MN: usize> BoxBounds
     for DeviceQp<N, M, NN, MN>
 {
-    type Bound = FixedVector<f64, N>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
     }
 }
 
-impl<const N: usize, const M: usize, const NN: usize, const MN: usize> LinearInequalities<f64>
+impl<const N: usize, const M: usize, const NN: usize, const MN: usize> LinearInequalities
     for DeviceQp<N, M, NN, MN>
 {
     type Constraints = FixedMatrix<f64, M, N, MN>;
-    type Rhs = FixedVector<f64, M>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
+}
+
+/// The fixture's step and limits, with `projection_max_sweeps`.
+fn kernel_config(f: &ConstrainedFixture, projection_max_sweeps: u32) -> KernelConfig<f64> {
+    let mut config = KernelConfig::new(
+        Step::Uniform(f.config.step_scale),
+        f.config.tolerance,
+        f.config.projection_tolerance,
+    );
+    config.max_iterations = f.config.max_iterations;
+    config.projection_max_sweeps = projection_max_sweeps;
+    config
 }
 
 fn to_array<const K: usize>(values: &[f64]) -> Result<[f64; K], String> {
@@ -706,20 +707,14 @@ fn run_device_shape<const N: usize, const M: usize, const NN: usize, const MN: u
         FixedVector::from_array([0.0; M]),
         FixedVector::from_array([0.0; M]),
     );
-    let config = ConstrainedSolveConfig {
-        max_iterations: f.config.max_iterations,
-        tolerance: f.config.tolerance,
-        timing_mode: TimingMode::EarlyExitAllowed,
-        projection_max_sweeps,
-        projection_tolerance: f.config.projection_tolerance,
-    };
+    let config = kernel_config(f, projection_max_sweeps);
     Ok(PathRun {
         result: solve_constrained_projected_first_order(
             &problem,
-            f.config.step_scale,
             &mut x,
             &mut workspace,
             &config,
+            TimingMode::EarlyExitAllowed,
         )
         .map(|report| PathSolved {
             report: report.core(),
@@ -765,35 +760,33 @@ struct ClusterQp {
     b: DenseVector<f64>,
 }
 
-impl QuadraticObjective<f64> for ClusterQp {
+impl QuadraticObjective for ClusterQp {
     type Hessian = DenseMatrix<f64>;
-    type Linear = DenseVector<f64>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
 
-impl BoxBounds<f64> for ClusterQp {
-    type Bound = DenseVector<f64>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+impl BoxBounds for ClusterQp {
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
     }
 }
 
-impl LinearInequalities<f64> for ClusterQp {
+impl LinearInequalities for ClusterQp {
     type Constraints = DenseMatrix<f64>;
-    type Rhs = DenseVector<f64>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
@@ -815,15 +808,9 @@ pub(super) fn run_cluster(f: &ConstrainedFixture, sweeps: u32) -> Result<PathRun
     let mut x = super::dense(&p.initial)?;
     let mut workspace = ClusterConstrainedWorkspace::new(n, m)
         .map_err(|e| format!("constrained workspace init failed: {e:?}"))?;
-    let config = ConstrainedProjectedConfig {
-        max_iterations: f.config.max_iterations,
-        tolerance: f.config.tolerance,
-        projection_max_sweeps: sweeps,
-        projection_tolerance: f.config.projection_tolerance,
-    };
+    let config = kernel_config(f, sweeps);
     let result = solve_constrained_projected_first_order_dyn(
         &problem,
-        f.config.step_scale,
         &mut x,
         &mut workspace,
         &config,
@@ -835,13 +822,13 @@ pub(super) fn run_cluster(f: &ConstrainedFixture, sweeps: u32) -> Result<PathRun
             coords.push(x.get(i)?);
         }
         Ok(PathSolved {
-            report: record.report,
-            infeasibility_evidence: record.infeasibility_evidence,
+            report: record.report().core(),
+            infeasibility_evidence: record.report().infeasibility_evidence(),
             x: coords,
-            projection_cap_hits: record.projection_cap_hits,
-            max_constraint_violation: record.max_constraint_violation,
+            projection_cap_hits: record.report().projection_cap_hits(),
+            max_constraint_violation: record.report().max_constraint_violation(),
             finite_trusted: Some(matches!(
-                record.finite,
+                record.finite(),
                 ProjectedFirstOrderFiniteEvidence::Trusted(_)
             )),
         })

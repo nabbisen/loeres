@@ -6,13 +6,12 @@ mod mismatch;
 mod own_box;
 mod tolerance;
 
-use super::{DeviceSolveReport, ProjectedFirstOrderWorkspace, solve_projected_first_order};
+use super::ProjectedFirstOrderWorkspace;
 use crate::config::TimingMode;
-use crate::problem::ProjectedFirstOrderProblem;
 use crate::workspace::{DeviceWorkspaceDiagnostic, WorkspaceFor};
 use loeres::{
-    AsCoreReport, DiagnosticSnapshot, Extent, Fault, Input, InputFault, SolveStatus, SolverError,
-    TerminationReason,
+    AsCoreReport, BoxReport, DiagnosticSnapshot, Extent, Fault, Input, InputFault, SolveStatus,
+    SolverError, TerminationReason,
 };
 use loeres_backend_static::array::FixedVector;
 
@@ -26,7 +25,7 @@ fn converges_early_within_box() {
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
 
-    let report = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap();
+    let report = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap();
 
     assert_eq!(report.status(), SolveStatus::Converged);
     assert_eq!(
@@ -52,7 +51,7 @@ fn projects_onto_box_when_target_outside() {
     let mut ws = workspace::<2>();
     let cfg = config(200, 1e-9, TimingMode::EarlyExitAllowed);
 
-    let report = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap();
+    let report = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap();
 
     assert_eq!(report.status(), SolveStatus::Converged);
     assert!((x.as_slice()[0] - 1.0).abs() < 1e-6);
@@ -66,7 +65,7 @@ fn non_convergence_at_cap_is_ok_not_error() {
     let mut ws = workspace::<2>();
     let cfg = config(1, 1e-9, TimingMode::EarlyExitAllowed);
 
-    let report = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap();
+    let report = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap();
 
     assert_eq!(report.status(), SolveStatus::NotConverged);
     assert_eq!(report.core().termination(), TerminationReason::IterationCap);
@@ -85,7 +84,7 @@ fn inverted_bounds_rejected() {
     let mut ws = workspace::<2>();
     let cfg = config(10, 1e-9, TimingMode::EarlyExitAllowed);
 
-    let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
+    let err = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap_err();
     assert_eq!(
         err,
         SolverError::InvalidInput(
@@ -101,7 +100,7 @@ fn non_finite_tolerance_rejected() {
     let mut ws = workspace::<2>();
     let cfg = config(10, f64::NAN, TimingMode::EarlyExitAllowed);
 
-    let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
+    let err = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap_err();
     assert_eq!(
         err,
         SolverError::NonFiniteInput(InputFault::new(Input::Tolerance, Fault::NotFinite))
@@ -118,7 +117,7 @@ fn dimension_mismatch_detected() {
     let mut ws = workspace::<3>();
     let cfg = config(10, 1e-9, TimingMode::EarlyExitAllowed);
 
-    let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
+    let err = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap_err();
     assert_eq!(
         err,
         SolverError::DimensionMismatch {
@@ -143,12 +142,12 @@ fn workspace_reused_after_error() {
         hi: FixedVector::from_array([-1.0, -1.0]),
         alpha: 0.5,
     };
-    assert!(solve_projected_first_order(&bad, &mut x, &mut ws, &cfg).is_err());
+    assert!(solve_stepped(&bad, &mut x, &mut ws, &cfg).is_err());
 
     // same workspace reused for a clean solve
     let good = quad2();
     let mut x2 = FixedVector::from_array([0.0, 0.0]);
-    let report = solve_projected_first_order(&good, &mut x2, &mut ws, &cfg).unwrap();
+    let report = solve_stepped(&good, &mut x2, &mut ws, &cfg).unwrap();
     assert_eq!(report.status(), SolveStatus::Converged);
 }
 
@@ -159,12 +158,12 @@ fn workspace_reused_after_non_convergence() {
 
     let mut x1 = FixedVector::from_array([0.0, 0.0]);
     let capped = config(1, 1e-9, TimingMode::EarlyExitAllowed);
-    let r1 = solve_projected_first_order(&problem, &mut x1, &mut ws, &capped).unwrap();
+    let r1 = solve_stepped(&problem, &mut x1, &mut ws, &capped).unwrap();
     assert_eq!(r1.status(), SolveStatus::NotConverged);
 
     let mut x2 = FixedVector::from_array([0.0, 0.0]);
     let generous = config(100, 1e-9, TimingMode::EarlyExitAllowed);
-    let r2 = solve_projected_first_order(&problem, &mut x2, &mut ws, &generous).unwrap();
+    let r2 = solve_stepped(&problem, &mut x2, &mut ws, &generous).unwrap();
     assert_eq!(r2.status(), SolveStatus::Converged);
 }
 
@@ -178,15 +177,6 @@ fn workspace_for_sizing_matches_workspace() {
 }
 
 #[test]
-fn objective_is_reporting_only_but_available() {
-    let problem = quad2();
-    let x = FixedVector::from_array([0.0, 0.0]);
-    // 0.5 * (0.5^2 + 0.5^2) = 0.25
-    let value = problem.objective_at(&x).unwrap();
-    assert!((value - 0.25).abs() < 1e-12);
-}
-
-#[test]
 fn workspace_diagnostic_is_empty_in_baseline() {
     let ws = workspace::<2>();
     assert_eq!(ws.diagnostic(), DiagnosticSnapshot::EMPTY);
@@ -194,7 +184,7 @@ fn workspace_diagnostic_is_empty_in_baseline() {
 
 #[test]
 fn device_report_derives_core_report() {
-    let report = DeviceSolveReport::from_core(loeres::SolveReport::converged_early(3));
+    let report = BoxReport::<f64>::new(loeres::SolveReport::converged_early(3));
     assert_eq!(report.as_core_report(), report.core());
     assert_eq!(report.as_core_report().iterations_executed(), 3);
 }
@@ -207,7 +197,7 @@ fn constant_iteration_runs_full_count_when_converged() {
     let mut ws = workspace::<2>();
     let cfg = config(50, 1e-9, TimingMode::ConstantIteration);
 
-    let report = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap();
+    let report = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap();
 
     // converged, but ran to the cap: status Converged, termination IterationCap,
     // and the full iteration count was executed.
@@ -225,7 +215,7 @@ fn constant_iteration_reports_non_convergence_at_cap() {
     let mut ws = workspace::<2>();
     let cfg = config(2, 0.0, TimingMode::ConstantIteration);
 
-    let report = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap();
+    let report = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap();
 
     assert_eq!(report.status(), SolveStatus::NotConverged);
     assert_eq!(report.core().termination(), TerminationReason::IterationCap);
@@ -251,7 +241,7 @@ fn constant_iteration_does_not_report_converged_for_a_run_that_diverges_after_a_
     let mut ws = workspace::<2>();
     let cfg = config(400, 1e-12, TimingMode::ConstantIteration);
 
-    let report = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap();
+    let report = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap();
 
     assert_eq!(report.iterations_executed(), 400);
     // The iterate really moved: it is nowhere near the start.
@@ -277,7 +267,7 @@ fn constant_iteration_still_reports_converged_for_a_genuinely_converged_run() {
     let mut ws = workspace::<2>();
     let cfg = config(400, 1e-12, TimingMode::ConstantIteration);
 
-    let report = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap();
+    let report = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap();
 
     assert_eq!(report.iterations_executed(), 400);
     assert!((x.as_slice()[0] - 1.0).abs() < 1e-9);
@@ -330,7 +320,7 @@ fn random_separable_quadratics_match_the_exact_box_minimiser() {
         let mut ws = workspace::<3>();
         let cfg = config(200_000, 1e-13, TimingMode::EarlyExitAllowed);
 
-        let report = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap();
+        let report = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap();
         assert_eq!(
             report.status(),
             SolveStatus::Converged,
@@ -364,7 +354,7 @@ fn zero_step_scale_rejected() {
     let mut x = FixedVector::from_array([0.0, 0.0]);
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
-    let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
+    let err = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap_err();
     assert_eq!(
         err,
         SolverError::InvalidInput(InputFault::new(Input::Step, Fault::NotPositive))
@@ -377,7 +367,7 @@ fn negative_step_scale_rejected() {
     let mut x = FixedVector::from_array([0.0, 0.0]);
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
-    let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
+    let err = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap_err();
     assert_eq!(
         err,
         SolverError::InvalidInput(InputFault::new(Input::Step, Fault::NotPositive))
@@ -390,7 +380,7 @@ fn nan_step_scale_rejected() {
     let mut x = FixedVector::from_array([0.0, 0.0]);
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
-    let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
+    let err = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap_err();
     assert_eq!(
         err,
         SolverError::NonFiniteInput(InputFault::new(Input::Step, Fault::NotFinite))
@@ -403,7 +393,7 @@ fn infinite_step_scale_rejected() {
     let mut x = FixedVector::from_array([0.0, 0.0]);
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
-    let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
+    let err = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap_err();
     assert_eq!(
         err,
         SolverError::NonFiniteInput(InputFault::new(Input::Step, Fault::NotFinite))
@@ -416,7 +406,7 @@ fn non_finite_initial_x_rejected() {
     let mut x = FixedVector::from_array([f64::NAN, 0.0]);
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
-    let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
+    let err = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap_err();
     assert_eq!(
         err,
         SolverError::NonFiniteInput(InputFault::new(Input::Start, Fault::NotFinite).at_element(0))
@@ -432,7 +422,7 @@ fn non_finite_gradient_output_rejected() {
     let mut x = FixedVector::from_array([0.0, 0.0]);
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
-    let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
+    let err = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap_err();
     assert_eq!(err, SolverError::NumericalDomain);
 }
 
@@ -445,7 +435,7 @@ fn non_finite_bound_rejected_by_kernel() {
     let mut x = FixedVector::from_array([0.0, 0.0]);
     let mut ws = workspace::<2>();
     let cfg = config(100, 1e-9, TimingMode::EarlyExitAllowed);
-    let err = solve_projected_first_order(&problem, &mut x, &mut ws, &cfg).unwrap_err();
+    let err = solve_stepped(&problem, &mut x, &mut ws, &cfg).unwrap_err();
     assert_eq!(
         err,
         SolverError::NonFiniteInput(

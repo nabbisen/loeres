@@ -1,15 +1,15 @@
 //! The step the file does not state, and the solve itself (RFC 064 §3.2/§3.3).
 
 use loeres::{
-    BoxBounds, Fault, Input, InputFault, LinearInequalities, MatrixAccess, MatrixView, Position,
-    QuadraticObjective, QuadraticProgram, RefusalClass, SolveStatus, SolverError, VectorView,
-    refusal_class, require_positive_semidefinite, require_symmetric,
+    BoxBounds, ConstrainedConfig, ConstrainedReport, Fault, HasInequalities, Input, InputFault,
+    LinearInequalities, MatrixAccess, MatrixView, Position, QuadraticObjective, QuadraticProgram,
+    RefusalClass, SolveStatus, SolverError, Step, refusal_class, require_positive_semidefinite,
+    require_symmetric,
 };
 use loeres_backend_std::DenseVector;
 use loeres_cluster::{
-    ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterValidationPolicy, ConstrainedProjectedConfig, ConstrainedSolveRecord,
-    solve_constrained_projected_first_order_dyn,
+    ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext, ClusterRecord,
+    ClusterValidationPolicy, solve_constrained_projected_first_order_dyn,
 };
 
 use crate::read::{Config, Problem, input_of_key};
@@ -63,14 +63,15 @@ pub const CROSSED_BOUNDS_DETAIL: &str = "`lower` is greater than `upper` for at 
     variable, so the box this file describes contains no point at all — a transposed pair of \
     bound arrays is the commonest cause";
 
-/// RFC 072 §2.1 row 2: `ConstrainedProjectedConfig::validate`'s
+/// RFC 072 §2.1 row 2: `ConstrainedConfig::validate`'s
 /// `max_iterations == 0` check.
 pub const ZERO_MAX_ITERATIONS_DETAIL: &str = "`[config].max_iterations` is `0`, so the solve is \
     asked to stop before it takes a step; omit the key for this door's default of `5000`";
 
-/// RFC 072 §2.1 row 3: the same `validate`'s `tolerance <= 0` check,
-/// reached only once `tolerance` is already known finite --
-/// non-finite `tolerance` is a different code, diagnosed in S2.
+/// RFC 072 §2.1 row 3: `tolerance <= 0`, which this door refuses itself
+/// ([`refuse_non_positive_tolerance`]), reached only once `tolerance` is
+/// already known finite -- non-finite `tolerance` is a different code,
+/// diagnosed in S2.
 pub const NON_POSITIVE_TOLERANCE_DETAIL: &str = "`[config].tolerance` is not positive, and a \
     convergence test against a non-positive tolerance can never be met; omit the key for this \
     door's default of `1e-10`";
@@ -92,11 +93,11 @@ pub const ZERO_PROJECTION_MAX_SWEEPS_DETAIL: &str = "`[config].projection_max_sw
     so each projection is asked to stop before it takes a sweep; omit the key for this door's \
     default of `100000`";
 
-/// RFC 072 `## 0.3 Amendment 2` row: the same `validate`'s
-/// `projection_tolerance <= 0` check, reached only once it is already
-/// known finite (non-finite is S2's). The convergence criterion named here
-/// is `ConstrainedProjectedConfig::projection_tolerance`'s own doc comment
-/// (`crates/loeres-cluster/src/solve/constrained.rs`): a projection is
+/// RFC 072 `## 0.3 Amendment 2` row: `projection_tolerance <= 0`, refused by
+/// the same function, reached only once it is already known finite
+/// (non-finite is S2's). The convergence criterion named here is
+/// `ConstrainedConfig::projection_tolerance`'s own doc comment
+/// (`crates/loeres/src/config.rs`): a projection is
 /// converged only when the iterate's change, the multipliers' change, and
 /// the terminal constraint violation are all within it in the same sweep.
 pub const NON_POSITIVE_PROJECTION_TOLERANCE_DETAIL: &str = "`[config].projection_tolerance` is \
@@ -265,59 +266,57 @@ pub fn exit_status_for_error(error: SolverError) -> i32 {
 /// zero-row matrix.
 struct BorrowedProgram<'a> {
     quadratic: MatrixView<'a, f64>,
-    linear: VectorView<'a, f64>,
-    lower: VectorView<'a, f64>,
-    upper: VectorView<'a, f64>,
+    linear: &'a [f64],
+    lower: &'a [f64],
+    upper: &'a [f64],
     constraints: MatrixView<'a, f64>,
-    rhs: VectorView<'a, f64>,
+    rhs: &'a [f64],
 }
 
 impl<'a> BorrowedProgram<'a> {
     fn new(problem: &'a Problem) -> Result<Self, SolverError> {
         Ok(Self {
             quadratic: MatrixView::from_row_major(&problem.quadratic, problem.n, problem.n)?,
-            linear: VectorView::from_slice(&problem.linear),
-            lower: VectorView::from_slice(&problem.lower),
-            upper: VectorView::from_slice(&problem.upper),
+            linear: &problem.linear,
+            lower: &problem.lower,
+            upper: &problem.upper,
             constraints: MatrixView::from_row_major(
                 &problem.constraint_matrix,
                 problem.m,
                 problem.n,
             )?,
-            rhs: VectorView::from_slice(&problem.constraint_rhs),
+            rhs: &problem.constraint_rhs,
         })
     }
 }
 
-impl<'a> QuadraticObjective<f64> for BorrowedProgram<'a> {
+impl<'a> QuadraticObjective for BorrowedProgram<'a> {
     type Hessian = MatrixView<'a, f64>;
-    type Linear = VectorView<'a, f64>;
     fn hessian(&self) -> &Self::Hessian {
         &self.quadratic
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.linear
+    fn linear_term(&self) -> &[f64] {
+        self.linear
     }
 }
 
-impl<'a> BoxBounds<f64> for BorrowedProgram<'a> {
-    type Bound = VectorView<'a, f64>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lower
+impl BoxBounds for BorrowedProgram<'_> {
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lower
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.upper
+    fn upper_bounds(&self) -> &[f64] {
+        self.upper
     }
 }
 
-impl<'a> LinearInequalities<f64> for BorrowedProgram<'a> {
+impl<'a> LinearInequalities for BorrowedProgram<'a> {
     type Constraints = MatrixView<'a, f64>;
-    type Rhs = VectorView<'a, f64>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.constraints
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.rhs
+    fn constraint_rhs(&self) -> &[f64] {
+        self.rhs
     }
 }
 
@@ -393,7 +392,7 @@ pub struct Refusal {
 /// A completed solve: everything RFC 064 §3.2's output contract requires.
 pub struct Solved {
     pub x: DenseVector<f64>,
-    pub record: ConstrainedSolveRecord<f64>,
+    pub record: ClusterRecord<ConstrainedReport<f64>>,
     pub step_scale: f64,
     pub step_scale_origin: &'static str,
 }
@@ -499,16 +498,20 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
         0,
         ClusterValidationPolicy::ValidateAllInputs,
     );
-    let kernel_config = ConstrainedProjectedConfig {
-        max_iterations: config.max_iterations,
-        tolerance: config.tolerance,
-        projection_max_sweeps: config.projection_max_sweeps,
-        projection_tolerance: config.projection_tolerance,
-    };
+    let mut kernel_config = ConstrainedConfig::new(
+        Step::Uniform(step_scale),
+        config.tolerance,
+        config.projection_tolerance,
+    );
+    kernel_config.max_iterations = config.max_iterations;
+    kernel_config.projection_max_sweeps = config.projection_max_sweeps;
+
+    if let Err(error) = refuse_non_positive_tolerance(&kernel_config) {
+        return refused(error, problem, Some((step_scale, step_scale_origin)));
+    }
 
     match solve_constrained_projected_first_order_dyn(
         &program,
-        step_scale,
         &mut x,
         &mut workspace,
         &kernel_config,
@@ -522,6 +525,26 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
         })),
         Err(error) => refused(error, problem, Some((step_scale, step_scale_origin))),
     }
+}
+
+/// The library accepts a tolerance of zero; this door refuses one that is not
+/// positive, since a file that asks for one asks for a test it can never meet
+/// (RFC 082). Called immediately before the solve, after everything else the
+/// door checks, and silent where a cap is zero, which the solve refuses first.
+fn refuse_non_positive_tolerance(config: &ConstrainedConfig<f64>) -> Result<(), SolverError> {
+    if config.max_iterations == 0 || config.projection_max_sweeps == 0 {
+        return Ok(());
+    }
+    for (input, value) in [
+        (Input::Tolerance, config.tolerance),
+        (Input::ProjectionTolerance, config.projection_tolerance),
+    ] {
+        if value <= 0.0 {
+            let fault = InputFault::new(input, Fault::NotPositive);
+            return Err(SolverError::InvalidInput(fault));
+        }
+    }
+    Ok(())
 }
 
 /// RFC 072 §2: the one seam every no-detail refusal passes through.
@@ -890,15 +913,15 @@ fn first_asymmetric_pair(hessian: &MatrixView<'_, f64>) -> Option<(usize, usize)
 /// sweep cap **and** that the terminal violation is within
 /// `projection_tolerance`. A1.2's "only if" states a condition *on top of*
 /// the kernel's own convergence claim, not a replacement for it -- without
-/// `matches!(record.report.status(), SolveStatus::Converged)` here, an
+/// `matches!(record.report().status(), SolveStatus::Converged)` here, an
 /// outer loop that exhausted `max_iterations` without ever stabilizing
 /// could still be reported `0`, which is exactly the wrong answer A1.2 was
 /// written to prevent.
 #[must_use]
-pub fn reports_success(record: &ConstrainedSolveRecord<f64>, projection_tolerance: f64) -> bool {
-    matches!(record.report.status(), SolveStatus::Converged)
-        && record.projection_cap_hits == 0
-        && record.max_constraint_violation <= projection_tolerance
+pub fn reports_success(report: &ConstrainedReport<f64>, projection_tolerance: f64) -> bool {
+    matches!(report.status(), SolveStatus::Converged)
+        && report.projection_cap_hits() == 0
+        && report.max_constraint_violation() <= projection_tolerance
 }
 
 #[cfg(test)]

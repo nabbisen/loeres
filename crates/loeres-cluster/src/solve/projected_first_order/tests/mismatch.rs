@@ -16,8 +16,7 @@ fn refusal(x: usize, workspace: usize, lo: usize, hi: usize) -> Option<SolverErr
     let mut x = dv(&vec![0.0; x]);
     let mut workspace = ClusterProjectedFirstOrderWorkspace::new(workspace).unwrap();
     let context = ctx(ClusterValidationPolicy::ValidateAllInputs);
-    solve_projected_first_order_dyn(&problem, &mut x, &mut workspace, &cfg(10, 1e-9), &context)
-        .err()
+    solve_stepped(&problem, &mut x, &mut workspace, &cfg(10, 1e-9), &context).err()
 }
 
 fn mismatch(input: Input, extent: Extent, actual: u32) -> Option<SolverError> {

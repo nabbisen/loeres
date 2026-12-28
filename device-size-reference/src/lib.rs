@@ -20,11 +20,13 @@
 
 #![no_std]
 
-use loeres::{BoxBounds, LinearInequalities, QuadraticObjective};
+use loeres::{
+    BoxBounds, ConstrainedConfig, HasInequalities, LinearInequalities, QuadraticObjective, Step,
+};
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 use loeres_device::config::TimingMode;
 use loeres_device::solve::{
-    ConstrainedProjectedWorkspace, ConstrainedSolveConfig, solve_constrained_projected_first_order,
+    ConstrainedProjectedWorkspace, solve_constrained_projected_first_order,
 };
 
 /// The reference instantiation's declared dimensions. A different `(N, M)` is a
@@ -46,35 +48,33 @@ struct Problem {
     b: FixedVector<f64, M>,
 }
 
-impl QuadraticObjective<f64> for Problem {
+impl QuadraticObjective for Problem {
     type Hessian = FixedMatrix<f64, N, N, NN>;
-    type Linear = FixedVector<f64, N>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
 
-impl BoxBounds<f64> for Problem {
-    type Bound = FixedVector<f64, N>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lower
+impl BoxBounds for Problem {
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lower.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.upper
+    fn upper_bounds(&self) -> &[f64] {
+        self.upper.as_slice()
     }
 }
 
-impl LinearInequalities<f64> for Problem {
+impl LinearInequalities for Problem {
     type Constraints = FixedMatrix<f64, M, N, MN>;
-    type Rhs = FixedVector<f64, M>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
@@ -118,15 +118,13 @@ pub extern "C" fn reference_solve(seed: f64) -> u32 {
         FixedVector::from_array([0.0; M]),
         FixedVector::from_array([0.0; M]),
     );
-    let config = ConstrainedSolveConfig {
-        max_iterations: 500,
-        tolerance: 1e-9,
-        timing_mode: TimingMode::EarlyExitAllowed,
-        projection_max_sweeps: 100,
-        projection_tolerance: 1e-9,
-    };
+    let mut config = ConstrainedConfig::new(Step::Uniform(0.3), 1e-9, 1e-9);
+    config.max_iterations = 500;
+    config.projection_max_sweeps = 100;
+    let timing = TimingMode::EarlyExitAllowed;
     let mut x = FixedVector::from_array([0.0; N]);
-    match solve_constrained_projected_first_order(&problem, 0.3, &mut x, &mut workspace, &config) {
+    match solve_constrained_projected_first_order(&problem, &mut x, &mut workspace, &config, timing)
+    {
         Ok(report) => report.iterations_executed() ^ report.projection_cap_hits(),
         Err(_) => u32::MAX,
     }

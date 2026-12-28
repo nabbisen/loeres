@@ -9,16 +9,14 @@ mod non_finite;
 mod tolerance;
 
 use super::*;
-use crate::model::{
-    ClusterProjectedFirstOrderProblem, ClusterProjectedFirstOrderWorkspace,
-    ProjectedFirstOrderConfig,
-};
+use crate::model::ClusterProjectedFirstOrderWorkspace;
 use crate::runtime::{ClusterCancellationToken, ClusterSolveConfig};
 use crate::solve::{solve_batch, solve_projected_first_order_dyn};
 use loeres::validation::{TrustToken, TrustedByCaller};
 use loeres::{
-    BoxBounds, Extent, Fault, Input, InputFault, LinearInequalities, MatrixView,
-    QuadraticObjective, SolveStatus, TerminationReason, VectorView,
+    BoxBounds, BoxConfig, ContiguousVectorAccess, Extent, Fault, Input, InputFault,
+    LinearInequalities, MatrixView, NoInequalities, Objective, QuadraticObjective, SolveStatus,
+    Step, TerminationReason, VectorView,
 };
 use loeres::{Dim2, DimensionKind};
 use loeres_backend_std::{DenseMatrix, SparseIngestOptions, SparseMatrix};
@@ -35,13 +33,40 @@ fn scan() -> ClusterExecutionContext {
     ctx(ClusterValidationPolicy::ValidateAllInputs)
 }
 
-fn cfg(projection_tolerance: f64, sweeps: u32) -> ConstrainedProjectedConfig<f64> {
-    ConstrainedProjectedConfig {
-        max_iterations: 5000,
-        tolerance: 1e-12,
-        projection_max_sweeps: sweeps,
-        projection_tolerance,
-    }
+/// The limits and tolerances of a solve; `solve_stepped` puts the step in.
+fn limits<S: BaseScalar>(
+    max_iterations: u32,
+    tolerance: S,
+    projection_max_sweeps: u32,
+    projection_tolerance: S,
+) -> ConstrainedConfig<S> {
+    let step = Step::Uniform(S::one());
+    let mut config = ConstrainedConfig::new(step, tolerance, projection_tolerance);
+    config.max_iterations = max_iterations;
+    config.projection_max_sweeps = projection_max_sweeps;
+    config
+}
+
+/// Solve with `step`, and the rest of `config`.
+fn solve_stepped<P>(
+    problem: &P,
+    step: P::Scalar,
+    x: &mut DenseVector<P::Scalar>,
+    workspace: &mut ClusterConstrainedWorkspace<P::Scalar>,
+    config: &ConstrainedConfig<P::Scalar>,
+    context: &ClusterExecutionContext,
+) -> Result<ClusterRecord<ConstrainedReport<P::Scalar>>, SolverError>
+where
+    P: QuadraticProgram,
+    P::Scalar: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
+{
+    let mut config = *config;
+    config.step = Step::Uniform(step);
+    solve_constrained_projected_first_order_dyn(problem, x, workspace, &config, context)
+}
+
+fn cfg(projection_tolerance: f64, sweeps: u32) -> ConstrainedConfig<f64> {
+    limits(5000, 1e-12, sweeps, projection_tolerance)
 }
 
 /// A dynamic quadratic program; `C`/`R` are the constraint matrix and
@@ -56,35 +81,33 @@ struct Qp<C, R> {
     b: R,
 }
 
-impl<C, R> QuadraticObjective<f64> for Qp<C, R> {
+impl<C, R> QuadraticObjective for Qp<C, R> {
     type Hessian = DenseMatrix<f64>;
-    type Linear = DenseVector<f64>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
-impl<C, R> BoxBounds<f64> for Qp<C, R> {
-    type Bound = DenseVector<f64>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+impl<C, R> BoxBounds for Qp<C, R> {
+    type Inequalities = loeres::HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
     }
 }
-impl<C: MatrixAccess<Scalar = f64>, R: VectorAccess<Scalar = f64>> LinearInequalities<f64>
+impl<C: MatrixAccess<Scalar = f64>, R: ContiguousVectorAccess<Scalar = f64>> LinearInequalities
     for Qp<C, R>
 {
     type Constraints = C;
-    type Rhs = R;
     fn constraint_matrix(&self) -> &C {
         &self.a
     }
-    fn constraint_rhs(&self) -> &R {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_contiguous().unwrap_or(&[])
     }
 }
 
@@ -114,28 +137,20 @@ fn solve(
     problem: &Dense,
     step: f64,
     x0: &[f64],
-    config: &ConstrainedProjectedConfig<f64>,
-) -> (DenseVector<f64>, ConstrainedSolveRecord<f64>) {
+    config: &ConstrainedConfig<f64>,
+) -> (DenseVector<f64>, ClusterRecord<ConstrainedReport<f64>>) {
     let shape = problem.shape().unwrap();
     let mut x = dv(x0);
     let mut ws = ClusterConstrainedWorkspace::new(shape.variables, shape.constraints).unwrap();
-    let record = solve_constrained_projected_first_order_dyn(
-        problem,
-        step,
-        &mut x,
-        &mut ws,
-        config,
-        &scan(),
-    )
-    .unwrap();
+    let record = solve_stepped(problem, step, &mut x, &mut ws, config, &scan()).unwrap();
     (x, record)
 }
 
-fn assert_feasible(record: &ConstrainedSolveRecord<f64>, tolerance: f64) {
+fn assert_feasible(record: &ClusterRecord<ConstrainedReport<f64>>, tolerance: f64) {
     assert!(
-        record.max_constraint_violation <= tolerance,
+        record.report().max_constraint_violation() <= tolerance,
         "returned point violates its own constraints by {}",
-        record.max_constraint_violation
+        record.report().max_constraint_violation()
     );
 }
 
@@ -157,8 +172,8 @@ fn review_054_regression_two_constraints_converge_to_the_exact_projection() {
         &[5.3481, 4.7872],
     );
     let (x, record) = solve(&problem, 1.0, &[0.0, 0.0], &cfg(1e-14, 5000));
-    assert_eq!(record.report.status(), SolveStatus::Converged);
-    assert_eq!(record.projection_cap_hits, 0);
+    assert_eq!(record.report().status(), SolveStatus::Converged);
+    assert_eq!(record.report().projection_cap_hits(), 0);
     assert_feasible(&record, 1e-14);
     let x = coords(&x);
     assert!(
@@ -173,8 +188,8 @@ fn review_054_regression_two_constraints_converge_to_the_exact_projection() {
 fn a_vertex_with_two_active_constraints_is_found_exactly() {
     let problem = projection(2, &[1.0, 1.0, 1.0, -1.0], &[1.5, 0.5], &[3.0, 1.0]);
     let (x, record) = solve(&problem, 1.0, &[0.0, 0.0], &cfg(1e-13, 5000));
-    assert_eq!(record.report.status(), SolveStatus::Converged);
-    assert_eq!(record.projection_cap_hits, 0);
+    assert_eq!(record.report().status(), SolveStatus::Converged);
+    assert_eq!(record.report().projection_cap_hits(), 0);
     assert_feasible(&record, 1e-13);
     let x = coords(&x);
     assert!(
@@ -191,7 +206,7 @@ fn a_constraint_active_early_and_inactive_at_the_optimum() {
     let mut problem = projection(2, &[1.0, 1.0, 1.0, -1.0], &[0.2, 5.0], &[0.0, 0.0]);
     problem.c = dv(&[0.0, 0.0]);
     let (x, record) = solve(&problem, 0.3, &[1.0, 1.0], &cfg(1e-13, 5000));
-    assert_eq!(record.report.status(), SolveStatus::Converged);
+    assert_eq!(record.report().status(), SolveStatus::Converged);
     assert_feasible(&record, 1e-13);
     let x = coords(&x);
     assert!(x[0].abs() < 1e-9 && x[1].abs() < 1e-9, "{x:?}");
@@ -203,7 +218,7 @@ fn a_constraint_active_early_and_inactive_at_the_optimum() {
 fn a_single_active_halfspace_matches_its_closed_form() {
     let problem = projection(2, &[1.0, 1.0], &[1.0], &[2.0, 2.0]);
     let (x, record) = solve(&problem, 0.4, &[0.0, 0.0], &cfg(1e-12, 5000));
-    assert_eq!(record.report.status(), SolveStatus::Converged);
+    assert_eq!(record.report().status(), SolveStatus::Converged);
     assert_feasible(&record, 1e-12);
     let x = coords(&x);
     assert!(
@@ -275,23 +290,15 @@ fn a_real_csr_sparse_matrix_gives_the_same_answer() {
 
     let mut x = dv(&[0.0, 0.0]);
     let mut ws = ClusterConstrainedWorkspace::new(2, 2).unwrap();
-    let record = solve_constrained_projected_first_order_dyn(
-        &problem,
-        1.0,
-        &mut x,
-        &mut ws,
-        &cfg(1e-14, 5000),
-        &scan(),
-    )
-    .unwrap();
+    let record = solve_stepped(&problem, 1.0, &mut x, &mut ws, &cfg(1e-14, 5000), &scan()).unwrap();
     let (x_dense, record_dense) = solve(&dense, 1.0, &[0.0, 0.0], &cfg(1e-14, 5000));
 
     assert_feasible(&record, 1e-14);
-    assert_eq!(record.projection_cap_hits, 0);
+    assert_eq!(record.report().projection_cap_hits(), 0);
     // CSR and dense storage of the same `A` must not change a single bit: the
     // kernel performs the same operations in the same order over either.
     assert_eq!(coords(&x), coords(&x_dense));
-    assert_eq!(record.report, record_dense.report);
+    assert_eq!(record.report().core(), record_dense.report().core());
 }
 
 /// The same regression polytope with `A` held sparsely and *no* contiguous
@@ -317,15 +324,7 @@ fn a_non_contiguous_constraint_matrix_gives_the_same_answer() {
     };
     let mut x = dv(&[0.0, 0.0]);
     let mut ws = ClusterConstrainedWorkspace::new(2, 2).unwrap();
-    let record = solve_constrained_projected_first_order_dyn(
-        &problem,
-        1.0,
-        &mut x,
-        &mut ws,
-        &cfg(1e-14, 5000),
-        &scan(),
-    )
-    .unwrap();
+    let record = solve_stepped(&problem, 1.0, &mut x, &mut ws, &cfg(1e-14, 5000), &scan()).unwrap();
     assert_feasible(&record, 1e-14);
     let x = coords(&x);
     assert!(
@@ -341,17 +340,9 @@ fn an_infeasible_polyhedron_hits_the_cap_and_reports_its_true_violation() {
     let problem = projection(1, &[1.0, -1.0], &[-1.0, -1.0], &[0.0]);
     let mut x = dv(&[0.0]);
     let mut ws = ClusterConstrainedWorkspace::new(1, 2).unwrap();
-    let record = solve_constrained_projected_first_order_dyn(
-        &problem,
-        0.5,
-        &mut x,
-        &mut ws,
-        &cfg(1e-12, 200),
-        &scan(),
-    )
-    .unwrap();
-    assert!(record.projection_cap_hits > 0);
-    assert!(record.max_constraint_violation > 0.5);
+    let record = solve_stepped(&problem, 0.5, &mut x, &mut ws, &cfg(1e-12, 200), &scan()).unwrap();
+    assert!(record.report().projection_cap_hits() > 0);
+    assert!(record.report().max_constraint_violation() > 0.5);
 }
 
 /// RFC 027 Amendment 5 (§0.5.1): `Converged` means feasible. The capped
@@ -365,20 +356,12 @@ fn an_infeasible_polyhedron_is_not_converged_and_sets_the_evidence_field() {
     let problem = projection(1, &[1.0, -1.0], &[-1.0, -1.0], &[0.0]);
     let mut x = dv(&[0.0]);
     let mut ws = ClusterConstrainedWorkspace::new(1, 2).unwrap();
-    let record = solve_constrained_projected_first_order_dyn(
-        &problem,
-        0.5,
-        &mut x,
-        &mut ws,
-        &cfg(1e-12, 200),
-        &scan(),
-    )
-    .unwrap();
-    assert_eq!(record.report.status(), SolveStatus::NotConverged);
-    assert_eq!(record.report.termination(), TerminationReason::NoProgress);
-    assert!(record.infeasibility_evidence);
-    assert!(record.projection_cap_hits > 0);
-    assert!((record.max_constraint_violation - 2.0).abs() < 1e-9);
+    let record = solve_stepped(&problem, 0.5, &mut x, &mut ws, &cfg(1e-12, 200), &scan()).unwrap();
+    assert_eq!(record.report().status(), SolveStatus::NotConverged);
+    assert_eq!(record.report().termination(), TerminationReason::NoProgress);
+    assert!(record.report().infeasibility_evidence());
+    assert!(record.report().projection_cap_hits() > 0);
+    assert!((record.report().max_constraint_violation() - 2.0).abs() < 1e-9);
 }
 
 #[test]
@@ -387,22 +370,14 @@ fn a_feasible_control_still_reports_converged() {
     let problem = projection(1, &[1.0, -1.0], &[1.0, 1.0], &[0.0]);
     let mut x = dv(&[0.0]);
     let mut ws = ClusterConstrainedWorkspace::new(1, 2).unwrap();
-    let record = solve_constrained_projected_first_order_dyn(
-        &problem,
-        0.5,
-        &mut x,
-        &mut ws,
-        &cfg(1e-12, 200),
-        &scan(),
-    )
-    .unwrap();
-    assert_eq!(record.report.status(), SolveStatus::Converged);
+    let record = solve_stepped(&problem, 0.5, &mut x, &mut ws, &cfg(1e-12, 200), &scan()).unwrap();
+    assert_eq!(record.report().status(), SolveStatus::Converged);
     assert_eq!(
-        record.report.termination(),
+        record.report().termination(),
         TerminationReason::ConvergenceCriterion
     );
-    assert_eq!(record.projection_cap_hits, 0);
-    assert_eq!(record.max_constraint_violation, 0.0);
+    assert_eq!(record.report().projection_cap_hits(), 0);
+    assert_eq!(record.report().max_constraint_violation(), 0.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -418,26 +393,13 @@ fn solve_status(
     step: f64,
     sweeps: u32,
     x0: &[f64],
-) -> (SolveStatus, ConstrainedSolveRecord<f64>) {
+) -> (SolveStatus, ClusterRecord<ConstrainedReport<f64>>) {
     let mut x = dv(x0);
     let mut ws =
         ClusterConstrainedWorkspace::new(x0.len(), problem.shape().unwrap().constraints).unwrap();
-    let config = ConstrainedProjectedConfig {
-        max_iterations: 5000,
-        tolerance: 1e-10,
-        projection_max_sweeps: sweeps,
-        projection_tolerance: 1e-10,
-    };
-    let record = solve_constrained_projected_first_order_dyn(
-        problem,
-        step,
-        &mut x,
-        &mut ws,
-        &config,
-        &scan(),
-    )
-    .unwrap();
-    (record.report.status(), record)
+    let config = limits(5000, 1e-10, sweeps, 1e-10);
+    let record = solve_stepped(problem, step, &mut x, &mut ws, &config, &scan()).unwrap();
+    (record.report().status(), record)
 }
 
 /// The guard for the false-positive shape RFC 034 found: a feasible problem whose
@@ -451,10 +413,13 @@ fn a_feasible_problem_whose_rows_are_never_active_sets_no_evidence() {
     // x0 + x1 <= 1e9 and -x0 <= 1e9 never bind; the box [-10, 10] does.
     let problem = projection(2, &[1.0, 1.0, -1.0, 0.0], &[1e9, 1e9], &[50.0, 50.0]);
     let (status, record) = solve_status(&problem, 1.0, 1, &[0.0, 0.0]);
-    assert!(record.projection_cap_hits > 0, "the projection must cap");
-    assert_eq!(record.max_constraint_violation, 0.0);
+    assert!(
+        record.report().projection_cap_hits() > 0,
+        "the projection must cap"
+    );
+    assert_eq!(record.report().max_constraint_violation(), 0.0);
     assert_eq!(status, SolveStatus::NotConverged);
-    assert!(!record.infeasibility_evidence);
+    assert!(!record.report().infeasibility_evidence());
 }
 
 /// The criterion that matters: a nearly-parallel FEASIBLE problem whose projection
@@ -469,9 +434,12 @@ fn a_nearly_parallel_feasible_projection_that_caps_sets_no_evidence() {
         &[3.0, 1.0 + eps],
     );
     let (status, record) = solve_status(&problem, 1.0, 100_000, &[0.0, 0.0]);
-    assert!(record.projection_cap_hits > 0, "the projection must cap");
+    assert!(
+        record.report().projection_cap_hits() > 0,
+        "the projection must cap"
+    );
     assert_eq!(status, SolveStatus::NotConverged);
-    assert!(!record.infeasibility_evidence);
+    assert!(!record.report().infeasibility_evidence());
 }
 
 fn lcg(seed: u64) -> impl FnMut() -> f64 {
@@ -520,13 +488,16 @@ fn thin_sliver() -> Dense {
 #[test]
 fn a_slow_feasible_projection_whose_multipliers_have_plateaued_sets_no_evidence() {
     let (status, record) = solve_status(&thin_sliver(), 1.0, 10_000, &[0.0, 0.0]);
-    assert!(record.projection_cap_hits > 0, "the projection must cap");
     assert!(
-        record.max_constraint_violation > 1e-10,
+        record.report().projection_cap_hits() > 0,
+        "the projection must cap"
+    );
+    assert!(
+        record.report().max_constraint_violation() > 1e-10,
         "still infeasible at the cap"
     );
     assert_eq!(status, SolveStatus::NotConverged);
-    assert!(!record.infeasibility_evidence);
+    assert!(!record.report().infeasibility_evidence());
 }
 
 /// `(n, A row-major, b, target)`.
@@ -590,7 +561,7 @@ fn feasible_false_positives(seed: u64, instances: usize, thin: bool) -> (u32, u3
         for &cap in &FEASIBLE_CAPS {
             let (_, record) = solve_status(&problem, 1.0, cap, &vec![0.0; n]);
             runs += 1;
-            false_positives += u32::from(record.infeasibility_evidence);
+            false_positives += u32::from(record.report().infeasibility_evidence());
         }
     }
     (runs, false_positives)
@@ -639,8 +610,8 @@ fn a_cap_below_sixty_four_sweeps_never_sets_the_evidence() {
     let (at, at_record) = solve_status(&problem, 0.5, 64, &[0.0]);
     assert_eq!(below, SolveStatus::NotConverged);
     assert_eq!(at, SolveStatus::NotConverged);
-    assert!(!below_record.infeasibility_evidence);
-    assert!(at_record.infeasibility_evidence);
+    assert!(!below_record.report().infeasibility_evidence());
+    assert!(at_record.report().infeasibility_evidence());
 }
 
 /// The feasible thin sliver the original rule flagged at caps 100 to 1000 (ratio
@@ -649,9 +620,9 @@ fn a_cap_below_sixty_four_sweeps_never_sets_the_evidence() {
 fn the_sliver_the_original_rule_misreported_sets_no_evidence() {
     for cap in [64, 100, 300, 1000] {
         let (status, record) = solve_status(&thin_sliver(), 1.0, cap, &[0.0, 0.0]);
-        assert!(record.projection_cap_hits > 0);
+        assert!(record.report().projection_cap_hits() > 0);
         assert_eq!(status, SolveStatus::NotConverged, "cap {cap}");
-        assert!(!record.infeasibility_evidence, "cap {cap}");
+        assert!(!record.report().infeasibility_evidence(), "cap {cap}");
     }
 }
 
@@ -675,8 +646,8 @@ fn infeasibility_detection_is_measured_by_sweep_cap() {
         let problem = projection(n, &a, &b, &t);
         for (k, &cap) in FEASIBLE_CAPS.iter().enumerate() {
             let (_, record) = solve_status(&problem, 1.0, cap, &vec![0.0; n]);
-            capped[k] += u32::from(record.projection_cap_hits > 0);
-            thin_false_positives[k] += u32::from(record.infeasibility_evidence);
+            capped[k] += u32::from(record.report().projection_cap_hits() > 0);
+            thin_false_positives[k] += u32::from(record.report().infeasibility_evidence());
         }
     }
     let (ordinary_trials, ordinary_false_positives) =
@@ -718,7 +689,7 @@ fn infeasibility_detection_is_measured_by_sweep_cap() {
         by_margin[decade].0 += 1;
         for (slot, &cap) in DETECTION_CAPS.iter().enumerate() {
             let (status, record) = solve_status(&problem, 1.0, cap, &vec![0.0; n]);
-            let found = u32::from(record.infeasibility_evidence);
+            let found = u32::from(record.report().infeasibility_evidence());
             detected[slot] += found;
             by_margin[decade].1[slot] += found;
             converged += u32::from(status == SolveStatus::Converged);
@@ -913,23 +884,11 @@ fn solve_with_step(
     step: f64,
     max_iterations: u32,
     policy: ClusterValidationPolicy,
-) -> Result<ConstrainedSolveRecord<f64>, SolverError> {
+) -> Result<ClusterRecord<ConstrainedReport<f64>>, SolverError> {
     let mut x = dv(&[0.0, 0.0]);
     let mut ws = ClusterConstrainedWorkspace::new(2, 1).unwrap();
-    let config = ConstrainedProjectedConfig {
-        max_iterations,
-        tolerance: 1e-10,
-        projection_max_sweeps: 5000,
-        projection_tolerance: 1e-12,
-    };
-    solve_constrained_projected_first_order_dyn(
-        problem,
-        step,
-        &mut x,
-        &mut ws,
-        &config,
-        &ctx(policy),
-    )
+    let config = limits(max_iterations, 1e-10, 5000, 1e-12);
+    solve_stepped(problem, step, &mut x, &mut ws, &config, &ctx(policy))
 }
 
 const BAND: [f64; 4] = [4.0, 1.0, 1.0, 3.0];
@@ -988,8 +947,8 @@ fn a_step_just_below_two_over_u_is_accepted_and_converges() {
         ClusterValidationPolicy::ValidateAllInputs,
     )
     .unwrap();
-    assert_eq!(record.report.status(), SolveStatus::Converged);
-    assert_eq!(record.max_constraint_violation, 0.0);
+    assert_eq!(record.report().status(), SolveStatus::Converged);
+    assert_eq!(record.report().max_constraint_violation(), 0.0);
 }
 
 /// The regression guard against over-rejection: the indeterminate band is
@@ -1004,7 +963,7 @@ fn the_indeterminate_band_is_accepted_without_a_claim() {
         ClusterValidationPolicy::ValidateAllInputs,
     )
     .unwrap();
-    assert_eq!(usable.report.status(), SolveStatus::Converged);
+    assert_eq!(usable.report().status(), SolveStatus::Converged);
     let unusable = solve_with_step(
         &problem,
         0.45,
@@ -1012,7 +971,7 @@ fn the_indeterminate_band_is_accepted_without_a_claim() {
         ClusterValidationPolicy::ValidateAllInputs,
     )
     .unwrap();
-    assert_eq!(unusable.report.status(), SolveStatus::NotConverged);
+    assert_eq!(unusable.report().status(), SolveStatus::NotConverged);
 }
 
 #[test]
@@ -1027,7 +986,7 @@ fn the_suggested_step_is_accepted_and_converges() {
         ClusterValidationPolicy::ValidateAllInputs,
     )
     .unwrap();
-    assert_eq!(record.report.status(), SolveStatus::Converged);
+    assert_eq!(record.report().status(), SolveStatus::Converged);
 }
 
 #[test]
@@ -1041,7 +1000,7 @@ fn a_zero_q_is_never_rejected_by_the_step_rule() {
         ClusterValidationPolicy::ValidateAllInputs,
     )
     .unwrap();
-    assert_eq!(record.report.status(), SolveStatus::Converged);
+    assert_eq!(record.report().status(), SolveStatus::Converged);
 }
 
 // ---------------------------------------------------------------------------
@@ -1054,25 +1013,12 @@ fn a_zero_q_is_never_rejected_by_the_step_rule() {
 // projections are the hard ones; the sweep cap decides which of them bind.
 // ---------------------------------------------------------------------------
 
-fn nearly_parallel(sweeps: u32) -> (DenseVector<f64>, ConstrainedSolveRecord<f64>) {
+fn nearly_parallel(sweeps: u32) -> (DenseVector<f64>, ClusterRecord<ConstrainedReport<f64>>) {
     let problem = projection(2, &[1.0, 0.0, 1.0, 0.2], &[1.0, 1.2], &[3.0, 1.2]);
     let mut x = dv(&[-60.0, 60.0]);
     let mut ws = ClusterConstrainedWorkspace::new(2, 2).unwrap();
-    let config = ConstrainedProjectedConfig {
-        max_iterations: 5000,
-        tolerance: 1e-12,
-        projection_max_sweeps: sweeps,
-        projection_tolerance: 1e-10,
-    };
-    let record = solve_constrained_projected_first_order_dyn(
-        &problem,
-        0.5,
-        &mut x,
-        &mut ws,
-        &config,
-        &scan(),
-    )
-    .unwrap();
+    let config = limits(5000, 1e-12, sweeps, 1e-10);
+    let record = solve_stepped(&problem, 0.5, &mut x, &mut ws, &config, &scan()).unwrap();
     (x, record)
 }
 
@@ -1081,12 +1027,12 @@ fn nearly_parallel(sweeps: u32) -> (DenseVector<f64>, ConstrainedSolveRecord<f64
 #[test]
 fn a_capped_final_projection_is_not_converged() {
     let (_, record) = nearly_parallel(400);
-    assert_eq!(record.report.status(), SolveStatus::NotConverged);
-    assert_eq!(record.report.termination(), TerminationReason::NoProgress);
-    assert!(record.projection_cap_hits > 0);
+    assert_eq!(record.report().status(), SolveStatus::NotConverged);
+    assert_eq!(record.report().termination(), TerminationReason::NoProgress);
+    assert!(record.report().projection_cap_hits() > 0);
     // Amendment 5's gate does not fire: the point is feasible. This is the
     // third leg of the claim, not the first.
-    assert!(record.max_constraint_violation <= 1e-10);
+    assert!(record.report().max_constraint_violation() <= 1e-10);
 }
 
 /// The regression guard against over-firing: an EARLY iteration capped, later
@@ -1095,10 +1041,13 @@ fn a_capped_final_projection_is_not_converged() {
 #[test]
 fn an_early_capped_projection_does_not_stop_a_clean_final_one_being_converged() {
     let (x, record) = nearly_parallel(500);
-    assert!(record.projection_cap_hits >= 1, "no early iteration capped");
-    assert_eq!(record.report.status(), SolveStatus::Converged);
+    assert!(
+        record.report().projection_cap_hits() >= 1,
+        "no early iteration capped"
+    );
+    assert_eq!(record.report().status(), SolveStatus::Converged);
     assert_eq!(
-        record.report.termination(),
+        record.report().termination(),
         TerminationReason::ConvergenceCriterion
     );
     let x = coords(&x);
@@ -1111,8 +1060,8 @@ fn an_early_capped_projection_does_not_stop_a_clean_final_one_being_converged() 
 #[test]
 fn an_uncapped_solve_is_unchanged() {
     let (_, record) = nearly_parallel(100_000);
-    assert_eq!(record.projection_cap_hits, 0);
-    assert_eq!(record.report.status(), SolveStatus::Converged);
+    assert_eq!(record.report().projection_cap_hits(), 0);
+    assert_eq!(record.report().status(), SolveStatus::Converged);
 }
 
 // ---------------------------------------------------------------------------
@@ -1252,7 +1201,11 @@ fn differential(n: usize, m: usize, instances: usize, seed: u64) {
         let problem = projection(n, &a, &b, &t);
         let (x, record) = solve(&problem, 1.0, &vec![0.0; n], &cfg(1e-13, 200_000));
         let x = coords(&x);
-        assert_eq!(record.projection_cap_hits, 0, "a={a:?} b={b:?} t={t:?}");
+        assert_eq!(
+            record.report().projection_cap_hits(),
+            0,
+            "a={a:?} b={b:?} t={t:?}"
+        );
         assert_feasible(&record, 1e-12);
         for (got, want) in x.iter().zip(&expected) {
             assert!(
@@ -1303,28 +1256,28 @@ struct Rfc016 {
     target: Vec<f64>,
     lo: DenseVector<f64>,
     hi: DenseVector<f64>,
-    alpha: f64,
 }
 
-impl ClusterProjectedFirstOrderProblem<f64> for Rfc016 {
-    fn dimension(&self) -> usize {
+impl Objective for Rfc016 {
+    type Scalar = f64;
+    fn variables(&self) -> usize {
         self.target.len()
     }
-    fn bounds(&self) -> (&DenseVector<f64>, &DenseVector<f64>) {
-        (&self.lo, &self.hi)
-    }
-    fn gradient_at(
-        &self,
-        x: &DenseVector<f64>,
-        grad: &mut DenseVector<f64>,
-    ) -> Result<(), SolverError> {
-        for (i, t) in self.target.iter().enumerate() {
-            grad.set(i, x.get(i)? - t)?;
+    fn gradient_into(&self, x: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
+        for ((g, x), t) in grad.iter_mut().zip(x).zip(&self.target) {
+            *g = x - t;
         }
         Ok(())
     }
-    fn step_scale(&self) -> f64 {
-        self.alpha
+}
+
+impl BoxBounds for Rfc016 {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
+    }
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
     }
 }
 
@@ -1398,43 +1351,35 @@ fn m_zero_is_identical_to_rfc_016_across_fixtures_up_to_the_sign_of_zero() {
             target: target.to_vec(),
             lo: dv(&vec![lo; n]),
             hi: dv(&vec![hi; n]),
-            alpha,
         };
+        let mut config = BoxConfig::new(Step::Uniform(alpha), 1e-12);
+        config.max_iterations = max_iterations;
         let mut x_ref = dv(start);
         let mut ws_ref = ClusterProjectedFirstOrderWorkspace::new(n).unwrap();
-        let record_ref = solve_projected_first_order_dyn(
-            &reference,
-            &mut x_ref,
-            &mut ws_ref,
-            &ProjectedFirstOrderConfig {
-                max_iterations,
-                tolerance: 1e-12,
-            },
-            &scan(),
-        )
-        .unwrap();
+        let record_ref =
+            solve_projected_first_order_dyn(&reference, &mut x_ref, &mut ws_ref, &config, &scan())
+                .unwrap();
 
         let problem = unconstrained(target, lo, hi);
         let mut x = dv(start);
         let mut ws = ClusterConstrainedWorkspace::new(n, 0).unwrap();
-        let record = solve_constrained_projected_first_order_dyn(
+        let record = solve_stepped(
             &problem,
             alpha,
             &mut x,
             &mut ws,
-            &ConstrainedProjectedConfig {
-                max_iterations,
-                tolerance: 1e-12,
-                projection_max_sweeps: 1,
-                projection_tolerance: 1e-12,
-            },
+            &limits(max_iterations, 1e-12, 1, 1e-12),
             &scan(),
         )
         .unwrap();
 
-        assert_eq!(record.report, record_ref.report, "target {target:?}");
-        assert_eq!(record.projection_cap_hits, 0);
-        assert_eq!(record.max_constraint_violation, 0.0);
+        assert_eq!(
+            record.report().core(),
+            record_ref.report().core(),
+            "target {target:?}"
+        );
+        assert_eq!(record.report().projection_cap_hits(), 0);
+        assert_eq!(record.report().max_constraint_violation(), 0.0);
         for i in 0..n {
             assert_identical(x.get(i).unwrap(), x_ref.get(i).unwrap(), || {
                 format!("target {target:?}, coordinate {i}")
@@ -1456,11 +1401,11 @@ fn run(
     step: f64,
     x0: &[f64],
     policy: ClusterValidationPolicy,
-) -> Result<ConstrainedSolveRecord<f64>, SolverError> {
+) -> Result<ClusterRecord<ConstrainedReport<f64>>, SolverError> {
     let shape = problem.shape()?;
     let mut x = dv(x0);
     let mut ws = ClusterConstrainedWorkspace::new(shape.variables, shape.constraints)?;
-    solve_constrained_projected_first_order_dyn(
+    solve_stepped(
         problem,
         step,
         &mut x,
@@ -1562,13 +1507,18 @@ fn step_scale_config_and_dimension_are_validated_structurally() {
             Fault::NotFinite
         )))
     );
+    // A tolerance of zero is accepted, on a server as on a device.
+    let mut zero = cfg(1e-12, 100);
+    zero.tolerance = 0.0;
+    zero.projection_tolerance = 0.0;
+    assert_eq!(zero.validate(), Ok(()));
     bad = cfg(1e-12, 100);
-    bad.tolerance = 0.0;
+    bad.tolerance = -1.0;
     assert_eq!(
         bad.validate(),
         Err(SolverError::InvalidInput(InputFault::new(
             Input::Tolerance,
-            Fault::NotPositive
+            Fault::Negative
         )))
     );
     assert_eq!(
@@ -1582,15 +1532,7 @@ fn a_workspace_of_the_wrong_size_is_a_dimension_mismatch() {
     let problem = valid();
     let mut x = dv(&[0.0, 0.0]);
     let mut ws = ClusterConstrainedWorkspace::new(2, 2).unwrap();
-    let err = solve_constrained_projected_first_order_dyn(
-        &problem,
-        0.5,
-        &mut x,
-        &mut ws,
-        &cfg(1e-12, 100),
-        &scan(),
-    )
-    .unwrap_err();
+    let err = solve_stepped(&problem, 0.5, &mut x, &mut ws, &cfg(1e-12, 100), &scan()).unwrap_err();
     assert_eq!(
         err,
         SolverError::DimensionMismatch {
@@ -1644,16 +1586,16 @@ fn finite_scans_cover_every_input_and_are_skippable_under_trust() {
     let trusted = ClusterValidationPolicy::TrustedByCaller(trust);
     let record = run(&valid(), 0.5, &[0.0, 0.0], trusted).unwrap();
     assert!(matches!(
-        record.finite,
+        record.finite(),
         ProjectedFirstOrderFiniteEvidence::Trusted(_)
     ));
-    assert_eq!(record.checked_scope, ValidationScope::PROBLEM_CONFIG);
+    assert_eq!(record.checked_scope(), ValidationScope::PROBLEM_CONFIG);
     let record = run(&valid(), 0.5, &[0.0, 0.0], scanning).unwrap();
     assert!(matches!(
-        record.finite,
+        record.finite(),
         ProjectedFirstOrderFiniteEvidence::Scanned
     ));
-    assert!(record.checked_scope.contains(ValidationScope::FINITE));
+    assert!(record.checked_scope().contains(ValidationScope::FINITE));
 
     let mut poisoned = valid();
     poisoned.c = dv(&[f64::NAN, 0.0]);
@@ -1690,7 +1632,7 @@ fn cancellation_is_observed() {
     let problem = valid();
     let mut x = dv(&[0.0, 0.0]);
     let mut ws = ClusterConstrainedWorkspace::new(2, 1).unwrap();
-    let err = solve_constrained_projected_first_order_dyn(
+    let err = solve_stepped(
         &problem,
         0.5,
         &mut x,
@@ -1714,15 +1656,7 @@ fn a_workspace_is_reusable_across_solves() {
     let mut results = Vec::new();
     for _ in 0..2 {
         let mut x = dv(&[0.0, 0.0]);
-        solve_constrained_projected_first_order_dyn(
-            &problem,
-            1.0,
-            &mut x,
-            &mut ws,
-            &cfg(1e-14, 5000),
-            &scan(),
-        )
-        .unwrap();
+        solve_stepped(&problem, 1.0, &mut x, &mut ws, &cfg(1e-14, 5000), &scan()).unwrap();
         results.push(coords(&x));
     }
     assert_eq!(results[0], results[1]);
@@ -1740,7 +1674,7 @@ fn the_job_runs_through_solve_batch_beside_the_rfc_016_adapter() {
         &[1.6013, -0.3988],
         &[5.3481, 4.7872],
     );
-    let job = ClusterConstrainedJob::new(problem, 1.0, dv(&[0.0, 0.0]), cfg(1e-14, 5000));
+    let job = ClusterConstrainedJob::new(problem, dv(&[0.0, 0.0]), cfg(1e-14, 5000));
     let jobs: Vec<Box<dyn ClusterJob<f64>>> = vec![Box::new(job)];
     let report = solve_batch(
         jobs,
@@ -1764,7 +1698,9 @@ fn the_job_runs_through_solve_batch_beside_the_rfc_016_adapter() {
 #[test]
 fn a_job_with_an_invalid_problem_fails_per_item() {
     let bad = projection(2, &[0.0, 0.0], &[1.0], &[0.0, 0.0]);
-    let job = ClusterConstrainedJob::new(bad, 0.5, dv(&[0.0, 0.0]), cfg(1e-12, 100));
+    let mut config = cfg(1e-12, 100);
+    config.step = Step::Uniform(0.5);
+    let job = ClusterConstrainedJob::new(bad, dv(&[0.0, 0.0]), config);
     let jobs: Vec<Box<dyn ClusterJob<f64>>> = vec![Box::new(job)];
     let report = solve_batch(
         jobs,

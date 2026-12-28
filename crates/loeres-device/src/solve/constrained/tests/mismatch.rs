@@ -3,7 +3,7 @@
 //! number of variables is the length of its linear term; its number of
 //! constraints is the number of rows of its constraint matrix.
 
-use super::super::solve_constrained_projected_first_order;
+use super::solve_stepped;
 use super::{box_only_config, workspace_2x1};
 use loeres::{
     BoxBounds, Extent, Input, LinearInequalities, MatrixView, QuadraticObjective, SolverError,
@@ -44,33 +44,31 @@ struct Views<'a> {
     b: VectorView<'a, f64>,
 }
 
-impl<'a> QuadraticObjective<f64> for Views<'a> {
+impl<'a> QuadraticObjective for Views<'a> {
     type Hessian = MatrixView<'a, f64>;
-    type Linear = VectorView<'a, f64>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
-impl<'a> BoxBounds<f64> for Views<'a> {
-    type Bound = VectorView<'a, f64>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+impl<'a> BoxBounds for Views<'a> {
+    type Inequalities = loeres::HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
     }
 }
-impl<'a> LinearInequalities<f64> for Views<'a> {
+impl<'a> LinearInequalities for Views<'a> {
     type Constraints = MatrixView<'a, f64>;
-    type Rhs = VectorView<'a, f64>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
@@ -91,7 +89,7 @@ fn attempt(s: Sizes) -> Result<(), SolverError> {
     };
     let mut x = FixedVector::from_array([0.0, 0.0]);
     let cfg = box_only_config(10, 1e-9);
-    solve_constrained_projected_first_order(&problem, 0.25, &mut x, &mut workspace_2x1(), &cfg)?;
+    solve_stepped(&problem, 0.25, &mut x, &mut workspace_2x1(), &cfg)?;
     Ok(())
 }
 
@@ -146,8 +144,10 @@ fn a_part_that_disagrees_with_the_program_is_named_with_the_size_required() {
     }
 }
 
+/// `x` and the workspace are built for one `N`, so a program of another size
+/// names `x`, the first of the two, as a server does.
 #[test]
-fn a_workspace_built_for_another_size_is_named_with_the_program_s_size() {
+fn x_and_a_workspace_of_another_size_are_named_with_the_program_s_size() {
     let three_variables = Sizes {
         q: (3, 3),
         c: 3,
@@ -158,7 +158,7 @@ fn a_workspace_built_for_another_size_is_named_with_the_program_s_size() {
     };
     assert_eq!(
         refusal(three_variables),
-        mismatch(Input::Workspace, Extent::Variables, 3, 2)
+        mismatch(Input::Start, Extent::Length, 3, 2)
     );
     let two_constraints = Sizes {
         a: (2, 2),

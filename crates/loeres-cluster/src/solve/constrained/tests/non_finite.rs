@@ -3,10 +3,8 @@
 //! Four variables, `Q = 0` and `c = 0`, so the candidate is the initial guess,
 //! in a box of `±1.6e308`.
 
-use super::super::{
-    ClusterConstrainedWorkspace, ConstrainedProjectedConfig,
-    solve_constrained_projected_first_order_dyn,
-};
+use super::super::ClusterConstrainedWorkspace;
+use super::solve_stepped;
 use super::{Dense, dv, scan};
 use loeres::{Fault, Input, InputFault, SolveStatus, SolverError, VectorAccess};
 use loeres_backend_std::DenseMatrix;
@@ -59,25 +57,13 @@ fn solve(
         a,
         b: dv(b),
     };
-    let config = ConstrainedProjectedConfig {
-        max_iterations: limits.0,
-        tolerance: 1e-10,
-        projection_max_sweeps: limits.1,
-        projection_tolerance: 1e-10,
-    };
+    let config = super::limits(limits.0, 1e-10, limits.1, 1e-10);
     let mut x = dv(x0);
     let result = ClusterConstrainedWorkspace::new(4, b.len()).and_then(|mut workspace| {
-        solve_constrained_projected_first_order_dyn(
-            &problem,
-            1.0,
-            &mut x,
-            &mut workspace,
-            &config,
-            &scan(),
-        )
+        solve_stepped(&problem, 1.0, &mut x, &mut workspace, &config, &scan())
     });
     let after = (0..4).filter_map(|j| x.get(j).ok()).collect();
-    (result.map(|record| record.report.status()), after)
+    (result.map(|record| record.report().status()), after)
 }
 
 /// Refused before the residual is formed, as it was before Amendment 1.

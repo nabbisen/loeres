@@ -13,17 +13,17 @@ use std::path::PathBuf;
 
 use loeres::validation::{TrustToken, TrustedByCaller, ValidationScope};
 use loeres::{
-    BoxBounds, ContiguousVectorAccess, LinearInequalities, QuadraticObjective, SolveStatus,
-    SolverError, error_code_to_str,
+    BoxBounds, BoxConfig, BoxReport, ConstrainedConfig, ContiguousVectorAccess, LinearInequalities,
+    NoInequalities, Objective, QuadraticObjective, SolveStatus, SolverError, Step,
+    error_code_to_str,
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
     CacheableProjectedFirstOrderProblem, CachedValidationEvidence, ClusterCancellationToken,
-    ClusterConstrainedWorkspace, ClusterExecutionContext, ClusterProjectedFirstOrderProblem,
-    ClusterProjectedFirstOrderWorkspace, ClusterValidationPolicy, ConstrainedProjectedConfig,
-    ModelIdentity, MutationEpoch, ProjectedFirstOrderConfig, ProjectedFirstOrderFiniteEvidence,
-    ProjectedFirstOrderSolveOptions, ProvidedValidationEvidence, ScalarFamilyId,
-    ValidationEvidenceCache, ValidationEvidenceKey, ValidationProblemClassId,
+    ClusterConstrainedWorkspace, ClusterExecutionContext, ClusterProjectedFirstOrderWorkspace,
+    ClusterRecord, ClusterValidationPolicy, ModelIdentity, MutationEpoch,
+    ProjectedFirstOrderFiniteEvidence, ProjectedFirstOrderSolveOptions, ProvidedValidationEvidence,
+    ScalarFamilyId, ValidationEvidenceCache, ValidationEvidenceKey, ValidationProblemClassId,
     ValidationSolverFamilyId, solve_constrained_projected_first_order_dyn,
     solve_projected_first_order_dyn, solve_projected_first_order_dyn_cached,
 };
@@ -104,37 +104,40 @@ struct DiagonalProblemAdapter {
     upper: DenseVector<f64>,
     q: [f64; 2],
     center: [f64; 2],
-    step_scale: f64,
 }
 
-impl ClusterProjectedFirstOrderProblem<f64> for DiagonalProblemAdapter {
-    fn dimension(&self) -> usize {
+impl Objective for DiagonalProblemAdapter {
+    type Scalar = f64;
+
+    fn variables(&self) -> usize {
         2
     }
 
-    fn bounds(&self) -> (&DenseVector<f64>, &DenseVector<f64>) {
-        (&self.lower, &self.upper)
-    }
-
-    fn gradient_at(
-        &self,
-        x: &DenseVector<f64>,
-        grad: &mut DenseVector<f64>,
-    ) -> Result<(), SolverError> {
-        let x = x
-            .as_contiguous()
-            .ok_or(SolverError::InternalInvariantViolation)?;
-        let grad = loeres::ContiguousVectorAccessMut::as_contiguous_mut(grad)
-            .ok_or(SolverError::InternalInvariantViolation)?;
+    fn gradient_into(&self, x: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
         for i in 0..2 {
             grad[i] = self.q[i] * (x[i] - self.center[i]);
         }
         Ok(())
     }
+}
 
-    fn step_scale(&self) -> f64 {
-        self.step_scale
+impl BoxBounds for DiagonalProblemAdapter {
+    type Inequalities = NoInequalities;
+
+    fn lower_bounds(&self) -> &[f64] {
+        self.lower.as_slice()
     }
+
+    fn upper_bounds(&self) -> &[f64] {
+        self.upper.as_slice()
+    }
+}
+
+/// The fixture's step and limits.
+fn box_config(config: &DiagonalConfig) -> BoxConfig<f64> {
+    let mut built = BoxConfig::new(Step::Uniform(config.step_scale), config.tolerance);
+    built.max_iterations = config.max_iterations;
+    built
 }
 
 fn diagonal_adapter(fixture: &DiagonalFixture) -> DiagonalProblemAdapter {
@@ -146,7 +149,6 @@ fn diagonal_adapter(fixture: &DiagonalFixture) -> DiagonalProblemAdapter {
         upper: dense(&fixture.problem.upper),
         q: array2(&fixture.problem.quadratic_diag),
         center: array2(&fixture.problem.center),
-        step_scale: fixture.config.step_scale,
     }
 }
 
@@ -159,10 +161,7 @@ fn baseline_fixtures_match_their_expectations() {
         let mut x = dense(&fixture.problem.initial);
         let mut workspace = ClusterProjectedFirstOrderWorkspace::new(2)
             .unwrap_or_else(|e| panic!("workspace init failed: {e:?}"));
-        let config = ProjectedFirstOrderConfig {
-            max_iterations: fixture.config.max_iterations,
-            tolerance: fixture.config.tolerance,
-        };
+        let config = box_config(&fixture.config);
         let ctx = ClusterExecutionContext::new(
             ClusterCancellationToken::new(),
             0,
@@ -177,7 +176,7 @@ fn baseline_fixtures_match_their_expectations() {
 
 fn check_diagonal_outcome(
     fixture: &DiagonalFixture,
-    result: Result<loeres_cluster::ProjectedFirstOrderSolveRecord, SolverError>,
+    result: Result<ClusterRecord<BoxReport<f64>>, SolverError>,
     x: &DenseVector<f64>,
     failures: &mut Vec<String>,
 ) {
@@ -193,7 +192,7 @@ fn check_diagonal_outcome(
             other => failures.push(format!(
                 "{}: expected error {expected_error:?}, got {:?}",
                 fixture.fixture_id,
-                other.map(|r| r.report)
+                other.map(|r| *r.report())
             )),
         }
         return;
@@ -213,11 +212,11 @@ fn check_diagonal_outcome(
         "not-converged" => SolveStatus::NotConverged,
         other => panic!("{}: unknown expected status `{other}`", fixture.fixture_id),
     };
-    if record.report.status() != expected_status {
+    if record.report().status() != expected_status {
         failures.push(format!(
             "{}: status={:?}, expected={expected_status:?}",
             fixture.fixture_id,
-            record.report.status()
+            record.report().status()
         ));
         return;
     }
@@ -297,7 +296,6 @@ fn cache_solve_fixtures_match_their_expectations() {
                 .unwrap_or([f64::NAN, f64::NAN]),
             center: <[f64; 2]>::try_from(fixture.problem.center.as_slice())
                 .unwrap_or([f64::NAN, f64::NAN]),
-            step_scale: fixture.config.step_scale,
         };
         let mut problem = CacheableProjectedFirstOrderProblem::new(adapter)
             .unwrap_or_else(|e| panic!("cacheable problem init failed: {e:?}"));
@@ -348,10 +346,7 @@ fn cache_solve_fixtures_match_their_expectations() {
         let mut x = dense(&fixture.problem.initial);
         let mut workspace = ClusterProjectedFirstOrderWorkspace::new(2)
             .unwrap_or_else(|e| panic!("workspace init failed: {e:?}"));
-        let config = ProjectedFirstOrderConfig {
-            max_iterations: fixture.config.max_iterations,
-            tolerance: fixture.config.tolerance,
-        };
+        let config = box_config(&fixture.config);
         let ctx = ClusterExecutionContext::new(
             ClusterCancellationToken::new(),
             0,
@@ -488,14 +483,14 @@ struct ConstrainedFixture {
     dimension: usize,
     constraints: usize,
     validation_state: String,
-    config: ConstrainedConfig,
+    config: FixtureConfig,
     problem: ConstrainedProblem,
     expected: ConstrainedExpected,
     tolerance: ConstrainedTolerance,
 }
 
 #[derive(Deserialize)]
-struct ConstrainedConfig {
+struct FixtureConfig {
     max_iterations: u32,
     tolerance: f64,
     step_scale: f64,
@@ -564,35 +559,33 @@ struct ClusterQp {
     b: DenseVector<f64>,
 }
 
-impl QuadraticObjective<f64> for ClusterQp {
+impl QuadraticObjective for ClusterQp {
     type Hessian = DenseMatrix<f64>;
-    type Linear = DenseVector<f64>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
 
-impl BoxBounds<f64> for ClusterQp {
-    type Bound = DenseVector<f64>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+impl BoxBounds for ClusterQp {
+    type Inequalities = loeres::HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
     }
 }
 
-impl LinearInequalities<f64> for ClusterQp {
+impl LinearInequalities for ClusterQp {
     type Constraints = DenseMatrix<f64>;
-    type Rhs = DenseVector<f64>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
@@ -635,35 +628,32 @@ fn run_cluster(f: &ConstrainedFixture, sweeps: u32) -> Result<Solved, SolverErro
     let mut x = dense(&f.problem.initial);
     let mut workspace = ClusterConstrainedWorkspace::new(n, m)
         .unwrap_or_else(|e| panic!("{}: constrained workspace init failed: {e:?}", f.fixture_id));
-    let config = ConstrainedProjectedConfig {
-        max_iterations: f.config.max_iterations,
-        tolerance: f.config.tolerance,
-        projection_max_sweeps: sweeps,
-        projection_tolerance: f.config.projection_tolerance,
-    };
+    let mut config = ConstrainedConfig::new(
+        Step::Uniform(f.config.step_scale),
+        f.config.tolerance,
+        f.config.projection_tolerance,
+    );
+    config.max_iterations = f.config.max_iterations;
+    config.projection_max_sweeps = sweeps;
     let ctx = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
         0,
         policy_for(&f.validation_state),
     );
-    solve_constrained_projected_first_order_dyn(
-        &problem,
-        f.config.step_scale,
-        &mut x,
-        &mut workspace,
-        &config,
-        &ctx,
-    )
-    .map(|record| Solved {
-        status: record.report.status(),
-        termination: record.report.termination(),
-        x: x.as_contiguous()
-            .expect("dense vector is contiguous")
-            .to_vec(),
-        projection_cap_hits: record.projection_cap_hits,
-        max_constraint_violation: record.max_constraint_violation,
-        finite_trusted: matches!(record.finite, ProjectedFirstOrderFiniteEvidence::Trusted(_)),
-    })
+    solve_constrained_projected_first_order_dyn(&problem, &mut x, &mut workspace, &config, &ctx)
+        .map(|record| Solved {
+            status: record.report().status(),
+            termination: record.report().termination(),
+            x: x.as_contiguous()
+                .expect("dense vector is contiguous")
+                .to_vec(),
+            projection_cap_hits: record.report().projection_cap_hits(),
+            max_constraint_violation: record.report().max_constraint_violation(),
+            finite_trusted: matches!(
+                record.finite(),
+                ProjectedFirstOrderFiniteEvidence::Trusted(_)
+            ),
+        })
 }
 
 #[test]

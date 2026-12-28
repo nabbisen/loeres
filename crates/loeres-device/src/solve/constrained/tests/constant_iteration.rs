@@ -3,12 +3,11 @@
 //! counted through a constraint matrix that records its reads; the same matrix
 //! fails on demand, for §3.5.
 
+use super::{Run, solve_stepped};
 use core::cell::Cell;
+use loeres::ConstrainedReport;
 
-use super::super::{
-    ConstrainedProjectedWorkspace, ConstrainedSolveConfig, ConstrainedSolveReport,
-    solve_constrained_projected_first_order,
-};
+use super::super::ConstrainedProjectedWorkspace;
 use crate::config::TimingMode;
 use loeres::scalar::Q32;
 use loeres::{
@@ -24,7 +23,9 @@ struct Counted<S, const M: usize, const MN: usize> {
     fails_at: u32,
 }
 
-impl<S: loeres::BaseScalar, const M: usize, const MN: usize> MatrixAccess for Counted<S, M, MN> {
+impl<S: loeres::AccumulateScalar, const M: usize, const MN: usize> MatrixAccess
+    for Counted<S, M, MN>
+{
     type Scalar = S;
     fn dims(&self) -> Dim2 {
         self.data.dims()
@@ -51,39 +52,39 @@ struct Projection<S, const M: usize, const MN: usize> {
     b: FixedVector<S, M>,
 }
 
-impl<S: loeres::BaseScalar, const M: usize, const MN: usize> QuadraticObjective<S>
+impl<S: loeres::AccumulateScalar, const M: usize, const MN: usize> QuadraticObjective
     for Projection<S, M, MN>
 {
     type Hessian = FixedMatrix<S, 2, 2, 4>;
-    type Linear = FixedVector<S, 2>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[S] {
+        self.c.as_slice()
     }
 }
 
-impl<S: loeres::BaseScalar, const M: usize, const MN: usize> BoxBounds<S> for Projection<S, M, MN> {
-    type Bound = FixedVector<S, 2>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+impl<S: loeres::AccumulateScalar, const M: usize, const MN: usize> BoxBounds
+    for Projection<S, M, MN>
+{
+    type Inequalities = loeres::HasInequalities;
+    fn lower_bounds(&self) -> &[S] {
+        self.lo.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[S] {
+        self.hi.as_slice()
     }
 }
 
-impl<S: loeres::BaseScalar, const M: usize, const MN: usize> LinearInequalities<S>
+impl<S: loeres::AccumulateScalar, const M: usize, const MN: usize> LinearInequalities
     for Projection<S, M, MN>
 {
     type Constraints = Counted<S, M, MN>;
-    type Rhs = FixedVector<S, M>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[S] {
+        self.b.as_slice()
     }
 }
 
@@ -109,7 +110,7 @@ fn solve_failing_at<S, const M: usize, const MN: usize>(
     timing_mode: TimingMode,
     fails_at: u32,
 ) -> (
-    Result<ConstrainedSolveReport<S>, SolverError>,
+    Result<ConstrainedReport<S>, SolverError>,
     u32,
     FixedVector<S, 2>,
 )
@@ -136,7 +137,7 @@ where
         FixedVector::from_array([zero; M]),
         FixedVector::from_array([zero; M]),
     );
-    let config = ConstrainedSolveConfig {
+    let config = Run {
         max_iterations: iterations,
         tolerance: case.tolerance,
         timing_mode,
@@ -144,13 +145,7 @@ where
         projection_tolerance: case.tolerance,
     };
     let mut x = FixedVector::from_array(case.x0);
-    let result = solve_constrained_projected_first_order(
-        &problem,
-        case.step,
-        &mut x,
-        &mut workspace,
-        &config,
-    );
+    let result = solve_stepped(&problem, case.step, &mut x, &mut workspace, &config);
     (result, problem.a.reads.get(), x)
 }
 
@@ -160,7 +155,7 @@ fn solve<S, const M: usize, const MN: usize>(
     sweeps: u32,
     timing_mode: TimingMode,
 ) -> (
-    Result<ConstrainedSolveReport<S>, SolverError>,
+    Result<ConstrainedReport<S>, SolverError>,
     u32,
     FixedVector<S, 2>,
 )
@@ -173,10 +168,11 @@ where
 /// The reads of a solve that runs every sweep over `rows` rows: each sweep
 /// reads each row for its sum and again for its update, each projection reads
 /// `A` for the violation at its midpoint and final sweeps, and the solve reads
-/// it at the boundary and for the reported violation.
+/// it twice at the boundary, for finiteness and then for the row norms, and
+/// once for the reported violation.
 fn every_sweep(rows: u32, sweeps: u32) -> u32 {
     let matrix = rows * 2;
-    ITERATIONS * (sweeps * 2 * matrix + 2 * matrix) + 2 * matrix
+    ITERATIONS * (sweeps * 2 * matrix + 2 * matrix) + 3 * matrix
 }
 
 /// `x ≤ 0` in both coordinates: one sweep finds the projection.

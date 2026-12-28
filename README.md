@@ -54,11 +54,13 @@ A device-side control step, copied from [`examples/device-mpc-step`](examples/de
 fn plan_move(
     state: f64,
     workspace: &mut ProjectedFirstOrderWorkspace<f64, N>,
-    config: &DeviceSolveConfig<f64>,
 ) -> Result<Option<f64>, SolverError> {
     let plan = MpcPlan::new(state);
+    let mut config = BoxConfig::new(Step::Uniform(plan.step_scale), 1e-9);
+    config.max_iterations = 20_000;
+    let timing = TimingMode::EarlyExitAllowed;
     let mut moves = FixedVector::from_array([0.0; N]);
-    let report = solve_projected_first_order(&plan, &mut moves, workspace, config)?;
+    let report = solve_projected_first_order(&plan, &mut moves, workspace, &config, timing)?;
     match report.status() {
         SolveStatus::Converged => Ok(Some(moves.get(0)?)),
         // `SolveStatus` is `#[non_exhaustive]` downstream: every status other

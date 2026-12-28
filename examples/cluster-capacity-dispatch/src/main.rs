@@ -36,14 +36,13 @@
 //! the setpoints and the shortfall, not on the status word alone.
 
 use loeres::{
-    BoxBounds, LinearInequalities, QuadraticObjective, QuadraticProgram, SolveStatus, SolverError,
-    TerminationReason, VectorAccess,
+    BoxBounds, ConstrainedConfig, HasInequalities, LinearInequalities, QuadraticObjective,
+    QuadraticProgram, SolveStatus, SolverError, Step, TerminationReason, VectorAccess,
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
     ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterValidationPolicy, ConstrainedProjectedConfig,
-    solve_constrained_projected_first_order_dyn,
+    ClusterValidationPolicy, solve_constrained_projected_first_order_dyn,
 };
 
 /// Step scale, `0 < α < 2/λmax(Q)` with `λmax(Q) = 2`.
@@ -78,35 +77,33 @@ impl Dispatch {
     }
 }
 
-impl QuadraticObjective<f64> for Dispatch {
+impl QuadraticObjective for Dispatch {
     type Hessian = DenseMatrix<f64>;
-    type Linear = DenseVector<f64>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
 
-impl BoxBounds<f64> for Dispatch {
-    type Bound = DenseVector<f64>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lower
+impl BoxBounds for Dispatch {
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lower.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.upper
+    fn upper_bounds(&self) -> &[f64] {
+        self.upper.as_slice()
     }
 }
 
-impl LinearInequalities<f64> for Dispatch {
+impl LinearInequalities for Dispatch {
     type Constraints = DenseMatrix<f64>;
-    type Rhs = DenseVector<f64>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
@@ -124,12 +121,9 @@ fn dispatch(demand: f64) -> Result<(), SolverError> {
     let shape = program.shape()?;
     let mut x = dense(&[0.0; 3]);
     let mut workspace = ClusterConstrainedWorkspace::new(shape.variables, shape.constraints)?;
-    let config = ConstrainedProjectedConfig {
-        max_iterations: 5_000,
-        tolerance: 1e-10,
-        projection_max_sweeps: 500,
-        projection_tolerance: 1e-10,
-    };
+    let mut config = ConstrainedConfig::new(Step::Uniform(STEP_SCALE), 1e-10, 1e-10);
+    config.max_iterations = 5_000;
+    config.projection_max_sweeps = 500;
     let context = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
         0,
@@ -137,14 +131,14 @@ fn dispatch(demand: f64) -> Result<(), SolverError> {
     );
     let record = solve_constrained_projected_first_order_dyn(
         &program,
-        STEP_SCALE,
         &mut x,
         &mut workspace,
         &config,
         &context,
     )?;
 
-    let verdict = match (record.report.status(), record.report.termination()) {
+    let report = record.report();
+    let verdict = match (report.status(), report.termination()) {
         (SolveStatus::Converged, _) => "converged".to_owned(),
         (SolveStatus::NotConverged, TerminationReason::NoProgress) => {
             "not converged (no progress)".to_owned()
@@ -155,7 +149,7 @@ fn dispatch(demand: f64) -> Result<(), SolverError> {
     };
     println!(
         "demand {demand:.1}: {verdict} in {} iteration(s)",
-        record.report.iterations_executed()
+        report.iterations_executed()
     );
 
     let mut delivered = 0.0;

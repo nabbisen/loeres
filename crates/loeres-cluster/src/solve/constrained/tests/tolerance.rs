@@ -2,11 +2,9 @@
 //! `SolveStatus::Converged`, and a linear objective, on the constrained kernel
 //! with a row that never binds.
 
-use super::super::{
-    ClusterConstrainedWorkspace, ConstrainedProjectedConfig,
-    solve_constrained_projected_first_order_dyn,
-};
+use super::super::ClusterConstrainedWorkspace;
 use super::{Qp, dv, scan};
+use super::{limits, solve_stepped};
 use loeres::{SolveStatus, VectorAccess};
 use loeres_backend_std::DenseMatrix;
 
@@ -22,26 +20,13 @@ fn solve(curvature: [f64; 2], c: [f64; 2]) -> (SolveStatus, u32, [f64; 2]) {
         a: DenseMatrix::from_row_major_vec(1, 2, vec![1.0, 0.0]).unwrap(),
         b: dv(&[2000.0]),
     };
-    let config = ConstrainedProjectedConfig {
-        max_iterations: 5_000,
-        tolerance: 1e-6,
-        projection_max_sweeps: 100,
-        projection_tolerance: 1e-10,
-    };
+    let config = limits(5_000, 1e-6, 100, 1e-10);
     let mut x = dv(&[0.0, 0.0]);
     let mut workspace = ClusterConstrainedWorkspace::new(2, 1).unwrap();
-    let record = solve_constrained_projected_first_order_dyn(
-        &problem,
-        1.0,
-        &mut x,
-        &mut workspace,
-        &config,
-        &scan(),
-    )
-    .unwrap();
+    let record = solve_stepped(&problem, 1.0, &mut x, &mut workspace, &config, &scan()).unwrap();
     (
-        record.report.status(),
-        record.report.iterations_executed(),
+        record.report().status(),
+        record.report().iterations_executed(),
         [x.get(0).unwrap(), x.get(1).unwrap()],
     )
 }

@@ -3,11 +3,9 @@
 //! `Q = qI`, `c = -qx₀` and a step of one, from `x₀`: the candidate is `x₀` and
 //! the solve is its projection.
 
-use super::super::{
-    ClusterConstrainedWorkspace, ConstrainedProjectedConfig,
-    solve_constrained_projected_first_order_dyn,
-};
+use super::super::ClusterConstrainedWorkspace;
 use super::{Dense, dv, scan};
+use super::{limits, solve_stepped};
 use loeres::{Fault, Input, InputFault, SolveStatus, SolverError, VectorAccess};
 use loeres_backend_std::DenseMatrix;
 
@@ -67,25 +65,13 @@ fn solve(case: &Case, scale: f64, tolerance: f64) -> (Result<SolveStatus, Solver
         a,
         b: dv(&scaled(&case.b)),
     };
-    let config = ConstrainedProjectedConfig {
-        max_iterations: 8,
-        tolerance,
-        projection_max_sweeps: 200,
-        projection_tolerance: tolerance,
-    };
+    let config = limits(8, tolerance, 200, tolerance);
     let mut x = dv(&x0);
     let result = ClusterConstrainedWorkspace::new(2, 2).and_then(|mut workspace| {
-        solve_constrained_projected_first_order_dyn(
-            &problem,
-            1.0,
-            &mut x,
-            &mut workspace,
-            &config,
-            &scan(),
-        )
+        solve_stepped(&problem, 1.0, &mut x, &mut workspace, &config, &scan())
     });
     let after = (0..2).filter_map(|j| x.get(j).ok()).collect();
-    (result.map(|record| record.report.status()), after)
+    (result.map(|record| record.report().status()), after)
 }
 
 #[test]

@@ -22,12 +22,14 @@
 //! The counts are reproducible on a given target. The program prints no timings: how long a
 //! solve takes depends on the machine, and this example does not claim a speed.
 
-use loeres::{BoxBounds, LinearInequalities, QuadraticObjective, SolveStatus};
+use loeres::{
+    BoxBounds, ConstrainedConfig, HasInequalities, LinearInequalities, QuadraticObjective,
+    SolveStatus, Step,
+};
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
     ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterValidationPolicy, ConstrainedProjectedConfig,
-    solve_constrained_projected_first_order_dyn,
+    ClusterValidationPolicy, solve_constrained_projected_first_order_dyn,
 };
 
 /// The step scale, admissible across every coupling used here: `2/U` with `U = 2 + 2·off`
@@ -91,35 +93,33 @@ fn dense(values: Vec<f64>) -> Result<DenseVector<f64>, String> {
     DenseVector::from_vec(values).map_err(|e| format!("not a valid dense container: {e}"))
 }
 
-impl QuadraticObjective<f64> for Problem {
+impl QuadraticObjective for Problem {
     type Hessian = DenseMatrix<f64>;
-    type Linear = DenseVector<f64>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
 
-impl BoxBounds<f64> for Problem {
-    type Bound = DenseVector<f64>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lower
+impl BoxBounds for Problem {
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lower.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.upper
+    fn upper_bounds(&self) -> &[f64] {
+        self.upper.as_slice()
     }
 }
 
-impl LinearInequalities<f64> for Problem {
+impl LinearInequalities for Problem {
     type Constraints = DenseMatrix<f64>;
-    type Rhs = DenseVector<f64>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
@@ -135,12 +135,9 @@ fn solve(family: Family) -> Result<Row, String> {
     let problem = Problem::new(family)?;
     let mut workspace = ClusterConstrainedWorkspace::new(family.n, family.m)
         .map_err(|e| format!("workspace rejected: {e}"))?;
-    let config = ConstrainedProjectedConfig {
-        max_iterations: 20_000,
-        tolerance: 1e-10,
-        projection_max_sweeps: 500,
-        projection_tolerance: 1e-10,
-    };
+    let mut config = ConstrainedConfig::new(Step::Uniform(STEP_SCALE), 1e-10, 1e-10);
+    config.max_iterations = 20_000;
+    config.projection_max_sweeps = 500;
     let context = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
         0,
@@ -149,7 +146,6 @@ fn solve(family: Family) -> Result<Row, String> {
     let mut x = dense(vec![0.0; family.n])?;
     let record = solve_constrained_projected_first_order_dyn(
         &problem,
-        STEP_SCALE,
         &mut x,
         &mut workspace,
         &config,
@@ -158,13 +154,14 @@ fn solve(family: Family) -> Result<Row, String> {
     .map_err(|e| format!("solve failed: {e}"))?;
     // The rule: accept only a converged, feasible result whose every projection finished
     // within its cap. Any other outcome is reported, not used.
-    let accepted = record.report.status() == SolveStatus::Converged
-        && record.max_constraint_violation <= config.projection_tolerance
-        && record.projection_cap_hits == 0;
+    let report = record.report();
+    let accepted = report.status() == SolveStatus::Converged
+        && report.max_constraint_violation() <= config.projection_tolerance
+        && report.projection_cap_hits() == 0;
     Ok(Row {
         family,
-        iterations: record.report.iterations_executed(),
-        cap_hits: record.projection_cap_hits,
+        iterations: report.iterations_executed(),
+        cap_hits: report.projection_cap_hits(),
         accepted,
     })
 }

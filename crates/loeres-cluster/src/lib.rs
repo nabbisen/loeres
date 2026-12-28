@@ -40,8 +40,7 @@ pub use gateway::{
     MockGatewayResponse, solver_error_from_gateway_failure,
 };
 pub use model::{
-    ClusterProjectedFirstOrderProblem, ClusterProjectedFirstOrderWorkspace,
-    ProjectedFirstOrderConfig, ProjectedFirstOrderFiniteEvidence, ProjectedFirstOrderSolveRecord,
+    ClusterProjectedFirstOrderWorkspace, ClusterRecord, ProjectedFirstOrderFiniteEvidence,
 };
 pub use observe::{
     DimensionBucket, ElapsedBucket, IterationsBucket, NoopObserver, OutcomeKind, ProblemClassId,
@@ -55,9 +54,9 @@ pub use runtime::{
 };
 pub use solve::{
     ClusterConstrainedJob, ClusterConstrainedWorkspace, ClusterExecutionContext, ClusterJob,
-    ClusterProjectedFirstOrderJob, ConstrainedProjectedConfig, ConstrainedSolveRecord,
-    ProjectedFirstOrderSolveOptions, solve_batch, solve_constrained_projected_first_order_dyn,
-    solve_projected_first_order_dyn, solve_projected_first_order_dyn_cached,
+    ClusterProjectedFirstOrderJob, ProjectedFirstOrderSolveOptions, solve_batch,
+    solve_constrained_projected_first_order_dyn, solve_projected_first_order_dyn,
+    solve_projected_first_order_dyn_cached,
 };
 
 #[cfg(feature = "async-tokio")]

@@ -30,18 +30,18 @@
 
 use loeres::validation::ValidationScope;
 use loeres::{
-    AccumulateScalar, ContiguousVectorAccessMut, DivisibleScalar, Extent, Fault, FiniteScalar,
-    Input, InputFault, MatrixAccess, MetricScalar, Narrowed, QuadraticProgram, SolveReport,
-    SolverError, VectorAccess, VectorAccessMut,
+    AccumulateScalar, BaseScalar, ConstrainedConfig, ConstrainedReport, ContiguousVectorAccessMut,
+    DivisibleScalar, Extent, Fault, FiniteScalar, Input, InputFault, MatrixAccess, MetricScalar,
+    Narrowed, OrderedScalar, QuadraticProgram, SolveReport, SolverError, VectorAccess,
+    VectorAccessMut,
 };
 use loeres_backend_std::DenseVector;
 
 use crate::batch::{BatchItemOutcome, ClusterSolution, ConstrainedBatchDetail};
-use crate::fault::{bad_size, invalid, non_finite, require_size};
-use crate::model::ProjectedFirstOrderFiniteEvidence;
-use crate::model::try_zeros;
+use crate::fault::{bad_size, invalid, non_finite, require_size, scan_slice};
+use crate::model::{ClusterRecord, ProjectedFirstOrderFiniteEvidence, try_zeros};
 use crate::runtime::ClusterValidationPolicy;
-use crate::solve::{ClusterExecutionContext, ClusterJob};
+use crate::solve::{ClusterExecutionContext, ClusterJob, uniform_step};
 
 /// The value, or [`SolverError::Overflow`] if it is outside the scalar's range.
 #[inline]
@@ -66,68 +66,6 @@ fn set_slot<S>(values: &mut [S], index: usize, value: S) -> Result<(), SolverErr
             Ok(())
         }
         None => Err(SolverError::InternalInvariantViolation),
-    }
-}
-
-/// Numeric configuration for the constrained cluster kernel, orthogonal to the
-/// RFC 008 orchestration config. Mirrors [`crate::ProjectedFirstOrderConfig`]
-/// (both tolerances finite and `> 0`) and adds the inner projection bounds.
-#[derive(Clone, Copy, Debug)]
-pub struct ConstrainedProjectedConfig<S> {
-    /// Maximum outer gradient iterations (`> 0`).
-    pub max_iterations: u32,
-    /// The outer loop stops when one whole outer step (gradient move plus
-    /// projection) moves no coordinate by more than this; finite, `> 0`.
-    ///
-    /// It bounds how far the point moved in the last step, **not** the distance
-    /// to the minimizer or the objective gap. A smaller value is a stricter
-    /// test, and still no bound: see [`loeres::SolveStatus::Converged`].
-    pub tolerance: S,
-    /// Maximum Dykstra sweeps per outer-iteration projection (`> 0`).
-    ///
-    /// **The cap must suit `projection_tolerance`.** Dykstra converges linearly
-    /// at a rate set by the angles between constraint normals, so tight
-    /// tolerances need far more sweeps than loose ones (roughly 2700 at `1e-12`
-    /// on the review-054 polytope). There is no default; a cap that is too small
-    /// is not an error, it is reported as `projection_cap_hits > 0`. The
-    /// violation of a cut-off projection can still be `0`.
-    pub projection_max_sweeps: u32,
-    /// Inner convergence tolerance (finite, `> 0`): a projection is converged
-    /// only when, in one sweep, the iterate's change, the multipliers' change
-    /// and the terminal constraint violation are all within it (§0.3.3). An
-    /// outer step within `tolerance` reads `Converged` only if the violation is
-    /// within it too, and `infeasibility_evidence` is set only if it is not.
-    ///
-    /// Nothing else is checked against it: it is no bound on the distance to
-    /// the exact projection, or to the minimizer.
-    pub projection_tolerance: S,
-}
-
-impl<S: FiniteScalar + MetricScalar> ConstrainedProjectedConfig<S> {
-    /// Validate the numeric configuration.
-    ///
-    /// # Errors
-    /// [`SolverError::InvalidInput`] for a zero cap or a non-positive tolerance;
-    /// [`SolverError::NonFiniteInput`] for a non-finite tolerance.
-    pub fn validate(&self) -> Result<(), SolverError> {
-        if self.max_iterations == 0 {
-            return Err(invalid(Input::MaxIterations, Fault::NotPositive));
-        }
-        if self.projection_max_sweeps == 0 {
-            return Err(invalid(Input::ProjectionMaxSweeps, Fault::NotPositive));
-        }
-        for (input, tolerance) in [
-            (Input::Tolerance, self.tolerance),
-            (Input::ProjectionTolerance, self.projection_tolerance),
-        ] {
-            if !tolerance.is_finite() {
-                return Err(SolverError::NonFiniteInput(non_finite(input)));
-            }
-            if tolerance <= S::zero() {
-                return Err(invalid(input, Fault::NotPositive));
-            }
-        }
-        Ok(())
     }
 }
 
@@ -210,64 +148,6 @@ fn zero_dense<S: FiniteScalar>(vector: &mut DenseVector<S>) {
     }
 }
 
-/// Typed solve outcome: the terminal report, honest validation evidence (as
-/// [`crate::ProjectedFirstOrderSolveRecord`]), and the two fields RFC 027
-/// §11.3 requires so the kernel never claims feasibility it did not verify.
-///
-/// `#[non_exhaustive]` (RFC 034 Amendment 3): outside this crate the record is
-/// read, never constructed by struct literal or destructured without `..`, so a
-/// future field is not a source break again. Every field is still public.
-#[derive(Clone, Copy, Debug)]
-#[non_exhaustive]
-pub struct ConstrainedSolveRecord<S> {
-    /// Terminal report (RFC 014).
-    pub report: SolveReport,
-    /// Outer iterations whose Dykstra projection hit `projection_max_sweeps`
-    /// without converging.
-    pub projection_cap_hits: u32,
-    /// `max(0, maxᵢ(aᵢᵀx − bᵢ))` at the returned iterate (zero when `m = 0`;
-    /// box violation is zero by construction). Over `f32` and `f64` it is
-    /// computed in rounded arithmetic, so `0` can hide a violation that is small
-    /// beside a row's terms.
-    pub max_constraint_violation: S,
-    /// A **heuristic observation** that the polyhedron may be empty (RFC 034
-    /// Amendment 2); not a status and not a proof. Set only at an outer step within
-    /// `tolerance` whose final projection hit `projection_max_sweeps`, when the cap was at
-    /// least 64 sweeps, `max|λ|` at the final sweep was at least 1.9 times its value
-    /// at the midpoint sweep, the terminal violation was not shrinking between the
-    /// two, and the violation exceeds `projection_tolerance`.
-    ///
-    /// It is wrong in **both** directions. It misses most weakly infeasible systems
-    /// (on random infeasible polytopes it is set for 15% to 45% of them, depending
-    /// on the cap, and for about 86% of the strongly infeasible ones at a cap of
-    /// 3000), and it can be set on a *feasible* problem whose projection would need
-    /// far more than the cap to converge (about `3e-5` of random feasible
-    /// near-(anti)parallel trials, `2e-4` of thin slivers). No signal computed inside
-    /// the cap separates a feasible wedge that needs `10^7` sweeps from an infeasible
-    /// system. The batch seam carries this too, via
-    /// [`BatchItemOutcome::constrained_detail`](crate::BatchItemOutcome::constrained_detail)
-    /// (RFC 042), unweakened.
-    pub infeasibility_evidence: bool,
-    /// Structural/finite scopes verified directly.
-    pub checked_scope: ValidationScope,
-    /// How the finite invariant was discharged.
-    pub finite: ProjectedFirstOrderFiniteEvidence,
-}
-
-fn scan_vector<V>(vector: &V, input: Input) -> Result<(), SolverError>
-where
-    V: VectorAccess,
-    V::Scalar: FiniteScalar,
-{
-    for index in 0..vector.len() {
-        if !vector.get(index)?.is_finite() {
-            let fault = non_finite(input).at_element(index);
-            return Err(SolverError::NonFiniteInput(fault));
-        }
-    }
-    Ok(())
-}
-
 fn scan_matrix<M>(matrix: &M, input: Input) -> Result<(), SolverError>
 where
     M: MatrixAccess,
@@ -300,7 +180,7 @@ fn max_constraint_violation<P, S>(
     m: usize,
 ) -> Result<S, SolverError>
 where
-    P: QuadraticProgram<S>,
+    P: QuadraticProgram<Scalar = S>,
     S: FiniteScalar + MetricScalar + AccumulateScalar,
 {
     let a = problem.constraint_matrix();
@@ -311,7 +191,7 @@ where
         for j in 0..x.len() {
             dot = S::wide_add_product(dot, a.get(i, j)?, x.get(j)?);
         }
-        match S::narrow_up(S::wide_sub(dot, b.get(i)?)) {
+        match S::narrow_up(S::wide_sub(dot, slot(b, i)?)) {
             Narrowed::Within(violation) => {
                 if !violation.is_finite() {
                     return Err(SolverError::NumericalDomain);
@@ -335,12 +215,12 @@ fn dykstra_project<P, S>(
     problem: &P,
     x: &mut DenseVector<S>,
     workspace: &mut ClusterConstrainedWorkspace<S>,
-    config: &ConstrainedProjectedConfig<S>,
+    config: &ConstrainedConfig<S>,
     ctx: &ClusterExecutionContext,
     m: usize,
 ) -> Result<Projection, SolverError>
 where
-    P: QuadraticProgram<S>,
+    P: QuadraticProgram<Scalar = S>,
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     let n = x.len();
@@ -380,7 +260,7 @@ where
             for j in 0..n {
                 dot = S::wide_add_product(dot, a.get(i, j)?, x.get(j)?);
             }
-            let bi = b.get(i)?;
+            let bi = slot(b, i)?;
             let dot_non_finite =
                 matches!(S::narrow(dot), Narrowed::Within(value) if !value.is_finite());
             if dot_non_finite || !bi.is_finite() {
@@ -436,7 +316,7 @@ where
         // Box correction: target = x + box_increment(old), exact clamp.
         let mut change = S::zero();
         for j in 0..n {
-            let (loj, hij) = (lo.get(j)?, hi.get(j)?);
+            let (loj, hij) = (slot(lo, j)?, slot(hi, j)?);
             if !loj.is_finite() || !hij.is_finite() {
                 return Err(SolverError::NumericalDomain);
             }
@@ -647,12 +527,12 @@ fn box_step<P, S>(
     step_scale: S,
 ) -> Result<(), SolverError>
 where
-    P: QuadraticProgram<S>,
+    P: QuadraticProgram<Scalar = S>,
     S: FiniteScalar + MetricScalar + AccumulateScalar,
 {
     let (lo, hi) = (problem.lower_bounds(), problem.upper_bounds());
     for j in 0..x.len() {
-        let (gj, loj, hij) = (gradient.get(j)?, lo.get(j)?, hi.get(j)?);
+        let (gj, loj, hij) = (gradient.get(j)?, slot(lo, j)?, slot(hi, j)?);
         if !gj.is_finite() || !loj.is_finite() || !hij.is_finite() {
             return Err(SolverError::NumericalDomain);
         }
@@ -763,17 +643,16 @@ where
 ///   rounded up.
 /// - `Q` symmetric positive semidefinite is a caller precondition, not verified.
 /// - Device and cluster results agree within tolerance, not bitwise (RFC 013).
-pub fn solve_constrained_projected_first_order_dyn<P, S>(
+pub fn solve_constrained_projected_first_order_dyn<P>(
     problem: &P,
-    step_scale: S,
-    x: &mut DenseVector<S>,
-    workspace: &mut ClusterConstrainedWorkspace<S>,
-    config: &ConstrainedProjectedConfig<S>,
+    x: &mut DenseVector<P::Scalar>,
+    workspace: &mut ClusterConstrainedWorkspace<P::Scalar>,
+    config: &ConstrainedConfig<P::Scalar>,
     ctx: &ClusterExecutionContext,
-) -> Result<ConstrainedSolveRecord<S>, SolverError>
+) -> Result<ClusterRecord<ConstrainedReport<P::Scalar>>, SolverError>
 where
-    P: QuadraticProgram<S>,
-    S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
+    P: QuadraticProgram,
+    P::Scalar: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     if ctx.is_cancelled() {
         return Err(SolverError::Cancelled);
@@ -797,12 +676,7 @@ where
         m,
         workspace.constraints(),
     )?;
-    if !step_scale.is_finite() {
-        return Err(SolverError::NonFiniteInput(non_finite(Input::Step)));
-    }
-    if step_scale <= S::zero() {
-        return Err(invalid(Input::Step, Fault::NotPositive));
-    }
+    let step_scale = uniform_step(config.step)?;
 
     // (b) Finite scans — policy-governed.
     let finite_evidence = match ctx.validation_policy() {
@@ -818,15 +692,15 @@ where
         ProjectedFirstOrderFiniteEvidence::Trusted(_)
     );
     if !finite_trusted {
-        scan_vector(problem.linear_term(), Input::LinearTerm)?;
+        scan_slice(problem.linear_term(), Input::LinearTerm)?;
         scan_matrix(problem.hessian(), Input::Hessian)?;
-        scan_vector(problem.lower_bounds(), Input::LowerBound)?;
-        scan_vector(problem.upper_bounds(), Input::UpperBound)?;
+        scan_slice(problem.lower_bounds(), Input::LowerBound)?;
+        scan_slice(problem.upper_bounds(), Input::UpperBound)?;
         if m > 0 {
             scan_matrix(problem.constraint_matrix(), Input::ConstraintMatrix)?;
-            scan_vector(problem.constraint_rhs(), Input::ConstraintRhs)?;
+            scan_slice(problem.constraint_rhs(), Input::ConstraintRhs)?;
         }
-        scan_vector(x, Input::Start)?;
+        scan_slice(x.as_slice(), Input::Start)?;
     }
 
     // RFC 032: a step at or above 2/L, with L = max diag(Q) <= lambda_max, is
@@ -838,13 +712,17 @@ where
     // comparison false and is left to the hot loop, as before this rule.
     {
         let hessian = problem.hessian();
-        let mut largest_diagonal = S::zero();
+        let mut largest_diagonal = P::Scalar::zero();
         for j in 0..n {
             largest_diagonal = largest_diagonal.max(hessian.get(j, j)?);
         }
-        let two = S::wide_add(S::one().widen(), S::one());
-        let divergent = match S::narrow_up(S::wide_sub_product(two, step_scale, largest_diagonal)) {
-            Narrowed::Within(room) => room <= S::zero(),
+        let two = P::Scalar::wide_add(P::Scalar::one().widen(), P::Scalar::one());
+        let divergent = match P::Scalar::narrow_up(P::Scalar::wide_sub_product(
+            two,
+            step_scale,
+            largest_diagonal,
+        )) {
+            Narrowed::Within(room) => room <= P::Scalar::zero(),
             Narrowed::Below => true,
             Narrowed::Above => false,
         };
@@ -858,7 +736,7 @@ where
     {
         let (lo, hi) = (problem.lower_bounds(), problem.upper_bounds());
         for j in 0..n {
-            let (l, h) = (lo.get(j)?, hi.get(j)?);
+            let (l, h) = (slot(lo, j)?, slot(hi, j)?);
             if l.is_finite() && h.is_finite() && l > h {
                 let fault =
                     InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(j);
@@ -872,14 +750,14 @@ where
     {
         let a = problem.constraint_matrix();
         for i in 0..m {
-            let mut accumulated = S::zero().widen();
+            let mut accumulated = P::Scalar::zero().widen();
             let mut all_zero = true;
             for j in 0..n {
                 let aij = a.get(i, j)?;
                 all_zero &= aij.is_zero();
-                accumulated = S::wide_add_product(accumulated, aij, aij);
+                accumulated = P::Scalar::wide_add_product(accumulated, aij, aij);
             }
-            let sum_sq = within(S::narrow(accumulated))?;
+            let sum_sq = within(P::Scalar::narrow(accumulated))?;
             if sum_sq.is_nan() {
                 return Err(SolverError::NumericalDomain);
             }
@@ -892,12 +770,15 @@ where
             }
             // A row that is not zero, whose norm rounds to zero, cannot be
             // projected onto (RFC 077 §4.2).
-            if sum_sq <= S::zero() {
+            if sum_sq <= P::Scalar::zero() {
                 return Err(SolverError::NumericalDomain);
             }
             set_slot(&mut workspace.row_norms_sq, i, sum_sq)?;
         }
     }
+
+    // The problem's own check, after the library's.
+    problem.validate()?;
 
     let checked_scope = if finite_trusted {
         ValidationScope::PROBLEM_CONFIG
@@ -914,7 +795,7 @@ where
         for j in 0..n {
             workspace.outer_previous.set(j, x.get(j)?)?;
         }
-        problem.gradient_into(x, &mut workspace.gradient)?;
+        problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
 
         // What *this* iteration's projection reported (RFC 033: capped; RFC 034:
         // multipliers diverging); read only at the early exit, where this is the
@@ -944,7 +825,7 @@ where
         }
 
         executed += 1;
-        let mut change = S::zero();
+        let mut change = P::Scalar::zero();
         for j in 0..n {
             change = change.max(x.get(j)?.sub(workspace.outer_previous.get(j)?).abs());
         }
@@ -962,26 +843,19 @@ where
                 executed,
                 SolveReport::converged_early(executed),
             );
-            return Ok(ConstrainedSolveRecord {
-                report,
-                projection_cap_hits,
-                max_constraint_violation: violation,
-                infeasibility_evidence: infeasibility_evidence_of(feasible, last_projection),
-                checked_scope,
-                finite: finite_evidence,
-            });
+            let report = ConstrainedReport::new(report, projection_cap_hits, violation)
+                .with_infeasibility_evidence(infeasibility_evidence_of(feasible, last_projection));
+            return Ok(ClusterRecord::new(report, checked_scope, finite_evidence));
         }
     }
-    Ok(ConstrainedSolveRecord {
-        report: SolveReport::not_converged_cap(config.max_iterations),
+    // Not stationary: nothing about the projection's dual is claimed
+    // (Amendment 1 §0.1.5), so `infeasibility_evidence` stays unset.
+    let report = ConstrainedReport::new(
+        SolveReport::not_converged_cap(config.max_iterations),
         projection_cap_hits,
-        max_constraint_violation: max_constraint_violation(problem, x, m)?,
-        // Not stationary: nothing about the projection's dual is claimed
-        // (Amendment 1 §0.1.5).
-        infeasibility_evidence: false,
-        checked_scope,
-        finite: finite_evidence,
-    })
+        max_constraint_violation(problem, x, m)?,
+    );
+    Ok(ClusterRecord::new(report, checked_scope, finite_evidence))
 }
 
 /// A `&self`-safe template adapter erasing a constrained solve into a
@@ -997,23 +871,15 @@ where
 /// [`solve_constrained_projected_first_order_dyn`].
 pub struct ClusterConstrainedJob<P, S> {
     problem: P,
-    step_scale: S,
     initial: DenseVector<S>,
-    config: ConstrainedProjectedConfig<S>,
+    config: ConstrainedConfig<S>,
 }
 
 impl<P, S> ClusterConstrainedJob<P, S> {
-    /// Build a job from the problem, its step scale, a starting iterate, and the
-    /// numeric config.
-    pub fn new(
-        problem: P,
-        step_scale: S,
-        initial: DenseVector<S>,
-        config: ConstrainedProjectedConfig<S>,
-    ) -> Self {
+    /// Build a job from the problem, a starting iterate, and the config.
+    pub fn new(problem: P, initial: DenseVector<S>, config: ConstrainedConfig<S>) -> Self {
         Self {
             problem,
-            step_scale,
             initial,
             config,
         }
@@ -1022,7 +888,7 @@ impl<P, S> ClusterConstrainedJob<P, S> {
 
 impl<P, S> ClusterJob<S> for ClusterConstrainedJob<P, S>
 where
-    P: QuadraticProgram<S> + Send + Sync + 'static,
+    P: QuadraticProgram<Scalar = S> + Send + Sync + 'static,
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar + Send + Sync + 'static,
 {
     fn run_boxed(&self, ctx: &ClusterExecutionContext) -> BatchItemOutcome<S> {
@@ -1038,7 +904,6 @@ where
             };
         match solve_constrained_projected_first_order_dyn(
             &self.problem,
-            self.step_scale,
             &mut x,
             &mut workspace,
             &self.config,
@@ -1046,14 +911,14 @@ where
         ) {
             Ok(record) => BatchItemOutcome::Solved {
                 solution: ClusterSolution::DenseVector(x),
-                report: record.report,
+                report: record.report().core(),
                 // `shape.constraints` is the row count `m`: zero means the
                 // problem had no linear inequalities at all, distinct from
                 // having some that were all satisfied (RFC 042 §2.1).
                 constrained: (shape.constraints > 0).then_some(ConstrainedBatchDetail {
-                    projection_cap_hits: record.projection_cap_hits,
-                    max_constraint_violation: record.max_constraint_violation,
-                    infeasibility_evidence: record.infeasibility_evidence,
+                    projection_cap_hits: record.report().projection_cap_hits(),
+                    max_constraint_violation: record.report().max_constraint_violation(),
+                    infeasibility_evidence: record.report().infeasibility_evidence(),
                 }),
             },
             Err(error) => BatchItemOutcome::Failed { error },

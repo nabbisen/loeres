@@ -1,11 +1,9 @@
-//! Bounded execution configuration (RFC 005).
+//! Bounded execution policy (RFC 005).
 //!
-//! Runtime policy data — iteration cap, tolerance, timing mode — kept as data,
-//! not type-level const generics. RFC 005 validates *structural* config rules;
-//! *solver-specific* validation (e.g. whether a kernel forbids zero tolerance)
-//! is RFC 006-owned.
-
-use loeres::{Fault, FiniteScalar, Input, InputFault, OrderedScalar, SolverError};
+//! The caps and tolerances of a solve are [`loeres::BoxConfig`] and
+//! [`loeres::ConstrainedConfig`], the same on a device and on a server. What is
+//! a device's own is how long a solve may take: [`TimingMode`], an argument of
+//! each device solve.
 
 /// Execution timing policy.
 ///
@@ -24,49 +22,14 @@ pub enum TimingMode {
     /// constrained kernel, exactly `projection_max_sweeps` sweeps in each
     /// (RFC 078 §3.4). Every solve takes as long as the longest one could.
     /// Not a constant-time claim; an error still returns at once.
+    ///
+    /// The caps [`loeres::ConstrainedConfig::new`] sets are bounds on a solve
+    /// that exits early, not a plan for this mode: with them, every solve runs
+    /// 5,000 iterations of 100,000 sweeps. Set both caps to what the deadline
+    /// allows.
     #[cfg(feature = "constant-iteration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "constant-iteration")))]
     ConstantIteration,
-}
-
-/// Runtime device-solve configuration.
-#[derive(Copy, Clone, Debug)]
-pub struct DeviceSolveConfig<S> {
-    /// Maximum solver iterations (must be `> 0`).
-    pub max_iterations: u32,
-    /// The solve meets its criterion when one step moves no coordinate by more
-    /// than this.
-    ///
-    /// It bounds how far the point moved in the last step, **not** the distance
-    /// to the minimizer or the objective gap. A smaller value is a stricter
-    /// test, and still no bound: see [`loeres::SolveStatus::Converged`].
-    pub tolerance: S,
-    /// Execution timing policy.
-    pub timing_mode: TimingMode,
-}
-
-impl<S: FiniteScalar + OrderedScalar> DeviceSolveConfig<S> {
-    /// Validate the *structural* config rules (RFC 005 §6): `max_iterations > 0`
-    /// and a finite, non-negative tolerance.
-    ///
-    /// Zero tolerance is **not** rejected here — whether a concrete solver forbids
-    /// it is RFC 006's decision (decision M6). Returns a structured
-    /// [`SolverError`]; never panics.
-    pub fn validate(&self) -> Result<(), SolverError> {
-        if self.max_iterations == 0 {
-            let fault = InputFault::new(Input::MaxIterations, Fault::NotPositive);
-            return Err(SolverError::InvalidInput(fault));
-        }
-        if !self.tolerance.is_finite() {
-            let fault = InputFault::new(Input::Tolerance, Fault::NotFinite);
-            return Err(SolverError::NonFiniteInput(fault));
-        }
-        if self.tolerance < S::zero() {
-            let fault = InputFault::new(Input::Tolerance, Fault::Negative);
-            return Err(SolverError::InvalidInput(fault));
-        }
-        Ok(())
-    }
 }
 
 #[cfg(test)]

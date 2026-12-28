@@ -16,52 +16,50 @@ fn mismatch(input: Input, extent: Extent, expected: u32, actual: u32) -> SolverE
     }
 }
 
-use crate::access::{MatrixView, VectorView, VectorViewMut};
+use crate::access::MatrixView;
 use crate::error::{Extent, Fault, Input, InputFault, SolverError};
 use crate::problem::{
-    BoxBounds, LinearInequalities, ProgramShape, QuadraticObjective, QuadraticProgram,
+    BoxBounds, HasInequalities, LinearInequalities, Objective, ProgramShape, QuadraticObjective,
+    QuadraticProgram,
 };
-use crate::scalar::BaseScalar;
 
-/// A quadratic program held entirely as borrowed core views.
+/// A quadratic program held entirely in borrowed memory.
 struct ViewProgram<'a> {
     q: MatrixView<'a, f64>,
-    c: VectorView<'a, f64>,
-    lo: VectorView<'a, f64>,
-    hi: VectorView<'a, f64>,
+    c: &'a [f64],
+    lo: &'a [f64],
+    hi: &'a [f64],
     a: MatrixView<'a, f64>,
-    b: VectorView<'a, f64>,
+    b: &'a [f64],
 }
 
-impl<'a> QuadraticObjective<f64> for ViewProgram<'a> {
+impl<'a> QuadraticObjective for ViewProgram<'a> {
     type Hessian = MatrixView<'a, f64>;
-    type Linear = VectorView<'a, f64>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c
     }
 }
 
-impl<'a> BoxBounds<f64> for ViewProgram<'a> {
-    type Bound = VectorView<'a, f64>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+impl BoxBounds for ViewProgram<'_> {
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi
     }
 }
 
-impl<'a> LinearInequalities<f64> for ViewProgram<'a> {
+impl<'a> LinearInequalities for ViewProgram<'a> {
     type Constraints = MatrixView<'a, f64>;
-    type Rhs = VectorView<'a, f64>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b
     }
 }
 
@@ -88,22 +86,22 @@ const DATA: Data = Data {
 fn program(d: &Data) -> ViewProgram<'_> {
     ViewProgram {
         q: MatrixView::from_row_major(&d.q, 2, 2).expect("2x2 backing"),
-        c: VectorView::from_slice(&d.c),
-        lo: VectorView::from_slice(&d.lo),
-        hi: VectorView::from_slice(&d.hi),
+        c: &d.c,
+        lo: &d.lo,
+        hi: &d.hi,
         a: MatrixView::from_row_major(&d.a, 1, 2).expect("1x2 backing"),
-        b: VectorView::from_slice(&d.b),
+        b: &d.b,
     }
 }
 
 /// Compiles only if `T` is a `QuadraticProgram` — which it is by the blanket
 /// impl, never by hand.
-fn assert_quadratic_program<S: BaseScalar, T: QuadraticProgram<S>>(_: &T) {}
+fn assert_quadratic_program<T: QuadraticProgram>(_: &T) {}
 
 #[test]
 fn a_type_implementing_the_three_parts_is_a_quadratic_program() {
     let d = DATA;
-    assert_quadratic_program::<f64, _>(&program(&d));
+    assert_quadratic_program(&program(&d));
 }
 
 #[test]
@@ -112,13 +110,22 @@ fn gradient_is_qx_plus_c() {
     let p = program(&d);
     let x = [0.5_f64, -2.0];
     let mut grad = [f64::NAN; 2];
-    p.gradient_into(
-        &VectorView::from_slice(&x),
-        &mut VectorViewMut::from_slice_mut(&mut grad),
-    )
-    .expect("shapes agree");
+    p.quadratic_gradient_into(&x, &mut grad)
+        .expect("shapes agree");
     // Q x + c = [2·0.5 + 1·(−2) − 1, 1·0.5 + 3·(−2) + 4] = [−2, −1.5]
     assert_eq!(grad, [-2.0, -1.5]);
+}
+
+#[test]
+fn a_quadratic_is_an_objective_with_the_same_gradient() {
+    let d = DATA;
+    let p = program(&d);
+    assert_eq!(p.variables(), 2);
+    let mut grad = [f64::NAN; 2];
+    p.gradient_into(&[0.5, -2.0], &mut grad)
+        .expect("shapes agree");
+    assert_eq!(grad, [-2.0, -1.5]);
+    assert_eq!(p.validate(), Ok(()));
 }
 
 #[test]
@@ -133,19 +140,16 @@ fn gradient_accumulates_in_the_documented_order() {
     let b: [f64; 0] = [];
     let p = ViewProgram {
         q: MatrixView::from_row_major(&q, 2, 2).expect("2x2"),
-        c: VectorView::from_slice(&c),
-        lo: VectorView::from_slice(&lo),
-        hi: VectorView::from_slice(&hi),
+        c: &c,
+        lo: &lo,
+        hi: &hi,
         a: MatrixView::from_row_major(&a, 0, 2).expect("0x2"),
-        b: VectorView::from_slice(&b),
+        b: &b,
     };
     let x = [-1e16_f64, 1.0];
     let mut grad = [0.0_f64; 2];
-    p.gradient_into(
-        &VectorView::from_slice(&x),
-        &mut VectorViewMut::from_slice_mut(&mut grad),
-    )
-    .expect("shapes agree");
+    p.quadratic_gradient_into(&x, &mut grad)
+        .expect("shapes agree");
     let expected = (1e16_f64 + 1.0 * -1e16) + 1e-16 * 1.0;
     assert_eq!(grad[0].to_bits(), expected.to_bits());
 }
@@ -157,20 +161,14 @@ fn gradient_rejects_mismatched_iterate_and_output_lengths() {
     let short = [0.0_f64; 1];
     let mut grad = [0.0_f64; 2];
     assert_eq!(
-        p.gradient_into(
-            &VectorView::from_slice(&short),
-            &mut VectorViewMut::from_slice_mut(&mut grad)
-        ),
+        p.quadratic_gradient_into(&short, &mut grad),
         Err(mismatch(Input::Point, Extent::Length, 2, 1))
     );
 
     let x = [0.0_f64; 2];
     let mut long = [0.0_f64; 3];
     assert_eq!(
-        p.gradient_into(
-            &VectorView::from_slice(&x),
-            &mut VectorViewMut::from_slice_mut(&mut long)
-        ),
+        p.quadratic_gradient_into(&x, &mut long),
         Err(mismatch(Input::Gradient, Extent::Length, 2, 3))
     );
 }
@@ -184,10 +182,7 @@ fn gradient_rejects_a_non_square_hessian() {
     let x = [0.0_f64; 2];
     let mut grad = [0.0_f64; 2];
     assert_eq!(
-        p.gradient_into(
-            &VectorView::from_slice(&x),
-            &mut VectorViewMut::from_slice_mut(&mut grad)
-        ),
+        p.quadratic_gradient_into(&x, &mut grad),
         Err(mismatch(Input::Hessian, Extent::Columns, 2, 3))
     );
 }
@@ -198,10 +193,7 @@ fn gradient_writes_nothing_when_a_shape_check_fails() {
     let p = program(&d);
     let short = [0.0_f64; 1];
     let mut grad = [7.0_f64; 2];
-    let _ = p.gradient_into(
-        &VectorView::from_slice(&short),
-        &mut VectorViewMut::from_slice_mut(&mut grad),
-    );
+    let _ = p.quadratic_gradient_into(&short, &mut grad);
     assert_eq!(grad, [7.0, 7.0]);
 }
 
@@ -225,7 +217,7 @@ fn a_program_without_inequalities_has_zero_constraints() {
     for cols in [2, 0] {
         let mut p = program(&d);
         p.a = MatrixView::from_row_major(&empty_a, 0, cols).expect("zero-row backing");
-        p.b = VectorView::from_slice(&empty_b);
+        p.b = &empty_b;
         assert_eq!(
             p.shape(),
             Ok(ProgramShape {
@@ -242,11 +234,11 @@ fn shape_rejects_a_program_with_no_variables() {
     let empty: [f64; 0] = [];
     let p = ViewProgram {
         q: MatrixView::from_row_major(&empty, 0, 0).expect("0x0"),
-        c: VectorView::from_slice(&empty),
-        lo: VectorView::from_slice(&empty),
-        hi: VectorView::from_slice(&empty),
+        c: &empty,
+        lo: &empty,
+        hi: &empty,
         a: MatrixView::from_row_major(&empty, 0, 0).expect("0x0"),
-        b: VectorView::from_slice(&empty),
+        b: &empty,
     };
     assert_eq!(
         p.shape(),
@@ -282,7 +274,7 @@ fn shape_rejects_every_disagreeing_extent() {
     );
 
     let mut p = program(&d);
-    p.lo = VectorView::from_slice(&one);
+    p.lo = &one;
     assert_eq!(
         p.shape(),
         Err(mismatch(Input::LowerBound, Extent::Length, 2, 1)),
@@ -290,7 +282,7 @@ fn shape_rejects_every_disagreeing_extent() {
     );
 
     let mut p = program(&d);
-    p.hi = VectorView::from_slice(&three);
+    p.hi = &three;
     assert_eq!(
         p.shape(),
         Err(mismatch(Input::UpperBound, Extent::Length, 2, 3)),
@@ -306,7 +298,7 @@ fn shape_rejects_every_disagreeing_extent() {
     );
 
     let mut p = program(&d);
-    p.b = VectorView::from_slice(&three);
+    p.b = &three;
     assert_eq!(
         p.shape(),
         Err(mismatch(Input::ConstraintRhs, Extent::Length, 1, 3)),
@@ -324,11 +316,11 @@ fn shape_reads_no_element() {
     let b = [f64::NAN; 1];
     let p = ViewProgram {
         q: MatrixView::from_row_major(&q, 2, 2).expect("2x2"),
-        c: VectorView::from_slice(&v),
-        lo: VectorView::from_slice(&v),
-        hi: VectorView::from_slice(&v),
+        c: &v,
+        lo: &v,
+        hi: &v,
         a: MatrixView::from_row_major(&a, 1, 2).expect("1x2"),
-        b: VectorView::from_slice(&b),
+        b: &b,
     };
     assert_eq!(
         p.shape(),
@@ -355,11 +347,11 @@ fn with_hessian<R>(
     let none: [f64; 0] = [];
     let p = ViewProgram {
         q: MatrixView::from_row_major(q, rows, cols).expect("Q backing"),
-        c: VectorView::from_slice(&zeros[..rows]),
-        lo: VectorView::from_slice(&zeros[..rows]),
-        hi: VectorView::from_slice(&zeros[..rows]),
+        c: &zeros[..rows],
+        lo: &zeros[..rows],
+        hi: &zeros[..rows],
         a: MatrixView::from_row_major(&none, 0, cols).expect("zero-row backing"),
-        b: VectorView::from_slice(&none),
+        b: &none,
     };
     check(&p)
 }

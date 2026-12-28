@@ -359,14 +359,14 @@ mod owned_arrays {
     use std::fs;
 
     use loeres::{
-        BoxBounds, Fault, Input, InputFault, LinearInequalities, QuadraticObjective, SolveStatus,
-        SolverError, error_code_to_str,
+        BoxBounds, BoxConfig, ConstrainedConfig, Fault, HasInequalities, Input, InputFault,
+        LinearInequalities, NoInequalities, Objective, QuadraticObjective, SolveStatus,
+        SolverError, Step, error_code_to_str,
     };
     use loeres_backend_static::array::{FixedMatrix, FixedVector};
-    use loeres_device::config::{DeviceSolveConfig, TimingMode};
-    use loeres_device::problem::ProjectedFirstOrderProblem;
+    use loeres_device::config::TimingMode;
     use loeres_device::solve::{
-        ConstrainedProjectedWorkspace, ConstrainedSolveConfig, ProjectedFirstOrderWorkspace,
+        ConstrainedProjectedWorkspace, ProjectedFirstOrderWorkspace,
         solve_constrained_projected_first_order, solve_projected_first_order,
     };
 
@@ -484,13 +484,35 @@ mod owned_arrays {
         upper: FixedVector<f64, 2>,
         q: [f64; 2],
         center: [f64; 2],
-        step_scale: f64,
     }
 
-    impl ProjectedFirstOrderProblem<f64, 2> for DiagonalProblemAdapter {
-        type Bounds = FixedVector<f64, 2>;
+    impl Objective for DiagonalProblemAdapter {
+        type Scalar = f64;
 
-        fn validate_boundary(&self) -> Result<(), SolverError> {
+        fn variables(&self) -> usize {
+            2
+        }
+
+        fn gradient_into(&self, x: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
+            for i in 0..2 {
+                grad[i] = self.q[i] * (x[i] - self.center[i]);
+            }
+            Ok(())
+        }
+    }
+
+    impl BoxBounds for DiagonalProblemAdapter {
+        type Inequalities = NoInequalities;
+
+        fn lower_bounds(&self) -> &[f64] {
+            self.lower.as_slice()
+        }
+
+        fn upper_bounds(&self) -> &[f64] {
+            self.upper.as_slice()
+        }
+
+        fn validate(&self) -> Result<(), SolverError> {
             for (&lo, &hi) in self.lower.as_slice().iter().zip(self.upper.as_slice()) {
                 if !lo.is_finite() || !hi.is_finite() {
                     let fault = InputFault::new(Input::LowerBound, Fault::NotFinite);
@@ -502,38 +524,6 @@ mod owned_arrays {
                 }
             }
             Ok(())
-        }
-
-        fn lower_bound(&self) -> &Self::Bounds {
-            &self.lower
-        }
-
-        fn upper_bound(&self) -> &Self::Bounds {
-            &self.upper
-        }
-
-        fn step_scale(&self) -> f64 {
-            self.step_scale
-        }
-
-        fn gradient_at(
-            &self,
-            x: &FixedVector<f64, 2>,
-            grad: &mut FixedVector<f64, 2>,
-        ) -> Result<(), SolverError> {
-            for i in 0..2 {
-                grad.as_mut_slice()[i] = self.q[i] * (x.as_slice()[i] - self.center[i]);
-            }
-            Ok(())
-        }
-
-        fn objective_at(&self, x: &FixedVector<f64, 2>) -> Result<f64, SolverError> {
-            let mut total = 0.0;
-            for i in 0..2 {
-                let diff = x.as_slice()[i] - self.center[i];
-                total += 0.5 * self.q[i] * diff * diff;
-            }
-            Ok(total)
         }
     }
 
@@ -552,17 +542,19 @@ mod owned_arrays {
                 upper: FixedVector::from_array(array2(&fixture.upper)),
                 q: array2(&fixture.quadratic_diag),
                 center: array2(&fixture.center),
-                step_scale: fixture.step_scale,
             };
             let mut x = FixedVector::from_array(array2(&fixture.initial));
             let mut workspace =
                 ProjectedFirstOrderWorkspace::new(FixedVector::from_array([0.0, 0.0]));
-            let config = DeviceSolveConfig {
-                max_iterations: fixture.max_iterations,
-                tolerance: fixture.tolerance,
-                timing_mode: TimingMode::EarlyExitAllowed,
-            };
-            let result = solve_projected_first_order(&problem, &mut x, &mut workspace, &config);
+            let mut config = BoxConfig::new(Step::Uniform(fixture.step_scale), fixture.tolerance);
+            config.max_iterations = fixture.max_iterations;
+            let result = solve_projected_first_order(
+                &problem,
+                &mut x,
+                &mut workspace,
+                &config,
+                TimingMode::EarlyExitAllowed,
+            );
 
             if fixture.error != "none" {
                 let expected_error = match fixture.error.as_str() {
@@ -796,41 +788,39 @@ mod owned_arrays {
         b: FixedVector<f64, M>,
     }
 
-    impl<const N: usize, const M: usize, const NN: usize, const MN: usize> QuadraticObjective<f64>
+    impl<const N: usize, const M: usize, const NN: usize, const MN: usize> QuadraticObjective
         for DeviceQp<N, M, NN, MN>
     {
         type Hessian = FixedMatrix<f64, N, N, NN>;
-        type Linear = FixedVector<f64, N>;
         fn hessian(&self) -> &Self::Hessian {
             &self.q
         }
-        fn linear_term(&self) -> &Self::Linear {
-            &self.c
+        fn linear_term(&self) -> &[f64] {
+            self.c.as_slice()
         }
     }
 
-    impl<const N: usize, const M: usize, const NN: usize, const MN: usize> BoxBounds<f64>
+    impl<const N: usize, const M: usize, const NN: usize, const MN: usize> BoxBounds
         for DeviceQp<N, M, NN, MN>
     {
-        type Bound = FixedVector<f64, N>;
-        fn lower_bounds(&self) -> &Self::Bound {
-            &self.lo
+        type Inequalities = HasInequalities;
+        fn lower_bounds(&self) -> &[f64] {
+            self.lo.as_slice()
         }
-        fn upper_bounds(&self) -> &Self::Bound {
-            &self.hi
+        fn upper_bounds(&self) -> &[f64] {
+            self.hi.as_slice()
         }
     }
 
-    impl<const N: usize, const M: usize, const NN: usize, const MN: usize> LinearInequalities<f64>
+    impl<const N: usize, const M: usize, const NN: usize, const MN: usize> LinearInequalities
         for DeviceQp<N, M, NN, MN>
     {
         type Constraints = FixedMatrix<f64, M, N, MN>;
-        type Rhs = FixedVector<f64, M>;
         fn constraint_matrix(&self) -> &Self::Constraints {
             &self.a
         }
-        fn constraint_rhs(&self) -> &Self::Rhs {
-            &self.b
+        fn constraint_rhs(&self) -> &[f64] {
+            self.b.as_slice()
         }
     }
 
@@ -866,19 +856,16 @@ mod owned_arrays {
             FixedVector::from_array([0.0; M]),
             FixedVector::from_array([0.0; M]),
         );
-        let config = ConstrainedSolveConfig {
-            max_iterations: f.max_iterations,
-            tolerance: f.tolerance,
-            timing_mode: TimingMode::EarlyExitAllowed,
-            projection_max_sweeps: sweeps,
-            projection_tolerance: f.projection_tolerance,
-        };
+        let step = Step::Uniform(f.step_scale);
+        let mut config = ConstrainedConfig::new(step, f.tolerance, f.projection_tolerance);
+        config.max_iterations = f.max_iterations;
+        config.projection_max_sweeps = sweeps;
         let report = solve_constrained_projected_first_order(
             &problem,
-            f.step_scale,
             &mut x,
             &mut workspace,
             &config,
+            TimingMode::EarlyExitAllowed,
         )?;
         let mut padded = [0.0; 16];
         padded[..N].copy_from_slice(x.as_slice());

@@ -7,7 +7,10 @@ use crate::validation_cache::{
 };
 use crate::{ClusterCancellationToken, ClusterSolveConfig, solve_batch};
 use loeres::validation::{TrustToken, TrustedByCaller};
-use loeres::{Extent, Fault, Input, InputFault, VectorAccess, VectorAccessMut};
+use loeres::{
+    BaseScalar, BoxBounds, Extent, Fault, Input, InputFault, NoInequalities, Objective, Step,
+    VectorAccess,
+};
 
 /// Separable quadratic `f(x) = ½ Σ wᵢ (xᵢ − cᵢ)²`, gradient `wᵢ(xᵢ − cᵢ)`,
 /// unconstrained optimum `cᵢ`, box-constrained optimum `clamp(cᵢ, loᵢ, hiᵢ)`.
@@ -20,25 +23,35 @@ struct Quadratic {
     alpha: f64,
 }
 
-impl ClusterProjectedFirstOrderProblem<f64> for Quadratic {
-    fn dimension(&self) -> usize {
+impl Objective for Quadratic {
+    type Scalar = f64;
+    fn variables(&self) -> usize {
         self.centers.len()
     }
-    fn bounds(&self) -> (&DenseVector<f64>, &DenseVector<f64>) {
-        (&self.lo, &self.hi)
-    }
-    fn gradient_at(
-        &self,
-        x: &DenseVector<f64>,
-        grad: &mut DenseVector<f64>,
-    ) -> Result<(), SolverError> {
-        for i in 0..self.dimension() {
-            let gi = self.weights[i] * (x.get(i)? - self.centers[i]);
-            grad.set(i, gi)?;
+    fn gradient_into(&self, x: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
+        for ((g, x), (w, c)) in grad
+            .iter_mut()
+            .zip(x)
+            .zip(self.weights.iter().zip(&self.centers))
+        {
+            *g = w * (x - c);
         }
         Ok(())
     }
-    fn step_scale(&self) -> f64 {
+}
+
+impl BoxBounds for Quadratic {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
+    }
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
+    }
+}
+
+impl Stepped for Quadratic {
+    fn step(&self) -> f64 {
         self.alpha
     }
 }
@@ -51,11 +64,58 @@ fn ctx(policy: ClusterValidationPolicy) -> ClusterExecutionContext {
     ClusterExecutionContext::new(ClusterCancellationToken::new(), 0, policy)
 }
 
-fn cfg(max_iterations: u32, tolerance: f64) -> ProjectedFirstOrderConfig<f64> {
-    ProjectedFirstOrderConfig {
-        max_iterations,
-        tolerance,
+fn cfg<S: BaseScalar>(max_iterations: u32, tolerance: S) -> BoxConfig<S> {
+    let mut config = BoxConfig::new(Step::Uniform(S::one()), tolerance);
+    config.max_iterations = max_iterations;
+    config
+}
+
+/// A test problem states the step it is solved with; the config holds it.
+trait Stepped: BoxBounds {
+    fn step(&self) -> Self::Scalar;
+}
+
+impl<P: Stepped<Inequalities = NoInequalities>> Stepped for CacheableProjectedFirstOrderProblem<P> {
+    fn step(&self) -> P::Scalar {
+        self.inner().step()
     }
+}
+
+/// `config` with the problem's step.
+fn stepped<P: Stepped>(problem: &P, config: &BoxConfig<P::Scalar>) -> BoxConfig<P::Scalar> {
+    let mut config = *config;
+    config.step = Step::Uniform(problem.step());
+    config
+}
+
+fn solve_stepped<P>(
+    problem: &P,
+    x: &mut DenseVector<P::Scalar>,
+    workspace: &mut ClusterProjectedFirstOrderWorkspace<P::Scalar>,
+    config: &BoxConfig<P::Scalar>,
+    context: &ClusterExecutionContext,
+) -> Result<ClusterRecord<BoxReport<P::Scalar>>, SolverError>
+where
+    P: Stepped<Inequalities = NoInequalities>,
+    P::Scalar: FiniteScalar + MetricScalar + AccumulateScalar,
+{
+    let config = stepped(problem, config);
+    solve_projected_first_order_dyn(problem, x, workspace, &config, context)
+}
+
+fn solve_cached_stepped<P>(
+    problem: &CacheableProjectedFirstOrderProblem<P>,
+    x: &mut DenseVector<f64>,
+    workspace: &mut ClusterProjectedFirstOrderWorkspace<f64>,
+    config: &BoxConfig<f64>,
+    context: &ClusterExecutionContext,
+    options: &ProjectedFirstOrderSolveOptions<'_>,
+) -> Result<ClusterRecord<BoxReport<f64>>, SolverError>
+where
+    P: Stepped<Scalar = f64, Inequalities = NoInequalities>,
+{
+    let config = stepped(problem, config);
+    solve_projected_first_order_dyn_cached(problem, x, workspace, &config, context, options)
 }
 
 // RFC 030: a randomized differential test against an exact reference.
@@ -100,7 +160,7 @@ fn random_separable_quadratics_match_the_exact_box_minimiser() {
         };
         let mut x = dv(&start);
         let mut ws = ClusterProjectedFirstOrderWorkspace::new(n).unwrap();
-        let record = solve_projected_first_order_dyn(
+        let record = solve_stepped(
             &problem,
             &mut x,
             &mut ws,
@@ -109,7 +169,7 @@ fn random_separable_quadratics_match_the_exact_box_minimiser() {
         )
         .unwrap();
         assert!(
-            record.report.status().is_converged(),
+            record.report().status().is_converged(),
             "instance {instance} (n = {n}): w {weights:?} c {centers:?} lo {lo:?} hi {hi:?}"
         );
 
@@ -144,7 +204,7 @@ fn converges_to_unconstrained_optimum() {
     };
     let mut x = dv(&[0.0, 0.0]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(2).unwrap();
-    let rec = solve_projected_first_order_dyn(
+    let rec = solve_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -152,11 +212,11 @@ fn converges_to_unconstrained_optimum() {
         &ctx(ClusterValidationPolicy::ValidateAllInputs),
     )
     .unwrap();
-    assert!(rec.report.status().is_converged());
+    assert!(rec.report().status().is_converged());
     assert!((x.get(0).unwrap() - 3.0).abs() < 1e-6);
     assert!((x.get(1).unwrap() + 2.0).abs() < 1e-6);
-    assert_eq!(rec.finite, ProjectedFirstOrderFiniteEvidence::Scanned);
-    assert!(rec.checked_scope.contains(ValidationScope::FINITE));
+    assert_eq!(rec.finite(), ProjectedFirstOrderFiniteEvidence::Scanned);
+    assert!(rec.checked_scope().contains(ValidationScope::FINITE));
 }
 
 #[test]
@@ -170,7 +230,7 @@ fn projects_to_bound_when_optimum_outside() {
     };
     let mut x = dv(&[0.0]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let rec = solve_projected_first_order_dyn(
+    let rec = solve_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -178,7 +238,7 @@ fn projects_to_bound_when_optimum_outside() {
         &ctx(ClusterValidationPolicy::ValidateAllInputs),
     )
     .unwrap();
-    assert!(rec.report.status().is_converged());
+    assert!(rec.report().status().is_converged());
     assert!((x.get(0).unwrap() - 5.0).abs() < 1e-6);
 }
 
@@ -193,7 +253,7 @@ fn not_converged_at_cap_is_solved_status() {
     };
     let mut x = dv(&[0.0]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let rec = solve_projected_first_order_dyn(
+    let rec = solve_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -201,8 +261,8 @@ fn not_converged_at_cap_is_solved_status() {
         &ctx(ClusterValidationPolicy::ValidateAllInputs),
     )
     .unwrap();
-    assert!(!rec.report.status().is_converged());
-    assert_eq!(rec.report.iterations_executed(), 2);
+    assert!(!rec.report().status().is_converged());
+    assert_eq!(rec.report().iterations_executed(), 2);
 }
 
 #[test]
@@ -216,7 +276,7 @@ fn first_step_convergence_counts_one() {
     };
     let mut x = dv(&[2.0]); // already at optimum
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let rec = solve_projected_first_order_dyn(
+    let rec = solve_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -224,30 +284,37 @@ fn first_step_convergence_counts_one() {
         &ctx(ClusterValidationPolicy::ValidateAllInputs),
     )
     .unwrap();
-    assert!(rec.report.status().is_converged());
-    assert_eq!(rec.report.iterations_executed(), 1); // converged_early(1), not at_cap
+    assert!(rec.report().status().is_converged());
+    assert_eq!(rec.report().iterations_executed(), 1); // converged_early(1), not at_cap
 }
 
 struct NanGradient {
     lo: DenseVector<f64>,
     hi: DenseVector<f64>,
 }
-impl ClusterProjectedFirstOrderProblem<f64> for NanGradient {
-    fn dimension(&self) -> usize {
+impl Objective for NanGradient {
+    type Scalar = f64;
+    fn variables(&self) -> usize {
         1
     }
-    fn bounds(&self) -> (&DenseVector<f64>, &DenseVector<f64>) {
-        (&self.lo, &self.hi)
-    }
-    fn gradient_at(
-        &self,
-        _x: &DenseVector<f64>,
-        grad: &mut DenseVector<f64>,
-    ) -> Result<(), SolverError> {
-        grad.set(0, f64::NAN)?;
+    fn gradient_into(&self, _x: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
+        grad.fill(f64::NAN);
         Ok(())
     }
-    fn step_scale(&self) -> f64 {
+}
+
+impl BoxBounds for NanGradient {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
+    }
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
+    }
+}
+
+impl Stepped for NanGradient {
+    fn step(&self) -> f64 {
         0.5
     }
 }
@@ -260,7 +327,7 @@ fn nan_gradient_maps_to_numerical_domain_even_under_trust() {
     };
     let mut x = dv(&[0.0]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let err = solve_projected_first_order_dyn(
+    let err = solve_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -273,7 +340,7 @@ fn nan_gradient_maps_to_numerical_domain_even_under_trust() {
     let trust = TrustedByCaller::caller_assertion(ValidationScope::ALL, TrustToken::new(1), None);
     let mut x2 = dv(&[0.0]);
     let mut ws2 = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let err2 = solve_projected_first_order_dyn(
+    let err2 = solve_stepped(
         &p,
         &mut x2,
         &mut ws2,
@@ -295,7 +362,7 @@ fn lo_greater_than_hi_is_invalid_input() {
     };
     let mut x = dv(&[0.0]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let err = solve_projected_first_order_dyn(
+    let err = solve_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -322,7 +389,7 @@ fn dimension_mismatch_is_reported() {
     };
     let mut x = dv(&[0.0]); // dim 1 vs problem dim 2
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(2).unwrap();
-    let err = solve_projected_first_order_dyn(
+    let err = solve_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -356,8 +423,7 @@ fn cancellation_before_loop_returns_cancelled() {
     };
     let mut x = dv(&[0.0]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let err =
-        solve_projected_first_order_dyn(&p, &mut x, &mut ws, &cfg(10, 1e-9), &context).unwrap_err();
+    let err = solve_stepped(&p, &mut x, &mut ws, &cfg(10, 1e-9), &context).unwrap_err();
     assert!(matches!(err, SolverError::Cancelled));
 }
 
@@ -374,7 +440,7 @@ fn trusted_finite_records_trusted_evidence() {
         TrustedByCaller::caller_assertion(ValidationScope::ALL, TrustToken::new(7), Some("t"));
     let mut x = dv(&[0.0]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let rec = solve_projected_first_order_dyn(
+    let rec = solve_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -383,11 +449,11 @@ fn trusted_finite_records_trusted_evidence() {
     )
     .unwrap();
     assert!(matches!(
-        rec.finite,
+        rec.finite(),
         ProjectedFirstOrderFiniteEvidence::Trusted(_)
     ));
     // FINITE was trusted away, not scanned: checked_scope must not claim it.
-    assert!(!rec.checked_scope.contains(ValidationScope::FINITE));
+    assert!(!rec.checked_scope().contains(ValidationScope::FINITE));
 }
 
 /// RFC 080 G10: trust skips the scan of the current iterate too. A `NaN` in it
@@ -406,8 +472,7 @@ fn trust_skips_the_scan_of_the_current_iterate() {
     let solve = |policy| {
         let mut x = dv(&[f64::NAN]);
         let mut workspace = ClusterProjectedFirstOrderWorkspace::new(1)?;
-        solve_projected_first_order_dyn(&p, &mut x, &mut workspace, &cfg(1000, 1e-9), &ctx(policy))
-            .map(|_| ())
+        solve_stepped(&p, &mut x, &mut workspace, &cfg(1000, 1e-9), &ctx(policy)).map(|_| ())
     };
     assert_eq!(
         solve(ClusterValidationPolicy::ValidateAllInputs),
@@ -452,7 +517,7 @@ fn cached_matching_evidence_solves_like_validate_all_inputs() {
 
     let mut x = dv(&[0.0]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let rec = solve_projected_first_order_dyn_cached(
+    let rec = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -464,9 +529,9 @@ fn cached_matching_evidence_solves_like_validate_all_inputs() {
         },
     )
     .unwrap();
-    assert!(rec.report.status().is_converged());
-    assert!(rec.checked_scope.contains(ValidationScope::FINITE));
-    assert_eq!(rec.finite, ProjectedFirstOrderFiniteEvidence::Cached);
+    assert!(rec.report().status().is_converged());
+    assert!(rec.checked_scope().contains(ValidationScope::FINITE));
+    assert_eq!(rec.finite(), ProjectedFirstOrderFiniteEvidence::Cached);
     assert!((x.get(0).unwrap() - 1.0).abs() < 1e-6);
 }
 
@@ -476,7 +541,7 @@ fn cached_miss_scans_and_succeeds() {
     let cache = ValidationEvidenceCache::new();
     let mut x = dv(&[0.0]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let rec = solve_projected_first_order_dyn_cached(
+    let rec = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -488,7 +553,7 @@ fn cached_miss_scans_and_succeeds() {
         },
     )
     .unwrap();
-    assert!(rec.report.status().is_converged());
+    assert!(rec.report().status().is_converged());
 }
 
 #[test]
@@ -504,7 +569,7 @@ fn cache_miss_does_not_skip_non_finite_bounds_scan() {
     let cache = ValidationEvidenceCache::new();
     let mut x = dv(&[0.0]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let err = solve_projected_first_order_dyn_cached(
+    let err = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -533,7 +598,7 @@ fn insufficient_scope_scans_missing_model_scope_and_succeeds() {
     };
     let mut x = dv(&[0.0]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let rec = solve_projected_first_order_dyn_cached(
+    let rec = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -545,7 +610,7 @@ fn insufficient_scope_scans_missing_model_scope_and_succeeds() {
         },
     )
     .unwrap();
-    assert!(rec.report.status().is_converged());
+    assert!(rec.report().status().is_converged());
 }
 
 #[test]
@@ -564,7 +629,7 @@ fn insufficient_scope_does_not_skip_non_finite_bounds_scan() {
     };
     let mut x = dv(&[0.0]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let err = solve_projected_first_order_dyn_cached(
+    let err = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -596,7 +661,7 @@ fn provided_wrong_identity_or_stale_epoch_is_invalid_input() {
     };
     let mut x = dv(&[0.0]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let err = solve_projected_first_order_dyn_cached(
+    let err = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -625,7 +690,7 @@ fn provided_wrong_identity_or_stale_epoch_is_invalid_input() {
     };
     let mut x2 = dv(&[0.0]);
     let mut ws2 = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let err2 = solve_projected_first_order_dyn_cached(
+    let err2 = solve_cached_stepped(
         &p_stale,
         &mut x2,
         &mut ws2,
@@ -655,7 +720,7 @@ fn cached_evidence_does_not_skip_current_iterate_scan() {
     };
     let mut x = dv(&[f64::NAN]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let err = solve_projected_first_order_dyn_cached(
+    let err = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,
@@ -686,7 +751,7 @@ fn cached_evidence_does_not_suppress_hot_loop_numerical_domain() {
     };
     let mut x = dv(&[0.0]);
     let mut ws = ClusterProjectedFirstOrderWorkspace::new(1).unwrap();
-    let err = solve_projected_first_order_dyn_cached(
+    let err = solve_cached_stepped(
         &p,
         &mut x,
         &mut ws,

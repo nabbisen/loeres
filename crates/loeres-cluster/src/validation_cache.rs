@@ -8,11 +8,10 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use loeres::validation::ValidationScope;
-use loeres::{Fault, FiniteScalar, Input, MetricScalar, SolverError};
-use loeres_backend_std::DenseVector;
+use loeres::{BoxBounds, BoxOnly, Fault, Input, Objective, SolverError};
 
 use crate::fault::invalid;
-use crate::model::{ClusterProjectedFirstOrderProblem, ProjectedFirstOrderFiniteEvidence};
+use crate::model::ProjectedFirstOrderFiniteEvidence;
 
 static NEXT_MODEL_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -333,33 +332,41 @@ impl<P: Clone> Clone for CacheableProjectedFirstOrderProblem<P> {
     }
 }
 
-impl<P, S> ClusterProjectedFirstOrderProblem<S> for CacheableProjectedFirstOrderProblem<P>
-where
-    P: ClusterProjectedFirstOrderProblem<S>,
-    S: FiniteScalar + MetricScalar,
-{
-    fn dimension(&self) -> usize {
-        self.inner.dimension()
+impl<P: Objective> Objective for CacheableProjectedFirstOrderProblem<P> {
+    type Scalar = P::Scalar;
+
+    fn variables(&self) -> usize {
+        self.inner.variables()
     }
 
-    fn bounds(&self) -> (&DenseVector<S>, &DenseVector<S>) {
-        self.inner.bounds()
-    }
-
-    fn gradient_at(
+    fn gradient_into(
         &self,
-        x: &DenseVector<S>,
-        grad: &mut DenseVector<S>,
+        x: &[P::Scalar],
+        gradient: &mut [P::Scalar],
     ) -> Result<(), SolverError> {
-        self.inner.gradient_at(x, grad)
+        self.inner.gradient_into(x, gradient)
+    }
+}
+
+/// A box problem over a box problem: the cached solve is a box solve, so a
+/// problem with inequalities is not carried.
+impl<P> BoxBounds for CacheableProjectedFirstOrderProblem<P>
+where
+    P: BoxBounds,
+    P::Inequalities: BoxOnly,
+{
+    type Inequalities = P::Inequalities;
+
+    fn lower_bounds(&self) -> &[P::Scalar] {
+        self.inner.lower_bounds()
     }
 
-    fn step_scale(&self) -> S {
-        self.inner.step_scale()
+    fn upper_bounds(&self) -> &[P::Scalar] {
+        self.inner.upper_bounds()
     }
 
-    fn validate_boundary(&self) -> Result<(), SolverError> {
-        self.inner.validate_boundary()
+    fn validate(&self) -> Result<(), SolverError> {
+        self.inner.validate()
     }
 }
 

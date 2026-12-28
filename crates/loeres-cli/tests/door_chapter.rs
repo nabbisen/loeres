@@ -76,10 +76,9 @@ fn section_7_s_bound_is_exactly_door_exit_traits() {
     // reachable from this crate (`loeres-cli`'s own implementor is private
     // since `0.29.0` item A) -- so the bound list itself is what must
     // resolve.
-    fn _requires_the_bound_traits<S, T>()
+    fn _requires_the_bound_traits<T>()
     where
-        S: loeres::BaseScalar,
-        T: QuadraticObjective<S> + BoxBounds<S> + LinearInequalities<S> + QuadraticProgram<S>,
+        T: QuadraticObjective + BoxBounds + LinearInequalities + QuadraticProgram,
     {
     }
 

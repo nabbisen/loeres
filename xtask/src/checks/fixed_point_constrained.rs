@@ -78,14 +78,14 @@
 
 use loeres::scalar::Q32;
 use loeres::{
-    AccumulateScalar, BaseScalar, BoxBounds, DivisibleScalar, FiniteScalar, LinearInequalities,
-    MetricScalar, QuadraticObjective, SolveStatus, SolverError, VectorAccess,
+    AccumulateScalar, BaseScalar, BoxBounds, ConstrainedConfig, DivisibleScalar, FiniteScalar,
+    HasInequalities, LinearInequalities, MetricScalar, QuadraticObjective, SolveStatus,
+    SolverError, Step, VectorAccess,
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
     ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterValidationPolicy, ConstrainedProjectedConfig,
-    solve_constrained_projected_first_order_dyn,
+    ClusterValidationPolicy, solve_constrained_projected_first_order_dyn,
 };
 
 use super::exact::{DenseQp, exact_optimum};
@@ -256,35 +256,33 @@ struct ClusterProgram<S> {
     b: DenseVector<S>,
 }
 
-impl<S: BaseScalar> QuadraticObjective<S> for ClusterProgram<S> {
+impl<S: AccumulateScalar> QuadraticObjective for ClusterProgram<S> {
     type Hessian = DenseMatrix<S>;
-    type Linear = DenseVector<S>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[S] {
+        self.c.as_slice()
     }
 }
 
-impl<S: BaseScalar> BoxBounds<S> for ClusterProgram<S> {
-    type Bound = DenseVector<S>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lower
+impl<S: AccumulateScalar> BoxBounds for ClusterProgram<S> {
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[S] {
+        self.lower.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.upper
+    fn upper_bounds(&self) -> &[S] {
+        self.upper.as_slice()
     }
 }
 
-impl<S: BaseScalar> LinearInequalities<S> for ClusterProgram<S> {
+impl<S: AccumulateScalar> LinearInequalities for ClusterProgram<S> {
     type Constraints = DenseMatrix<S>;
-    type Rhs = DenseVector<S>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[S] {
+        self.b.as_slice()
     }
 }
 
@@ -334,12 +332,10 @@ where
 {
     let program = build_cluster_program(instance, &build)?;
     let mut workspace = ClusterConstrainedWorkspace::new(N, instance.m)?;
-    let config = ConstrainedProjectedConfig {
-        max_iterations: 5_000,
-        tolerance,
-        projection_max_sweeps,
-        projection_tolerance,
-    };
+    let step = Step::Uniform(build(step_scale)?);
+    let mut config = ConstrainedConfig::new(step, tolerance, projection_tolerance);
+    config.max_iterations = 5_000;
+    config.projection_max_sweeps = projection_max_sweeps;
     let context = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
         0,
@@ -348,7 +344,6 @@ where
     let mut x = DenseVector::from_vec(vec![build(0.0)?; N]).expect("ok");
     let record = solve_constrained_projected_first_order_dyn(
         &program,
-        build(step_scale)?,
         &mut x,
         &mut workspace,
         &config,
@@ -357,11 +352,12 @@ where
     let iterate: Vec<f64> = (0..N)
         .map(|i| to_f64(x.get(i).expect("in range")))
         .collect();
+    let report = record.report();
     Ok(Outcome {
-        status: record.report.status(),
-        infeasibility_evidence: record.infeasibility_evidence,
-        projection_cap_hits: record.projection_cap_hits,
-        max_constraint_violation: to_f64(record.max_constraint_violation),
+        status: report.status(),
+        infeasibility_evidence: report.infeasibility_evidence(),
+        projection_cap_hits: report.projection_cap_hits(),
+        max_constraint_violation: to_f64(report.max_constraint_violation()),
         iterate,
     })
 }
@@ -1011,8 +1007,7 @@ fn s6_missed_evidence_onset_grouped_by_sweep_cap() {
 fn the_device_constrained_kernel_compiles_and_runs_over_q32() {
     use loeres_backend_static::array::{FixedMatrix, FixedVector};
     use loeres_device::solve::{
-        ConstrainedProjectedWorkspace, ConstrainedSolveConfig as DeviceConfig,
-        solve_constrained_projected_first_order,
+        ConstrainedProjectedWorkspace, solve_constrained_projected_first_order,
     };
 
     type Q = Q32<20>;
@@ -1026,33 +1021,33 @@ fn the_device_constrained_kernel_compiles_and_runs_over_q32() {
         a: FixedMatrix<Q, DM, DN, 2>,
         b: FixedVector<Q, DM>,
     }
-    impl QuadraticObjective<Q> for DeviceProgram {
+    impl QuadraticObjective for DeviceProgram {
         type Hessian = FixedMatrix<Q, DN, DN, 4>;
-        type Linear = FixedVector<Q, DN>;
         fn hessian(&self) -> &Self::Hessian {
             &self.q
         }
-        fn linear_term(&self) -> &Self::Linear {
-            &self.c
+        fn linear_term(&self) -> &[Q] {
+            self.c.as_slice()
         }
     }
-    impl BoxBounds<Q> for DeviceProgram {
-        type Bound = FixedVector<Q, DN>;
-        fn lower_bounds(&self) -> &Self::Bound {
-            &self.lower
+
+    impl BoxBounds for DeviceProgram {
+        type Inequalities = HasInequalities;
+        fn lower_bounds(&self) -> &[Q] {
+            self.lower.as_slice()
         }
-        fn upper_bounds(&self) -> &Self::Bound {
-            &self.upper
+        fn upper_bounds(&self) -> &[Q] {
+            self.upper.as_slice()
         }
     }
-    impl LinearInequalities<Q> for DeviceProgram {
+
+    impl LinearInequalities for DeviceProgram {
         type Constraints = FixedMatrix<Q, DM, DN, 2>;
-        type Rhs = FixedVector<Q, DM>;
         fn constraint_matrix(&self) -> &Self::Constraints {
             &self.a
         }
-        fn constraint_rhs(&self) -> &Self::Rhs {
-            &self.b
+        fn constraint_rhs(&self) -> &[Q] {
+            self.b.as_slice()
         }
     }
 
@@ -1072,20 +1067,17 @@ fn the_device_constrained_kernel_compiles_and_runs_over_q32() {
         FixedVector::from_array([Q::zero(); DM]),
         FixedVector::from_array([Q::zero(); DM]),
     );
-    let config = DeviceConfig {
-        max_iterations: 2_000,
-        tolerance: Q::from_raw(4),
-        timing_mode: loeres_device::config::TimingMode::EarlyExitAllowed,
-        projection_max_sweeps: 500,
-        projection_tolerance: Q::from_raw(4),
-    };
+    let step = Step::Uniform(build(0.4));
+    let mut config = ConstrainedConfig::new(step, Q::from_raw(4), Q::from_raw(4));
+    config.max_iterations = 2_000;
+    config.projection_max_sweeps = 500;
     let mut x = FixedVector::from_array([Q::zero(); DN]);
     let report = solve_constrained_projected_first_order(
         &problem,
-        build(0.4),
         &mut x,
         &mut workspace,
         &config,
+        loeres_device::config::TimingMode::EarlyExitAllowed,
     )
     .expect("the device constrained kernel must accept Q32 and solve without error");
     eprintln!(

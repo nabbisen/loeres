@@ -66,6 +66,16 @@ impl<S: loeres::BaseScalar> DenseVector<S> {
     pub fn is_empty(&self) -> bool {
         self.data.is_empty()
     }
+
+    /// The elements.
+    pub fn as_slice(&self) -> &[S] {
+        &self.data
+    }
+
+    /// The elements, to be changed in place. The length is fixed.
+    pub fn as_mut_slice(&mut self) -> &mut [S] {
+        &mut self.data
+    }
 }
 
 impl<S: FiniteScalar> DenseVector<S> {

@@ -1,64 +1,17 @@
-//! Typed dynamic projected first-order model (RFC 016).
-//!
-//! The dynamic-storage analog of the RFC 006 device kernel's problem/workspace
-//! surface: a first-order oracle over box bounds ([`ClusterProjectedFirstOrderProblem`]),
-//! a reusable single-scratch workspace ([`ClusterProjectedFirstOrderWorkspace`]),
-//! the kernel numeric config ([`ProjectedFirstOrderConfig`]), and the typed solve
-//! record ([`ProjectedFirstOrderSolveRecord`]). The typed surface is primary; the
-//! erased [`ClusterJob`](crate::solve::ClusterJob) adapter lives in `solve`.
+//! What the typed cluster solves use and return (RFC 016): the box solve's
+//! reusable single-scratch workspace ([`ClusterProjectedFirstOrderWorkspace`])
+//! and the record of a solve ([`ClusterRecord`]). The typed surface is primary;
+//! the erased [`ClusterJob`](crate::solve::ClusterJob) adapters live in
+//! `solve`. A problem is described by the traits of [`loeres::problem`], and a
+//! solve configured by [`loeres::BoxConfig`] or [`loeres::ConstrainedConfig`].
 //!
 //! Server-only (`loeres-cluster`); never reachable from edge crates (zero-bleed).
 
 use loeres::validation::{TrustedByCaller, ValidationScope};
-use loeres::{
-    ContiguousVectorAccessMut, Fault, FiniteScalar, Input, MetricScalar, SolveReport, SolverError,
-};
+use loeres::{ContiguousVectorAccessMut, Fault, FiniteScalar, Input, MetricScalar, SolverError};
 use loeres_backend_std::DenseVector;
 
-use crate::fault::{bad_size, invalid, non_finite};
-
-/// A box/bound-constrained first-order oracle over dynamic dense storage.
-///
-/// Mirrors the RFC 006 `ProjectedFirstOrderProblem` contract for runtime sizes.
-/// `validate_boundary` is an optional problem-specific hook run *in addition to*
-/// the kernel-enforced universal checks (it does not own dimension/bound safety).
-///
-/// **Stability invariants (N1).** For the duration of a single solve, `dimension()`,
-/// `bounds()`, and `step_scale()` must return stable values, and `gradient_at`
-/// must write all `dimension()` gradient entries. The kernel validates structure
-/// once before the loop and re-checks bound/gradient/candidate finiteness every
-/// iteration, but it does not re-check finite `lo <= hi` per iteration; an
-/// implementation that uses interior mutability to change bounds mid-solve
-/// violates this contract.
-pub trait ClusterProjectedFirstOrderProblem<S>
-where
-    S: FiniteScalar + MetricScalar,
-{
-    /// Number of primal variables (runtime).
-    fn dimension(&self) -> usize;
-
-    /// Lower/upper box bounds for projection.
-    fn bounds(&self) -> (&DenseVector<S>, &DenseVector<S>);
-
-    /// Gradient `∇f(x)` written into `grad` (all `dimension()` entries) — the
-    /// hot-loop oracle.
-    ///
-    /// The kernel cannot tell a value the oracle clamped from any other. Over a
-    /// bounded scalar, accumulate with
-    /// [`AccumulateScalar`](loeres::AccumulateScalar) and return
-    /// [`SolverError::Overflow`] when a result does not fit (RFC 077 §4.6);
-    /// `add` and `mul` there saturate without saying so.
-    fn gradient_at(&self, x: &DenseVector<S>, grad: &mut DenseVector<S>)
-    -> Result<(), SolverError>;
-
-    /// Problem-provided step scale `α` (validated finite and `> 0` before the loop).
-    fn step_scale(&self) -> S;
-
-    /// Optional problem-specific pre-loop validation hook. Default: `Ok(())`.
-    fn validate_boundary(&self) -> Result<(), SolverError> {
-        Ok(())
-    }
-}
+use crate::fault::bad_size;
 
 /// `len` zeros, or [`SolverError::InvalidDimension`] where they cannot be
 /// allocated: `vec!` would panic or abort.
@@ -125,40 +78,6 @@ impl<S: FiniteScalar + MetricScalar> ClusterProjectedFirstOrderWorkspace<S> {
     }
 }
 
-/// Kernel numeric configuration (orthogonal to the RFC 008 orchestration config).
-#[derive(Clone, Copy, Debug)]
-pub struct ProjectedFirstOrderConfig<S> {
-    /// Maximum projected-step iterations (`> 0`).
-    pub max_iterations: u32,
-    /// The solve stops as converged when one step moves no coordinate by more
-    /// than this (finite, `> 0`).
-    ///
-    /// It bounds how far the point moved in the last step, **not** the distance
-    /// to the minimizer or the objective gap. A smaller value is a stricter
-    /// test, and still no bound: see [`loeres::SolveStatus::Converged`].
-    pub tolerance: S,
-}
-
-impl<S: FiniteScalar + MetricScalar> ProjectedFirstOrderConfig<S> {
-    /// Validate the numeric configuration.
-    ///
-    /// # Errors
-    /// [`SolverError::InvalidInput`] for `max_iterations == 0` or non-positive
-    /// `tolerance`; [`SolverError::NonFiniteInput`] for non-finite `tolerance`.
-    pub fn validate(&self) -> Result<(), SolverError> {
-        if self.max_iterations == 0 {
-            return Err(invalid(Input::MaxIterations, Fault::NotPositive));
-        }
-        if !self.tolerance.is_finite() {
-            return Err(SolverError::NonFiniteInput(non_finite(Input::Tolerance)));
-        }
-        if self.tolerance <= S::zero() {
-            return Err(invalid(Input::Tolerance, Fault::NotPositive));
-        }
-        Ok(())
-    }
-}
-
 /// How the kernel's finite invariant was discharged (RFC 016 §7, v0.14.1).
 /// The states are named directly so the record never misencodes a trusted-away
 /// scan as `FiniteCoverage::NotApplicable` (which RFC 012 reserves for
@@ -183,22 +102,52 @@ pub enum ProjectedFirstOrderFiniteEvidence {
     DomainInapplicable,
 }
 
-/// Typed solve outcome: the terminal report plus honest validation evidence
-/// (RFC 016 §7, v0.14.1).
+/// Typed solve outcome: the report a device would give, plus honest validation
+/// evidence (RFC 016 §7, v0.14.1; RFC 082 §3.4).
 ///
-/// `checked_scope` always includes `PROBLEM_CONFIG` (the universal structural
-/// checks that always run), and includes `FINITE` only when finite obligations
-/// were discharged by scans or cached evidence rather than caller trust.
-/// `finite` names how the finite invariant was discharged; caller trust lives inside `finite` as
-/// RFC 012's `TrustedByCaller`, so there is no parallel trust model.
+/// `R` is [`loeres::BoxReport`] for a box solve and
+/// [`loeres::ConstrainedReport`] for a constrained one.
 #[derive(Clone, Copy, Debug)]
-pub struct ProjectedFirstOrderSolveRecord {
-    /// Terminal report (RFC 014).
-    pub report: SolveReport,
-    /// Structural/finite scopes verified directly or discharged by cached evidence.
-    pub checked_scope: ValidationScope,
-    /// How the finite invariant was discharged.
-    pub finite: ProjectedFirstOrderFiniteEvidence,
+pub struct ClusterRecord<R> {
+    report: R,
+    checked_scope: ValidationScope,
+    finite: ProjectedFirstOrderFiniteEvidence,
+}
+
+impl<R> ClusterRecord<R> {
+    pub(crate) const fn new(
+        report: R,
+        checked_scope: ValidationScope,
+        finite: ProjectedFirstOrderFiniteEvidence,
+    ) -> Self {
+        Self {
+            report,
+            checked_scope,
+            finite,
+        }
+    }
+
+    /// The solve's report.
+    #[must_use]
+    pub const fn report(&self) -> &R {
+        &self.report
+    }
+
+    /// The scopes verified directly or discharged by cached evidence: always
+    /// `PROBLEM_CONFIG` (the structural checks always run), and `FINITE` only
+    /// when finiteness was discharged by scans or cached evidence rather than by
+    /// caller trust.
+    #[must_use]
+    pub const fn checked_scope(&self) -> ValidationScope {
+        self.checked_scope
+    }
+
+    /// How the finite invariant was discharged. Caller trust lives inside it as
+    /// RFC 012's `TrustedByCaller`, so there is no parallel trust model.
+    #[must_use]
+    pub const fn finite(&self) -> ProjectedFirstOrderFiniteEvidence {
+        self.finite
+    }
 }
 
 #[cfg(test)]

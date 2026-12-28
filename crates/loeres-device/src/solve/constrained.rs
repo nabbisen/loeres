@@ -12,43 +12,23 @@
 //! kernel handles: a device problem with no inequalities uses the RFC 006
 //! entrypoint instead (RFC 027 §0.2.4), and `M ≥ 1` is const-asserted.
 //!
-//! Consumes [`loeres::QuadraticProgram`] directly — S1's blanket-implemented
-//! core contract — rather than a separate device-only problem trait. The
-//! contract carries no `step_scale`, so it is supplied as its own parameter,
-//! not sourced from `problem` (RFC 027 §0.2.1: the adapter from a
-//! `QuadraticProgram` to a kernel is this function itself).
+//! Consumes [`loeres::QuadraticProgram`] directly — the blanket-implemented
+//! core contract, the same the cluster solves. The contract carries no step, so
+//! it is [`ConstrainedConfig::step`](loeres::ConstrainedConfig), not sourced
+//! from `problem` (RFC 027 §0.2.1: the adapter from a `QuadraticProgram` to a
+//! kernel is this function itself).
 
 use loeres::{
-    AccumulateScalar, AsCoreReport, DivisibleScalar, Extent, Fault, FiniteScalar, Input,
-    InputFault, MatrixAccess, MetricScalar, Narrowed, QuadraticProgram, SolveReport, SolveStatus,
-    SolverError, VectorAccess, VectorAccessMut,
+    AccumulateScalar, ConstrainedConfig, ConstrainedReport, DivisibleScalar, Extent, Fault,
+    FiniteScalar, Input, InputFault, MatrixAccess, MetricScalar, Narrowed, QuadraticProgram,
+    SolveReport, SolverError, VectorAccess, VectorAccessMut,
 };
 use loeres_backend_static::array::FixedVector;
 use loeres_backend_static::workspace::WorkspaceFootprint;
 
+use crate::boundary::{require_ordered, require_size, scan_slice, uniform_step};
 use crate::config::TimingMode;
 use crate::workspace::{DeviceWorkspace, DeviceWorkspaceDiagnostic};
-
-/// The workspace, and `x` with it, are built for the program's size, or this is
-/// a [`SolverError::DimensionMismatch`]; where a size does not fit the
-/// payload's `u32`, it is too large. Never truncated.
-fn require_built(extent: Extent, required: usize, built: usize) -> Result<(), SolverError> {
-    if built == required {
-        return Ok(());
-    }
-    match (u32::try_from(required), u32::try_from(built)) {
-        (Ok(expected), Ok(actual)) => Err(SolverError::DimensionMismatch {
-            input: Input::Workspace,
-            extent,
-            expected,
-            actual,
-        }),
-        _ => Err(SolverError::InvalidDimension(InputFault::new(
-            Input::Workspace,
-            Fault::TooLarge,
-        ))),
-    }
-}
 
 /// An input of `fault`'s kind that breaks a rule.
 #[inline]
@@ -56,10 +36,19 @@ const fn invalid(input: Input, fault: Fault) -> SolverError {
     SolverError::InvalidInput(InputFault::new(input, fault))
 }
 
-/// A value of `input` that is not finite, before the solve.
+/// A value of a matrix that is not finite, before the solve.
 #[inline]
-const fn non_finite(input: Input) -> InputFault {
-    InputFault::new(input, Fault::NotFinite)
+const fn non_finite_entry(input: Input, row: usize, column: usize) -> SolverError {
+    SolverError::NonFiniteInput(InputFault::new(input, Fault::NotFinite).at_entry(row, column))
+}
+
+/// One element of a slice whose length the boundary has checked.
+#[inline]
+fn slot<S: Copy>(values: &[S], index: usize) -> Result<S, SolverError> {
+    values
+        .get(index)
+        .copied()
+        .ok_or(SolverError::InternalInvariantViolation)
 }
 
 /// The value, or [`SolverError::Overflow`] if it is outside the scalar's range.
@@ -68,188 +57,6 @@ fn within<S>(narrowed: Narrowed<S>) -> Result<S, SolverError> {
     match narrowed {
         Narrowed::Within(value) => Ok(value),
         Narrowed::Above | Narrowed::Below => Err(SolverError::Overflow),
-    }
-}
-
-/// Runtime execution policy for the constrained kernel (RFC 027 §11.3): the
-/// outer bound and tolerance mirror [`crate::config::DeviceSolveConfig`]
-/// unchanged; `projection_max_sweeps` and `projection_tolerance` are new,
-/// bounding and terminating the inner Dykstra loop independently of the outer
-/// gradient loop.
-#[derive(Copy, Clone, Debug)]
-pub struct ConstrainedSolveConfig<S> {
-    /// Maximum outer gradient iterations (must be `> 0`).
-    pub max_iterations: u32,
-    /// The outer criterion is met when one whole outer step (gradient move plus
-    /// projection) moves no coordinate by more than this.
-    ///
-    /// It bounds how far the point moved in the last step, **not** the distance
-    /// to the minimizer or the objective gap. A smaller value is a stricter
-    /// test, and still no bound: see [`loeres::SolveStatus::Converged`].
-    pub tolerance: S,
-    /// Execution timing policy for the outer loop.
-    pub timing_mode: TimingMode,
-    /// Maximum Dykstra sweeps per outer-iteration projection (must be `> 0`).
-    ///
-    /// **The cap must suit `projection_tolerance`.** Dykstra converges linearly
-    /// at a rate set by the angles between constraint normals, so tight
-    /// tolerances need far more sweeps than loose ones — on the review-054
-    /// regression polytope, roughly 2700 sweeps at `1e-12`. There is no
-    /// default: a cap that is too small for the tolerance is not an error, it
-    /// is reported as `projection_cap_hits > 0` (RFC 027 §11.3, §11.6). The
-    /// violation of a cut-off projection can still be `0`.
-    pub projection_max_sweeps: u32,
-    /// Inner convergence tolerance. A projection is converged only when, in
-    /// the same sweep, the iterate's change, the multipliers' change, **and**
-    /// the terminal constraint violation are all within this bound (RFC 027
-    /// §0.3.3) — a dual method may not be stopped on the primal iterate alone.
-    /// An outer step within `tolerance` reads `Converged` only if the violation is
-    /// within it too, and `infeasibility_evidence` is set only if it is not.
-    ///
-    /// Nothing else is checked against it: it is no bound on the distance to
-    /// the exact projection, or to the minimizer.
-    pub projection_tolerance: S,
-}
-
-impl<S: FiniteScalar + MetricScalar> ConstrainedSolveConfig<S> {
-    /// Validate the *structural* config rules (RFC 005 §6 pattern, extended):
-    /// both caps `> 0`, both tolerances finite and non-negative. Whether zero
-    /// tolerance is meaningful is a caller concern, not rejected here.
-    pub fn validate(&self) -> Result<(), SolverError> {
-        if self.max_iterations == 0 {
-            return Err(invalid(Input::MaxIterations, Fault::NotPositive));
-        }
-        if !self.tolerance.is_finite() {
-            return Err(SolverError::NonFiniteInput(non_finite(Input::Tolerance)));
-        }
-        if self.tolerance < S::zero() {
-            return Err(invalid(Input::Tolerance, Fault::Negative));
-        }
-        if self.projection_max_sweeps == 0 {
-            return Err(invalid(Input::ProjectionMaxSweeps, Fault::NotPositive));
-        }
-        if !self.projection_tolerance.is_finite() {
-            let fault = non_finite(Input::ProjectionTolerance);
-            return Err(SolverError::NonFiniteInput(fault));
-        }
-        if self.projection_tolerance < S::zero() {
-            return Err(invalid(Input::ProjectionTolerance, Fault::Negative));
-        }
-        Ok(())
-    }
-}
-
-/// Constrained-kernel solve outcome (RFC 027 §11.3): a thin wrapper over the
-/// RFC 014 core [`SolveReport`], carrying the two fields the RFC requires so
-/// the kernel never claims exact feasibility it did not verify —
-/// `projection_cap_hits` counts outer iterations whose Dykstra projection hit
-/// `projection_max_sweeps` without converging; `max_constraint_violation` is
-/// `max(0, maxᵢ(aᵢᵀx − bᵢ))` at the returned iterate (box violation is zero by
-/// construction, since the box step is exact `clamp` and always the final
-/// operation of a completed sweep).
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub struct ConstrainedSolveReport<S> {
-    core: SolveReport,
-    projection_cap_hits: u32,
-    max_constraint_violation: S,
-    infeasibility_evidence: bool,
-}
-
-impl<S: Copy> ConstrainedSolveReport<S> {
-    /// Wrap a core [`SolveReport`] with the constrained-kernel fields.
-    /// `infeasibility_evidence` starts `false`; see
-    /// [`with_infeasibility_evidence`](Self::with_infeasibility_evidence).
-    #[inline]
-    #[must_use]
-    pub const fn from_core(
-        core: SolveReport,
-        projection_cap_hits: u32,
-        max_constraint_violation: S,
-    ) -> Self {
-        Self {
-            core,
-            projection_cap_hits,
-            max_constraint_violation,
-            infeasibility_evidence: false,
-        }
-    }
-
-    /// Set [`infeasibility_evidence`](Self::infeasibility_evidence).
-    #[inline]
-    #[must_use]
-    pub const fn with_infeasibility_evidence(mut self, infeasibility_evidence: bool) -> Self {
-        self.infeasibility_evidence = infeasibility_evidence;
-        self
-    }
-
-    /// The wrapped core report.
-    #[inline]
-    #[must_use]
-    pub const fn core(&self) -> SolveReport {
-        self.core
-    }
-
-    /// The solve status.
-    #[inline]
-    #[must_use]
-    pub const fn status(&self) -> SolveStatus {
-        self.core.status()
-    }
-
-    /// The number of outer iterations actually executed.
-    #[inline]
-    #[must_use]
-    pub const fn iterations_executed(&self) -> u32 {
-        self.core.iterations_executed()
-    }
-
-    /// How many outer iterations' projection hit `projection_max_sweeps`
-    /// without converging. Zero does not by itself prove every projection was
-    /// exact — the cap could sit exactly at the convergence point — but a
-    /// non-zero count is honest evidence the projection was inexact at least
-    /// once.
-    #[inline]
-    #[must_use]
-    pub const fn projection_cap_hits(&self) -> u32 {
-        self.projection_cap_hits
-    }
-
-    /// `max(0, maxᵢ(aᵢᵀx − bᵢ))` at the returned iterate, as computed; the box
-    /// always holds exactly, by construction. Positive means the returned point
-    /// is only feasible-approximate. Zero means every linear inequality computes
-    /// as met: over `f32` and `f64` the sum is rounded to nearest, which can
-    /// hide a violation that is small beside a row's terms.
-    #[inline]
-    #[must_use]
-    pub const fn max_constraint_violation(&self) -> S {
-        self.max_constraint_violation
-    }
-
-    /// A **heuristic observation** that the polyhedron may be empty (RFC 034
-    /// Amendment 2); not a status and not a proof. Set only at an outer step within
-    /// `tolerance` whose final projection hit `projection_max_sweeps`, when the cap was at
-    /// least 64 sweeps, `max|λ|` at the final sweep was at least 1.9 times its value
-    /// at the midpoint sweep, the terminal violation was not shrinking between the
-    /// two, and the violation exceeds `projection_tolerance`.
-    ///
-    /// It is wrong in **both** directions. It misses most weakly infeasible systems
-    /// (on random infeasible polytopes it is set for 15% to 45% of them, depending on
-    /// the cap, and for about 86% of the strongly infeasible ones at a cap of 3000),
-    /// and it can be set on a *feasible* problem whose projection would need far more
-    /// than the cap to converge (about `3e-5` of random feasible near-(anti)parallel
-    /// trials, `2e-4` of thin slivers). No signal computed inside the cap separates a
-    /// feasible wedge that needs `10^7` sweeps from an infeasible system.
-    #[inline]
-    #[must_use]
-    pub const fn infeasibility_evidence(&self) -> bool {
-        self.infeasibility_evidence
-    }
-}
-
-impl<S: Copy> AsCoreReport for ConstrainedSolveReport<S> {
-    #[inline]
-    fn as_core_report(&self) -> SolveReport {
-        self.core
     }
 }
 
@@ -368,10 +175,11 @@ fn copy_in_place<S: Copy, const K: usize>(dst: &mut FixedVector<S, K>, src: &Fix
 }
 
 /// Boundary validation (RFC 027 §11.5), structural and always run, never
-/// skippable: shapes agree with `N`/`M`; `c`, `Q`, `A` and `b` are finite; `lo ≤
-/// hi`, both finite; no row of `A` is all zero; `step_scale` finite and `> 0`;
-/// the config's own structural rules. Writes the precomputed, validated `‖aᵢ‖²`
-/// into `workspace.row_norms_sq`.
+/// skippable, in one order with the cluster's (RFC 082): the configuration; the
+/// sizes, the program's parts, then `x`, then the workspace; `c`, `Q`, the
+/// bounds, `A`, `b` and `x` finite; the step-size test; `lo ≤ hi`; no row of
+/// `A` all zero, each norm representable; the problem's own check. Writes the
+/// precomputed `‖aᵢ‖²` into `workspace.row_norms_sq` and returns the step.
 ///
 /// `Q` symmetry/positive-semidefiniteness is a caller precondition, never
 /// checked (RFC 027 §11.5). The loop consumes the gradient only through
@@ -379,75 +187,56 @@ fn copy_in_place<S: Copy, const K: usize>(dst: &mut FixedVector<S, K>, src: &Fix
 /// name, a value the caller wrote that is not finite (RFC 082 §3.5).
 fn validate_boundary<P, S, const N: usize, const M: usize>(
     problem: &P,
-    step_scale: S,
-    config: &ConstrainedSolveConfig<S>,
+    x: &FixedVector<S, N>,
+    config: &ConstrainedConfig<S>,
     workspace: &mut ConstrainedProjectedWorkspace<S, N, M>,
-) -> Result<(), SolverError>
+) -> Result<S, SolverError>
 where
-    P: QuadraticProgram<S>,
+    P: QuadraticProgram<Scalar = S>,
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     config.validate()?;
+    let step = uniform_step(config.step)?;
 
     let shape = problem.shape()?;
-    require_built(Extent::Variables, shape.variables, N)?;
-    require_built(Extent::Constraints, shape.constraints, M)?;
+    require_size(Input::Start, Extent::Length, shape.variables, N)?;
+    require_size(Input::Workspace, Extent::Constraints, shape.constraints, M)?;
 
-    if !step_scale.is_finite() {
-        return Err(SolverError::NonFiniteInput(non_finite(Input::Step)));
-    }
-    if step_scale <= S::zero() {
-        return Err(invalid(Input::Step, Fault::NotPositive));
-    }
-
-    // `c` and `Q` before the step-size test, which reads `Q`: an entry that is
-    // not finite is not a step too large.
-    let c = problem.linear_term();
-    for j in 0..N {
-        if !c.get(j)?.is_finite() {
-            let fault = non_finite(Input::LinearTerm).at_element(j);
-            return Err(SolverError::NonFiniteInput(fault));
-        }
-    }
+    scan_slice(problem.linear_term(), Input::LinearTerm)?;
     let q = problem.hessian();
     for i in 0..N {
         for j in 0..N {
             if !q.get(i, j)?.is_finite() {
-                let fault = non_finite(Input::Hessian).at_entry(i, j);
-                return Err(SolverError::NonFiniteInput(fault));
+                return Err(non_finite_entry(Input::Hessian, i, j));
             }
         }
     }
-    reject_step_over_two_over_l(problem, step_scale, N)?;
-
     let lo = problem.lower_bounds();
     let hi = problem.upper_bounds();
-    for j in 0..N {
-        let loj = lo.get(j)?;
-        let hij = hi.get(j)?;
-        for (input, value) in [(Input::LowerBound, loj), (Input::UpperBound, hij)] {
-            if !value.is_finite() {
-                let fault = non_finite(input).at_element(j);
-                return Err(SolverError::NonFiniteInput(fault));
+    scan_slice(lo, Input::LowerBound)?;
+    scan_slice(hi, Input::UpperBound)?;
+    let a = problem.constraint_matrix();
+    for i in 0..M {
+        for j in 0..N {
+            if !a.get(i, j)?.is_finite() {
+                return Err(non_finite_entry(Input::ConstraintMatrix, i, j));
             }
         }
-        if loj > hij {
-            let fault = InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(j);
-            return Err(SolverError::InvalidInput(fault));
-        }
     }
+    scan_slice(problem.constraint_rhs(), Input::ConstraintRhs)?;
+    scan_slice(x.as_slice(), Input::Start)?;
 
-    let a = problem.constraint_matrix();
+    // After the scans: an entry of `Q` that is not finite is not a step too
+    // large.
+    reject_step_over_two_over_l(problem, step, N)?;
+    require_ordered(lo, hi)?;
+
     for i in 0..M {
         let mut accumulated = S::zero().widen();
         let mut sum_sq = S::zero();
         let mut all_zero = true;
         for j in 0..N {
             let aij = a.get(i, j)?;
-            if !aij.is_finite() {
-                let fault = non_finite(Input::ConstraintMatrix).at_entry(i, j);
-                return Err(SolverError::NonFiniteInput(fault));
-            }
             all_zero &= aij.is_zero();
             accumulated = S::wide_add_product(accumulated, aij, aij);
             // A sum of squares only grows, so a partial sum past the range
@@ -472,15 +261,8 @@ where
         workspace.row_norms_sq.set(i, sum_sq)?;
     }
 
-    let b = problem.constraint_rhs();
-    for i in 0..M {
-        if !b.get(i)?.is_finite() {
-            let fault = non_finite(Input::ConstraintRhs).at_element(i);
-            return Err(SolverError::NonFiniteInput(fault));
-        }
-    }
-
-    Ok(())
+    problem.validate()?;
+    Ok(step)
 }
 
 /// RFC 032: reject `step_scale ≥ 2/L`, where `L = maxᵢ Qᵢᵢ ≤ λ_max(Q)`.
@@ -501,7 +283,7 @@ fn reject_step_over_two_over_l<P, S>(
     n: usize,
 ) -> Result<(), SolverError>
 where
-    P: QuadraticProgram<S>,
+    P: QuadraticProgram<Scalar = S>,
     S: FiniteScalar + MetricScalar + AccumulateScalar,
 {
     let hessian = problem.hessian();
@@ -718,10 +500,11 @@ fn dykstra_project<P, S, const N: usize, const M: usize>(
     problem: &P,
     x: &mut FixedVector<S, N>,
     workspace: &mut ConstrainedProjectedWorkspace<S, N, M>,
-    config: &ConstrainedSolveConfig<S>,
+    config: &ConstrainedConfig<S>,
+    every_sweep: bool,
 ) -> Result<Projection, SolverError>
 where
-    P: QuadraticProgram<S>,
+    P: QuadraticProgram<Scalar = S>,
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     zero_in_place(&mut workspace.box_increment);
@@ -731,7 +514,6 @@ where
     let hi = problem.upper_bounds();
     let a = problem.constraint_matrix();
     let b = problem.constraint_rhs();
-    let every_sweep = runs_every_step(config.timing_mode);
 
     let mut cap_hit = true;
     // RFC 034: two scalar snapshots of `max|λ|`, no copy of the multipliers.
@@ -755,7 +537,7 @@ where
             for j in 0..N {
                 dot = S::wide_add_product(dot, a.get(i, j)?, x.get(j)?);
             }
-            let bi = b.get(i)?;
+            let bi = slot(b, i)?;
             if !bi.is_finite() {
                 return Err(SolverError::NumericalDomain);
             }
@@ -821,8 +603,8 @@ where
         // --- box correction: target = x + box_increment(old), exact clamp ---
         let mut change = S::zero();
         for j in 0..N {
-            let loj = lo.get(j)?;
-            let hij = hi.get(j)?;
+            let loj = slot(lo, j)?;
+            let hij = slot(hi, j)?;
             let old_box_increment = workspace.box_increment.get(j)?;
             let target_j = within(S::narrow(S::wide_add(x.get(j)?.widen(), old_box_increment)))?;
             let projected_j = target_j.clamp(loj, hij);
@@ -889,7 +671,7 @@ fn max_constraint_violation<P, S, const N: usize>(
     x: &FixedVector<S, N>,
 ) -> Result<S, SolverError>
 where
-    P: QuadraticProgram<S>,
+    P: QuadraticProgram<Scalar = S>,
     S: FiniteScalar + MetricScalar + AccumulateScalar,
 {
     // `M` does not appear in any parameter type, so it cannot be inferred at
@@ -904,7 +686,7 @@ where
         for j in 0..N {
             dot = S::wide_add_product(dot, a.get(i, j)?, x.get(j)?);
         }
-        match S::narrow_up(S::wide_sub(dot, b.get(i)?)) {
+        match S::narrow_up(S::wide_sub(dot, slot(b, i)?)) {
             Narrowed::Within(violation) => {
                 if !violation.is_finite() {
                     return Err(SolverError::NumericalDomain);
@@ -952,10 +734,13 @@ where
 /// kernel (RFC 027 §11.3).
 ///
 /// `x` is both the initial guess and, on return, the final projected iterate.
-/// `step_scale` is supplied directly rather than read from `problem`, since
-/// [`QuadraticProgram`] carries no execution parameter (RFC 027 §0.2.1).
-/// Validation (`config`, then boundary) runs before the loop; thereafter each
-/// outer iteration computes `∇f(x)`, forms the candidate `x − step_scale·∇f(x)`,
+/// The step is `config.step`, `α` below, since [`QuadraticProgram`] carries no
+/// execution parameter (RFC 027 §0.2.1). Validation runs before the loop, in
+/// this order: the configuration; the sizes, the program's parts, then `x`,
+/// then the workspace; `c`, `Q`, the bounds, `A`, `b` and `x` finite; the
+/// step-size test; `lo ≤ hi`; the rows of `A`; and last
+/// [`BoxBounds::validate`](loeres::BoxBounds::validate). Thereafter each
+/// outer iteration computes `∇f(x)`, forms the candidate `x − α·∇f(x)`,
 /// and projects it onto `C = {lo ≤ x ≤ hi} ∩ {Ax ≤ b}` via bounded Dykstra
 /// sweeps, stopping when the outer step's net change is within
 /// `config.tolerance` (RFC 006's existing outer criterion, unchanged).
@@ -995,8 +780,8 @@ where
 /// reserved for invalid configuration, invalid bounds or constraints,
 /// dimension mismatch, and oracle/numerical failures.
 ///
-/// A value the caller wrote that is not finite, in the configuration,
-/// `step_scale`, `c`, `Q`, the bounds, `A`, `b` or the initial `x`, is
+/// A value the caller wrote that is not finite, in the configuration (the step
+/// with it), `c`, `Q`, the bounds, `A`, `b` or the initial `x`, is
 /// [`SolverError::NonFiniteInput`], found before the first iteration, with the
 /// input and place. One that the solve itself produces, such as a gradient that
 /// is not finite, is [`SolverError::NumericalDomain`].
@@ -1026,8 +811,10 @@ where
 ///   rates and the reason.
 /// - The projection is inexact by design. Dykstra converges linearly at a rate
 ///   set by the angles between constraint normals; nearly parallel constraints
-///   can make the inner cap bind routinely. `projection_max_sweeps` has no
-///   default and must suit `projection_tolerance`.
+///   can make the inner cap bind routinely.
+///   [`ConstrainedConfig::new`](loeres::ConstrainedConfig::new) sets
+///   `projection_max_sweeps` to 100,000; the cap must suit
+///   `projection_tolerance`.
 /// - **`Converged` is no proof of a minimum.** A projection stops on how little
 ///   one sweep moved, so it can meet its test far from the true projection.
 /// - The step is bounded, not chosen for you (RFC 032). For symmetric positive
@@ -1036,7 +823,7 @@ where
 ///   have held it; `step_scale < 2/U` (`U = maxᵢ Σⱼ|Qᵢⱼ| ≥ λ_max`) converges
 ///   with an exact projection, which this one is not, so no convergence claim is
 ///   made; the band `2/U ≤ step_scale < 2/L` is accepted. See
-///   `QuadraticProgram::curvature_bounds` and `suggested_step_scale`. No numeric
+///   `QuadraticObjective::curvature_bounds` and `suggested_step_scale`. No numeric
 ///   convergence rate is claimed.
 /// - Over `f32` and `f64` the violation is computed in rounded arithmetic, which
 ///   can hide one that is small beside a row's terms. Over `Q32` each row is
@@ -1045,28 +832,21 @@ where
 /// - Device and cluster results agree within tolerance, not bitwise (RFC 013).
 pub fn solve_constrained_projected_first_order<P, S, const N: usize, const M: usize>(
     problem: &P,
-    step_scale: S,
     x: &mut FixedVector<S, N>,
     workspace: &mut ConstrainedProjectedWorkspace<S, N, M>,
-    config: &ConstrainedSolveConfig<S>,
-) -> Result<ConstrainedSolveReport<S>, SolverError>
+    config: &ConstrainedConfig<S>,
+    timing: TimingMode,
+) -> Result<ConstrainedReport<S>, SolverError>
 where
-    P: QuadraticProgram<S>,
+    P: QuadraticProgram<Scalar = S>,
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     workspace.reset_for_entry();
-    validate_boundary(problem, step_scale, config, workspace)?;
-
-    for (j, xi) in x.as_slice().iter().enumerate() {
-        if !xi.is_finite() {
-            let fault = non_finite(Input::Start).at_element(j);
-            return Err(SolverError::NonFiniteInput(fault));
-        }
-    }
+    let step = validate_boundary(problem, x, config, workspace)?;
 
     let tolerance = config.tolerance;
     let max_iterations = config.max_iterations;
-    let constant_iteration = runs_every_step(config.timing_mode);
+    let constant_iteration = runs_every_step(timing);
 
     let mut converged = false;
     // What the *final* outer iteration's projection reported (RFC 033: whether it
@@ -1081,9 +861,9 @@ where
     let mut executed: u32 = 0;
     while executed < max_iterations {
         copy_in_place(&mut workspace.outer_previous, x);
-        problem.gradient_into(x, &mut workspace.gradient)?;
-        let projection = form_candidate(x, &workspace.gradient, step_scale)
-            .and_then(|()| dykstra_project(problem, x, workspace, config));
+        problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
+        let projection = form_candidate(x, &workspace.gradient, step)
+            .and_then(|()| dykstra_project(problem, x, workspace, config, constant_iteration));
         last_projection = match projection {
             Ok(projection) => projection,
             Err(error) => {
@@ -1119,13 +899,11 @@ where
                 executed,
                 SolveReport::converged_early(executed),
             );
-            return Ok(
-                ConstrainedSolveReport::from_core(core, projection_cap_hits, violation)
-                    .with_infeasibility_evidence(infeasibility_evidence_of(
-                        feasible,
-                        last_projection,
-                    )),
-            );
+            return Ok(ConstrainedReport::new(core, projection_cap_hits, violation)
+                .with_infeasibility_evidence(infeasibility_evidence_of(
+                    feasible,
+                    last_projection,
+                )));
         }
     }
 
@@ -1144,10 +922,9 @@ where
     };
     // The evidence is observed only at a stationary outer step (Amendment 1 §0.1.5).
     Ok(
-        ConstrainedSolveReport::from_core(core, projection_cap_hits, violation)
-            .with_infeasibility_evidence(
-                converged && infeasibility_evidence_of(feasible, last_projection),
-            ),
+        ConstrainedReport::new(core, projection_cap_hits, violation).with_infeasibility_evidence(
+            converged && infeasibility_evidence_of(feasible, last_projection),
+        ),
     )
 }
 

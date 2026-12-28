@@ -3,7 +3,8 @@
 //! number of variables is the length of its linear term; its number of
 //! constraints is the number of rows of its constraint matrix.
 
-use super::super::{ClusterConstrainedWorkspace, solve_constrained_projected_first_order_dyn};
+use super::super::ClusterConstrainedWorkspace;
+use super::solve_stepped;
 use super::{Dense, cfg, dv, scan, valid};
 use loeres::{Extent, Input, SolverError};
 use loeres_backend_std::DenseMatrix;
@@ -20,7 +21,7 @@ fn refusal(
 ) -> Option<SolverError> {
     let mut x = dv(&vec![0.0; start]);
     let mut workspace = ClusterConstrainedWorkspace::new(variables, constraints).unwrap();
-    solve_constrained_projected_first_order_dyn(
+    solve_stepped(
         problem,
         0.5,
         &mut x,

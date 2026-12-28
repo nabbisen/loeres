@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::runtime::ClusterCancellationToken;
+use loeres::VectorAccess;
 use loeres::scalar::Q32;
-use loeres::{VectorAccess, VectorAccessMut};
 
 type Q = Q32<24>;
 
@@ -20,21 +20,29 @@ struct Constant {
     step: Q,
 }
 
-impl ClusterProjectedFirstOrderProblem<Q> for Constant {
-    fn dimension(&self) -> usize {
+impl Objective for Constant {
+    type Scalar = Q;
+    fn variables(&self) -> usize {
         1
     }
-    fn bounds(&self) -> (&DenseVector<Q>, &DenseVector<Q>) {
-        (&self.lower, &self.upper)
+    fn gradient_into(&self, _: &[Q], grad: &mut [Q]) -> Result<(), SolverError> {
+        grad.fill(self.gradient);
+        Ok(())
     }
-    fn gradient_at(
-        &self,
-        _: &DenseVector<Q>,
-        grad: &mut DenseVector<Q>,
-    ) -> Result<(), SolverError> {
-        grad.set(0, self.gradient)
+}
+
+impl BoxBounds for Constant {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[Q] {
+        self.lower.as_slice()
     }
-    fn step_scale(&self) -> Q {
+    fn upper_bounds(&self) -> &[Q] {
+        self.upper.as_slice()
+    }
+}
+
+impl Stepped for Constant {
+    fn step(&self) -> Q {
         self.step
     }
 }
@@ -52,18 +60,14 @@ fn one_step(x0: f64, gradient: f64, step: f64) -> f64 {
         step: q(step),
     };
     let mut workspace = ClusterProjectedFirstOrderWorkspace::new(1).expect("sized");
-    let config = ProjectedFirstOrderConfig {
-        max_iterations: 1,
-        tolerance: Q::from_raw(1),
-    };
+    let config = cfg(1, Q::from_raw(1));
     let ctx = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
         0,
         ClusterValidationPolicy::ValidateAllInputs,
     );
     let mut x = one(x0);
-    solve_projected_first_order_dyn(&problem, &mut x, &mut workspace, &config, &ctx)
-        .expect("a step");
+    solve_stepped(&problem, &mut x, &mut workspace, &config, &ctx).expect("a step");
     x.get(0).expect("one coordinate").to_f64()
 }
 

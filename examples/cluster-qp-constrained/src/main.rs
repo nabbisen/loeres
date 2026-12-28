@@ -26,15 +26,14 @@
 //! RFC 034 and RFC 039.
 
 use loeres::{
-    BoxBounds, LinearInequalities, QuadraticObjective, QuadraticProgram, SolveStatus,
-    TerminationReason, VectorAccess,
+    BoxBounds, ConstrainedConfig, HasInequalities, LinearInequalities, QuadraticObjective,
+    QuadraticProgram, SolveStatus, Step, TerminationReason, VectorAccess,
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
     BatchItemOutcome, ClusterCancellationToken, ClusterConstrainedJob, ClusterConstrainedWorkspace,
     ClusterError, ClusterExecutionContext, ClusterJob, ClusterSolution, ClusterSolveConfig,
-    ClusterValidationPolicy, ConstrainedProjectedConfig, solve_batch,
-    solve_constrained_projected_first_order_dyn,
+    ClusterValidationPolicy, solve_batch, solve_constrained_projected_first_order_dyn,
 };
 
 /// Step scale for the outer gradient step. The caller's responsibility, as in
@@ -71,35 +70,33 @@ impl Program {
     }
 }
 
-impl QuadraticObjective<f64> for Program {
+impl QuadraticObjective for Program {
     type Hessian = DenseMatrix<f64>;
-    type Linear = DenseVector<f64>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
 
-impl BoxBounds<f64> for Program {
-    type Bound = DenseVector<f64>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lower
+impl BoxBounds for Program {
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lower.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.upper
+    fn upper_bounds(&self) -> &[f64] {
+        self.upper.as_slice()
     }
 }
 
-impl LinearInequalities<f64> for Program {
+impl LinearInequalities for Program {
     type Constraints = DenseMatrix<f64>;
-    type Rhs = DenseVector<f64>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
@@ -120,7 +117,6 @@ fn main() -> Result<(), ClusterError> {
         labels.push(label);
         jobs.push(Box::new(ClusterConstrainedJob::new(
             program,
-            STEP_SCALE,
             dense(&[0.0, 0.0]),
             config(),
         )));
@@ -151,15 +147,14 @@ fn cases() -> Vec<(&'static str, Program)> {
     ]
 }
 
-/// The outer and inner caps and tolerances are all runtime configuration, and
-/// the sweep cap has no default: it must suit `projection_tolerance`.
-fn config() -> ConstrainedProjectedConfig<f64> {
-    ConstrainedProjectedConfig {
-        max_iterations: 5_000,
-        tolerance: 1e-10,
-        projection_max_sweeps: 500,
-        projection_tolerance: 1e-10,
-    }
+/// The step size, the two tolerances and the two caps are all runtime
+/// configuration. The sweep cap has a default, and it must suit
+/// `projection_tolerance`.
+fn config() -> ConstrainedConfig<f64> {
+    let mut config = ConstrainedConfig::new(Step::Uniform(STEP_SCALE), 1e-10, 1e-10);
+    config.max_iterations = 5_000;
+    config.projection_max_sweeps = 500;
+    config
 }
 
 fn solve_typed(program: &Program) -> String {
@@ -168,8 +163,7 @@ fn solve_typed(program: &Program) -> String {
         Err(e) => return format!("rejected: {e}"),
     };
     let mut x = dense(&[0.0, 0.0]);
-    let mut workspace = match ClusterConstrainedWorkspace::new(shape.variables, shape.constraints)
-    {
+    let mut workspace = match ClusterConstrainedWorkspace::new(shape.variables, shape.constraints) {
         Ok(workspace) => workspace,
         Err(e) => return format!("workspace rejected: {e}"),
     };
@@ -180,21 +174,23 @@ fn solve_typed(program: &Program) -> String {
     );
     match solve_constrained_projected_first_order_dyn(
         program,
-        STEP_SCALE,
         &mut x,
         &mut workspace,
         &config(),
         &context,
     ) {
-        Ok(record) => format!(
-            "{} in {} iteration(s); x = {}; violation = {:.3e}; projection cap hits = {}; infeasibility evidence (heuristic) = {}",
-            verdict(record.report.status(), record.report.termination()),
-            record.report.iterations_executed(),
-            render(&x),
-            record.max_constraint_violation,
-            record.projection_cap_hits,
-            record.infeasibility_evidence,
-        ),
+        Ok(record) => {
+            let report = record.report();
+            format!(
+                "{} in {} iteration(s); x = {}; violation = {:.3e}; projection cap hits = {}; infeasibility evidence (heuristic) = {}",
+                verdict(report.status(), report.termination()),
+                report.iterations_executed(),
+                render(&x),
+                report.max_constraint_violation(),
+                report.projection_cap_hits(),
+                report.infeasibility_evidence(),
+            )
+        }
         Err(e) => format!("failed: {e}"),
     }
 }

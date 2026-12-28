@@ -2,10 +2,10 @@
 //!
 //! The baseline box/bound-constrained projected first-order device kernel
 //! (RFC 006): bounded-iteration, allocation-free, validates inputs before the
-//! loop, never panics on expected failure, and reports outcomes through the
-//! RFC 014 core [`SolveReport`](loeres::SolveReport) wrapped in
-//! [`DeviceSolveReport`]. Available under the `owned-arrays` feature, since the
-//! primal/gradient work vectors are fixed-size owned static arrays.
+//! loop, never panics on expected failure, and reports outcomes in a
+//! [`BoxReport`](loeres::BoxReport). Available under the `owned-arrays`
+//! feature, since the primal/gradient work vectors are fixed-size owned static
+//! arrays.
 //!
 //! The same loop over a box **and** linear inequalities `Ax <= b` is
 //! [`solve_constrained_projected_first_order`] (RFC 027), which projects with
@@ -14,16 +14,13 @@
 
 #[cfg(feature = "owned-arrays")]
 #[cfg_attr(docsrs, doc(cfg(feature = "owned-arrays")))]
-pub use owned::{DeviceSolveReport, ProjectedFirstOrderWorkspace, solve_projected_first_order};
+pub use owned::{ProjectedFirstOrderWorkspace, solve_projected_first_order};
 
 #[cfg(feature = "owned-arrays")]
 mod constrained;
 #[cfg(feature = "owned-arrays")]
 #[cfg_attr(docsrs, doc(cfg(feature = "owned-arrays")))]
-pub use constrained::{
-    ConstrainedProjectedWorkspace, ConstrainedSolveConfig, ConstrainedSolveReport,
-    solve_constrained_projected_first_order,
-};
+pub use constrained::{ConstrainedProjectedWorkspace, solve_constrained_projected_first_order};
 
 #[cfg(all(test, feature = "owned-arrays"))]
 mod tests;
@@ -31,77 +28,14 @@ mod tests;
 #[cfg(feature = "owned-arrays")]
 mod owned {
     use loeres::{
-        AccumulateScalar, AsCoreReport, ContiguousVectorAccess, DiagnosticSnapshot, Extent, Fault,
-        FiniteScalar, Input, InputFault, MetricScalar, Narrowed, SolveReport, SolveStatus,
-        SolverError,
+        AccumulateScalar, BoxBounds, BoxConfig, BoxOnly, BoxReport, DiagnosticSnapshot, Extent,
+        Fault, FiniteScalar, Input, InputFault, MetricScalar, Narrowed, SolveReport, SolverError,
     };
     use loeres_backend_static::array::FixedVector;
 
-    use crate::config::{DeviceSolveConfig, TimingMode};
-    use crate::problem::ProjectedFirstOrderProblem;
+    use crate::boundary::{require_ordered, require_size, scan_slice, uniform_step};
+    use crate::config::TimingMode;
     use crate::workspace::{DeviceWorkspace, DeviceWorkspaceDiagnostic};
-
-    /// A vector of the wrong length (B1). Never truncated: where either length
-    /// does not fit the payload's `u32`, the size is too large.
-    fn wrong_length(input: Input, expected: usize, actual: usize) -> SolverError {
-        match (u32::try_from(expected), u32::try_from(actual)) {
-            (Ok(expected), Ok(actual)) => SolverError::DimensionMismatch {
-                input,
-                extent: Extent::Length,
-                expected,
-                actual,
-            },
-            _ => SolverError::InvalidDimension(InputFault::new(input, Fault::TooLarge)),
-        }
-    }
-
-    /// Device-side solve outcome.
-    ///
-    /// A thin wrapper over the RFC 014 core [`SolveReport`] (RFC 006 §3.5):
-    /// non-convergence at the iteration cap is an `Ok(DeviceSolveReport)` whose
-    /// status is [`SolveStatus::NotConverged`], never a [`SolverError`]. Derives
-    /// the core report through [`AsCoreReport`].
-    #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-    pub struct DeviceSolveReport {
-        core: SolveReport,
-    }
-
-    impl DeviceSolveReport {
-        /// Wrap a core [`SolveReport`].
-        #[inline]
-        #[must_use]
-        pub const fn from_core(core: SolveReport) -> Self {
-            Self { core }
-        }
-
-        /// The wrapped core report.
-        #[inline]
-        #[must_use]
-        pub const fn core(&self) -> SolveReport {
-            self.core
-        }
-
-        /// The solve status.
-        #[inline]
-        #[must_use]
-        pub const fn status(&self) -> SolveStatus {
-            self.core.status()
-        }
-
-        /// The number of iterations actually executed.
-        #[inline]
-        #[must_use]
-        pub const fn iterations_executed(&self) -> u32 {
-            self.core.iterations_executed()
-        }
-    }
-
-    impl AsCoreReport for DeviceSolveReport {
-        #[inline]
-        fn as_core_report(&self) -> SolveReport {
-            self.core
-        }
-    }
 
     /// Scratch workspace for the projected first-order kernel.
     ///
@@ -184,117 +118,50 @@ mod owned {
     /// an error `x` is as it was (RFC 078 §3.5). Both passes are the same
     /// computation, so the second cannot fail where the first did not.
     ///
-    /// Uses the RFC 002 contiguous fast path for the bounds when available,
-    /// falling back to per-element [`VectorAccess::get`](loeres::VectorAccess::get)
-    /// otherwise (RFC 006 §3.7). Panic-averse: no indexing, no unwrap; the primal
-    /// and gradient are read through fixed-size slices and the bounds through
-    /// bounds-checked accessors.
-    fn projected_gradient_step<S, B, const N: usize>(
-        x: &mut FixedVector<S, N>,
-        grad: &FixedVector<S, N>,
-        lo: &B,
-        hi: &B,
+    /// Panic-averse: no indexing, no unwrap. The boundary has checked that all
+    /// four slices have one length.
+    fn projected_gradient_step<S>(
+        x: &mut [S],
+        grad: &[S],
+        lo: &[S],
+        hi: &[S],
         alpha: S,
     ) -> Result<S, SolverError>
     where
         S: FiniteScalar + MetricScalar + AccumulateScalar,
-        B: ContiguousVectorAccess<Scalar = S>,
     {
-        let n = x.len();
-        // `grad` shares `N` with `x` by type, so only the run-time bound lengths
-        // can disagree.
-        if lo.len() != n {
-            return Err(wrong_length(Input::LowerBound, n, lo.len()));
+        // Defensive (M1): the problem hands its bounds out afresh at every
+        // call. Refuse a shorter slice rather than let `zip` silently skip
+        // tail coordinates.
+        if lo.len() != x.len() || hi.len() != x.len() {
+            return Err(SolverError::InternalInvariantViolation);
         }
-        if hi.len() != n {
-            return Err(wrong_length(Input::UpperBound, n, hi.len()));
+        for (((&xi, &gi), &loi), &hii) in x.iter().zip(grad).zip(lo).zip(hi) {
+            project_one(xi, gi, loi, hii, alpha)?;
         }
-
-        let grad_slice = grad.as_slice();
-        let x_slice = x.as_mut_slice();
         let mut max_change = S::zero();
-
-        match (lo.as_contiguous(), hi.as_contiguous()) {
-            (Some(lo_slice), Some(hi_slice)) => {
-                // Defensive (M1): a correct `ContiguousVectorAccess` returns a
-                // slice of length `len()`, already checked equal to `n`. Guard
-                // against a non-conforming third-party `Bounds` impl rather than
-                // letting `zip` silently skip tail coordinates.
-                if lo_slice.len() != n || hi_slice.len() != n {
-                    return Err(SolverError::InternalInvariantViolation);
-                }
-                for (((&xi, &gi), &loi), &hii) in
-                    x_slice.iter().zip(grad_slice).zip(lo_slice).zip(hi_slice)
-                {
-                    project_one(xi, gi, loi, hii, alpha)?;
-                }
-                for (((xi, &gi), &loi), &hii) in x_slice
-                    .iter_mut()
-                    .zip(grad_slice)
-                    .zip(lo_slice)
-                    .zip(hi_slice)
-                {
-                    let (projected, change) = project_one(*xi, gi, loi, hii, alpha)?;
-                    *xi = projected;
-                    max_change = max_change.max(change);
-                }
-            }
-            _ => {
-                for (i, (&xi, &gi)) in x_slice.iter().zip(grad_slice).enumerate() {
-                    project_one(xi, gi, lo.get(i)?, hi.get(i)?, alpha)?;
-                }
-                for (i, (xi, &gi)) in x_slice.iter_mut().zip(grad_slice).enumerate() {
-                    let loi = lo.get(i)?;
-                    let hii = hi.get(i)?;
-                    let (projected, change) = project_one(*xi, gi, loi, hii, alpha)?;
-                    *xi = projected;
-                    max_change = max_change.max(change);
-                }
-            }
+        for (((xi, &gi), &loi), &hii) in x.iter_mut().zip(grad).zip(lo).zip(hi) {
+            let (projected, change) = project_one(*xi, gi, loi, hii, alpha)?;
+            *xi = projected;
+            max_change = max_change.max(change);
         }
-
         Ok(max_change)
-    }
-
-    /// The box itself: both bounds of length `n`, every bound finite and
-    /// `lo <= hi` (RFC 078 §3.2). Checked here whatever the problem's
-    /// `validate_boundary` passed, with the constrained kernel's errors.
-    fn check_box<S, B>(lo: &B, hi: &B, n: usize) -> Result<(), SolverError>
-    where
-        S: FiniteScalar + MetricScalar,
-        B: ContiguousVectorAccess<Scalar = S>,
-    {
-        for (input, len) in [(Input::LowerBound, lo.len()), (Input::UpperBound, hi.len())] {
-            if len != n {
-                return Err(wrong_length(input, n, len));
-            }
-        }
-        for i in 0..n {
-            let (loi, hii) = (lo.get(i)?, hi.get(i)?);
-            for (input, value) in [(Input::LowerBound, loi), (Input::UpperBound, hii)] {
-                if !value.is_finite() {
-                    let fault = InputFault::new(input, Fault::NotFinite).at_element(i);
-                    return Err(SolverError::NonFiniteInput(fault));
-                }
-            }
-            if loi > hii {
-                let fault =
-                    InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(i);
-                return Err(SolverError::InvalidInput(fault));
-            }
-        }
-        Ok(())
     }
 
     /// Run the baseline box/bound-constrained projected first-order kernel.
     ///
     /// `x` is both the initial guess and, on return, the final projected iterate
-    /// (I2). The workspace supplies gradient scratch. Validation (`config`, then
-    /// problem boundary) runs before the loop, and the kernel then checks the
-    /// box itself before the first oracle call: both bounds of length `N`
-    /// ([`SolverError::DimensionMismatch`]), every bound finite
-    /// ([`SolverError::NonFiniteInput`]) and `lo <= hi`
-    /// ([`SolverError::InvalidInput`]). Thereafter the kernel iterates
+    /// (I2). The workspace supplies gradient scratch. A problem with linear
+    /// inequalities is refused at compile time (see [`BoxOnly`]).
+    ///
+    /// Before the first oracle call the kernel checks, in this order: the
+    /// configuration ([`BoxConfig::validate`]); the sizes, both bounds and `x`
+    /// against [`Objective::variables`](loeres::Objective::variables)
+    /// ([`SolverError::DimensionMismatch`]); that the bounds and `x` are finite
+    /// ([`SolverError::NonFiniteInput`]); `lo <= hi`
+    /// ([`SolverError::InvalidInput`]); and last
+    /// [`BoxBounds::validate`](loeres::BoxBounds::validate), which may assume all
+    /// of the above. Thereafter it iterates
     /// `x <- clamp(x - alpha * grad f(x), lo, hi)` and stops when the largest
     /// coordinate change is within `config.tolerance` (I7).
     ///
@@ -314,44 +181,44 @@ mod owned {
         problem: &P,
         x: &mut FixedVector<S, N>,
         workspace: &mut ProjectedFirstOrderWorkspace<S, N>,
-        config: &DeviceSolveConfig<S>,
-    ) -> Result<DeviceSolveReport, SolverError>
+        config: &BoxConfig<S>,
+        timing: TimingMode,
+    ) -> Result<BoxReport<S>, SolverError>
     where
-        P: ProjectedFirstOrderProblem<S, N>,
+        P: BoxBounds<Scalar = S>,
+        P::Inequalities: BoxOnly,
         S: FiniteScalar + MetricScalar + AccumulateScalar,
     {
         workspace.reset_for_entry();
         config.validate()?;
-        problem.validate_boundary()?;
+        let alpha = uniform_step(config.step)?;
 
-        let alpha = problem.step_scale();
-        // B2: the problem-provided step scale must be finite and strictly
-        // positive. A zero scale produces zero iterate change (false
-        // convergence); a negative scale inverts the descent direction.
-        if !alpha.is_finite() {
-            let fault = InputFault::new(Input::Step, Fault::NotFinite);
-            return Err(SolverError::NonFiniteInput(fault));
+        // The problem's parts, then `x`. The workspace has `x`'s length by type.
+        let n = problem.variables();
+        if n == 0 {
+            let fault = InputFault::new(Input::Variables, Fault::NotPositive);
+            return Err(SolverError::InvalidDimension(fault));
         }
-        if alpha <= S::zero() {
-            let fault = InputFault::new(Input::Step, Fault::NotPositive);
-            return Err(SolverError::InvalidInput(fault));
-        }
-        // B3: reject a non-finite initial iterate up front. Gradient and bound
-        // coordinates are checked per step in `project_one`; with those finite
-        // and `alpha` finite, the projected iterate stays finite by induction.
-        for (i, xi) in x.as_slice().iter().enumerate() {
-            if !xi.is_finite() {
-                let fault = InputFault::new(Input::Start, Fault::NotFinite).at_element(i);
-                return Err(SolverError::NonFiniteInput(fault));
-            }
-        }
-        check_box(problem.lower_bound(), problem.upper_bound(), N)?;
+        let lo = problem.lower_bounds();
+        let hi = problem.upper_bounds();
+        require_size(Input::LowerBound, Extent::Length, n, lo.len())?;
+        require_size(Input::UpperBound, Extent::Length, n, hi.len())?;
+        require_size(Input::Start, Extent::Length, n, N)?;
+
+        // B3: gradient and bound coordinates are checked per step in
+        // `project_one`; with those finite and `alpha` finite, the projected
+        // iterate stays finite by induction.
+        scan_slice(lo, Input::LowerBound)?;
+        scan_slice(hi, Input::UpperBound)?;
+        scan_slice(x.as_slice(), Input::Start)?;
+        require_ordered(lo, hi)?;
+        problem.validate()?;
 
         let tolerance = config.tolerance;
         let max_iterations = config.max_iterations;
         // In-crate exhaustive match: `TimingMode` is `#[non_exhaustive]` only for
         // downstream crates; here the `constant-iteration` cfg gates the variant.
-        let constant_iteration = match config.timing_mode {
+        let constant_iteration = match timing {
             TimingMode::EarlyExitAllowed => false,
             #[cfg(feature = "constant-iteration")]
             TimingMode::ConstantIteration => true,
@@ -360,12 +227,12 @@ mod owned {
         let mut converged = false;
         let mut executed: u32 = 0;
         while executed < max_iterations {
-            problem.gradient_at(x, &mut workspace.gradient)?;
+            problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
             let change = projected_gradient_step(
-                x,
-                &workspace.gradient,
-                problem.lower_bound(),
-                problem.upper_bound(),
+                x.as_mut_slice(),
+                workspace.gradient.as_slice(),
+                problem.lower_bounds(),
+                problem.upper_bounds(),
                 alpha,
             )?;
             executed += 1;
@@ -373,9 +240,7 @@ mod owned {
             // is the *last* iteration's result (RFC 029 §5.1).
             converged = change.lte_tolerance(tolerance);
             if converged && !constant_iteration {
-                return Ok(DeviceSolveReport::from_core(SolveReport::converged_early(
-                    executed,
-                )));
+                return Ok(BoxReport::new(SolveReport::converged_early(executed)));
             }
         }
 
@@ -384,6 +249,6 @@ mod owned {
         } else {
             SolveReport::not_converged_cap(max_iterations)
         };
-        Ok(DeviceSolveReport::from_core(report))
+        Ok(BoxReport::new(report))
     }
 }

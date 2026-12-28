@@ -19,12 +19,9 @@
 //! `cargo xtask examples` asserts against the resolved graph rather than
 //! against the manifest.
 
-use loeres::{
-    Fault, Input, InputFault, SolveStatus, SolverError, VectorAccess, VectorAccessMut,
-};
+use loeres::{BoxBounds, BoxConfig, NoInequalities, Objective, SolveStatus, SolverError, Step};
 use loeres_backend_static::array::FixedVector;
-use loeres_device::config::{DeviceSolveConfig, TimingMode};
-use loeres_device::problem::ProjectedFirstOrderProblem;
+use loeres_device::config::TimingMode;
 use loeres_device::solve::{ProjectedFirstOrderWorkspace, solve_projected_first_order};
 
 /// Problem dimension. One const generic ties the iterate, the gradient scratch,
@@ -41,71 +38,58 @@ struct BoxQuadratic {
     upper: FixedVector<f64, N>,
     quadratic_diag: [f64; N],
     center: [f64; N],
-    step_scale: f64,
 }
 
-impl ProjectedFirstOrderProblem<f64, N> for BoxQuadratic {
-    type Bounds = FixedVector<f64, N>;
-
-    fn validate_boundary(&self) -> Result<(), SolverError> {
-        let bounds = self.lower.as_slice().iter().zip(self.upper.as_slice());
-        for (i, (lo, hi)) in bounds.enumerate() {
-            for (input, bound) in [(Input::LowerBound, lo), (Input::UpperBound, hi)] {
-                if !bound.is_finite() {
-                    let fault = InputFault::new(input, Fault::NotFinite).at_element(i);
-                    return Err(SolverError::NonFiniteInput(fault));
-                }
-            }
-            if lo > hi {
-                let fault =
-                    InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(i);
-                return Err(SolverError::InvalidInput(fault));
-            }
-        }
-        Ok(())
-    }
-
-    fn lower_bound(&self) -> &Self::Bounds {
-        &self.lower
-    }
-
-    fn upper_bound(&self) -> &Self::Bounds {
-        &self.upper
-    }
-
-    fn step_scale(&self) -> f64 {
-        self.step_scale
-    }
-
-    fn gradient_at(
-        &self,
-        x: &FixedVector<f64, N>,
-        grad: &mut FixedVector<f64, N>,
-    ) -> Result<(), SolverError> {
-        // Fallible access, no indexing: the same panic-averse discipline the
-        // crates hold themselves to (requirements PANIC-004).
-        for i in 0..N {
-            let xi = x.get(i)?;
-            let gi = self.quadratic_diag[i] * (xi - self.center[i]);
-            grad.set(i, gi)?;
-        }
-        Ok(())
-    }
-
-    fn objective_at(&self, x: &FixedVector<f64, N>) -> Result<f64, SolverError> {
+impl BoxQuadratic {
+    /// The objective value, which the solve does not need and `main` prints.
+    fn objective(&self, x: &[f64]) -> f64 {
         let mut total = 0.0;
-        for i in 0..N {
-            let d = x.get(i)? - self.center[i];
-            total += 0.5 * self.quadratic_diag[i] * d * d;
+        for ((&xi, &q), &c) in x.iter().zip(&self.quadratic_diag).zip(&self.center) {
+            let d = xi - c;
+            total += 0.5 * q * d * d;
         }
-        Ok(total)
+        total
     }
 }
 
-/// One labelled case: a problem, a starting iterate, and the iteration cap.
+/// What a solve needs of the objective: how many variables, and the gradient.
+impl Objective for BoxQuadratic {
+    type Scalar = f64;
+
+    fn variables(&self) -> usize {
+        N
+    }
+
+    fn gradient_into(&self, x: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
+        // No indexing: the same panic-averse discipline the crates hold
+        // themselves to (requirements PANIC-004).
+        let terms = self.quadratic_diag.iter().zip(&self.center);
+        for ((gi, &xi), (&q, &c)) in grad.iter_mut().zip(x).zip(terms) {
+            *gi = q * (xi - c);
+        }
+        Ok(())
+    }
+}
+
+/// The box. `NoInequalities` says there are no linear constraints besides it.
+impl BoxBounds for BoxQuadratic {
+    type Inequalities = NoInequalities;
+
+    fn lower_bounds(&self) -> &[f64] {
+        self.lower.as_slice()
+    }
+
+    fn upper_bounds(&self) -> &[f64] {
+        self.upper.as_slice()
+    }
+}
+
+/// One labelled case: a problem, a step size, a starting iterate, and the
+/// iteration cap.
 struct Case {
     label: &'static str,
     problem: BoxQuadratic,
+    step_scale: f64,
     initial: [f64; N],
     max_iterations: u32,
 }
@@ -118,18 +102,17 @@ fn main() -> Result<(), SolverError> {
     let mut workspace = ProjectedFirstOrderWorkspace::new(FixedVector::from_array([0.0; N]));
 
     for case in cases() {
-        let config = DeviceSolveConfig {
-            max_iterations: case.max_iterations,
-            tolerance: 1e-9,
-            // `EarlyExitAllowed` returns as soon as the iterate stops moving.
-            // The `constant-iteration` feature adds a timing-stabilized mode;
-            // it stabilizes the iteration *count*, and is not constant-time
-            // execution in the cryptographic sense.
-            timing_mode: TimingMode::EarlyExitAllowed,
-        };
+        let mut config = BoxConfig::new(Step::Uniform(case.step_scale), 1e-9);
+        config.max_iterations = case.max_iterations;
+        // `EarlyExitAllowed` returns as soon as the iterate stops moving.
+        // The `constant-iteration` feature adds a timing-stabilized mode;
+        // it stabilizes the iteration *count*, and is not constant-time
+        // execution in the cryptographic sense.
+        let timing = TimingMode::EarlyExitAllowed;
 
         let mut x = FixedVector::from_array(case.initial);
-        let report = solve_projected_first_order(&case.problem, &mut x, &mut workspace, &config)?;
+        let report =
+            solve_projected_first_order(&case.problem, &mut x, &mut workspace, &config, timing)?;
 
         // Non-convergence at the cap is a *status*, not an error: the solve
         // returned `Ok` and `x` holds the last projected iterate.
@@ -145,7 +128,7 @@ fn main() -> Result<(), SolverError> {
             case.label,
             report.iterations_executed(),
             x.as_slice(),
-            case.problem.objective_at(&x)?,
+            case.problem.objective(x.as_slice()),
         );
     }
 
@@ -162,8 +145,8 @@ fn cases() -> [Case; 3] {
                 upper: FixedVector::from_array([10.0; N]),
                 quadratic_diag: [1.0, 2.0, 0.5],
                 center: [1.5, -2.0, 4.0],
-                step_scale: 0.4,
             },
+            step_scale: 0.4,
             initial: [0.0; N],
             max_iterations: 2_000,
         },
@@ -176,8 +159,8 @@ fn cases() -> [Case; 3] {
                 upper: FixedVector::from_array([1.0; N]),
                 quadratic_diag: [1.0, 1.0, 1.0],
                 center: [5.0, -5.0, 0.25],
-                step_scale: 0.5,
             },
+            step_scale: 0.5,
             initial: [0.0; N],
             max_iterations: 2_000,
         },
@@ -190,8 +173,8 @@ fn cases() -> [Case; 3] {
                 upper: FixedVector::from_array([10.0; N]),
                 quadratic_diag: [1.0, 1.0, 1.0],
                 center: [9.0, 9.0, 9.0],
-                step_scale: 0.01,
             },
+            step_scale: 0.01,
             initial: [0.0; N],
             max_iterations: 5,
         },

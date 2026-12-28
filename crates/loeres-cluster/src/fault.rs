@@ -1,6 +1,6 @@
 //! How this crate's refusals are made (RFC 082 §3.5).
 
-use loeres::{Extent, Fault, Input, InputFault, SolverError};
+use loeres::{Extent, Fault, FiniteScalar, Input, InputFault, SolverError};
 
 /// A rule `input` broke.
 #[inline]
@@ -43,11 +43,12 @@ pub(crate) fn require_size(
     }
 }
 
-/// A backend's scan knows that it holds a vector, not what the vector is for.
-/// The same refusal, on `input`, at the same place.
-pub(crate) fn named(error: SolverError, input: Input) -> SolverError {
-    let SolverError::NonFiniteInput(found) = error else {
-        return error;
-    };
-    SolverError::NonFiniteInput(found.with_input(input))
+/// Every element of `values` is finite, or this names the first that is not.
+pub(crate) fn scan_slice<S: FiniteScalar>(values: &[S], input: Input) -> Result<(), SolverError> {
+    match values.iter().position(|value| !value.is_finite()) {
+        Some(index) => Err(SolverError::NonFiniteInput(
+            non_finite(input).at_element(index),
+        )),
+        None => Ok(()),
+    }
 }

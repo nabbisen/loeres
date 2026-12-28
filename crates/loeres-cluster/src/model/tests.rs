@@ -25,71 +25,6 @@ fn workspace_reset_preserves_dimension() {
     assert_eq!(ws.dimension(), 2);
 }
 
-#[test]
-fn config_rejects_zero_iterations() {
-    let c = ProjectedFirstOrderConfig {
-        max_iterations: 0,
-        tolerance: 1e-6_f64,
-    };
-    assert_eq!(
-        c.validate(),
-        Err(SolverError::InvalidInput(InputFault::new(
-            Input::MaxIterations,
-            Fault::NotPositive
-        )))
-    );
-}
-
-#[test]
-fn config_rejects_non_finite_tolerance() {
-    let c = ProjectedFirstOrderConfig {
-        max_iterations: 10,
-        tolerance: f64::NAN,
-    };
-    assert_eq!(
-        c.validate(),
-        Err(SolverError::NonFiniteInput(InputFault::new(
-            Input::Tolerance,
-            Fault::NotFinite
-        )))
-    );
-}
-
-#[test]
-fn config_rejects_non_positive_tolerance() {
-    let zero = ProjectedFirstOrderConfig {
-        max_iterations: 10,
-        tolerance: 0.0_f64,
-    };
-    assert_eq!(
-        zero.validate(),
-        Err(SolverError::InvalidInput(InputFault::new(
-            Input::Tolerance,
-            Fault::NotPositive
-        )))
-    );
-    let neg = ProjectedFirstOrderConfig {
-        max_iterations: 10,
-        tolerance: -1.0_f64,
-    };
-    assert_eq!(
-        neg.validate(),
-        Err(SolverError::InvalidInput(InputFault::new(
-            Input::Tolerance,
-            Fault::NotPositive
-        )))
-    );
-}
-
-#[test]
-fn config_accepts_valid() {
-    let c = ProjectedFirstOrderConfig {
-        max_iterations: 10,
-        tolerance: 1e-6_f64,
-    };
-    assert!(c.validate().is_ok());
-}
-
 // ---------------------------------------------------------------------------
 // RFC 027 S1: the core quadratic-program contract over the **dynamic** backend.
 //
@@ -99,8 +34,8 @@ fn config_accepts_valid() {
 
 mod quadratic_program_contract {
     use loeres::{
-        BoxBounds, ContiguousVectorAccess, Fault, Input, InputFault, LinearInequalities,
-        MatrixView, QuadraticObjective, QuadraticProgram, SolverError, VectorView,
+        BoxBounds, Fault, HasInequalities, Input, InputFault, LinearInequalities, MatrixView,
+        Objective, QuadraticObjective, QuadraticProgram, SolverError,
     };
     use loeres_backend_std::{DenseMatrix, DenseVector};
 
@@ -114,35 +49,33 @@ mod quadratic_program_contract {
         b: DenseVector<f64>,
     }
 
-    impl QuadraticObjective<f64> for DynamicProgram {
+    impl QuadraticObjective for DynamicProgram {
         type Hessian = DenseMatrix<f64>;
-        type Linear = DenseVector<f64>;
         fn hessian(&self) -> &Self::Hessian {
             &self.q
         }
-        fn linear_term(&self) -> &Self::Linear {
-            &self.c
+        fn linear_term(&self) -> &[f64] {
+            self.c.as_slice()
         }
     }
 
-    impl BoxBounds<f64> for DynamicProgram {
-        type Bound = DenseVector<f64>;
-        fn lower_bounds(&self) -> &Self::Bound {
-            &self.lo
+    impl BoxBounds for DynamicProgram {
+        type Inequalities = HasInequalities;
+        fn lower_bounds(&self) -> &[f64] {
+            self.lo.as_slice()
         }
-        fn upper_bounds(&self) -> &Self::Bound {
-            &self.hi
+        fn upper_bounds(&self) -> &[f64] {
+            self.hi.as_slice()
         }
     }
 
-    impl LinearInequalities<f64> for DynamicProgram {
+    impl LinearInequalities for DynamicProgram {
         type Constraints = DenseMatrix<f64>;
-        type Rhs = DenseVector<f64>;
         fn constraint_matrix(&self) -> &Self::Constraints {
             &self.a
         }
-        fn constraint_rhs(&self) -> &Self::Rhs {
-            &self.b
+        fn constraint_rhs(&self) -> &[f64] {
+            self.b.as_slice()
         }
     }
 
@@ -157,7 +90,7 @@ mod quadratic_program_contract {
         })
     }
 
-    fn assert_quadratic_program<T: QuadraticProgram<f64>>(_: &T) {}
+    fn assert_quadratic_program<T: QuadraticProgram>(_: &T) {}
 
     #[test]
     fn a_dynamic_backend_satisfies_the_contract() -> Result<(), SolverError> {
@@ -173,8 +106,8 @@ mod quadratic_program_contract {
         let p = dynamic_program()?;
         let x = DenseVector::from_vec(vec![0.5, -2.0])?;
         let mut grad = DenseVector::from_vec(vec![f64::NAN; 2])?;
-        p.gradient_into(&x, &mut grad)?;
-        assert_eq!(grad.as_contiguous(), Some(&[-2.0, -1.5][..]));
+        p.gradient_into(x.as_slice(), grad.as_mut_slice())?;
+        assert_eq!(grad.as_slice(), [-2.0, -1.5]);
         Ok(())
     }
 
@@ -198,38 +131,35 @@ mod quadratic_program_contract {
     struct UnconstrainedDynamicProgram {
         inner: DynamicProgram,
         a: MatrixView<'static, f64>,
-        b: VectorView<'static, f64>,
     }
 
-    impl QuadraticObjective<f64> for UnconstrainedDynamicProgram {
+    impl QuadraticObjective for UnconstrainedDynamicProgram {
         type Hessian = DenseMatrix<f64>;
-        type Linear = DenseVector<f64>;
         fn hessian(&self) -> &Self::Hessian {
             &self.inner.q
         }
-        fn linear_term(&self) -> &Self::Linear {
-            &self.inner.c
+        fn linear_term(&self) -> &[f64] {
+            self.inner.c.as_slice()
         }
     }
 
-    impl BoxBounds<f64> for UnconstrainedDynamicProgram {
-        type Bound = DenseVector<f64>;
-        fn lower_bounds(&self) -> &Self::Bound {
-            &self.inner.lo
+    impl BoxBounds for UnconstrainedDynamicProgram {
+        type Inequalities = HasInequalities;
+        fn lower_bounds(&self) -> &[f64] {
+            self.inner.lo.as_slice()
         }
-        fn upper_bounds(&self) -> &Self::Bound {
-            &self.inner.hi
+        fn upper_bounds(&self) -> &[f64] {
+            self.inner.hi.as_slice()
         }
     }
 
-    impl LinearInequalities<f64> for UnconstrainedDynamicProgram {
+    impl LinearInequalities for UnconstrainedDynamicProgram {
         type Constraints = MatrixView<'static, f64>;
-        type Rhs = VectorView<'static, f64>;
         fn constraint_matrix(&self) -> &Self::Constraints {
             &self.a
         }
-        fn constraint_rhs(&self) -> &Self::Rhs {
-            &self.b
+        fn constraint_rhs(&self) -> &[f64] {
+            &[]
         }
     }
 
@@ -239,7 +169,6 @@ mod quadratic_program_contract {
         let p = UnconstrainedDynamicProgram {
             inner: dynamic_program()?,
             a: MatrixView::from_row_major(EMPTY, 0, 2)?,
-            b: VectorView::from_slice(EMPTY),
         };
         assert_quadratic_program(&p);
         let shape = p.shape()?;

@@ -6,22 +6,21 @@ use std::path::{Path, PathBuf};
 use difficulty::{DifficultySummary, PathDifficulty};
 use loeres::validation::{SymmetryCoverage, TrustToken, TrustedByCaller, ValidationScope};
 use loeres::{
-    ContiguousVectorAccess, Fault, Input, InputFault, SolveStatus, SolverError, TerminationReason,
-    error_code_to_str,
+    BoxBounds, BoxConfig, ContiguousVectorAccess, Fault, Input, InputFault, NoInequalities,
+    Objective, SolveStatus, SolverError, Step, TerminationReason, error_code_to_str,
 };
 use loeres_backend_static::array::FixedVector;
 use loeres_backend_std::DenseVector;
 use loeres_cluster::{
     CacheableProjectedFirstOrderProblem, CachedValidationEvidence, ClusterCancellationToken,
-    ClusterExecutionContext, ClusterProjectedFirstOrderProblem,
-    ClusterProjectedFirstOrderWorkspace, ClusterValidationPolicy, ModelIdentity, MutationEpoch,
-    ProjectedFirstOrderConfig, ProjectedFirstOrderFiniteEvidence, ProjectedFirstOrderSolveOptions,
-    ProvidedValidationEvidence, ScalarFamilyId, ValidationEvidenceCache, ValidationEvidenceKey,
-    ValidationProblemClassId, ValidationSolverFamilyId, solve_projected_first_order_dyn,
+    ClusterExecutionContext, ClusterProjectedFirstOrderWorkspace, ClusterValidationPolicy,
+    ModelIdentity, MutationEpoch, ProjectedFirstOrderFiniteEvidence,
+    ProjectedFirstOrderSolveOptions, ProvidedValidationEvidence, ScalarFamilyId,
+    ValidationEvidenceCache, ValidationEvidenceKey, ValidationProblemClassId,
+    ValidationSolverFamilyId, solve_projected_first_order_dyn,
     solve_projected_first_order_dyn_cached,
 };
-use loeres_device::config::{DeviceSolveConfig, TimingMode};
-use loeres_device::problem::ProjectedFirstOrderProblem;
+use loeres_device::config::TimingMode;
 use loeres_device::solve::{ProjectedFirstOrderWorkspace, solve_projected_first_order};
 use serde::Deserialize;
 
@@ -1512,13 +1511,10 @@ fn run_device(fixture: &Fixture) -> Result<RunOutcome, String> {
     let problem = DeviceDiagonalProblem::new(fixture)?;
     let mut x = fixed(&fixture.problem.initial)?;
     let mut workspace = ProjectedFirstOrderWorkspace::new(FixedVector::from_array([0.0, 0.0]));
-    let config = DeviceSolveConfig {
-        max_iterations: fixture.config.max_iterations,
-        tolerance: fixture.config.tolerance,
-        timing_mode: TimingMode::EarlyExitAllowed,
-    };
+    let config = box_config(fixture);
+    let timing = TimingMode::EarlyExitAllowed;
     Ok(
-        match solve_projected_first_order(&problem, &mut x, &mut workspace, &config) {
+        match solve_projected_first_order(&problem, &mut x, &mut workspace, &config, timing) {
             Ok(report) => RunOutcome {
                 report: Some((report.status(), report.core().termination())),
                 iterations: Some(report.iterations_executed()),
@@ -1540,10 +1536,7 @@ fn run_cluster(fixture: &Fixture) -> Result<RunOutcome, String> {
     let mut x = dense(&fixture.problem.initial)?;
     let mut workspace = ClusterProjectedFirstOrderWorkspace::new(2)
         .map_err(|e| format!("cluster workspace init failed: {e:?}"))?;
-    let config = ProjectedFirstOrderConfig {
-        max_iterations: fixture.config.max_iterations,
-        tolerance: fixture.config.tolerance,
-    };
+    let config = box_config(fixture);
     let ctx = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
         0,
@@ -1552,8 +1545,8 @@ fn run_cluster(fixture: &Fixture) -> Result<RunOutcome, String> {
     Ok(
         match solve_projected_first_order_dyn(&problem, &mut x, &mut workspace, &config, &ctx) {
             Ok(record) => RunOutcome {
-                report: Some((record.report.status(), record.report.termination())),
-                iterations: Some(record.report.iterations_executed()),
+                report: Some((record.report().status(), record.report().termination())),
+                iterations: Some(record.report().iterations_executed()),
                 solution: Some(*array_ref(
                     x.as_contiguous()
                         .ok_or("cluster solution is not contiguous")?,
@@ -1627,10 +1620,7 @@ fn run_cluster_cached(fixture: &Fixture) -> Result<RunOutcome, String> {
     let mut x = dense(&fixture.problem.initial)?;
     let mut workspace = ClusterProjectedFirstOrderWorkspace::new(2)
         .map_err(|e| format!("cluster workspace init failed: {e:?}"))?;
-    let config = ProjectedFirstOrderConfig {
-        max_iterations: fixture.config.max_iterations,
-        tolerance: fixture.config.tolerance,
-    };
+    let config = box_config(fixture);
     let ctx = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
         0,
@@ -1650,8 +1640,8 @@ fn run_cluster_cached(fixture: &Fixture) -> Result<RunOutcome, String> {
             &options,
         ) {
             Ok(record) => RunOutcome {
-                report: Some((record.report.status(), record.report.termination())),
-                iterations: Some(record.report.iterations_executed()),
+                report: Some((record.report().status(), record.report().termination())),
+                iterations: Some(record.report().iterations_executed()),
                 solution: Some(*array_ref(
                     x.as_contiguous()
                         .ok_or("cluster cached solution is not contiguous")?,
@@ -1742,12 +1732,19 @@ fn array_ref(values: &[f64]) -> Result<&[f64; 2], String> {
         .map_err(|_| format!("expected 2 values, found {}", values.len()))
 }
 
+/// The fixture's step and limits.
+fn box_config(fixture: &Fixture) -> BoxConfig<f64> {
+    let step = Step::Uniform(fixture.config.step_scale);
+    let mut config = BoxConfig::new(step, fixture.config.tolerance);
+    config.max_iterations = fixture.config.max_iterations;
+    config
+}
+
 struct DeviceDiagonalProblem {
     lower: FixedVector<f64, 2>,
     upper: FixedVector<f64, 2>,
     q: [f64; 2],
     center: [f64; 2],
-    step_scale: f64,
 }
 
 impl DeviceDiagonalProblem {
@@ -1757,15 +1754,37 @@ impl DeviceDiagonalProblem {
             upper: fixed(&fixture.problem.upper)?,
             q: *array_ref(&fixture.problem.quadratic_diag)?,
             center: *array_ref(&fixture.problem.center)?,
-            step_scale: fixture.config.step_scale,
         })
     }
 }
 
-impl ProjectedFirstOrderProblem<f64, 2> for DeviceDiagonalProblem {
-    type Bounds = FixedVector<f64, 2>;
+impl Objective for DeviceDiagonalProblem {
+    type Scalar = f64;
 
-    fn validate_boundary(&self) -> Result<(), SolverError> {
+    fn variables(&self) -> usize {
+        2
+    }
+
+    fn gradient_into(&self, x: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
+        for i in 0..2 {
+            grad[i] = self.q[i] * (x[i] - self.center[i]);
+        }
+        Ok(())
+    }
+}
+
+impl BoxBounds for DeviceDiagonalProblem {
+    type Inequalities = NoInequalities;
+
+    fn lower_bounds(&self) -> &[f64] {
+        self.lower.as_slice()
+    }
+
+    fn upper_bounds(&self) -> &[f64] {
+        self.upper.as_slice()
+    }
+
+    fn validate(&self) -> Result<(), SolverError> {
         for (&lo, &hi) in self.lower.as_slice().iter().zip(self.upper.as_slice()) {
             if !lo.is_finite() || !hi.is_finite() {
                 let fault = InputFault::new(Input::LowerBound, Fault::NotFinite);
@@ -1778,33 +1797,6 @@ impl ProjectedFirstOrderProblem<f64, 2> for DeviceDiagonalProblem {
         }
         Ok(())
     }
-
-    fn lower_bound(&self) -> &Self::Bounds {
-        &self.lower
-    }
-
-    fn upper_bound(&self) -> &Self::Bounds {
-        &self.upper
-    }
-
-    fn step_scale(&self) -> f64 {
-        self.step_scale
-    }
-
-    fn gradient_at(
-        &self,
-        x: &FixedVector<f64, 2>,
-        grad: &mut FixedVector<f64, 2>,
-    ) -> Result<(), SolverError> {
-        for i in 0..2 {
-            grad.as_mut_slice()[i] = self.q[i] * (x.as_slice()[i] - self.center[i]);
-        }
-        Ok(())
-    }
-
-    fn objective_at(&self, x: &FixedVector<f64, 2>) -> Result<f64, SolverError> {
-        Ok(objective(x.as_slice(), &self.q, &self.center))
-    }
 }
 
 #[derive(Clone)]
@@ -1813,7 +1805,6 @@ struct ClusterDiagonalProblem {
     upper: DenseVector<f64>,
     q: [f64; 2],
     center: [f64; 2],
-    step_scale: f64,
 }
 
 impl ClusterDiagonalProblem {
@@ -1823,48 +1814,35 @@ impl ClusterDiagonalProblem {
             upper: dense(&fixture.problem.upper)?,
             q: *array_ref(&fixture.problem.quadratic_diag)?,
             center: *array_ref(&fixture.problem.center)?,
-            step_scale: fixture.config.step_scale,
         })
     }
 }
 
-impl ClusterProjectedFirstOrderProblem<f64> for ClusterDiagonalProblem {
-    fn dimension(&self) -> usize {
+impl Objective for ClusterDiagonalProblem {
+    type Scalar = f64;
+
+    fn variables(&self) -> usize {
         2
     }
 
-    fn bounds(&self) -> (&DenseVector<f64>, &DenseVector<f64>) {
-        (&self.lower, &self.upper)
-    }
-
-    fn gradient_at(
-        &self,
-        x: &DenseVector<f64>,
-        grad: &mut DenseVector<f64>,
-    ) -> Result<(), SolverError> {
-        let x = x
-            .as_contiguous()
-            .ok_or(SolverError::InternalInvariantViolation)?;
-        let grad = loeres::ContiguousVectorAccessMut::as_contiguous_mut(grad)
-            .ok_or(SolverError::InternalInvariantViolation)?;
+    fn gradient_into(&self, x: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
         for i in 0..2 {
             grad[i] = self.q[i] * (x[i] - self.center[i]);
         }
         Ok(())
     }
-
-    fn step_scale(&self) -> f64 {
-        self.step_scale
-    }
 }
 
-fn objective(x: &[f64], q: &[f64; 2], center: &[f64; 2]) -> f64 {
-    let mut total = 0.0;
-    for i in 0..2 {
-        let diff = x[i] - center[i];
-        total += 0.5 * q[i] * diff * diff;
+impl BoxBounds for ClusterDiagonalProblem {
+    type Inequalities = NoInequalities;
+
+    fn lower_bounds(&self) -> &[f64] {
+        self.lower.as_slice()
     }
-    total
+
+    fn upper_bounds(&self) -> &[f64] {
+        self.upper.as_slice()
+    }
 }
 
 fn compare_status(fixture: &Fixture, outcomes: &[(&str, &RunOutcome)]) -> CategoryResult {

@@ -1,54 +1,48 @@
 //! RFC 082 §3.5, rule 1: a mismatch names the input, says what the program's
 //! size requires as `expected`, and what was given as `actual`.
 
-use super::super::solve_projected_first_order;
-use super::fixtures::{config, workspace};
+use super::fixtures::{Stepped, config, solve_stepped, workspace};
 use crate::config::TimingMode;
-use crate::problem::ProjectedFirstOrderProblem;
-use loeres::{Extent, Input, SolverError, VectorView};
+use loeres::{BoxBounds, Extent, Input, NoInequalities, Objective, SolverError};
 use loeres_backend_static::array::FixedVector;
 
 /// Two variables, with bounds of whatever length the test gives.
 struct Borrowed<'a> {
-    lo: VectorView<'a, f64>,
-    hi: VectorView<'a, f64>,
+    lo: &'a [f64],
+    hi: &'a [f64],
 }
 
-impl<'a> ProjectedFirstOrderProblem<f64, 2> for Borrowed<'a> {
-    type Bounds = VectorView<'a, f64>;
+impl<'a> Objective for Borrowed<'a> {
+    type Scalar = f64;
+    fn variables(&self) -> usize {
+        2
+    }
+    fn gradient_into(&self, _x: &[f64], _grad: &mut [f64]) -> Result<(), SolverError> {
+        Ok(())
+    }
+}
 
-    fn validate_boundary(&self) -> Result<(), SolverError> {
-        Ok(())
+impl<'a> BoxBounds for Borrowed<'a> {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo
     }
-    fn lower_bound(&self) -> &Self::Bounds {
-        &self.lo
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi
     }
-    fn upper_bound(&self) -> &Self::Bounds {
-        &self.hi
-    }
-    fn step_scale(&self) -> f64 {
+}
+
+impl<'a> Stepped for Borrowed<'a> {
+    fn step(&self) -> f64 {
         0.5
-    }
-    fn gradient_at(
-        &self,
-        _x: &FixedVector<f64, 2>,
-        _grad: &mut FixedVector<f64, 2>,
-    ) -> Result<(), SolverError> {
-        Ok(())
-    }
-    fn objective_at(&self, _x: &FixedVector<f64, 2>) -> Result<f64, SolverError> {
-        Ok(0.0)
     }
 }
 
 fn refusal(lo: &[f64], hi: &[f64]) -> Option<SolverError> {
-    let problem = Borrowed {
-        lo: VectorView::from_slice(lo),
-        hi: VectorView::from_slice(hi),
-    };
+    let problem = Borrowed { lo, hi };
     let mut x = FixedVector::from_array([0.0, 0.0]);
     let cfg = config(10, 1e-9, TimingMode::EarlyExitAllowed);
-    solve_projected_first_order(&problem, &mut x, &mut workspace::<2>(), &cfg).err()
+    solve_stepped(&problem, &mut x, &mut workspace::<2>(), &cfg).err()
 }
 
 fn length(input: Input, actual: u32) -> Option<SolverError> {

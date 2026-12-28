@@ -3,9 +3,8 @@
 //! `Q = qI`, `c = -qx₀` and a step of one, from `x₀`: the candidate is `x₀` and
 //! the solve is its projection.
 
-use super::super::{
-    ConstrainedProjectedWorkspace, ConstrainedSolveConfig, solve_constrained_projected_first_order,
-};
+use super::super::ConstrainedProjectedWorkspace;
+use super::{Run, solve_stepped};
 use crate::config::TimingMode;
 use loeres::{BoxBounds, LinearInequalities, QuadraticObjective, SolveStatus, SolverError};
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
@@ -19,35 +18,33 @@ struct Nearest {
     b: FixedVector<f64, 2>,
 }
 
-impl QuadraticObjective<f64> for Nearest {
+impl QuadraticObjective for Nearest {
     type Hessian = FixedMatrix<f64, 2, 2, 4>;
-    type Linear = FixedVector<f64, 2>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
 
-impl BoxBounds<f64> for Nearest {
-    type Bound = FixedVector<f64, 2>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+impl BoxBounds for Nearest {
+    type Inequalities = loeres::HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
     }
 }
 
-impl LinearInequalities<f64> for Nearest {
+impl LinearInequalities for Nearest {
     type Constraints = FixedMatrix<f64, 2, 2, 4>;
-    type Rhs = FixedVector<f64, 2>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
@@ -102,7 +99,7 @@ fn solve(case: &Case, scale: f64, tolerance: f64) -> (Result<SolveStatus, Solver
         FixedVector::from_array([0.0; 2]),
         FixedVector::from_array([0.0; 2]),
     );
-    let config = ConstrainedSolveConfig {
+    let config = Run {
         max_iterations: 8,
         tolerance,
         timing_mode: TimingMode::EarlyExitAllowed,
@@ -111,8 +108,7 @@ fn solve(case: &Case, scale: f64, tolerance: f64) -> (Result<SolveStatus, Solver
     };
     let mut x = FixedVector::from_array(x0);
     let result =
-        solve_constrained_projected_first_order(&problem, 1.0, &mut x, &mut workspace, &config)
-            .map(|report| report.status());
+        solve_stepped(&problem, 1.0, &mut x, &mut workspace, &config).map(|report| report.status());
     let mut after = [0.0; 2];
     after.copy_from_slice(x.as_slice());
     (result, after)

@@ -1347,7 +1347,7 @@ fn c1_report_renders_an_out_of_band_step_scale_in_scientific_notation() {
 fn rfc034_amendment2_an_infeasible_system_prints_evidence_of_infeasibility() {
     // `0.32.0` slice 2: the kernel already computes RFC 034 Amendment 2's
     // five-condition discriminant and publishes it as
-    // `ConstrainedSolveRecord::infeasibility_evidence`; this door used to
+    // `ConstrainedReport::infeasibility_evidence`; this door used to
     // hold the field and print nothing from it. `x0 + x1 <= -1` and
     // `-x0 - x1 <= -1` on a `[0,1]^2` box has no feasible point, the exact
     // shape the implementation handoff measured through a real build

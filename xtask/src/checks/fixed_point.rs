@@ -27,11 +27,10 @@
 #![cfg(test)]
 
 use loeres::{
-    BaseScalar, DivisibleScalar, Fault, FiniteScalar, Input, InputFault, OrderedScalar,
-    SolverError, VectorAccess, VectorAccessMut,
+    BaseScalar, BoxBounds, Fault, FiniteScalar, Input, InputFault, NoInequalities, Objective,
+    OrderedScalar, SolverError, VectorAccess,
 };
 use loeres_backend_static::array::FixedVector;
-use loeres_device::problem::ProjectedFirstOrderProblem;
 
 use super::exact::{DenseQp, exact_optimum};
 
@@ -48,12 +47,33 @@ struct BoxQuadratic<S> {
     step_scale: S,
 }
 
-impl<S: BaseScalar + FiniteScalar + OrderedScalar + DivisibleScalar>
-    ProjectedFirstOrderProblem<S, N> for BoxQuadratic<S>
-{
-    type Bounds = FixedVector<S, N>;
+impl<S: BaseScalar> Objective for BoxQuadratic<S> {
+    type Scalar = S;
 
-    fn validate_boundary(&self) -> Result<(), SolverError> {
+    fn variables(&self) -> usize {
+        N
+    }
+
+    fn gradient_into(&self, x: &[S], grad: &mut [S]) -> Result<(), SolverError> {
+        for (i, (gi, &xi)) in grad.iter_mut().zip(x).enumerate() {
+            *gi = self.quadratic_diag[i].mul(xi.sub(self.center[i]));
+        }
+        Ok(())
+    }
+}
+
+impl<S: BaseScalar + FiniteScalar + OrderedScalar> BoxBounds for BoxQuadratic<S> {
+    type Inequalities = NoInequalities;
+
+    fn lower_bounds(&self) -> &[S] {
+        self.lower.as_slice()
+    }
+
+    fn upper_bounds(&self) -> &[S] {
+        self.upper.as_slice()
+    }
+
+    fn validate(&self) -> Result<(), SolverError> {
         for i in 0..N {
             let lo = self.lower.get(i)?;
             let hi = self.upper.get(i)?;
@@ -67,41 +87,6 @@ impl<S: BaseScalar + FiniteScalar + OrderedScalar + DivisibleScalar>
             }
         }
         Ok(())
-    }
-
-    fn lower_bound(&self) -> &Self::Bounds {
-        &self.lower
-    }
-
-    fn upper_bound(&self) -> &Self::Bounds {
-        &self.upper
-    }
-
-    fn step_scale(&self) -> S {
-        self.step_scale
-    }
-
-    fn gradient_at(
-        &self,
-        x: &FixedVector<S, N>,
-        grad: &mut FixedVector<S, N>,
-    ) -> Result<(), SolverError> {
-        for i in 0..N {
-            let xi = x.get(i)?;
-            let gi = self.quadratic_diag[i].mul(xi.sub(self.center[i]));
-            grad.set(i, gi)?;
-        }
-        Ok(())
-    }
-
-    fn objective_at(&self, x: &FixedVector<S, N>) -> Result<S, SolverError> {
-        let half = S::one().add(S::one()).checked_recip().unwrap_or(S::one());
-        let mut total = S::zero();
-        for i in 0..N {
-            let d = x.get(i)?.sub(self.center[i]);
-            total = total.add(half.mul(self.quadratic_diag[i]).mul(d).mul(d));
-        }
-        Ok(total)
     }
 }
 

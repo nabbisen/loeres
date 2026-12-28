@@ -23,13 +23,13 @@
 //! tests; only `run` touches the kernel through `std`-visible I/O (`println!`).
 
 use loeres::{
-    BoxBounds, LinearInequalities, QuadraticObjective, SolveStatus, SolverError, VectorAccess,
+    BoxBounds, ConstrainedConfig, HasInequalities, LinearInequalities, QuadraticObjective,
+    SolveStatus, SolverError, Step, VectorAccess,
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
     ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterValidationPolicy, ConstrainedProjectedConfig,
-    solve_constrained_projected_first_order_dyn,
+    ClusterValidationPolicy, solve_constrained_projected_first_order_dyn,
 };
 
 use super::exact::{self, DenseQp};
@@ -156,35 +156,33 @@ fn vector(values: Vec<f64>) -> Result<DenseVector<f64>, SolverError> {
     DenseVector::from_vec(values)
 }
 
-impl QuadraticObjective<f64> for LpProgram {
+impl QuadraticObjective for LpProgram {
     type Hessian = DenseMatrix<f64>;
-    type Linear = DenseVector<f64>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
 
-impl BoxBounds<f64> for LpProgram {
-    type Bound = DenseVector<f64>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lower
+impl BoxBounds for LpProgram {
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lower.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.upper
+    fn upper_bounds(&self) -> &[f64] {
+        self.upper.as_slice()
     }
 }
 
-impl LinearInequalities<f64> for LpProgram {
+impl LinearInequalities for LpProgram {
     type Constraints = DenseMatrix<f64>;
-    type Rhs = DenseVector<f64>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
@@ -219,12 +217,10 @@ pub fn measure(problem: &DenseQp, step_scale: f64, cap: u32) -> Result<LpOutcome
     let program = LpProgram::new(problem).map_err(|e| format!("corpus rejected: {e:?}"))?;
     let mut workspace = ClusterConstrainedWorkspace::new(problem.n, problem.b.len())
         .map_err(|e| format!("workspace rejected: {e:?}"))?;
-    let config = ConstrainedProjectedConfig {
-        max_iterations: MAX_ITERATIONS,
-        tolerance: TOLERANCE,
-        projection_max_sweeps: cap,
-        projection_tolerance: PROJECTION_TOLERANCE,
-    };
+    let step = Step::Uniform(step_scale);
+    let mut config = ConstrainedConfig::new(step, TOLERANCE, PROJECTION_TOLERANCE);
+    config.max_iterations = MAX_ITERATIONS;
+    config.projection_max_sweeps = cap;
     let context = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
         0,
@@ -233,7 +229,6 @@ pub fn measure(problem: &DenseQp, step_scale: f64, cap: u32) -> Result<LpOutcome
     let mut x = vector(vec![0.0; problem.n]).map_err(|e| format!("start rejected: {e:?}"))?;
     let record = solve_constrained_projected_first_order_dyn(
         &program,
-        step_scale,
         &mut x,
         &mut workspace,
         &config,
@@ -255,12 +250,13 @@ pub fn measure(problem: &DenseQp, step_scale: f64, cap: u32) -> Result<LpOutcome
                 .fold(0.0_f64, f64::max)
         })
     };
+    let report = record.report();
     Ok(LpOutcome {
-        status: render_status(record.report.status()),
-        termination: format!("{:?}", record.report.termination()),
-        outer_iterations: record.report.iterations_executed(),
-        cap_hits: record.projection_cap_hits,
-        violation: record.max_constraint_violation,
+        status: render_status(report.status()),
+        termination: format!("{:?}", report.termination()),
+        outer_iterations: report.iterations_executed(),
+        cap_hits: report.projection_cap_hits(),
+        violation: report.max_constraint_violation(),
         deviation_from_exact,
         iterate,
     })

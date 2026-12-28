@@ -2,40 +2,29 @@
 //! (RFC 080 §2). Each test is one case of that table, so the documents that
 //! describe it cannot go stale unnoticed.
 
-use super::super::{
-    ClusterConstrainedWorkspace, ConstrainedProjectedConfig, ConstrainedSolveRecord,
-    solve_constrained_projected_first_order_dyn,
-};
+use super::super::ClusterConstrainedWorkspace;
+use super::{ClusterRecord, ConstrainedReport, limits, solve_stepped};
 use super::{Qp, dv, run, scan, valid};
 use crate::runtime::ClusterValidationPolicy;
 use loeres::validation::{TrustToken, TrustedByCaller, ValidationScope};
-use loeres::{Fault, Input, InputFault, QuadraticProgram, SolveStatus, SolverError, VectorAccess};
+use loeres::{
+    Fault, Input, InputFault, QuadraticObjective, QuadraticProgram, SolveStatus, SolverError,
+    VectorAccess,
+};
 use loeres_backend_std::{DenseMatrix, DenseVector};
 
 type Program = Qp<DenseMatrix<f64>, DenseVector<f64>>;
 
 /// A record and the point it describes.
-type Solved = Result<(ConstrainedSolveRecord<f64>, [f64; 2]), SolverError>;
+type Solved = Result<(ClusterRecord<ConstrainedReport<f64>>, [f64; 2]), SolverError>;
 
 /// From `start`, with the command line's defaults and the given projection cap.
 fn solve(problem: &Program, step: f64, start: [f64; 2], sweeps: u32) -> Solved {
-    let config = ConstrainedProjectedConfig {
-        max_iterations: 5_000,
-        tolerance: 1e-10,
-        projection_max_sweeps: sweeps,
-        projection_tolerance: 1e-10,
-    };
+    let config = limits(5_000, 1e-10, sweeps, 1e-10);
     let shape = problem.shape()?;
     let mut x = dv(&start);
     let mut workspace = ClusterConstrainedWorkspace::new(shape.variables, shape.constraints)?;
-    let record = solve_constrained_projected_first_order_dyn(
-        problem,
-        step,
-        &mut x,
-        &mut workspace,
-        &config,
-        &scan(),
-    )?;
+    let record = solve_stepped(problem, step, &mut x, &mut workspace, &config, &scan())?;
     Ok((record, [x.get(0)?, x.get(1)?]))
 }
 
@@ -64,7 +53,7 @@ fn a_point_a_step_leaves_where_it_was_need_not_be_optimal() {
     let result = solve(&problem, 1.0, [1.0, 0.0], 100_000);
     assert!(
         matches!(result, Ok((record, x))
-            if record.report.status() == SolveStatus::Converged && x == [1.0, 0.0]),
+            if record.report().status() == SolveStatus::Converged && x == [1.0, 0.0]),
         "{result:?}"
     );
 }
@@ -87,8 +76,8 @@ fn a_step_below_two_over_u_with_an_inexact_projection_converges_off_the_minimum(
     let result = solve(&problem, 1.0, [1.0, 0.0], 100_000);
     assert!(
         matches!(result, Ok((record, x))
-            if record.report.status() == SolveStatus::Converged
-                && record.projection_cap_hits == 0
+            if record.report().status() == SolveStatus::Converged
+                && record.report().projection_cap_hits() == 0
                 && x == [1.0, 1e-11]),
         "{result:?}"
     );
@@ -107,7 +96,7 @@ fn a_step_over_two_over_l_is_refused_even_where_a_bound_would_hold_it() {
     let smaller = solve(&problem, 1.0, [0.0, 0.0], 100_000);
     assert!(
         matches!(smaller, Ok((record, x))
-            if record.report.status() == SolveStatus::Converged && x == [1.0, 0.0]),
+            if record.report().status() == SolveStatus::Converged && x == [1.0, 0.0]),
         "{smaller:?}"
     );
 }
@@ -127,7 +116,7 @@ fn a_set_empty_by_less_than_the_projection_tolerance_can_converge() {
     let result = solve(&problem, 1.0, [0.0, 0.0], 100_000);
     assert!(
         matches!(result, Ok((record, _))
-            if record.report.status() == SolveStatus::Converged),
+            if record.report().status() == SolveStatus::Converged),
         "{result:?}"
     );
 }
@@ -147,8 +136,8 @@ fn rounding_can_hide_a_violation_that_is_small_beside_a_rows_terms() {
     let result = solve(&problem, 1.0, [1e9, 1e-8], 100_000);
     assert!(
         matches!(result, Ok((record, x))
-            if record.report.status() == SolveStatus::Converged
-                && record.max_constraint_violation == 0.0
+            if record.report().status() == SolveStatus::Converged
+                && record.report().max_constraint_violation() == 0.0
                 && x == [1e9, 1e-8]),
         "{result:?}"
     );
@@ -168,9 +157,9 @@ fn a_projection_cut_off_need_not_show_a_violation() {
     let result = solve(&problem, 1.0, [0.0, 0.0], 1);
     assert!(
         matches!(result, Ok((record, _))
-            if record.report.status() == SolveStatus::NotConverged
-                && record.projection_cap_hits > 0
-                && record.max_constraint_violation == 0.0),
+            if record.report().status() == SolveStatus::NotConverged
+                && record.report().projection_cap_hits() > 0
+                && record.report().max_constraint_violation() == 0.0),
         "{result:?}"
     );
 }

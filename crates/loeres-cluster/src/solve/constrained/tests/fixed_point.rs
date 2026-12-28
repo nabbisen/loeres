@@ -5,21 +5,20 @@
 //! `Q32<24>` ends at `±128`. The cases are the device kernel's, on the cluster
 //! kernel's own copy of each site.
 
-use super::super::{
-    ClusterConstrainedWorkspace, ConstrainedProjectedConfig, ConstrainedSolveRecord,
-    solve_constrained_projected_first_order_dyn,
-};
+use super::super::ClusterConstrainedWorkspace;
+use super::{limits, solve_stepped};
+use crate::model::ClusterRecord;
 use crate::runtime::{ClusterCancellationToken, ClusterValidationPolicy};
 use crate::solve::ClusterExecutionContext;
 use loeres::scalar::Q32;
 use loeres::validation::{TrustToken, TrustedByCaller, ValidationScope};
 use loeres::{
-    BaseScalar, BoxBounds, Fault, Input, InputFault, LinearInequalities, MatrixView,
-    QuadraticObjective, SolveStatus, SolverError, VectorAccess, VectorView,
+    AccumulateScalar, BoxBounds, ConstrainedReport, Fault, Input, InputFault, LinearInequalities,
+    MatrixView, QuadraticObjective, SolveStatus, SolverError, VectorAccess, VectorView,
 };
 use loeres_backend_std::{DenseMatrix, DenseVector};
 
-struct Program<'a, S: BaseScalar> {
+struct Program<'a, S: AccumulateScalar> {
     q: DenseMatrix<S>,
     c: DenseVector<S>,
     lo: DenseVector<S>,
@@ -28,35 +27,33 @@ struct Program<'a, S: BaseScalar> {
     b: VectorView<'a, S>,
 }
 
-impl<S: BaseScalar> QuadraticObjective<S> for Program<'_, S> {
+impl<S: AccumulateScalar> QuadraticObjective for Program<'_, S> {
     type Hessian = DenseMatrix<S>;
-    type Linear = DenseVector<S>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[S] {
+        self.c.as_slice()
     }
 }
 
-impl<S: BaseScalar> BoxBounds<S> for Program<'_, S> {
-    type Bound = DenseVector<S>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+impl<S: AccumulateScalar> BoxBounds for Program<'_, S> {
+    type Inequalities = loeres::HasInequalities;
+    fn lower_bounds(&self) -> &[S] {
+        self.lo.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[S] {
+        self.hi.as_slice()
     }
 }
 
-impl<'a, S: BaseScalar> LinearInequalities<S> for Program<'a, S> {
+impl<'a, S: AccumulateScalar> LinearInequalities for Program<'a, S> {
     type Constraints = MatrixView<'a, S>;
-    type Rhs = VectorView<'a, S>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[S] {
+        self.b.as_slice()
     }
 }
 
@@ -92,7 +89,7 @@ struct Setup<const N: usize, const M: usize, const NN: usize, const MN: usize> {
 fn solve<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: usize>(
     setup: Setup<N, M, NN, MN>,
 ) -> (
-    Result<ConstrainedSolveRecord<Q32<F>>, SolverError>,
+    Result<ClusterRecord<ConstrainedReport<Q32<F>>>, SolverError>,
     [f64; N],
 ) {
     let a: Vec<Q32<F>> = setup.a.iter().map(|&v| q(v)).collect();
@@ -106,14 +103,14 @@ fn solve<const F: u32, const N: usize, const M: usize, const NN: usize, const MN
         b: VectorView::from_slice(&b),
     };
     let mut workspace = ClusterConstrainedWorkspace::new(N, M).expect("sized");
-    let config = ConstrainedProjectedConfig {
-        max_iterations: setup.iterations,
-        tolerance: Q32::from_raw(4),
-        projection_max_sweeps: setup.sweeps,
-        projection_tolerance: Q32::from_raw(4),
-    };
+    let config = limits(
+        setup.iterations,
+        Q32::from_raw(4),
+        setup.sweeps,
+        Q32::from_raw(4),
+    );
     let mut x = dense(&setup.x0);
-    let result = solve_constrained_projected_first_order_dyn(
+    let result = solve_stepped(
         &problem,
         q(setup.step),
         &mut x,
@@ -220,8 +217,8 @@ fn a_row_satisfied_past_the_range_is_skipped() {
         ..TWO
     });
     let report = result.expect("nothing to project");
-    assert_eq!(report.report.status(), SolveStatus::Converged);
-    assert_eq!(report.max_constraint_violation, Q32::zero());
+    assert_eq!(report.report().status(), SolveStatus::Converged);
+    assert_eq!(report.report().max_constraint_violation(), Q32::from_raw(0));
     assert_eq!(x, [-20.0, -20.0]);
 }
 
@@ -271,7 +268,7 @@ const SMALL_ROW: Setup<2, 1, 4, 2> = Setup {
 #[test]
 fn a_row_satisfied_by_a_wide_margin_takes_no_multiplier() -> Result<(), SolverError> {
     let (result, x) = solve::<16, 2, 1, 4, 2>(SMALL_ROW);
-    assert_eq!(result?.report.status(), SolveStatus::Converged);
+    assert_eq!(result?.report().status(), SolveStatus::Converged);
     assert_eq!(x, [0.5, 0.5]);
     Ok(())
 }
@@ -299,7 +296,7 @@ fn a_row_left_far_behind_gives_up_its_multiplier() -> Result<(), SolverError> {
         b: [1.0, -1000.0],
         ..PAIR
     });
-    assert_eq!(result?.report.status(), SolveStatus::Converged);
+    assert_eq!(result?.report().status(), SolveStatus::Converged);
     assert_eq!(x, [-1000.0]);
     Ok(())
 }
@@ -424,7 +421,7 @@ fn f1_stays_at_the_optimum_it_starts_at() {
         iterations: 4,
     });
     assert_eq!(
-        result.expect("solves").report.status(),
+        result.expect("solves").report().status(),
         SolveStatus::Converged
     );
     assert_eq!(x, [1.0; 4]);
@@ -471,22 +468,10 @@ fn a_box_step_that_fails_part_way_restores_x() {
         0,
         ClusterValidationPolicy::TrustedByCaller(trust),
     );
-    let config = ConstrainedProjectedConfig {
-        max_iterations: 1,
-        tolerance: 1e-9,
-        projection_max_sweeps: 1,
-        projection_tolerance: 1e-9,
-    };
+    let config = limits(1, 1e-9, 1, 1e-9);
     let mut x = vector([2.0, 3.0]);
     let mut workspace = ClusterConstrainedWorkspace::new(2, 0).expect("sized");
-    let result = solve_constrained_projected_first_order_dyn(
-        &problem,
-        1.0,
-        &mut x,
-        &mut workspace,
-        &config,
-        &ctx,
-    );
+    let result = solve_stepped(&problem, 1.0, &mut x, &mut workspace, &config, &ctx);
     assert_eq!(result.err(), Some(SolverError::NumericalDomain));
     assert_eq!((x.get(0), x.get(1)), (Ok(2.0), Ok(3.0)));
 }

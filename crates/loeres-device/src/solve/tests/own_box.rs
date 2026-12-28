@@ -1,12 +1,11 @@
 //! RFC 078 §3.2: the box kernel checks its own box, so a problem whose
-//! `validate_boundary` passes everything cannot make it answer.
+//! `validate` passes everything cannot make it answer.
 
 use core::cell::Cell;
+use loeres::{BoxBounds, NoInequalities, Objective};
 
-use super::super::solve_projected_first_order;
-use super::fixtures::{config, workspace};
+use super::fixtures::{Stepped, config, solve_stepped, workspace};
 use crate::config::TimingMode;
-use crate::problem::ProjectedFirstOrderProblem;
 use loeres::{Fault, Input, InputFault, SolverError};
 use loeres_backend_static::array::FixedVector;
 
@@ -17,31 +16,31 @@ struct Unchecked {
     calls: Cell<u32>,
 }
 
-impl ProjectedFirstOrderProblem<f64, 2> for Unchecked {
-    type Bounds = FixedVector<f64, 2>;
-    fn validate_boundary(&self) -> Result<(), SolverError> {
-        Ok(())
+impl Objective for Unchecked {
+    type Scalar = f64;
+    fn variables(&self) -> usize {
+        2
     }
-    fn lower_bound(&self) -> &Self::Bounds {
-        &self.lo
-    }
-    fn upper_bound(&self) -> &Self::Bounds {
-        &self.hi
-    }
-    fn step_scale(&self) -> f64 {
-        0.5
-    }
-    fn gradient_at(
-        &self,
-        _: &FixedVector<f64, 2>,
-        grad: &mut FixedVector<f64, 2>,
-    ) -> Result<(), SolverError> {
+    fn gradient_into(&self, _: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
         self.calls.set(self.calls.get() + 1);
-        grad.as_mut_slice().fill(0.0);
+        grad.fill(0.0);
         Ok(())
     }
-    fn objective_at(&self, _: &FixedVector<f64, 2>) -> Result<f64, SolverError> {
-        Ok(0.0)
+}
+
+impl BoxBounds for Unchecked {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
+    }
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
+    }
+}
+
+impl Stepped for Unchecked {
+    fn step(&self) -> f64 {
+        0.5
     }
 }
 
@@ -54,7 +53,7 @@ fn solve(lo: [f64; 2], hi: [f64; 2]) -> (Result<(), SolverError>, u32, [f64; 2])
     };
     let mut x = FixedVector::from_array([0.25, 0.25]);
     let cfg = config(10, 1e-9, TimingMode::EarlyExitAllowed);
-    let result = solve_projected_first_order(&problem, &mut x, &mut workspace::<2>(), &cfg);
+    let result = solve_stepped(&problem, &mut x, &mut workspace::<2>(), &cfg);
     let mut after = [0.0; 2];
     after.copy_from_slice(x.as_slice());
     (result.map(|_| ()), problem.calls.get(), after)

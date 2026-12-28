@@ -1,12 +1,14 @@
 //! The generated problems on the device kernels.
 
 use loeres::scalar::Q32;
-use loeres::{BoxBounds, LinearInequalities, QuadraticObjective, SolverError};
+use loeres::{
+    BoxBounds, BoxConfig, ConstrainedConfig, HasInequalities, LinearInequalities, NoInequalities,
+    QuadraticObjective, Step,
+};
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
-use loeres_device::config::{DeviceSolveConfig, TimingMode};
-use loeres_device::problem::ProjectedFirstOrderProblem;
+use loeres_device::config::TimingMode;
 use loeres_device::solve::{
-    ConstrainedProjectedWorkspace, ConstrainedSolveConfig, ProjectedFirstOrderWorkspace,
+    ConstrainedProjectedWorkspace, ProjectedFirstOrderWorkspace,
     solve_constrained_projected_first_order, solve_projected_first_order,
 };
 
@@ -19,45 +21,25 @@ struct BoxQp<S, const N: usize, const NN: usize> {
     c: FixedVector<S, N>,
     lower: FixedVector<S, N>,
     upper: FixedVector<S, N>,
-    step: S,
 }
 
-impl<S: RecordScalar, const N: usize, const NN: usize> QuadraticObjective<S> for BoxQp<S, N, NN> {
+impl<S: RecordScalar, const N: usize, const NN: usize> QuadraticObjective for BoxQp<S, N, NN> {
     type Hessian = FixedMatrix<S, N, N, NN>;
-    type Linear = FixedVector<S, N>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[S] {
+        self.c.as_slice()
     }
 }
 
-impl<S: RecordScalar, const N: usize, const NN: usize> ProjectedFirstOrderProblem<S, N>
-    for BoxQp<S, N, NN>
-{
-    type Bounds = FixedVector<S, N>;
-    fn validate_boundary(&self) -> Result<(), SolverError> {
-        Ok(())
+impl<S: RecordScalar, const N: usize, const NN: usize> BoxBounds for BoxQp<S, N, NN> {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[S] {
+        self.lower.as_slice()
     }
-    fn lower_bound(&self) -> &Self::Bounds {
-        &self.lower
-    }
-    fn upper_bound(&self) -> &Self::Bounds {
-        &self.upper
-    }
-    fn step_scale(&self) -> S {
-        self.step
-    }
-    fn gradient_at(
-        &self,
-        x: &FixedVector<S, N>,
-        grad: &mut FixedVector<S, N>,
-    ) -> Result<(), SolverError> {
-        QuadraticObjective::gradient_into(self, x, grad)
-    }
-    fn objective_at(&self, _x: &FixedVector<S, N>) -> Result<S, SolverError> {
-        Ok(S::zero())
+    fn upper_bounds(&self) -> &[S] {
+        self.upper.as_slice()
     }
 }
 
@@ -82,19 +64,19 @@ fn solve_box<S: RecordScalar, const N: usize, const NN: usize>(
         c: vector(&problem.c)?,
         lower: vector(&problem.lower)?,
         upper: vector(&problem.upper)?,
-        step: S::from_units(problem.step),
     };
     let mut x: FixedVector<S, N> = vector(&problem.start)?;
     let mut workspace = ProjectedFirstOrderWorkspace::new(vector(&vec![0; N])?);
-    let config = DeviceSolveConfig {
-        max_iterations: problem.max_iterations,
-        tolerance: S::from_units(problem.tolerance),
-        timing_mode: TimingMode::EarlyExitAllowed,
-    };
+    let step = Step::Uniform(S::from_units(problem.step));
+    let mut config = BoxConfig::new(step, S::from_units(problem.tolerance));
+    config.max_iterations = problem.max_iterations;
+    let timing = TimingMode::EarlyExitAllowed;
     let result =
-        solve_projected_first_order(&qp, &mut x, &mut workspace, &config).map(|report| Finished {
-            report: report.core(),
-            constraints: None,
+        solve_projected_first_order(&qp, &mut x, &mut workspace, &config, timing).map(|report| {
+            Finished {
+                report: report.core(),
+                constraints: None,
+            }
         });
     Ok(line(
         &format!("{name}/device/{}", S::NAME),
@@ -115,40 +97,38 @@ struct ConstrainedQp<S, const N: usize, const M: usize, const NN: usize, const M
 }
 
 impl<S: RecordScalar, const N: usize, const M: usize, const NN: usize, const MN: usize>
-    QuadraticObjective<S> for ConstrainedQp<S, N, M, NN, MN>
+    QuadraticObjective for ConstrainedQp<S, N, M, NN, MN>
 {
     type Hessian = FixedMatrix<S, N, N, NN>;
-    type Linear = FixedVector<S, N>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[S] {
+        self.c.as_slice()
     }
 }
 
-impl<S: RecordScalar, const N: usize, const M: usize, const NN: usize, const MN: usize> BoxBounds<S>
+impl<S: RecordScalar, const N: usize, const M: usize, const NN: usize, const MN: usize> BoxBounds
     for ConstrainedQp<S, N, M, NN, MN>
 {
-    type Bound = FixedVector<S, N>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lower
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[S] {
+        self.lower.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.upper
+    fn upper_bounds(&self) -> &[S] {
+        self.upper.as_slice()
     }
 }
 
 impl<S: RecordScalar, const N: usize, const M: usize, const NN: usize, const MN: usize>
-    LinearInequalities<S> for ConstrainedQp<S, N, M, NN, MN>
+    LinearInequalities for ConstrainedQp<S, N, M, NN, MN>
 {
     type Constraints = FixedMatrix<S, M, N, MN>;
-    type Rhs = FixedVector<S, M>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[S] {
+        self.b.as_slice()
     }
 }
 
@@ -178,19 +158,19 @@ fn solve_constrained<
         vector(&vec![0; M])?,
         vector(&vec![0; M])?,
     );
-    let config = ConstrainedSolveConfig {
-        max_iterations: problem.max_iterations,
-        tolerance: S::from_units(problem.tolerance),
-        timing_mode: TimingMode::EarlyExitAllowed,
-        projection_max_sweeps: problem.projection_max_sweeps,
-        projection_tolerance: S::from_units(problem.projection_tolerance),
-    };
+    let mut config = ConstrainedConfig::new(
+        Step::Uniform(S::from_units(problem.step)),
+        S::from_units(problem.tolerance),
+        S::from_units(problem.projection_tolerance),
+    );
+    config.max_iterations = problem.max_iterations;
+    config.projection_max_sweeps = problem.projection_max_sweeps;
     let result = solve_constrained_projected_first_order(
         &qp,
-        S::from_units(problem.step),
         &mut x,
         &mut workspace,
         &config,
+        TimingMode::EarlyExitAllowed,
     )
     .map(|report| Finished {
         report: report.core(),

@@ -32,15 +32,15 @@
 //! functions with unit tests, because nothing else exercises this command.
 
 use loeres::{
-    BoxBounds, LinearInequalities, QuadraticObjective, SolveStatus, SolverError, VectorAccess,
+    BoxBounds, ConstrainedConfig, HasInequalities, LinearInequalities, QuadraticObjective,
+    SolveStatus, SolverError, Step, VectorAccess,
 };
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 use loeres_backend_static::workspace::WorkspaceFootprint;
 use loeres_backend_std::{DenseMatrix, DenseVector};
 use loeres_cluster::{
     ClusterCancellationToken, ClusterConstrainedWorkspace, ClusterExecutionContext,
-    ClusterValidationPolicy, ConstrainedProjectedConfig,
-    solve_constrained_projected_first_order_dyn,
+    ClusterValidationPolicy, solve_constrained_projected_first_order_dyn,
 };
 
 /// The fixed step scale. RFC 032's Gershgorin bound for the corpus is `U = 2 + 2·off`,
@@ -53,6 +53,15 @@ const MAX_ITERATIONS: u32 = 20_000;
 const TOLERANCE: f64 = 1e-10;
 const PROJECTION_MAX_SWEEPS: u32 = 500;
 pub const PROJECTION_TOLERANCE: f64 = 1e-10;
+
+/// The one solve configuration, on the device and on the cluster.
+pub fn solve_config() -> ConstrainedConfig<f64> {
+    let step = Step::Uniform(STEP_SCALE);
+    let mut config = ConstrainedConfig::new(step, TOLERANCE, PROJECTION_TOLERANCE);
+    config.max_iterations = MAX_ITERATIONS;
+    config.projection_max_sweeps = PROJECTION_MAX_SWEEPS;
+    config
+}
 
 /// One member of the corpus family: a tridiagonal SPD `Q` with `off` off the diagonal,
 /// `m` sliding-window halfspaces over `n` variables, and a box.
@@ -169,41 +178,39 @@ fn vector(values: Vec<f64>) -> Result<DenseVector<f64>, SolverError> {
     DenseVector::from_vec(values)
 }
 
-impl QuadraticObjective<f64> for Program {
+impl QuadraticObjective for Program {
     type Hessian = DenseMatrix<f64>;
-    type Linear = DenseVector<f64>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
 
-impl BoxBounds<f64> for Program {
-    type Bound = DenseVector<f64>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lower
+impl BoxBounds for Program {
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lower.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.upper
+    fn upper_bounds(&self) -> &[f64] {
+        self.upper.as_slice()
     }
 }
 
-impl LinearInequalities<f64> for Program {
+impl LinearInequalities for Program {
     type Constraints = DenseMatrix<f64>;
-    type Rhs = DenseVector<f64>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
 use loeres_device::config::TimingMode;
 use loeres_device::solve::{
-    ConstrainedProjectedWorkspace, ConstrainedSolveConfig, solve_constrained_projected_first_order,
+    ConstrainedProjectedWorkspace, solve_constrained_projected_first_order,
 };
 
 /// The device corpus: a `const` table of `(N, M)` instantiations driven by a macro (RFC
@@ -268,41 +275,39 @@ fn array_of<const K: usize>(values: Vec<f64>) -> Result<[f64; K], String> {
         .map_err(|v: Vec<f64>| format!("expected {K} entries, got {}", v.len()))
 }
 
-impl<const N: usize, const M: usize, const NN: usize, const MN: usize> QuadraticObjective<f64>
+impl<const N: usize, const M: usize, const NN: usize, const MN: usize> QuadraticObjective
     for DeviceProgram<N, M, NN, MN>
 {
     type Hessian = FixedMatrix<f64, N, N, NN>;
-    type Linear = FixedVector<f64, N>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
 
-impl<const N: usize, const M: usize, const NN: usize, const MN: usize> BoxBounds<f64>
+impl<const N: usize, const M: usize, const NN: usize, const MN: usize> BoxBounds
     for DeviceProgram<N, M, NN, MN>
 {
-    type Bound = FixedVector<f64, N>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lower
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lower.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.upper
+    fn upper_bounds(&self) -> &[f64] {
+        self.upper.as_slice()
     }
 }
 
-impl<const N: usize, const M: usize, const NN: usize, const MN: usize> LinearInequalities<f64>
+impl<const N: usize, const M: usize, const NN: usize, const MN: usize> LinearInequalities
     for DeviceProgram<N, M, NN, MN>
 {
     type Constraints = FixedMatrix<f64, M, N, MN>;
-    type Rhs = FixedVector<f64, M>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
@@ -328,20 +333,14 @@ fn run_device<const N: usize, const M: usize, const NN: usize, const MN: usize>(
         FixedVector::from_array([0.0; M]),
         FixedVector::from_array([0.0; M]),
     );
-    let config = ConstrainedSolveConfig {
-        max_iterations: MAX_ITERATIONS,
-        tolerance: TOLERANCE,
-        timing_mode: TimingMode::EarlyExitAllowed,
-        projection_max_sweeps: PROJECTION_MAX_SWEEPS,
-        projection_tolerance: PROJECTION_TOLERANCE,
-    };
+    let config = solve_config();
     let mut x = FixedVector::from_array([0.0; N]);
     let report = solve_constrained_projected_first_order(
         &*problem,
-        STEP_SCALE,
         &mut x,
         &mut workspace,
         &config,
+        TimingMode::EarlyExitAllowed,
     )
     .map_err(|e| format!("device solve failed: {e:?}"))?;
     Ok(DevicePoint {
@@ -503,12 +502,7 @@ pub fn measure_with_iterate(family: Family) -> Result<(Measured, Vec<f64>), Stri
     let program = Program::new(family).map_err(|e| format!("corpus rejected: {e:?}"))?;
     let mut workspace = ClusterConstrainedWorkspace::new(family.n, family.m)
         .map_err(|e| format!("workspace rejected: {e:?}"))?;
-    let config = ConstrainedProjectedConfig {
-        max_iterations: MAX_ITERATIONS,
-        tolerance: TOLERANCE,
-        projection_max_sweeps: PROJECTION_MAX_SWEEPS,
-        projection_tolerance: PROJECTION_TOLERANCE,
-    };
+    let config = solve_config();
     let context = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
         0,
@@ -517,7 +511,6 @@ pub fn measure_with_iterate(family: Family) -> Result<(Measured, Vec<f64>), Stri
     let mut x = vector(vec![0.0; family.n]).map_err(|e| format!("start rejected: {e:?}"))?;
     let record = solve_constrained_projected_first_order_dyn(
         &program,
-        STEP_SCALE,
         &mut x,
         &mut workspace,
         &config,
@@ -528,14 +521,15 @@ pub fn measure_with_iterate(family: Family) -> Result<(Measured, Vec<f64>), Stri
         .map(|i| x.get(i))
         .collect::<Result<_, _>>()
         .map_err(|e| format!("cannot read the returned iterate: {e:?}"))?;
+    let report = record.report();
     Ok((
         Measured {
-            outer_iterations: record.report.iterations_executed(),
-            status: render_status(record.report.status()),
-            termination: format!("{:?}", record.report.termination()),
-            cap_hits: record.projection_cap_hits,
-            violation: record.max_constraint_violation,
-            infeasibility_evidence: record.infeasibility_evidence,
+            outer_iterations: report.iterations_executed(),
+            status: render_status(report.status()),
+            termination: format!("{:?}", report.termination()),
+            cap_hits: report.projection_cap_hits(),
+            violation: report.max_constraint_violation(),
+            infeasibility_evidence: report.infeasibility_evidence(),
         },
         iterate,
     ))

@@ -15,28 +15,35 @@ struct Failing {
     bad: u32,
 }
 
-impl ClusterProjectedFirstOrderProblem<f64> for Failing {
-    fn dimension(&self) -> usize {
+impl Objective for Failing {
+    type Scalar = f64;
+    fn variables(&self) -> usize {
         2
     }
-    fn bounds(&self) -> (&DenseVector<f64>, &DenseVector<f64>) {
-        (&self.lo, &self.hi)
-    }
-    fn gradient_at(
-        &self,
-        _: &DenseVector<f64>,
-        grad: &mut DenseVector<f64>,
-    ) -> Result<(), SolverError> {
+    fn gradient_into(&self, _: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
         self.calls.set(self.calls.get() + 1);
         let second = if self.calls.get() >= self.bad {
             f64::NAN
         } else {
             1.0
         };
-        grad.set(0, 1.0)?;
-        grad.set(1, second)
+        grad.copy_from_slice(&[1.0, second]);
+        Ok(())
     }
-    fn step_scale(&self) -> f64 {
+}
+
+impl BoxBounds for Failing {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
+    }
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
+    }
+}
+
+impl Stepped for Failing {
+    fn step(&self) -> f64 {
         0.5
     }
 }
@@ -56,7 +63,7 @@ fn solve(
     };
     let mut x = dv(&x0);
     let mut workspace = ClusterProjectedFirstOrderWorkspace::new(2).unwrap();
-    let result = solve_projected_first_order_dyn(
+    let result = solve_stepped(
         &problem,
         &mut x,
         &mut workspace,

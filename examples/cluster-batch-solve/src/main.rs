@@ -13,12 +13,14 @@
 //! edge path. `loeres-cluster` and `loeres-backend-std` are server-only, and the
 //! device example is the other half of the pair.
 
-use loeres::{ContiguousVectorAccess, SolveStatus, SolverError, VectorAccess, VectorAccessMut};
+use loeres::{
+    BoxBounds, BoxConfig, ContiguousVectorAccess, NoInequalities, Objective, SolveStatus,
+    SolverError, Step, VectorAccess,
+};
 use loeres_backend_std::DenseVector;
 use loeres_cluster::{
     BatchExecutionPolicy, BatchItemOutcome, ClusterCancellationToken, ClusterError, ClusterJob,
-    ClusterProjectedFirstOrderJob, ClusterProjectedFirstOrderProblem, ClusterSolution,
-    ClusterSolveConfig, ProjectedFirstOrderConfig, solve_batch,
+    ClusterProjectedFirstOrderJob, ClusterSolution, ClusterSolveConfig, solve_batch,
 };
 
 /// Separable quadratic `f(x) = ½ Σ wᵢ (xᵢ − cᵢ)²` over a box, dimensioned at
@@ -31,32 +33,35 @@ struct BoxQuadratic {
     centers: Vec<f64>,
     lower: DenseVector<f64>,
     upper: DenseVector<f64>,
-    step_scale: f64,
 }
 
-impl ClusterProjectedFirstOrderProblem<f64> for BoxQuadratic {
-    fn dimension(&self) -> usize {
+/// What a solve needs of the objective: how many variables, and the gradient.
+impl Objective for BoxQuadratic {
+    type Scalar = f64;
+
+    fn variables(&self) -> usize {
         self.centers.len()
     }
 
-    fn bounds(&self) -> (&DenseVector<f64>, &DenseVector<f64>) {
-        (&self.lower, &self.upper)
-    }
-
-    fn gradient_at(
-        &self,
-        x: &DenseVector<f64>,
-        grad: &mut DenseVector<f64>,
-    ) -> Result<(), SolverError> {
-        for i in 0..self.dimension() {
-            let gi = self.weights[i] * (x.get(i)? - self.centers[i]);
-            grad.set(i, gi)?;
+    fn gradient_into(&self, x: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
+        let terms = self.weights.iter().zip(&self.centers);
+        for ((gi, &xi), (&w, &c)) in grad.iter_mut().zip(x).zip(terms) {
+            *gi = w * (xi - c);
         }
         Ok(())
     }
+}
 
-    fn step_scale(&self) -> f64 {
-        self.step_scale
+/// The box. `NoInequalities` says there are no linear constraints besides it.
+impl BoxBounds for BoxQuadratic {
+    type Inequalities = NoInequalities;
+
+    fn lower_bounds(&self) -> &[f64] {
+        self.lower.as_slice()
+    }
+
+    fn upper_bounds(&self) -> &[f64] {
+        self.upper.as_slice()
     }
 }
 
@@ -64,7 +69,7 @@ fn main() -> Result<(), ClusterError> {
     let items = items();
     let labels: Vec<&str> = items.iter().map(|(label, _)| *label).collect();
 
-    // Each job owns its problem, its starting iterate, and its numeric config.
+    // Each job owns its problem, its starting iterate, and its config.
     // `Box<dyn ClusterJob<f64>>` is the dispatch barrier: the monomorphized
     // kernel is erased once, here, so orchestration stays one code path.
     let jobs: Vec<Box<dyn ClusterJob<f64>>> = items
@@ -151,8 +156,8 @@ fn items() -> Vec<(
                     centers: vec![1.5, -2.0, 4.0],
                     lower: dense(&[-10.0, -10.0, -10.0]),
                     upper: dense(&[10.0, 10.0, 10.0]),
-                    step_scale: 0.4,
                 },
+                0.4,
                 &[0.0, 0.0, 0.0],
                 2_000,
             ),
@@ -165,8 +170,8 @@ fn items() -> Vec<(
                     centers: vec![5.0, -5.0],
                     lower: dense(&[-1.0, -1.0]),
                     upper: dense(&[1.0, 1.0]),
-                    step_scale: 0.5,
                 },
+                0.5,
                 &[0.0, 0.0],
                 2_000,
             ),
@@ -180,8 +185,8 @@ fn items() -> Vec<(
                     centers: vec![9.0, 9.0],
                     lower: dense(&[-10.0, -10.0]),
                     upper: dense(&[10.0, 10.0]),
-                    step_scale: 0.01,
                 },
+                0.01,
                 &[0.0, 0.0],
                 5,
             ),
@@ -196,8 +201,8 @@ fn items() -> Vec<(
                     centers: vec![0.0],
                     lower: dense(&[1.0]),
                     upper: dense(&[-1.0]),
-                    step_scale: 0.5,
                 },
+                0.5,
                 &[0.0],
                 100,
             ),
@@ -207,17 +212,13 @@ fn items() -> Vec<(
 
 fn job(
     problem: BoxQuadratic,
+    step_scale: f64,
     initial: &[f64],
     max_iterations: u32,
 ) -> ClusterProjectedFirstOrderJob<BoxQuadratic, f64> {
-    ClusterProjectedFirstOrderJob::new(
-        problem,
-        dense(initial),
-        ProjectedFirstOrderConfig {
-            max_iterations,
-            tolerance: 1e-9,
-        },
-    )
+    let mut config = BoxConfig::new(Step::Uniform(step_scale), 1e-9);
+    config.max_iterations = max_iterations;
+    ClusterProjectedFirstOrderJob::new(problem, dense(initial), config)
 }
 
 /// Render a dense solution through the contiguous fast path when storage offers

@@ -10,22 +10,29 @@ struct Flat {
     hi: DenseVector<f64>,
 }
 
-impl ClusterProjectedFirstOrderProblem<f64> for Flat {
-    fn dimension(&self) -> usize {
+impl Objective for Flat {
+    type Scalar = f64;
+    fn variables(&self) -> usize {
         2
     }
-    fn bounds(&self) -> (&DenseVector<f64>, &DenseVector<f64>) {
-        (&self.lo, &self.hi)
+    fn gradient_into(&self, x: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
+        grad.copy_from_slice(&[x[0], 1e-8 * x[1] - 1e-6]);
+        Ok(())
     }
-    fn gradient_at(
-        &self,
-        x: &DenseVector<f64>,
-        grad: &mut DenseVector<f64>,
-    ) -> Result<(), SolverError> {
-        grad.set(0, x.get(0)?)?;
-        grad.set(1, 1e-8 * x.get(1)? - 1e-6)
+}
+
+impl BoxBounds for Flat {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
     }
-    fn step_scale(&self) -> f64 {
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
+    }
+}
+
+impl Stepped for Flat {
+    fn step(&self) -> f64 {
         1.0
     }
 }
@@ -38,7 +45,7 @@ fn solve(tolerance: f64) -> (SolveStatus, u32, [f64; 2]) {
     };
     let mut x = dv(&[0.0, 0.0]);
     let mut workspace = ClusterProjectedFirstOrderWorkspace::new(2).unwrap();
-    let record = solve_projected_first_order_dyn(
+    let record = solve_stepped(
         &problem,
         &mut x,
         &mut workspace,
@@ -47,8 +54,8 @@ fn solve(tolerance: f64) -> (SolveStatus, u32, [f64; 2]) {
     )
     .unwrap();
     (
-        record.report.status(),
-        record.report.iterations_executed(),
+        record.report().status(),
+        record.report().iterations_executed(),
         [x.get(0).unwrap(), x.get(1).unwrap()],
     )
 }

@@ -9,17 +9,15 @@ mod mismatch;
 mod non_finite;
 mod tolerance;
 
-use super::{
-    ConstrainedProjectedWorkspace, ConstrainedSolveConfig, ConstrainedSolveReport,
-    solve_constrained_projected_first_order,
-};
-use crate::config::{DeviceSolveConfig, TimingMode};
-use crate::problem::ProjectedFirstOrderProblem;
+use super::ConstrainedProjectedWorkspace;
+use crate::config::TimingMode;
 use crate::solve::{ProjectedFirstOrderWorkspace, solve_projected_first_order};
 use crate::workspace::{DeviceWorkspace, DeviceWorkspaceDiagnostic};
 use loeres::{
-    BoxBounds, Fault, Input, InputFault, LinearInequalities, QuadraticObjective, QuadraticProgram,
-    SolveStatus, SolverError, TerminationReason,
+    AccumulateScalar, BoxBounds, BoxConfig, ConstrainedConfig, ConstrainedReport, DivisibleScalar,
+    Fault, FiniteScalar, Input, InputFault, LinearInequalities, MetricScalar, NoInequalities,
+    Objective, QuadraticObjective, QuadraticProgram, SolveStatus, SolverError, Step,
+    TerminationReason,
 };
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 use loeres_backend_static::workspace::WorkspaceFootprint;
@@ -41,33 +39,31 @@ struct Qp2x1 {
     b: FixedVector<f64, 1>,
 }
 
-impl QuadraticObjective<f64> for Qp2x1 {
+impl QuadraticObjective for Qp2x1 {
     type Hessian = FixedMatrix<f64, 2, 2, 4>;
-    type Linear = FixedVector<f64, 2>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
-impl BoxBounds<f64> for Qp2x1 {
-    type Bound = FixedVector<f64, 2>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+impl BoxBounds for Qp2x1 {
+    type Inequalities = loeres::HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
     }
 }
-impl LinearInequalities<f64> for Qp2x1 {
+impl LinearInequalities for Qp2x1 {
     type Constraints = FixedMatrix<f64, 1, 2, 2>;
-    type Rhs = FixedVector<f64, 1>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
@@ -75,8 +71,8 @@ fn identity_2x2() -> FixedMatrix<f64, 2, 2, 4> {
     FixedMatrix::from_row_major_array([1.0, 0.0, 0.0, 1.0])
 }
 
-fn box_only_config(max_iterations: u32, tolerance: f64) -> ConstrainedSolveConfig<f64> {
-    ConstrainedSolveConfig {
+fn box_only_config(max_iterations: u32, tolerance: f64) -> Run<f64> {
+    Run {
         max_iterations,
         tolerance,
         timing_mode: TimingMode::EarlyExitAllowed,
@@ -103,45 +99,65 @@ struct Rfc006Quadratic {
     target: FixedVector<f64, 2>,
     lo: FixedVector<f64, 2>,
     hi: FixedVector<f64, 2>,
-    alpha: f64,
 }
 
-impl ProjectedFirstOrderProblem<f64, 2> for Rfc006Quadratic {
-    type Bounds = FixedVector<f64, 2>;
-    fn validate_boundary(&self) -> Result<(), SolverError> {
-        Ok(())
+impl Objective for Rfc006Quadratic {
+    type Scalar = f64;
+    fn variables(&self) -> usize {
+        2
     }
-    fn lower_bound(&self) -> &Self::Bounds {
-        &self.lo
-    }
-    fn upper_bound(&self) -> &Self::Bounds {
-        &self.hi
-    }
-    fn step_scale(&self) -> f64 {
-        self.alpha
-    }
-    fn gradient_at(
-        &self,
-        x: &FixedVector<f64, 2>,
-        grad: &mut FixedVector<f64, 2>,
-    ) -> Result<(), SolverError> {
-        for (g, (&xi, &ti)) in grad
-            .as_mut_slice()
-            .iter_mut()
-            .zip(x.as_slice().iter().zip(self.target.as_slice()))
-        {
+    fn gradient_into(&self, x: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
+        for (g, (&xi, &ti)) in grad.iter_mut().zip(x.iter().zip(self.target.as_slice())) {
             *g = xi - ti;
         }
         Ok(())
     }
-    fn objective_at(&self, x: &FixedVector<f64, 2>) -> Result<f64, SolverError> {
-        let mut acc = 0.0;
-        for (&xi, &ti) in x.as_slice().iter().zip(self.target.as_slice()) {
-            let d = xi - ti;
-            acc += 0.5 * d * d;
-        }
-        Ok(acc)
+}
+
+impl BoxBounds for Rfc006Quadratic {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
     }
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
+    }
+}
+
+/// Up to 500 iterations of step `alpha`, to `1e-12`.
+fn rfc006_config(alpha: f64) -> BoxConfig<f64> {
+    let mut config = BoxConfig::new(Step::Uniform(alpha), 1e-12);
+    config.max_iterations = 500;
+    config
+}
+
+/// How a test runs a solve. The step is an argument of [`solve_stepped`].
+#[derive(Copy, Clone)]
+struct Run<S> {
+    max_iterations: u32,
+    tolerance: S,
+    timing_mode: TimingMode,
+    projection_max_sweeps: u32,
+    projection_tolerance: S,
+}
+
+/// The constrained kernel with `step` and the test's limits.
+fn solve_stepped<P, S, const N: usize, const M: usize>(
+    problem: &P,
+    step: S,
+    x: &mut FixedVector<S, N>,
+    workspace: &mut ConstrainedProjectedWorkspace<S, N, M>,
+    run: &Run<S>,
+) -> Result<ConstrainedReport<S>, SolverError>
+where
+    P: QuadraticProgram<Scalar = S>,
+    S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
+{
+    let step = Step::Uniform(step);
+    let mut config = ConstrainedConfig::new(step, run.tolerance, run.projection_tolerance);
+    config.max_iterations = run.max_iterations;
+    config.projection_max_sweeps = run.projection_max_sweeps;
+    super::solve_constrained_projected_first_order(problem, x, workspace, &config, run.timing_mode)
 }
 
 /// RFC 027 handoff S2, written first: with `m >= 1` constraints all inactive
@@ -158,17 +174,18 @@ fn m_at_least_one_all_inactive_matches_rfc006_within_tolerance() {
         target: FixedVector::from_array([0.5_f64, -0.5]),
         lo: FixedVector::from_array([-1.0_f64, -1.0]),
         hi: FixedVector::from_array([1.0_f64, 1.0]),
-        alpha,
     };
     let mut x_rfc006 = FixedVector::from_array([0.0_f64, 0.0]);
     let mut ws_rfc006 = ProjectedFirstOrderWorkspace::new(FixedVector::from_array([0.0, 0.0]));
-    let cfg_rfc006 = DeviceSolveConfig {
-        max_iterations: 500,
-        tolerance: 1e-12,
-        timing_mode: TimingMode::EarlyExitAllowed,
-    };
-    solve_projected_first_order(&rfc006, &mut x_rfc006, &mut ws_rfc006, &cfg_rfc006)
-        .expect("RFC 006 solve succeeds");
+    let cfg_rfc006 = rfc006_config(alpha);
+    solve_projected_first_order(
+        &rfc006,
+        &mut x_rfc006,
+        &mut ws_rfc006,
+        &cfg_rfc006,
+        TimingMode::EarlyExitAllowed,
+    )
+    .expect("RFC 006 solve succeeds");
 
     // Same objective (Q=I, c=-target), same box; one linear inequality that is
     // strictly satisfied at the unconstrained optimum (0.5 + -0.5 = 0 << 10).
@@ -182,7 +199,7 @@ fn m_at_least_one_all_inactive_matches_rfc006_within_tolerance() {
     };
     let mut x_constrained = FixedVector::from_array([0.0_f64, 0.0]);
     let mut ws_constrained = workspace_2x1();
-    let report = solve_constrained_projected_first_order(
+    let report = solve_stepped(
         &constrained,
         alpha,
         &mut x_constrained,
@@ -219,17 +236,18 @@ fn box_constraint_active_matches_rfc006_projection() {
         target: FixedVector::from_array([5.0_f64, -5.0]),
         lo: FixedVector::from_array([-1.0_f64, -1.0]),
         hi: FixedVector::from_array([1.0_f64, 1.0]),
-        alpha,
     };
     let mut x_rfc006 = FixedVector::from_array([0.0_f64, 0.0]);
     let mut ws_rfc006 = ProjectedFirstOrderWorkspace::new(FixedVector::from_array([0.0, 0.0]));
-    let cfg = DeviceSolveConfig {
-        max_iterations: 500,
-        tolerance: 1e-12,
-        timing_mode: TimingMode::EarlyExitAllowed,
-    };
-    solve_projected_first_order(&rfc006, &mut x_rfc006, &mut ws_rfc006, &cfg)
-        .expect("RFC 006 solve succeeds");
+    let cfg = rfc006_config(alpha);
+    solve_projected_first_order(
+        &rfc006,
+        &mut x_rfc006,
+        &mut ws_rfc006,
+        &cfg,
+        TimingMode::EarlyExitAllowed,
+    )
+    .expect("RFC 006 solve succeeds");
     // The box must be active for this to be the comparison it claims to be.
     assert_eq!(x_rfc006.as_slice(), &[1.0, -1.0]);
 
@@ -243,7 +261,7 @@ fn box_constraint_active_matches_rfc006_projection() {
     };
     let mut x_constrained = FixedVector::from_array([0.0_f64, 0.0]);
     let mut ws_constrained = workspace_2x1();
-    let report = solve_constrained_projected_first_order(
+    let report = solve_stepped(
         &constrained,
         alpha,
         &mut x_constrained,
@@ -283,7 +301,7 @@ fn active_linear_constraint_converges_near_the_closed_form_optimum() {
     };
     let mut x = FixedVector::from_array([0.0_f64, 0.0]);
     let mut ws = workspace_2x1();
-    let report = solve_constrained_projected_first_order(
+    let report = solve_stepped(
         &problem,
         0.4,
         &mut x,
@@ -329,13 +347,7 @@ fn an_all_zero_constraint_row_is_invalid_input() {
     let mut x = FixedVector::from_array([0.0_f64, 0.0]);
     let mut ws = workspace_2x1();
     assert_eq!(
-        solve_constrained_projected_first_order(
-            &problem,
-            0.5,
-            &mut x,
-            &mut ws,
-            &box_only_config(100, 1e-9),
-        ),
+        solve_stepped(&problem, 0.5, &mut x, &mut ws, &box_only_config(100, 1e-9),),
         Err(SolverError::InvalidInput(
             InputFault::new(Input::ConstraintMatrix, Fault::ZeroRow).at_row(0)
         ))
@@ -350,13 +362,7 @@ fn inverted_box_bounds_are_invalid_input() {
     let mut x = FixedVector::from_array([0.0_f64, 0.0]);
     let mut ws = workspace_2x1();
     assert_eq!(
-        solve_constrained_projected_first_order(
-            &problem,
-            0.5,
-            &mut x,
-            &mut ws,
-            &box_only_config(100, 1e-9),
-        ),
+        solve_stepped(&problem, 0.5, &mut x, &mut ws, &box_only_config(100, 1e-9),),
         Err(SolverError::InvalidInput(
             InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(0)
         ))
@@ -370,13 +376,7 @@ fn non_finite_box_bound_is_non_finite_input() {
     let mut x = FixedVector::from_array([0.0_f64, 0.0]);
     let mut ws = workspace_2x1();
     assert_eq!(
-        solve_constrained_projected_first_order(
-            &problem,
-            0.5,
-            &mut x,
-            &mut ws,
-            &box_only_config(100, 1e-9),
-        ),
+        solve_stepped(&problem, 0.5, &mut x, &mut ws, &box_only_config(100, 1e-9),),
         Err(SolverError::NonFiniteInput(
             InputFault::new(Input::UpperBound, Fault::NotFinite).at_element(0)
         ))
@@ -389,7 +389,7 @@ fn non_finite_step_scale_is_non_finite_input() {
     let mut x = FixedVector::from_array([0.0_f64, 0.0]);
     let mut ws = workspace_2x1();
     assert_eq!(
-        solve_constrained_projected_first_order(
+        solve_stepped(
             &problem,
             f64::NAN,
             &mut x,
@@ -410,7 +410,7 @@ fn non_positive_step_scale_is_invalid_input() {
     let mut ws = workspace_2x1();
     for alpha in [0.0_f64, -0.5] {
         assert_eq!(
-            solve_constrained_projected_first_order(
+            solve_stepped(
                 &problem,
                 alpha,
                 &mut x,
@@ -432,13 +432,7 @@ fn zero_max_iterations_is_invalid_input() {
     let mut x = FixedVector::from_array([0.0_f64, 0.0]);
     let mut ws = workspace_2x1();
     assert_eq!(
-        solve_constrained_projected_first_order(
-            &problem,
-            0.5,
-            &mut x,
-            &mut ws,
-            &box_only_config(0, 1e-9),
-        ),
+        solve_stepped(&problem, 0.5, &mut x, &mut ws, &box_only_config(0, 1e-9),),
         Err(SolverError::InvalidInput(InputFault::new(
             Input::MaxIterations,
             Fault::NotPositive
@@ -454,7 +448,7 @@ fn zero_projection_max_sweeps_is_invalid_input() {
     let mut cfg = box_only_config(100, 1e-9);
     cfg.projection_max_sweeps = 0;
     assert_eq!(
-        solve_constrained_projected_first_order(&problem, 0.5, &mut x, &mut ws, &cfg),
+        solve_stepped(&problem, 0.5, &mut x, &mut ws, &cfg),
         Err(SolverError::InvalidInput(InputFault::new(
             Input::ProjectionMaxSweeps,
             Fault::NotPositive
@@ -482,13 +476,7 @@ fn a_projection_tolerance_that_is_negative_or_not_finite_is_named() {
         let mut cfg = box_only_config(100, 1e-9);
         cfg.projection_tolerance = value;
         assert_eq!(
-            solve_constrained_projected_first_order(
-                &problem,
-                0.5,
-                &mut x,
-                &mut workspace_2x1(),
-                &cfg
-            ),
+            solve_stepped(&problem, 0.5, &mut x, &mut workspace_2x1(), &cfg),
             Err(expected)
         );
     }
@@ -497,7 +485,7 @@ fn a_projection_tolerance_that_is_negative_or_not_finite_is_named() {
 /// The refusal of `problem`, solved from `[x0, x0]`.
 fn refusal_2x1(problem: &Qp2x1, step_scale: f64, x0: f64) -> SolverError {
     let mut x = FixedVector::from_array([x0, x0]);
-    solve_constrained_projected_first_order(
+    solve_stepped(
         problem,
         step_scale,
         &mut x,
@@ -569,13 +557,7 @@ fn non_finite_initial_iterate_is_non_finite_input() {
     let mut x = FixedVector::from_array([f64::NAN, 0.0]);
     let mut ws = workspace_2x1();
     assert_eq!(
-        solve_constrained_projected_first_order(
-            &problem,
-            0.5,
-            &mut x,
-            &mut ws,
-            &box_only_config(100, 1e-9),
-        ),
+        solve_stepped(&problem, 0.5, &mut x, &mut ws, &box_only_config(100, 1e-9),),
         Err(SolverError::NonFiniteInput(
             InputFault::new(Input::Start, Fault::NotFinite).at_element(0)
         ))
@@ -602,33 +584,31 @@ struct Qp1x2 {
     b: FixedVector<f64, 2>,
 }
 
-impl QuadraticObjective<f64> for Qp1x2 {
+impl QuadraticObjective for Qp1x2 {
     type Hessian = FixedMatrix<f64, 1, 1, 1>;
-    type Linear = FixedVector<f64, 1>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
-impl BoxBounds<f64> for Qp1x2 {
-    type Bound = FixedVector<f64, 1>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+impl BoxBounds for Qp1x2 {
+    type Inequalities = loeres::HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
     }
 }
-impl LinearInequalities<f64> for Qp1x2 {
+impl LinearInequalities for Qp1x2 {
     type Constraints = FixedMatrix<f64, 2, 1, 2>;
-    type Rhs = FixedVector<f64, 2>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
@@ -644,10 +624,7 @@ fn qp_1x2(b: [f64; 2]) -> Qp1x2 {
     }
 }
 
-fn solve_1x2(
-    problem: &Qp1x2,
-    config: &ConstrainedSolveConfig<f64>,
-) -> Result<ConstrainedSolveReport<f64>, SolverError> {
+fn solve_1x2(problem: &Qp1x2, config: &Run<f64>) -> Result<ConstrainedReport<f64>, SolverError> {
     let mut x = FixedVector::from_array([0.0_f64]);
     let mut ws = ConstrainedProjectedWorkspace::new(
         FixedVector::from_array([0.0]),
@@ -656,7 +633,7 @@ fn solve_1x2(
         FixedVector::from_array([0.0, 0.0]),
         FixedVector::from_array([0.0, 0.0]),
     );
-    solve_constrained_projected_first_order(problem, 0.5, &mut x, &mut ws, config)
+    solve_stepped(problem, 0.5, &mut x, &mut ws, config)
 }
 
 #[test]
@@ -707,7 +684,7 @@ fn a_feasible_control_still_reports_converged() {
 #[test]
 #[cfg(feature = "constant-iteration")]
 fn constant_iteration_does_not_report_converged_on_an_infeasible_polyhedron() {
-    let cfg = ConstrainedSolveConfig {
+    let cfg = Run {
         timing_mode: TimingMode::ConstantIteration,
         ..box_only_config(50, 1e-12)
     };
@@ -773,15 +750,14 @@ fn constant_iteration_runs_the_full_cap_when_the_feature_is_enabled() {
         let problem = valid_problem();
         let mut x = FixedVector::from_array([0.0_f64, 0.0]);
         let mut ws = workspace_2x1();
-        let cfg = ConstrainedSolveConfig {
+        let cfg = Run {
             max_iterations: 50,
             tolerance: 1e-12,
             timing_mode: TimingMode::ConstantIteration,
             projection_max_sweeps: 5000,
             projection_tolerance: 1e-12,
         };
-        let report = solve_constrained_projected_first_order(&problem, 0.5, &mut x, &mut ws, &cfg)
-            .expect("solve succeeds");
+        let report = solve_stepped(&problem, 0.5, &mut x, &mut ws, &cfg).expect("solve succeeds");
         assert_eq!(report.iterations_executed(), 50);
         assert_eq!(report.core().termination(), TerminationReason::IterationCap);
     }
@@ -824,19 +800,17 @@ fn solve_constant_iteration(
     problem: &Qp2x1,
     step_scale: f64,
     start: [f64; 2],
-) -> (ConstrainedSolveReport<f64>, [f64; 2]) {
+) -> (ConstrainedReport<f64>, [f64; 2]) {
     let mut x = FixedVector::from_array(start);
     let mut ws = workspace_2x1();
-    let cfg = ConstrainedSolveConfig {
+    let cfg = Run {
         max_iterations: 400,
         tolerance: 1e-12,
         timing_mode: TimingMode::ConstantIteration,
         projection_max_sweeps: 5000,
         projection_tolerance: 1e-12,
     };
-    let report =
-        solve_constrained_projected_first_order(problem, step_scale, &mut x, &mut ws, &cfg)
-            .expect("solve succeeds");
+    let report = solve_stepped(problem, step_scale, &mut x, &mut ws, &cfg).expect("solve succeeds");
     (report, [x.as_slice()[0], x.as_slice()[1]])
 }
 
@@ -863,7 +837,7 @@ fn the_pre_rfc_032_divergent_configurations_are_now_rejected_up_front() {
         let problem = constant_iteration_qp(q, [0.0, 0.0]);
         let mut x = FixedVector::from_array([1e-13, 0.0]);
         let mut ws = workspace_2x1();
-        let cfg = ConstrainedSolveConfig {
+        let cfg = Run {
             max_iterations: 400,
             tolerance: 1e-12,
             timing_mode: TimingMode::ConstantIteration,
@@ -871,8 +845,7 @@ fn the_pre_rfc_032_divergent_configurations_are_now_rejected_up_front() {
             projection_tolerance: 1e-12,
         };
         assert_eq!(
-            solve_constrained_projected_first_order(&problem, step, &mut x, &mut ws, &cfg)
-                .map(|_| ()),
+            solve_stepped(&problem, step, &mut x, &mut ws, &cfg).map(|_| ()),
             Err(SolverError::InvalidInput(InputFault::new(
                 Input::Step,
                 Fault::StepTooLarge
@@ -966,12 +939,8 @@ fn constant_iteration_does_not_report_converged_for_a_run_that_dips_within_toler
 // started at (−60, 60); the exact optimum is the vertex (1, 1).
 // ---------------------------------------------------------------------------
 
-fn nearly_parallel_config(
-    sweeps: u32,
-    timing_mode: TimingMode,
-    iterations: u32,
-) -> ConstrainedSolveConfig<f64> {
-    ConstrainedSolveConfig {
+fn nearly_parallel_config(sweeps: u32, timing_mode: TimingMode, iterations: u32) -> Run<f64> {
+    Run {
         max_iterations: iterations,
         tolerance: 1e-12,
         timing_mode,
@@ -980,14 +949,11 @@ fn nearly_parallel_config(
     }
 }
 
-fn nearly_parallel(
-    config: &ConstrainedSolveConfig<f64>,
-) -> (ConstrainedSolveReport<f64>, [f64; 2]) {
+fn nearly_parallel(config: &Run<f64>) -> (ConstrainedReport<f64>, [f64; 2]) {
     let problem = projection_program([1.0, 0.0, 1.0, 0.2], [1.0, 1.2], [3.0, 1.2]);
     let mut x = FixedVector::from_array([-60.0, 60.0]);
     let mut ws = workspace_2x2();
-    let report = solve_constrained_projected_first_order(&problem, 0.5, &mut x, &mut ws, config)
-        .expect("solve succeeds");
+    let report = solve_stepped(&problem, 0.5, &mut x, &mut ws, config).expect("solve succeeds");
     (report, [x.as_slice()[0], x.as_slice()[1]])
 }
 
@@ -1080,14 +1046,7 @@ fn a_feasible_problem_whose_rows_are_never_active_sets_no_evidence() {
     let problem = projection_program([1.0, 1.0, -1.0, 0.0], [1e9, 1e9], [50.0, 50.0]);
     let mut x = FixedVector::from_array([0.0, 0.0]);
     let mut ws = workspace_2x2();
-    let report = solve_constrained_projected_first_order(
-        &problem,
-        1.0,
-        &mut x,
-        &mut ws,
-        &config_2x2(1e-10, 1),
-    )
-    .unwrap();
+    let report = solve_stepped(&problem, 1.0, &mut x, &mut ws, &config_2x2(1e-10, 1)).unwrap();
     assert!(report.projection_cap_hits() > 0);
     assert_eq!(report.max_constraint_violation(), 0.0);
     assert_eq!(report.status(), SolveStatus::NotConverged);
@@ -1102,14 +1061,8 @@ fn a_nearly_parallel_feasible_projection_that_caps_sets_no_evidence() {
     let problem = projection_program([1.0, 0.0, 1.0, eps], [1.0, 1.0 + eps], [3.0, 1.0 + eps]);
     let mut x = FixedVector::from_array([0.0, 0.0]);
     let mut ws = workspace_2x2();
-    let report = solve_constrained_projected_first_order(
-        &problem,
-        1.0,
-        &mut x,
-        &mut ws,
-        &config_2x2(1e-10, 100_000),
-    )
-    .unwrap();
+    let report =
+        solve_stepped(&problem, 1.0, &mut x, &mut ws, &config_2x2(1e-10, 100_000)).unwrap();
     assert!(report.projection_cap_hits() > 0);
     assert_eq!(report.status(), SolveStatus::NotConverged);
     assert!(!report.infeasibility_evidence());
@@ -1121,7 +1074,7 @@ fn a_nearly_parallel_feasible_projection_that_caps_sets_no_evidence() {
 #[test]
 fn a_cap_below_sixty_four_sweeps_never_sets_the_evidence() {
     let solve_at = |sweeps: u32| {
-        let cfg = ConstrainedSolveConfig {
+        let cfg = Run {
             projection_max_sweeps: sweeps,
             ..box_only_config(200, 1e-12)
         };
@@ -1143,14 +1096,8 @@ fn a_feasible_wedge_cut_off_early_sets_no_evidence() {
         let problem = projection_program([1.0, 0.0, 1.0, eps], [1.0, 1.0 + eps], [3.0, 1.0 + eps]);
         let mut x = FixedVector::from_array([0.0, 0.0]);
         let mut ws = workspace_2x2();
-        let report = solve_constrained_projected_first_order(
-            &problem,
-            1.0,
-            &mut x,
-            &mut ws,
-            &config_2x2(1e-10, sweeps),
-        )
-        .unwrap();
+        let report =
+            solve_stepped(&problem, 1.0, &mut x, &mut ws, &config_2x2(1e-10, sweeps)).unwrap();
         assert!(report.projection_cap_hits() > 0, "cap {sweeps}");
         assert_eq!(report.status(), SolveStatus::NotConverged, "cap {sweeps}");
         assert!(!report.infeasibility_evidence(), "cap {sweeps}");
@@ -1313,10 +1260,10 @@ fn solve_with_step(
     problem: &Qp2x1,
     step: f64,
     max_iterations: u32,
-) -> Result<ConstrainedSolveReport<f64>, SolverError> {
+) -> Result<ConstrainedReport<f64>, SolverError> {
     let mut x = FixedVector::from_array([0.0, 0.0]);
     let mut ws = workspace_2x1();
-    solve_constrained_projected_first_order(
+    solve_stepped(
         problem,
         step,
         &mut x,
@@ -1404,33 +1351,31 @@ struct Qp2x2 {
     b: FixedVector<f64, 2>,
 }
 
-impl QuadraticObjective<f64> for Qp2x2 {
+impl QuadraticObjective for Qp2x2 {
     type Hessian = FixedMatrix<f64, 2, 2, 4>;
-    type Linear = FixedVector<f64, 2>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[f64] {
+        self.c.as_slice()
     }
 }
-impl BoxBounds<f64> for Qp2x2 {
-    type Bound = FixedVector<f64, 2>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+impl BoxBounds for Qp2x2 {
+    type Inequalities = loeres::HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
     }
 }
-impl LinearInequalities<f64> for Qp2x2 {
+impl LinearInequalities for Qp2x2 {
     type Constraints = FixedMatrix<f64, 2, 2, 4>;
-    type Rhs = FixedVector<f64, 2>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[f64] {
+        self.b.as_slice()
     }
 }
 
@@ -1456,8 +1401,8 @@ fn workspace_2x2() -> ConstrainedProjectedWorkspace<f64, 2, 2> {
     )
 }
 
-fn config_2x2(projection_tolerance: f64, sweeps: u32) -> ConstrainedSolveConfig<f64> {
-    ConstrainedSolveConfig {
+fn config_2x2(projection_tolerance: f64, sweeps: u32) -> Run<f64> {
+    Run {
         max_iterations: 5000,
         tolerance: 1e-12,
         timing_mode: TimingMode::EarlyExitAllowed,
@@ -1478,14 +1423,8 @@ fn review_054_regression_two_constraints_converge_to_the_exact_projection() {
     );
     let mut x = FixedVector::from_array([0.0_f64, 0.0]);
     let mut ws = workspace_2x2();
-    let report = solve_constrained_projected_first_order(
-        &problem,
-        1.0,
-        &mut x,
-        &mut ws,
-        &config_2x2(1e-14, 5000),
-    )
-    .expect("solve succeeds");
+    let report = solve_stepped(&problem, 1.0, &mut x, &mut ws, &config_2x2(1e-14, 5000))
+        .expect("solve succeeds");
 
     assert_eq!(report.status(), SolveStatus::Converged);
     assert_eq!(report.projection_cap_hits(), 0);
@@ -1508,14 +1447,8 @@ fn a_vertex_with_two_active_constraints_is_found_exactly() {
     let problem = projection_program([1.0, 1.0, 1.0, -1.0], [1.5, 0.5], [3.0, 1.0]);
     let mut x = FixedVector::from_array([0.0_f64, 0.0]);
     let mut ws = workspace_2x2();
-    let report = solve_constrained_projected_first_order(
-        &problem,
-        1.0,
-        &mut x,
-        &mut ws,
-        &config_2x2(1e-13, 5000),
-    )
-    .expect("solve succeeds");
+    let report = solve_stepped(&problem, 1.0, &mut x, &mut ws, &config_2x2(1e-13, 5000))
+        .expect("solve succeeds");
 
     assert_eq!(report.status(), SolveStatus::Converged);
     assert_eq!(report.projection_cap_hits(), 0);
@@ -1544,14 +1477,8 @@ fn a_constraint_active_early_and_inactive_at_the_optimum() {
     };
     let mut x = FixedVector::from_array([1.0_f64, 1.0]);
     let mut ws = workspace_2x2();
-    let report = solve_constrained_projected_first_order(
-        &problem,
-        0.3,
-        &mut x,
-        &mut ws,
-        &config_2x2(1e-13, 5000),
-    )
-    .expect("solve succeeds");
+    let report = solve_stepped(&problem, 0.3, &mut x, &mut ws, &config_2x2(1e-13, 5000))
+        .expect("solve succeeds");
 
     assert_eq!(report.status(), SolveStatus::Converged);
     assert!(report.max_constraint_violation() <= 1e-13);
@@ -1605,14 +1532,8 @@ fn random_feasible_two_constraint_polytopes_match_the_exact_projection() {
         let problem = projection_program(a, b, t);
         let mut x = FixedVector::from_array([0.0_f64, 0.0]);
         let mut ws = workspace_2x2();
-        let report = solve_constrained_projected_first_order(
-            &problem,
-            1.0,
-            &mut x,
-            &mut ws,
-            &config_2x2(1e-13, 200_000),
-        )
-        .expect("solve succeeds");
+        let report = solve_stepped(&problem, 1.0, &mut x, &mut ws, &config_2x2(1e-13, 200_000))
+            .expect("solve succeeds");
 
         assert_eq!(report.projection_cap_hits(), 0, "a={a:?} b={b:?} t={t:?}");
         assert!(

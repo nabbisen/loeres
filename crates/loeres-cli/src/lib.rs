@@ -22,11 +22,11 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
+use loeres::ConstrainedReport;
 use loeres::{
     TerminationReason, VectorAccess, VectorView, error_code_to_str, refusal_vocabulary_case,
 };
 use loeres_backend_std::DenseVector;
-use loeres_cluster::ConstrainedSolveRecord;
 
 use solve::{Outcome, Refusal, SecondClause, Solved};
 
@@ -300,18 +300,18 @@ impl Status {
 }
 
 /// The checks a finished run failed, in the words of the file.
-fn failed_checks(record: &ConstrainedSolveRecord<f64>, config: &read::Config) -> Vec<String> {
+fn failed_checks(report: &ConstrainedReport<f64>, config: &read::Config) -> Vec<String> {
     let mut failed = Vec::new();
-    if record.max_constraint_violation > config.projection_tolerance {
+    if report.max_constraint_violation() > config.projection_tolerance {
         failed.push(format!(
             "`constraint_matrix · x ≤ constraint_rhs` is violated by {}, more than \
              `[config].projection_tolerance` = {} (no setting helps if the constraints admit no \
              point)",
-            render_f64_by_magnitude(record.max_constraint_violation),
+            render_f64_by_magnitude(report.max_constraint_violation()),
             render_f64_by_magnitude(config.projection_tolerance)
         ));
     }
-    let cut_off = record.projection_cap_hits;
+    let cut_off = report.projection_cap_hits();
     if cut_off > 0 {
         let projections = if cut_off == 1 {
             "projection was"
@@ -328,8 +328,9 @@ fn failed_checks(record: &ConstrainedSolveRecord<f64>, config: &read::Config) ->
 
 impl Report {
     fn new(problem: &read::Problem, config: &read::Config, solved: Solved) -> Self {
-        let success = solve::reports_success(&solved.record, config.projection_tolerance);
-        let iterations_executed = solved.record.report.iterations_executed();
+        let report = solved.record.report();
+        let success = solve::reports_success(report, config.projection_tolerance);
+        let iterations_executed = report.iterations_executed();
         let status = if success {
             Status {
                 code: solve::EXIT_SOLVED,
@@ -338,7 +339,7 @@ impl Report {
             }
         } else {
             // The kernel stops early only once the point has stopped moving.
-            let label = if solved.record.report.termination() == TerminationReason::IterationCap {
+            let label = if report.termination() == TerminationReason::IterationCap {
                 StatusLabel::NotConverged {
                     max_iterations: config.max_iterations,
                 }
@@ -350,7 +351,7 @@ impl Report {
             Status {
                 code: solve::EXIT_NOT_CONVERGED,
                 label,
-                failed_checks: failed_checks(&solved.record, config),
+                failed_checks: failed_checks(report, config),
             }
         };
         Report {
@@ -362,8 +363,8 @@ impl Report {
             projection_tolerance: config.projection_tolerance,
             initial: problem.initial.clone(),
             initial_is_default: problem.initial_is_default,
-            max_constraint_violation: solved.record.max_constraint_violation,
-            infeasibility_evidence: solved.record.infeasibility_evidence,
+            max_constraint_violation: report.max_constraint_violation(),
+            infeasibility_evidence: report.infeasibility_evidence(),
             x: solved.x,
             iterations_executed,
             status,
@@ -385,7 +386,7 @@ fn print_solved<W: Write>(
         render_f64_by_magnitude(report.max_constraint_violation)
     )?;
     // RFC 034 Amendment 2 / `0.32.0` slice 2: `infeasibility_evidence` is a
-    // heuristic, wrong in both directions (`ConstrainedSolveRecord`'s own
+    // heuristic, wrong in both directions (`ConstrainedReport`'s own
     // doc comment), never a proof and never a status -- `SolveStatus` has
     // no `Infeasible` variant, by design, and this does not add one. Set
     // means evidence; unset means nothing, so the line is printed only

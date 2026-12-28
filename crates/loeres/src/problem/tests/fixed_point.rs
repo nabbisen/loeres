@@ -1,47 +1,44 @@
 //! The oracle and the curvature bounds over `Q32` (RFC 077 §4.2). Each refusal
 //! test uses data that reaches its own site and no earlier one.
 
-use crate::access::{MatrixView, VectorView, VectorViewMut};
+use crate::access::MatrixView;
 use crate::error::SolverError;
-use crate::problem::{BoxBounds, LinearInequalities, QuadraticObjective, QuadraticProgram};
+use crate::problem::{BoxBounds, HasInequalities, LinearInequalities, QuadraticObjective};
 use crate::scalar::{BaseScalar, Q32};
 
 struct Program<'a, const F: u32> {
     q: MatrixView<'a, Q32<F>>,
-    c: VectorView<'a, Q32<F>>,
+    c: &'a [Q32<F>],
     empty_a: MatrixView<'a, Q32<F>>,
-    empty_b: VectorView<'a, Q32<F>>,
 }
 
-impl<'a, const F: u32> QuadraticObjective<Q32<F>> for Program<'a, F> {
+impl<'a, const F: u32> QuadraticObjective for Program<'a, F> {
     type Hessian = MatrixView<'a, Q32<F>>;
-    type Linear = VectorView<'a, Q32<F>>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[Q32<F>] {
+        self.c
     }
 }
 
-impl<'a, const F: u32> BoxBounds<Q32<F>> for Program<'a, F> {
-    type Bound = VectorView<'a, Q32<F>>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.c
+impl<const F: u32> BoxBounds for Program<'_, F> {
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[Q32<F>] {
+        self.c
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.c
+    fn upper_bounds(&self) -> &[Q32<F>] {
+        self.c
     }
 }
 
-impl<'a, const F: u32> LinearInequalities<Q32<F>> for Program<'a, F> {
+impl<'a, const F: u32> LinearInequalities for Program<'a, F> {
     type Constraints = MatrixView<'a, Q32<F>>;
-    type Rhs = VectorView<'a, Q32<F>>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.empty_a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.empty_b
+    fn constraint_rhs(&self) -> &[Q32<F>] {
+        &[]
     }
 }
 
@@ -52,9 +49,8 @@ fn program<'a, const F: u32>(
     let n = c.len();
     Ok(Program {
         q: MatrixView::from_row_major(q, n, n)?,
-        c: VectorView::from_slice(c),
+        c,
         empty_a: MatrixView::from_row_major(&[], 0, n)?,
-        empty_b: VectorView::from_slice(&[]),
     })
 }
 
@@ -78,10 +74,7 @@ fn a_gradient_that_fits_is_exact_through_partial_sums_that_do_not() -> Result<()
     let linear = [Q32::<24>::zero(); 4];
     let x = [q::<24>(1.0); 4];
     let mut grad = [q::<24>(9.0); 4];
-    let result = program(&hessian, &linear)?.gradient_into(
-        &VectorView::from_slice(&x),
-        &mut VectorViewMut::from_slice_mut(&mut grad),
-    );
+    let result = program(&hessian, &linear)?.quadratic_gradient_into(&x, &mut grad);
     assert_eq!(result, Ok(()));
     assert_eq!(grad, [Q32::<24>::zero(); 4]);
     Ok(())
@@ -94,10 +87,7 @@ fn a_gradient_that_does_not_fit_is_refused() -> Result<(), SolverError> {
     for x in [1.0, -3.0] {
         let x = [q::<24>(x)];
         let mut grad = [Q32::<24>::zero()];
-        let result = program(&hessian, &linear)?.gradient_into(
-            &VectorView::from_slice(&x),
-            &mut VectorViewMut::from_slice_mut(&mut grad),
-        );
+        let result = program(&hessian, &linear)?.quadratic_gradient_into(&x, &mut grad);
         assert_eq!(result, Err(SolverError::Overflow));
     }
     Ok(())

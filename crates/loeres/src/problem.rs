@@ -1,4 +1,5 @@
-//! Problem-family contracts (RFC 027 §11.1).
+//! What a problem is (RFC 027 §11.1, RFC 082 §3.1). Both execution crates take
+//! these traits, so a problem is written once and solved on either.
 //!
 //! A quadratic program
 //!
@@ -8,21 +9,22 @@
 //!             A x ≤ b
 //! ```
 //!
-//! expressed through the RFC 002 access traits. The contract names *what* a
-//! problem is, never *how* it is stored: every datum is reached through
-//! [`MatrixAccess`] / [`VectorAccess`], so a fixed-size static backend and a
-//! dynamic heap backend satisfy the same traits without either importing the
-//! other, and nothing here commits to a layout, allocates, or dispatches
-//! dynamically.
+//! The contract names *what* a problem is, never *how* it is stored. A vector is
+//! a slice, so a fixed-size array and a heap buffer serve alike; `Q` and `A` are
+//! reached through [`MatrixAccess`], so they may be static, dense or sparse.
+//! Nothing here commits to a layout, allocates, or dispatches dynamically.
 //!
-//! Three component traits carry the three parts of the program, and
-//! [`QuadraticProgram`] is implemented automatically for any type that
-//! implements all three. A problem with no inequality constraints supplies a
-//! zero-row constraint matrix and an empty right-hand side; the canonical form
-//! is [`MatrixView`](crate::access::MatrixView) and
-//! [`VectorView`](crate::access::VectorView) over empty slices. A device
-//! problem with no inequalities uses the RFC 006 entrypoint instead
-//! (RFC 027 §0.2).
+//! | a problem | implements | is solved by |
+//! |---|---|---|
+//! | a quadratic in a box | [`QuadraticObjective`], [`BoxBounds`] | `solve_box` |
+//! | any smooth objective in a box | [`Objective`], [`BoxBounds`] | `solve_box` |
+//! | a quadratic in a box with inequalities | [`QuadraticObjective`], [`BoxBounds`], [`LinearInequalities`] | `solve_constrained` |
+//!
+//! Every [`QuadraticObjective`] is an [`Objective`] already. A problem says in
+//! [`BoxBounds::Inequalities`] whether it has inequalities, and one that does
+//! cannot be passed to `solve_box`, which would ignore them.
+//! [`QuadraticProgram`] is implemented automatically for a quadratic with
+//! inequalities.
 //!
 //! What the contract does **not** carry:
 //!
@@ -32,6 +34,8 @@
 //!   bounds, and the row norms a projection needs — belongs to the solving kernel,
 //!   where RFC 012's trust policy decides what may be skipped. [`QuadraticProgram::shape`]
 //!   checks structure only.
+//! - **The step.** It is a solve's configuration ([`crate::Step`]), not the
+//!   problem's.
 //! - **LP (`Q = 0`) is expressible, without a convergence guarantee.**
 //!   `Converged` does not mean optimal: it says the last step moved no
 //!   coordinate by more than `tolerance`, which a small `step_scale · |c|`
@@ -46,33 +50,117 @@
 //!
 //! Contracts only — no modeling DSL, no expression parsing (external design §2.7).
 
-use crate::access::{MatrixAccess, VectorAccess, VectorAccessMut, mismatch};
+use crate::access::{MatrixAccess, mismatch};
 use crate::error::{Extent, Fault, Input, InputFault, SolverError};
 use crate::scalar::{
     AccumulateScalar, BaseScalar, DivisibleScalar, FiniteScalar, MetricScalar, Narrowed,
+    OrderedScalar,
 };
+
+/// The number type of a matrix.
+pub type ScalarOf<M> = <M as MatrixAccess>::Scalar;
+
+/// A smooth objective `f`, known to a solve through its gradient.
+///
+/// Implement it for an objective of your own. A [`QuadraticObjective`] is one
+/// already.
+///
+/// **Stability (RFC 016 N1).** For the duration of one solve, `variables` and the
+/// bounds of [`BoxBounds`] must return stable values, and `gradient_into` must
+/// write every entry of `gradient`. A solve checks sizes once, before its loop,
+/// and checks finiteness at every iteration, but it does not check `lo <= hi`
+/// again: an implementation that changes its bounds during a solve, through
+/// interior mutability, breaks this contract.
+pub trait Objective {
+    /// The number type.
+    type Scalar: BaseScalar;
+
+    /// The number of variables `n`.
+    fn variables(&self) -> usize;
+
+    /// Write `∇f(x)` into `gradient`; both have length `n`. This is the
+    /// operation a solve repeats.
+    ///
+    /// A solve cannot tell a value the implementation clamped from any other.
+    /// Over a bounded scalar, accumulate with [`AccumulateScalar`] and return
+    /// [`SolverError::Overflow`] when a result does not fit (RFC 077 §4.6);
+    /// `add` and `mul` there saturate without saying so.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the implementation cannot compute. The solve returns it.
+    fn gradient_into(
+        &self,
+        x: &[Self::Scalar],
+        gradient: &mut [Self::Scalar],
+    ) -> Result<(), SolverError>;
+}
 
 /// The objective `f(x) = ½ xᵀQx + cᵀx`.
 ///
 /// `Q` is `n × n` and `c` has length `n`, where `n` is the number of variables.
 /// `Q` must be symmetric positive semidefinite; that is the caller's
-/// responsibility and is not verified.
-pub trait QuadraticObjective<S: BaseScalar> {
+/// responsibility and is not verified. The number type is that of `Q`.
+///
+/// Every implementation is an [`Objective`] whose gradient is
+/// [`quadratic_gradient_into`](Self::quadratic_gradient_into).
+///
+/// # A wrapper
+///
+/// A wrapper that is generic over the problem inside it writes one bound where
+/// it forwards the box: that the inner problem's number type is that of its
+/// matrix.
+///
+/// ```
+/// use loeres::{BoxBounds, QuadraticObjective, ScalarOf, SolverError};
+///
+/// struct Wrapper<P>(P);
+///
+/// impl<P: QuadraticObjective> QuadraticObjective for Wrapper<P> {
+///     type Hessian = P::Hessian;
+///     fn hessian(&self) -> &P::Hessian {
+///         self.0.hessian()
+///     }
+///     fn linear_term(&self) -> &[ScalarOf<P::Hessian>] {
+///         self.0.linear_term()
+///     }
+///     // Forwarded too, or an inner problem's own gradient is lost.
+///     fn quadratic_gradient_into(
+///         &self,
+///         x: &[ScalarOf<P::Hessian>],
+///         gradient: &mut [ScalarOf<P::Hessian>],
+///     ) -> Result<(), SolverError> {
+///         self.0.quadratic_gradient_into(x, gradient)
+///     }
+/// }
+///
+/// impl<P> BoxBounds for Wrapper<P>
+/// where
+///     P: QuadraticObjective + BoxBounds<Scalar = ScalarOf<P::Hessian>>,
+/// {
+///     type Inequalities = P::Inequalities;
+///     fn lower_bounds(&self) -> &[Self::Scalar] {
+///         self.0.lower_bounds()
+///     }
+///     fn upper_bounds(&self) -> &[Self::Scalar] {
+///         self.0.upper_bounds()
+///     }
+///     fn validate(&self) -> Result<(), SolverError> {
+///         self.0.validate()
+///     }
+/// }
+/// ```
+pub trait QuadraticObjective {
     /// Storage for the quadratic term `Q`.
-    type Hessian: MatrixAccess<Scalar = S>;
-    /// Storage for the linear term `c`.
-    type Linear: VectorAccess<Scalar = S>;
+    type Hessian: MatrixAccess<Scalar: AccumulateScalar>;
 
     /// The quadratic term `Q` (`n × n`).
     fn hessian(&self) -> &Self::Hessian;
 
     /// The linear term `c` (length `n`).
-    fn linear_term(&self) -> &Self::Linear;
+    fn linear_term(&self) -> &[ScalarOf<Self::Hessian>];
 
-    /// The first-order oracle `∇f(x) = Qx + c`, written into `grad`.
-    ///
-    /// This is what lets the existing projected-first-order kernels consume a
-    /// quadratic program: the gradient is fully determined by `Q` and `c`.
+    /// The gradient `∇f(x) = Qx + c`, written into `gradient`.
     ///
     /// Each coordinate is accumulated in a fixed order — `cᵢ`, then
     /// `Qᵢⱼ·xⱼ` for ascending `j` — so the result is reproducible for a given
@@ -81,7 +169,7 @@ pub trait QuadraticObjective<S: BaseScalar> {
     /// because a partial sum did not. No division, no allocation, and fallible
     /// element access throughout.
     ///
-    /// The oracle does not judge finiteness. A non-finite result is left for the
+    /// It does not judge finiteness. A non-finite result is left for the
     /// kernel's hot-loop finiteness check, which RFC 012 never lets a caller skip.
     ///
     /// An implementation with structure to exploit — a sparse `Q`, say — may
@@ -90,20 +178,19 @@ pub trait QuadraticObjective<S: BaseScalar> {
     /// # Errors
     ///
     /// [`SolverError::DimensionMismatch`] when `Q` is not `n × n`, or when `x` or
-    /// `grad` does not have length `n`, with `n` taken from `c`. Element-access
-    /// errors from the backends propagate unchanged.
+    /// `gradient` does not have length `n`, with `n` taken from `c`.
+    /// Element-access errors from the backends propagate unchanged.
     ///
     /// [`SolverError::Overflow`] when a coordinate does not fit the scalar.
     ///
     /// A shape error is detected before anything is written. The other errors
-    /// can occur after some coordinates are written; `grad` is then
+    /// can occur after some coordinates are written; `gradient` is then
     /// unspecified and must not be used.
-    fn gradient_into<X, G>(&self, x: &X, grad: &mut G) -> Result<(), SolverError>
-    where
-        S: AccumulateScalar,
-        X: VectorAccess<Scalar = S>,
-        G: VectorAccessMut<Scalar = S>,
-    {
+    fn quadratic_gradient_into(
+        &self,
+        x: &[ScalarOf<Self::Hessian>],
+        gradient: &mut [ScalarOf<Self::Hessian>],
+    ) -> Result<(), SolverError> {
         let hessian = self.hessian();
         let linear = self.linear_term();
         let n = linear.len();
@@ -111,49 +198,289 @@ pub trait QuadraticObjective<S: BaseScalar> {
         require_len(Input::Hessian, Extent::Rows, n, dims.rows)?;
         require_len(Input::Hessian, Extent::Columns, n, dims.cols)?;
         require_len(Input::Point, Extent::Length, n, x.len())?;
-        require_len(Input::Gradient, Extent::Length, n, grad.len())?;
+        require_len(Input::Gradient, Extent::Length, n, gradient.len())?;
 
-        for i in 0..n {
-            let mut accumulated = linear.get(i)?.widen();
-            for j in 0..n {
-                accumulated = S::wide_add_product(accumulated, hessian.get(i, j)?, x.get(j)?);
+        for (i, (slot, &c)) in gradient.iter_mut().zip(linear).enumerate() {
+            let mut accumulated = c.widen();
+            for (j, &xj) in x.iter().enumerate() {
+                accumulated = ScalarOf::<Self::Hessian>::wide_add_product(
+                    accumulated,
+                    hessian.get(i, j)?,
+                    xj,
+                );
             }
-            grad.set(i, within(S::narrow(accumulated))?)?;
+            *slot = within(ScalarOf::<Self::Hessian>::narrow(accumulated))?;
         }
+        Ok(())
+    }
+
+    /// Bounds on `λ_max(Q)`: `U = maxᵢ Σⱼ |Qᵢⱼ|` from above (Gershgorin) and
+    /// `L = maxᵢ Qᵢᵢ` from below (RFC 032).
+    ///
+    /// For symmetric positive semidefinite `Q`, projected gradient with an
+    /// **exact** projection and step `α` converges, in exact arithmetic, for
+    /// `α < 2/λ_max`, so:
+    ///
+    /// | Condition | Conclusion |
+    /// |---|---|
+    /// | `α < 2/U` | converges, when the projection is exact |
+    /// | `α ≥ 2/L` | can diverge |
+    /// | `2/U ≤ α < 2/L` | **indeterminate**: neither bound decides it |
+    ///
+    /// A projection onto a box is exact. The kernels' projection onto linear
+    /// inequalities is not, and over those no convergence claim is made. The
+    /// kernels reject only the second row, also where a bound would have held
+    /// the step; the middle band is accepted and no claim is made about it.
+    /// **Both bounds are meaningless unless `Q` is symmetric positive
+    /// semidefinite**, which is the caller's responsibility and is not verified.
+    ///
+    /// Each row sum is accumulated through [`AccumulateScalar`], adding or
+    /// subtracting each element so that no magnitude is formed first. Over
+    /// `Q32` it is rounded up, so `U` is not understated there; over `f32` and
+    /// `f64` each addition is rounded to nearest, which can leave `U` short by
+    /// that rounding. No division, no square root, no
+    /// iteration, no allocation. It reads every element of `Q` (`O(n²)`), in a
+    /// fixed order.
+    ///
+    /// # Errors
+    ///
+    /// [`SolverError::InvalidDimension`] when `Q` has no rows;
+    /// [`SolverError::DimensionMismatch`] when `Q` is not square;
+    /// [`SolverError::NonFiniteInput`] for a non-finite element;
+    /// [`SolverError::Overflow`] when a row sum does not fit the scalar or is
+    /// not finite. Element-access errors propagate unchanged.
+    fn curvature_bounds(&self) -> Result<CurvatureBounds<ScalarOf<Self::Hessian>>, SolverError>
+    where
+        ScalarOf<Self::Hessian>: FiniteScalar + MetricScalar,
+    {
+        let hessian = self.hessian();
+        let dims = hessian.dims();
+        if dims.rows == 0 {
+            return Err(NO_VARIABLES);
+        }
+        require_len(Input::Hessian, Extent::Columns, dims.rows, dims.cols)?;
+
+        let mut upper = ScalarOf::<Self::Hessian>::zero();
+        let mut lower = ScalarOf::<Self::Hessian>::zero();
+        for i in 0..dims.rows {
+            let mut accumulated = ScalarOf::<Self::Hessian>::zero().widen();
+            let mut row_sum = ScalarOf::<Self::Hessian>::zero();
+            for j in 0..dims.cols {
+                let element = hessian.get(i, j)?;
+                if !element.is_finite() {
+                    let fault = InputFault::new(Input::Hessian, Fault::NotFinite).at_entry(i, j);
+                    return Err(SolverError::NonFiniteInput(fault));
+                }
+                accumulated = if element >= ScalarOf::<Self::Hessian>::zero() {
+                    ScalarOf::<Self::Hessian>::wide_add(accumulated, element)
+                } else {
+                    ScalarOf::<Self::Hessian>::wide_sub(accumulated, element)
+                };
+                // The sum only grows, so a partial sum past the range means the
+                // row sum is past it too.
+                row_sum = within(ScalarOf::<Self::Hessian>::narrow_up(accumulated))?;
+                if !row_sum.is_finite() {
+                    return Err(SolverError::Overflow);
+                }
+                if i == j {
+                    lower = OrderedScalar::max(lower, element);
+                }
+            }
+            upper = OrderedScalar::max(upper, row_sum);
+        }
+        Ok(CurvatureBounds {
+            lambda_max_upper: upper,
+            lambda_max_lower: lower,
+        })
+    }
+
+    /// The step `1/U`, inside `(0, 2/λ_max)` for symmetric positive
+    /// semidefinite `Q` (RFC 032): with an exact projection it converges. It is
+    /// not tuned to the problem, and `U` can overestimate `λ_max`. Over linear
+    /// inequalities the projection is not exact and no convergence claim is
+    /// made.
+    ///
+    /// **Nothing calls this on the caller's behalf.** The kernels take the step
+    /// they are given; substituting one silently would change results for
+    /// existing callers.
+    ///
+    /// # Errors
+    ///
+    /// As [`curvature_bounds`](Self::curvature_bounds), plus
+    /// [`SolverError::NumericalDomain`] when `1/U` rounds to zero, which no
+    /// kernel would accept, and when `U = 0` — an all-zero `Q` has no
+    /// curvature-derived step to offer, which is why this returns an error
+    /// rather than a number. That refusal does not mean a linear objective has
+    /// no safe step: with no curvature to overshoot, `α` has **no stability
+    /// upper bound** at all when `Q = 0`. It only sets the distance travelled
+    /// per outer iteration, so the right scale comes from the problem's
+    /// **extent**, not from `curvature_bounds`: the iteration count to
+    /// traverse an unopposed direction is about `extent / (α · |c|)`
+    /// (RFC 039). Both the projection's sweep cap and the outer iteration cap
+    /// are where non-convergence then shows up, and `projection_cap_hits`
+    /// tells them apart — nonzero for the former, zero for the latter.
+    fn suggested_step_scale(&self) -> Result<ScalarOf<Self::Hessian>, SolverError>
+    where
+        ScalarOf<Self::Hessian>: FiniteScalar + MetricScalar + DivisibleScalar,
+    {
+        let upper = self.curvature_bounds()?.lambda_max_upper;
+        let step = ScalarOf::<Self::Hessian>::one().checked_div(upper)?;
+        if step.is_zero() {
+            return Err(SolverError::NumericalDomain);
+        }
+        Ok(step)
+    }
+}
+
+impl<P: QuadraticObjective + ?Sized> Objective for P {
+    type Scalar = ScalarOf<P::Hessian>;
+
+    /// The length of the linear term `c`.
+    fn variables(&self) -> usize {
+        self.linear_term().len()
+    }
+
+    fn gradient_into(
+        &self,
+        x: &[Self::Scalar],
+        gradient: &mut [Self::Scalar],
+    ) -> Result<(), SolverError> {
+        self.quadratic_gradient_into(x, gradient)
+    }
+}
+
+mod sealed {
+    pub trait Sealed {}
+}
+
+/// Whether a problem has inequality constraints: [`NoInequalities`] or
+/// [`HasInequalities`], and no other.
+pub trait InequalityKind: sealed::Sealed {}
+
+/// A problem whose only constraints are its box.
+#[derive(Debug)]
+pub enum NoInequalities {}
+
+/// A problem that also implements [`LinearInequalities`].
+#[derive(Debug)]
+pub enum HasInequalities {}
+
+impl sealed::Sealed for NoInequalities {}
+impl InequalityKind for NoInequalities {}
+impl sealed::Sealed for HasInequalities {}
+impl InequalityKind for HasInequalities {}
+
+/// What every solve that ignores inequalities asks of
+/// [`BoxBounds::Inequalities`]: implemented for [`NoInequalities`] alone.
+#[diagnostic::on_unimplemented(
+    message = "this problem has inequality constraints, which `solve_box` would ignore: call `solve_constrained`",
+    label = "this problem has inequality constraints"
+)]
+pub trait BoxOnly: InequalityKind {}
+
+impl BoxOnly for NoInequalities {}
+
+/// Elementwise box bounds `lo ≤ x ≤ hi`, and what else a problem declares.
+pub trait BoxBounds: Objective {
+    /// [`NoInequalities`], or [`HasInequalities`] for a problem that implements
+    /// [`LinearInequalities`].
+    type Inequalities: InequalityKind;
+
+    /// The lower bound `lo` (length `n`).
+    fn lower_bounds(&self) -> &[Self::Scalar];
+
+    /// The upper bound `hi` (length `n`).
+    fn upper_bounds(&self) -> &[Self::Scalar];
+
+    /// What else the problem must check; called once before every solve.
+    ///
+    /// A solve checks sizes, finiteness and `lo ≤ hi` itself, so this is for
+    /// what else makes a problem unfit to solve.
+    ///
+    /// # Errors
+    ///
+    /// What the problem refuses. The solve returns it, and `x` is untouched.
+    fn validate(&self) -> Result<(), SolverError> {
         Ok(())
     }
 }
 
-/// Elementwise box bounds `lo ≤ x ≤ hi`.
-///
-/// The same shape the RFC 006 and RFC 016 projected-first-order problems
-/// already use. One storage type serves both bounds.
-pub trait BoxBounds<S: BaseScalar> {
-    /// Storage for the lower and upper bounds.
-    type Bound: VectorAccess<Scalar = S>;
-
-    /// The lower bound `lo` (length `n`).
-    fn lower_bounds(&self) -> &Self::Bound;
-
-    /// The upper bound `hi` (length `n`).
-    fn upper_bounds(&self) -> &Self::Bound;
-}
-
 /// Linear inequality constraints `A x ≤ b`.
 ///
-/// `A` is `m × n` and `b` has length `m`. A problem with no inequality
-/// constraints supplies `m = 0`: a matrix with zero rows and an empty `b`.
-pub trait LinearInequalities<S: BaseScalar> {
+/// `A` is `m × n` and `b` has length `m`. A server solve accepts `m = 0`: a
+/// matrix with zero rows and an empty `b`, canonically
+/// [`MatrixView`](crate::access::MatrixView) over an empty slice.
+///
+/// Implementing this takes [`BoxBounds::Inequalities`] being
+/// [`HasInequalities`], so that rows cannot be added to a problem that
+/// `solve_box` still accepts:
+///
+/// ```
+/// use loeres::{BoxBounds, HasInequalities, LinearInequalities, MatrixView, QuadraticObjective};
+///
+/// struct Program<'a> {
+///     q: MatrixView<'a, f64>,
+///     a: MatrixView<'a, f64>,
+///     rest: &'a [f64],
+/// }
+///
+/// impl<'a> QuadraticObjective for Program<'a> {
+///     type Hessian = MatrixView<'a, f64>;
+///     fn hessian(&self) -> &Self::Hessian { &self.q }
+///     fn linear_term(&self) -> &[f64] { self.rest }
+/// }
+///
+/// impl BoxBounds for Program<'_> {
+///     type Inequalities = HasInequalities;
+///     fn lower_bounds(&self) -> &[f64] { self.rest }
+///     fn upper_bounds(&self) -> &[f64] { self.rest }
+/// }
+///
+/// impl<'a> LinearInequalities for Program<'a> {
+///     type Constraints = MatrixView<'a, f64>;
+///     fn constraint_matrix(&self) -> &Self::Constraints { &self.a }
+///     fn constraint_rhs(&self) -> &[f64] { self.rest }
+/// }
+/// ```
+///
+/// The same with `NoInequalities` does not compile:
+///
+/// ```compile_fail
+/// use loeres::{BoxBounds, LinearInequalities, MatrixView, NoInequalities, QuadraticObjective};
+///
+/// struct Program<'a> {
+///     q: MatrixView<'a, f64>,
+///     a: MatrixView<'a, f64>,
+///     rest: &'a [f64],
+/// }
+///
+/// impl<'a> QuadraticObjective for Program<'a> {
+///     type Hessian = MatrixView<'a, f64>;
+///     fn hessian(&self) -> &Self::Hessian { &self.q }
+///     fn linear_term(&self) -> &[f64] { self.rest }
+/// }
+///
+/// impl BoxBounds for Program<'_> {
+///     type Inequalities = NoInequalities;
+///     fn lower_bounds(&self) -> &[f64] { self.rest }
+///     fn upper_bounds(&self) -> &[f64] { self.rest }
+/// }
+///
+/// impl<'a> LinearInequalities for Program<'a> {
+///     type Constraints = MatrixView<'a, f64>;
+///     fn constraint_matrix(&self) -> &Self::Constraints { &self.a }
+///     fn constraint_rhs(&self) -> &[f64] { self.rest }
+/// }
+/// ```
+pub trait LinearInequalities: BoxBounds<Inequalities = HasInequalities> {
     /// Storage for the constraint matrix `A`.
-    type Constraints: MatrixAccess<Scalar = S>;
-    /// Storage for the right-hand side `b`.
-    type Rhs: VectorAccess<Scalar = S>;
+    type Constraints: MatrixAccess<Scalar = Self::Scalar>;
 
     /// The constraint matrix `A` (`m × n`).
     fn constraint_matrix(&self) -> &Self::Constraints;
 
     /// The right-hand side `b` (length `m`).
-    fn constraint_rhs(&self) -> &Self::Rhs;
+    fn constraint_rhs(&self) -> &[Self::Scalar];
 }
 
 /// The size of a quadratic program, from [`QuadraticProgram::shape`].
@@ -167,7 +494,7 @@ pub struct ProgramShape {
 }
 
 /// Two cheap bounds on the largest eigenvalue of `Q`, from
-/// [`QuadraticProgram::curvature_bounds`] (RFC 032).
+/// [`QuadraticObjective::curvature_bounds`] (RFC 032).
 ///
 /// Both assume `Q` is symmetric positive semidefinite — the unverified caller
 /// precondition of RFC 027 §11.5 — and are meaningless without it.
@@ -180,13 +507,13 @@ pub struct CurvatureBounds<S> {
     pub lambda_max_lower: S,
 }
 
-/// A complete quadratic program: objective, box bounds, and linear inequalities.
+/// A quadratic program: a quadratic objective, box bounds, and linear
+/// inequalities. What a constrained solve takes.
 ///
-/// Implemented automatically for every type that implements
-/// [`QuadraticObjective`], [`BoxBounds`], and [`LinearInequalities`]; it is never
-/// implemented by hand.
-pub trait QuadraticProgram<S: BaseScalar>:
-    QuadraticObjective<S> + BoxBounds<S> + LinearInequalities<S>
+/// Implemented automatically for every [`QuadraticObjective`] that also
+/// implements [`LinearInequalities`]; it is never implemented by hand.
+pub trait QuadraticProgram:
+    QuadraticObjective<Hessian: MatrixAccess<Scalar = <Self as Objective>::Scalar>> + LinearInequalities
 {
     /// Check that every part agrees on the program's size, and return it.
     ///
@@ -239,129 +566,13 @@ pub trait QuadraticProgram<S: BaseScalar>:
             constraints: constraints.rows,
         })
     }
-
-    /// Bounds on `λ_max(Q)`: `U = maxᵢ Σⱼ |Qᵢⱼ|` from above (Gershgorin) and
-    /// `L = maxᵢ Qᵢᵢ` from below (RFC 032).
-    ///
-    /// For symmetric positive semidefinite `Q`, projected gradient with an
-    /// **exact** projection and step `α` converges, in exact arithmetic, for
-    /// `α < 2/λ_max`, so:
-    ///
-    /// | Condition | Conclusion |
-    /// |---|---|
-    /// | `α < 2/U` | converges, when the projection is exact |
-    /// | `α ≥ 2/L` | can diverge |
-    /// | `2/U ≤ α < 2/L` | **indeterminate**: neither bound decides it |
-    ///
-    /// A projection onto a box is exact. The kernels' projection onto linear
-    /// inequalities is not, and over those no convergence claim is made. The
-    /// kernels reject only the second row, also where a bound would have held
-    /// the step; the middle band is accepted and no claim is made about it.
-    /// **Both bounds are meaningless unless `Q` is symmetric positive
-    /// semidefinite**, which is the caller's responsibility and is not verified.
-    ///
-    /// Each row sum is accumulated through [`AccumulateScalar`], adding or
-    /// subtracting each element so that no magnitude is formed first. Over
-    /// `Q32` it is rounded up, so `U` is not understated there; over `f32` and
-    /// `f64` each addition is rounded to nearest, which can leave `U` short by
-    /// that rounding. No division, no square root, no
-    /// iteration, no allocation. It reads every element of `Q` (`O(n²)`), in a
-    /// fixed order. Because the trait is implemented automatically, this cannot
-    /// be overridden.
-    ///
-    /// # Errors
-    ///
-    /// [`SolverError::InvalidDimension`] when `Q` has no rows;
-    /// [`SolverError::DimensionMismatch`] when `Q` is not square;
-    /// [`SolverError::NonFiniteInput`] for a non-finite element;
-    /// [`SolverError::Overflow`] when a row sum does not fit the scalar or is
-    /// not finite. Element-access errors propagate unchanged.
-    fn curvature_bounds(&self) -> Result<CurvatureBounds<S>, SolverError>
-    where
-        S: FiniteScalar + MetricScalar + AccumulateScalar,
-    {
-        let hessian = self.hessian();
-        let dims = hessian.dims();
-        if dims.rows == 0 {
-            return Err(NO_VARIABLES);
-        }
-        require_len(Input::Hessian, Extent::Columns, dims.rows, dims.cols)?;
-
-        let mut upper = S::zero();
-        let mut lower = S::zero();
-        for i in 0..dims.rows {
-            let mut accumulated = S::zero().widen();
-            let mut row_sum = S::zero();
-            for j in 0..dims.cols {
-                let element = hessian.get(i, j)?;
-                if !element.is_finite() {
-                    let fault = InputFault::new(Input::Hessian, Fault::NotFinite).at_entry(i, j);
-                    return Err(SolverError::NonFiniteInput(fault));
-                }
-                accumulated = if element >= S::zero() {
-                    S::wide_add(accumulated, element)
-                } else {
-                    S::wide_sub(accumulated, element)
-                };
-                // The sum only grows, so a partial sum past the range means the
-                // row sum is past it too.
-                row_sum = within(S::narrow_up(accumulated))?;
-                if !row_sum.is_finite() {
-                    return Err(SolverError::Overflow);
-                }
-                if i == j {
-                    lower = lower.max(element);
-                }
-            }
-            upper = upper.max(row_sum);
-        }
-        Ok(CurvatureBounds {
-            lambda_max_upper: upper,
-            lambda_max_lower: lower,
-        })
-    }
-
-    /// The step `1/U`, inside `(0, 2/λ_max)` for symmetric positive
-    /// semidefinite `Q` (RFC 032): with an exact projection it converges. It is
-    /// not tuned to the problem, and `U` can overestimate `λ_max`. Over linear
-    /// inequalities the projection is not exact and no convergence claim is
-    /// made.
-    ///
-    /// **Nothing calls this on the caller's behalf.** The kernels take the step
-    /// they are given; substituting one silently would change results for
-    /// existing callers. Cannot be overridden (blanket implementation).
-    ///
-    /// # Errors
-    ///
-    /// As [`curvature_bounds`](Self::curvature_bounds), plus
-    /// [`SolverError::NumericalDomain`] when `1/U` rounds to zero, which no
-    /// kernel would accept, and when `U = 0` — an all-zero `Q` has no
-    /// curvature-derived step to offer, which is why this returns an error
-    /// rather than a number. That refusal does not mean a linear objective has
-    /// no safe step: with no curvature to overshoot, `α` has **no stability
-    /// upper bound** at all when `Q = 0`. It only sets the distance travelled
-    /// per outer iteration, so the right scale comes from the problem's
-    /// **extent**, not from `curvature_bounds`: the iteration count to
-    /// traverse an unopposed direction is about `extent / (α · |c|)`
-    /// (RFC 039). Both the projection's sweep cap and the outer iteration cap
-    /// are where non-convergence then shows up, and `projection_cap_hits`
-    /// tells them apart — nonzero for the former, zero for the latter.
-    fn suggested_step_scale(&self) -> Result<S, SolverError>
-    where
-        S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
-    {
-        let step = S::one().checked_div(self.curvature_bounds()?.lambda_max_upper)?;
-        if step.is_zero() {
-            return Err(SolverError::NumericalDomain);
-        }
-        Ok(step)
-    }
 }
 
-impl<S, T> QuadraticProgram<S> for T
-where
-    S: BaseScalar,
-    T: QuadraticObjective<S> + BoxBounds<S> + LinearInequalities<S>,
+impl<T> QuadraticProgram for T where
+    T: QuadraticObjective
+        + LinearInequalities
+        + Objective<Scalar = ScalarOf<<T as QuadraticObjective>::Hessian>>
+        + ?Sized
 {
 }
 

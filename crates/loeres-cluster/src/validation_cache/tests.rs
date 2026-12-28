@@ -1,6 +1,7 @@
 use super::*;
 use loeres::validation::{TrustToken, TrustedByCaller};
-use loeres::{Fault, Input, InputFault};
+use loeres::{BoxBounds, Fault, Input, InputFault, NoInequalities, Objective};
+use loeres_backend_std::DenseVector;
 
 fn key(identity: ModelIdentity, epoch: MutationEpoch) -> ValidationEvidenceKey {
     ValidationEvidenceKey {
@@ -152,25 +153,28 @@ impl MinimalProblem {
     }
 }
 
-impl ClusterProjectedFirstOrderProblem<f64> for MinimalProblem {
-    fn dimension(&self) -> usize {
+impl Objective for MinimalProblem {
+    type Scalar = f64;
+
+    fn variables(&self) -> usize {
         1
     }
 
-    fn bounds(&self) -> (&DenseVector<f64>, &DenseVector<f64>) {
-        (&self.lo, &self.hi)
+    fn gradient_into(&self, _x: &[f64], gradient: &mut [f64]) -> Result<(), SolverError> {
+        gradient.fill(0.0);
+        Ok(())
+    }
+}
+
+impl BoxBounds for MinimalProblem {
+    type Inequalities = NoInequalities;
+
+    fn lower_bounds(&self) -> &[f64] {
+        self.lo.as_slice()
     }
 
-    fn gradient_at(
-        &self,
-        _x: &DenseVector<f64>,
-        grad: &mut DenseVector<f64>,
-    ) -> Result<(), SolverError> {
-        loeres::VectorAccessMut::set(grad, 0, 0.0)
-    }
-
-    fn step_scale(&self) -> f64 {
-        1.0
+    fn upper_bounds(&self) -> &[f64] {
+        self.hi.as_slice()
     }
 }
 

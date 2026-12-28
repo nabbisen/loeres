@@ -13,7 +13,7 @@
 //!   [`require_positive_semidefinite`].
 //! - [`dimension`]: a row and column pair, and whether an extent is fixed at
 //!   compile time or at run time.
-//! - [`problem`]: a quadratic program, as traits that say what it is and not how
+//! - [`problem`]: what a problem is, as traits that say what it is and not how
 //!   it is stored or solved.
 //! - [`config`]: what a solve is asked to do.
 //! - [`solver`]: status and termination.
@@ -51,8 +51,8 @@ pub use error::{
     refusal_class, refusal_vocabulary_case,
 };
 pub use problem::{
-    BoxBounds, CurvatureBounds, LinearInequalities, ProgramShape, QuadraticObjective,
-    QuadraticProgram,
+    BoxBounds, BoxOnly, CurvatureBounds, HasInequalities, InequalityKind, LinearInequalities,
+    NoInequalities, Objective, ProgramShape, QuadraticObjective, QuadraticProgram, ScalarOf,
 };
 pub use report::{BoxReport, ConstrainedReport};
 pub use scalar::{

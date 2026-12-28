@@ -4,11 +4,10 @@
 //! own site and no earlier one, so that removing that check is what fails it.
 //! `Q32<24>` ends at `±128`.
 
-use super::super::{
-    ConstrainedProjectedWorkspace, ConstrainedSolveConfig, ConstrainedSolveReport,
-    solve_constrained_projected_first_order,
-};
+use super::super::ConstrainedProjectedWorkspace;
+use super::{Run, solve_stepped};
 use crate::config::TimingMode;
+use loeres::ConstrainedReport;
 use loeres::scalar::Q32;
 use loeres::{
     BaseScalar, BoxBounds, Fault, Input, InputFault, LinearInequalities, QuadraticObjective,
@@ -26,40 +25,38 @@ struct Program<const F: u32, const N: usize, const M: usize, const NN: usize, co
 }
 
 impl<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: usize>
-    QuadraticObjective<Q32<F>> for Program<F, N, M, NN, MN>
+    QuadraticObjective for Program<F, N, M, NN, MN>
 {
     type Hessian = FixedMatrix<Q32<F>, N, N, NN>;
-    type Linear = FixedVector<Q32<F>, N>;
     fn hessian(&self) -> &Self::Hessian {
         &self.q
     }
-    fn linear_term(&self) -> &Self::Linear {
-        &self.c
+    fn linear_term(&self) -> &[Q32<F>] {
+        self.c.as_slice()
     }
 }
 
-impl<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: usize>
-    BoxBounds<Q32<F>> for Program<F, N, M, NN, MN>
+impl<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: usize> BoxBounds
+    for Program<F, N, M, NN, MN>
 {
-    type Bound = FixedVector<Q32<F>, N>;
-    fn lower_bounds(&self) -> &Self::Bound {
-        &self.lo
+    type Inequalities = loeres::HasInequalities;
+    fn lower_bounds(&self) -> &[Q32<F>] {
+        self.lo.as_slice()
     }
-    fn upper_bounds(&self) -> &Self::Bound {
-        &self.hi
+    fn upper_bounds(&self) -> &[Q32<F>] {
+        self.hi.as_slice()
     }
 }
 
 impl<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: usize>
-    LinearInequalities<Q32<F>> for Program<F, N, M, NN, MN>
+    LinearInequalities for Program<F, N, M, NN, MN>
 {
     type Constraints = FixedMatrix<Q32<F>, M, N, MN>;
-    type Rhs = FixedVector<Q32<F>, M>;
     fn constraint_matrix(&self) -> &Self::Constraints {
         &self.a
     }
-    fn constraint_rhs(&self) -> &Self::Rhs {
-        &self.b
+    fn constraint_rhs(&self) -> &[Q32<F>] {
+        self.b.as_slice()
     }
 }
 
@@ -87,10 +84,7 @@ struct Setup<const N: usize, const M: usize, const NN: usize, const MN: usize> {
 /// The result, and `x` afterwards.
 fn solve<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: usize>(
     setup: Setup<N, M, NN, MN>,
-) -> (
-    Result<ConstrainedSolveReport<Q32<F>>, SolverError>,
-    [f64; N],
-) {
+) -> (Result<ConstrainedReport<Q32<F>>, SolverError>, [f64; N]) {
     let problem = Program::<F, N, M, NN, MN> {
         q: FixedMatrix::from_row_major_array(setup.q.map(q)),
         c: FixedVector::from_array(setup.c.map(q)),
@@ -106,7 +100,7 @@ fn solve<const F: u32, const N: usize, const M: usize, const NN: usize, const MN
         FixedVector::from_array([Q32::zero(); M]),
         FixedVector::from_array([Q32::zero(); M]),
     );
-    let config = ConstrainedSolveConfig {
+    let config = Run {
         max_iterations: setup.iterations,
         tolerance: Q32::from_raw(4),
         timing_mode: TimingMode::EarlyExitAllowed,
@@ -114,13 +108,7 @@ fn solve<const F: u32, const N: usize, const M: usize, const NN: usize, const MN
         projection_tolerance: Q32::from_raw(4),
     };
     let mut x = FixedVector::from_array(setup.x0.map(q::<F>));
-    let result = solve_constrained_projected_first_order(
-        &problem,
-        q(setup.step),
-        &mut x,
-        &mut workspace,
-        &config,
-    );
+    let result = solve_stepped(&problem, q(setup.step), &mut x, &mut workspace, &config);
     let mut after = [0.0; N];
     for (out, value) in after.iter_mut().zip(x.as_slice()) {
         *out = value.to_f64();

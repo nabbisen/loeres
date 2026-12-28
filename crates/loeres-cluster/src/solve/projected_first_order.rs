@@ -3,27 +3,25 @@
 //!
 //! Aligned with RFC 006 semantics over dynamic `DenseVector` storage. The typed
 //! entrypoint mutates the iterate in place and returns a
-//! [`ProjectedFirstOrderSolveRecord`]; the adapter is a `&self`-safe template
+//! [`ClusterRecord`]; the adapter is a `&self`-safe template
 //! that allocates a local iterate and workspace per run (F1). Validation runs
 //! here (the first real `ValidateAllInputs` scan path) while
 //! `ClusterValidationPolicy::resolve` stays pure.
 
 use loeres::validation::ValidationScope;
 use loeres::{
-    AccumulateScalar, ContiguousVectorAccess, ContiguousVectorAccessMut, Extent, Fault,
-    FiniteScalar, Input, InputFault, MetricScalar, Narrowed, SolveReport, SolverError,
-    VectorAccess,
+    AccumulateScalar, BoxBounds, BoxConfig, BoxOnly, BoxReport, Extent, Fault, FiniteScalar, Input,
+    InputFault, MetricScalar, Narrowed, SolveReport, SolverError,
 };
 use loeres_backend_std::DenseVector;
 
 use crate::batch::{BatchItemOutcome, ClusterSolution};
-use crate::fault::{bad_size, invalid, named, non_finite, require_size};
+use crate::fault::{bad_size, invalid, require_size, scan_slice};
 use crate::model::{
-    ClusterProjectedFirstOrderProblem, ClusterProjectedFirstOrderWorkspace,
-    ProjectedFirstOrderConfig, ProjectedFirstOrderFiniteEvidence, ProjectedFirstOrderSolveRecord,
+    ClusterProjectedFirstOrderWorkspace, ClusterRecord, ProjectedFirstOrderFiniteEvidence,
 };
 use crate::runtime::ClusterValidationPolicy;
-use crate::solve::{ClusterExecutionContext, ClusterJob};
+use crate::solve::{ClusterExecutionContext, ClusterJob, uniform_step};
 use crate::validation_cache::{
     CacheableProjectedFirstOrderProblem, ProvidedValidationEvidence, ValidationEvidenceCache,
     ValidationEvidenceLookup,
@@ -61,37 +59,25 @@ where
 /// `x` is as it was (RFC 078 §3.5). The change is a saturating subtraction,
 /// which can only overstate it.
 fn projected_step_dyn<S>(
-    x: &mut DenseVector<S>,
-    grad: &DenseVector<S>,
-    lo: &DenseVector<S>,
-    hi: &DenseVector<S>,
+    x: &mut [S],
+    grad: &[S],
+    lo: &[S],
+    hi: &[S],
     alpha: S,
     n: usize,
 ) -> Result<S, SolverError>
 where
     S: FiniteScalar + MetricScalar + AccumulateScalar,
 {
-    let grad_s = grad
-        .as_contiguous()
-        .ok_or(SolverError::InternalInvariantViolation)?;
-    let lo_s = lo
-        .as_contiguous()
-        .ok_or(SolverError::InternalInvariantViolation)?;
-    let hi_s = hi
-        .as_contiguous()
-        .ok_or(SolverError::InternalInvariantViolation)?;
-    let x_s = x
-        .as_contiguous_mut()
-        .ok_or(SolverError::InternalInvariantViolation)?;
-    if grad_s.len() != n || lo_s.len() != n || hi_s.len() != n || x_s.len() != n {
+    if grad.len() != n || lo.len() != n || hi.len() != n || x.len() != n {
         return Err(SolverError::InternalInvariantViolation);
     }
 
-    for (((&xi, &gi), &loi), &hii) in x_s.iter().zip(grad_s).zip(lo_s).zip(hi_s) {
+    for (((&xi, &gi), &loi), &hii) in x.iter().zip(grad).zip(lo).zip(hi) {
         project_one(xi, gi, loi, hii, alpha)?;
     }
     let mut max_change = S::zero();
-    for (((xi, &gi), &loi), &hii) in x_s.iter_mut().zip(grad_s).zip(lo_s).zip(hi_s) {
+    for (((xi, &gi), &loi), &hii) in x.iter_mut().zip(grad).zip(lo).zip(hi) {
         let projected = project_one(*xi, gi, loi, hii, alpha)?;
         let change = projected.sub(*xi).abs();
         *xi = projected;
@@ -136,17 +122,18 @@ fn model_finite_cache_from_options(
     })
 }
 
-fn solve_projected_first_order_dyn_inner<P, S>(
+fn solve_projected_first_order_dyn_inner<P>(
     problem: &P,
-    x: &mut DenseVector<S>,
-    workspace: &mut ClusterProjectedFirstOrderWorkspace<S>,
-    config: &ProjectedFirstOrderConfig<S>,
+    x: &mut DenseVector<P::Scalar>,
+    workspace: &mut ClusterProjectedFirstOrderWorkspace<P::Scalar>,
+    config: &BoxConfig<P::Scalar>,
     ctx: &ClusterExecutionContext,
     model_finite_cache: ModelFiniteCache,
-) -> Result<ProjectedFirstOrderSolveRecord, SolverError>
+) -> Result<ClusterRecord<BoxReport<P::Scalar>>, SolverError>
 where
-    P: ClusterProjectedFirstOrderProblem<S>,
-    S: FiniteScalar + MetricScalar + AccumulateScalar,
+    P: BoxBounds,
+    P::Inequalities: BoxOnly,
+    P::Scalar: FiniteScalar + MetricScalar + AccumulateScalar,
 {
     // D7: cheap cancellation exit before any scan.
     if ctx.is_cancelled() {
@@ -158,29 +145,21 @@ where
     workspace.reset_for_entry();
 
     // (a) Structural checks — always run, never skippable (F3/F6).
-    let n = problem.dimension();
+    let n = problem.variables();
     if n == 0 {
         return Err(bad_size(Input::Variables, Fault::NotPositive));
     }
-    {
-        let (lo, hi) = problem.bounds();
-        require_size(Input::Start, Extent::Length, n, x.len())?;
-        require_size(
-            Input::Workspace,
-            Extent::Variables,
-            n,
-            workspace.dimension(),
-        )?;
-        require_size(Input::LowerBound, Extent::Length, n, lo.len())?;
-        require_size(Input::UpperBound, Extent::Length, n, hi.len())?;
-    }
-    let alpha = problem.step_scale();
-    if !alpha.is_finite() {
-        return Err(SolverError::NonFiniteInput(non_finite(Input::Step)));
-    }
-    if alpha <= S::zero() {
-        return Err(invalid(Input::Step, Fault::NotPositive));
-    }
+    let (lo, hi) = (problem.lower_bounds(), problem.upper_bounds());
+    require_size(Input::Start, Extent::Length, n, x.len())?;
+    require_size(
+        Input::Workspace,
+        Extent::Variables,
+        n,
+        workspace.dimension(),
+    )?;
+    require_size(Input::LowerBound, Extent::Length, n, lo.len())?;
+    require_size(Input::UpperBound, Extent::Length, n, hi.len())?;
+    let alpha = uniform_step(config.step)?;
 
     // (b) Finite-value scans — policy-governed (C2: step_scale is structural above).
     let finite_evidence = match ctx.validation_policy() {
@@ -200,33 +179,25 @@ where
         finite_evidence,
         ProjectedFirstOrderFiniteEvidence::Trusted(_)
     );
-    {
-        let (lo, hi) = problem.bounds();
-        if !finite_trusted {
-            if finite_evidence != ProjectedFirstOrderFiniteEvidence::Cached {
-                lo.validate_finite()
-                    .map_err(|e| named(e, Input::LowerBound))?;
-                hi.validate_finite()
-                    .map_err(|e| named(e, Input::UpperBound))?;
-            }
-            x.validate_finite().map_err(|e| named(e, Input::Start))?;
+    if !finite_trusted {
+        if finite_evidence != ProjectedFirstOrderFiniteEvidence::Cached {
+            scan_slice(lo, Input::LowerBound)?;
+            scan_slice(hi, Input::UpperBound)?;
         }
-        // Structural ordering: classify only finite lo > hi as InvalidInput (C3).
-        // Non-finite bounds were caught above under scanning policies; under
-        // trust/cache they propagate to the hot-loop candidate check (NumericalDomain).
-        for i in 0..n {
-            let l = lo.get(i)?;
-            let h = hi.get(i)?;
-            if l.is_finite() && h.is_finite() && l > h {
-                let fault =
-                    InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(i);
-                return Err(SolverError::InvalidInput(fault));
-            }
+        scan_slice(x.as_slice(), Input::Start)?;
+    }
+    // Structural ordering: classify only finite lo > hi as InvalidInput (C3).
+    // Non-finite bounds were caught above under scanning policies; under
+    // trust/cache they propagate to the hot-loop candidate check (NumericalDomain).
+    for (i, (&l, &h)) in lo.iter().zip(hi).enumerate() {
+        if l.is_finite() && h.is_finite() && l > h {
+            let fault = InputFault::new(Input::LowerBound, Fault::LowerAboveUpper).at_element(i);
+            return Err(SolverError::InvalidInput(fault));
         }
     }
 
-    // Problem-specific hook (F3), after the universal checks.
-    problem.validate_boundary()?;
+    // The problem's own check (F3), after the universal checks.
+    problem.validate()?;
 
     // checked_scope: PROBLEM_CONFIG always (universal checks ran); FINITE only
     // when finite responsibility was discharged by scans or cached evidence. The
@@ -244,25 +215,29 @@ where
         if (poll == 0 || executed % poll == 0) && ctx.is_cancelled() {
             return Err(SolverError::Cancelled);
         }
-        problem.gradient_at(x, workspace.gradient_mut())?;
-        let change = {
-            let (lo, hi) = problem.bounds();
-            projected_step_dyn(x, workspace.gradient(), lo, hi, alpha, n)?
-        };
+        problem.gradient_into(x.as_slice(), workspace.gradient_mut().as_mut_slice())?;
+        let change = projected_step_dyn(
+            x.as_mut_slice(),
+            workspace.gradient().as_slice(),
+            problem.lower_bounds(),
+            problem.upper_bounds(),
+            alpha,
+            n,
+        )?;
         executed += 1;
         if change.lte_tolerance(config.tolerance) {
-            return Ok(ProjectedFirstOrderSolveRecord {
-                report: SolveReport::converged_early(executed),
+            return Ok(ClusterRecord::new(
+                BoxReport::new(SolveReport::converged_early(executed)),
                 checked_scope,
-                finite: finite_evidence,
-            });
+                finite_evidence,
+            ));
         }
     }
-    Ok(ProjectedFirstOrderSolveRecord {
-        report: SolveReport::not_converged_cap(config.max_iterations),
+    Ok(ClusterRecord::new(
+        BoxReport::new(SolveReport::not_converged_cap(config.max_iterations)),
         checked_scope,
-        finite: finite_evidence,
-    })
+        finite_evidence,
+    ))
 }
 
 /// Solve a dynamic box/bound-constrained projected first-order problem.
@@ -279,16 +254,17 @@ where
 /// # Errors
 /// Structural/validation failures and in-loop numerical-domain failures per the
 /// RFC 016 §3.7 error mapping.
-pub fn solve_projected_first_order_dyn<P, S>(
+pub fn solve_projected_first_order_dyn<P>(
     problem: &P,
-    x: &mut DenseVector<S>,
-    workspace: &mut ClusterProjectedFirstOrderWorkspace<S>,
-    config: &ProjectedFirstOrderConfig<S>,
+    x: &mut DenseVector<P::Scalar>,
+    workspace: &mut ClusterProjectedFirstOrderWorkspace<P::Scalar>,
+    config: &BoxConfig<P::Scalar>,
     ctx: &ClusterExecutionContext,
-) -> Result<ProjectedFirstOrderSolveRecord, SolverError>
+) -> Result<ClusterRecord<BoxReport<P::Scalar>>, SolverError>
 where
-    P: ClusterProjectedFirstOrderProblem<S>,
-    S: FiniteScalar + MetricScalar + AccumulateScalar,
+    P: BoxBounds,
+    P::Inequalities: BoxOnly,
+    P::Scalar: FiniteScalar + MetricScalar + AccumulateScalar,
 {
     solve_projected_first_order_dyn_inner(
         problem,
@@ -321,12 +297,13 @@ pub fn solve_projected_first_order_dyn_cached<P>(
     problem: &CacheableProjectedFirstOrderProblem<P>,
     x: &mut DenseVector<f64>,
     workspace: &mut ClusterProjectedFirstOrderWorkspace<f64>,
-    config: &ProjectedFirstOrderConfig<f64>,
+    config: &BoxConfig<f64>,
     ctx: &ClusterExecutionContext,
     options: &ProjectedFirstOrderSolveOptions<'_>,
-) -> Result<ProjectedFirstOrderSolveRecord, SolverError>
+) -> Result<ClusterRecord<BoxReport<f64>>, SolverError>
 where
-    P: ClusterProjectedFirstOrderProblem<f64>,
+    P: BoxBounds<Scalar = f64>,
+    P::Inequalities: BoxOnly,
 {
     let model_cache = if problem.is_cacheable() {
         model_finite_cache_from_options(problem.projected_first_order_lookup(), options)?
@@ -345,12 +322,12 @@ where
 pub struct ClusterProjectedFirstOrderJob<P, S> {
     problem: P,
     initial: DenseVector<S>,
-    config: ProjectedFirstOrderConfig<S>,
+    config: BoxConfig<S>,
 }
 
 impl<P, S> ClusterProjectedFirstOrderJob<P, S> {
     /// Build a job from the problem, a starting iterate, and the numeric config.
-    pub fn new(problem: P, initial: DenseVector<S>, config: ProjectedFirstOrderConfig<S>) -> Self {
+    pub fn new(problem: P, initial: DenseVector<S>, config: BoxConfig<S>) -> Self {
         Self {
             problem,
             initial,
@@ -361,12 +338,13 @@ impl<P, S> ClusterProjectedFirstOrderJob<P, S> {
 
 impl<P, S> ClusterJob<S> for ClusterProjectedFirstOrderJob<P, S>
 where
-    P: ClusterProjectedFirstOrderProblem<S> + Send + Sync + 'static,
+    P: BoxBounds<Scalar = S> + Send + Sync + 'static,
+    P::Inequalities: BoxOnly,
     S: FiniteScalar + MetricScalar + AccumulateScalar + Send + Sync + 'static,
 {
     fn run_boxed(&self, ctx: &ClusterExecutionContext) -> BatchItemOutcome<S> {
         let mut x = self.initial.clone();
-        let mut workspace = match ClusterProjectedFirstOrderWorkspace::new(self.problem.dimension())
+        let mut workspace = match ClusterProjectedFirstOrderWorkspace::new(self.problem.variables())
         {
             Ok(w) => w,
             Err(error) => return BatchItemOutcome::Failed { error },
@@ -380,7 +358,7 @@ where
         ) {
             Ok(record) => BatchItemOutcome::Solved {
                 solution: ClusterSolution::DenseVector(x),
-                report: record.report,
+                report: record.report().core(),
                 // The box kernel has no polyhedron at all, ever — not merely
                 // one with zero rows for this instance — so there is nothing
                 // a constrained job would have computed (RFC 042 §2.1).
