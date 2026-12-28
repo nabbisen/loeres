@@ -48,8 +48,10 @@ Your oracle is called inside the loop, so keep it free of panics: walk the slice
 with iterators rather than indexing.
 
 **2. Build the workspace once, and keep it.** The workspace is caller-owned and
-carries only scratch — the iterate is a separate `&mut x` argument. On a device it
-lives in a static or on your stack. Reuse it across every solve; nothing in the
+carries only scratch — the iterate is a separate `&mut x` argument. Build it with
+`BoxWorkspace::filled(0.0)`; any value does, since the kernel overwrites it
+before reading. `filled` is a `const fn`, so on a device the workspace can live
+in a static as well as on your stack. Reuse it across every solve; nothing in the
 solve path allocates, so the second call costs no more memory than the first. The
 example solves three problems with one workspace.
 
@@ -108,8 +110,8 @@ What differs from the box-only solve:
 - **The constraint count `M` is a const generic and must be at least 1.** The
   workspace, `ConstrainedWorkspace<S, N, M>`, is caller-owned like the
   box-only one and reusable across solves; its footprint is
-  `(3N + 2M) * size_of::<S>()` plus a 16-byte header, reported through
-  `WorkspaceFootprint`. A problem with no inequalities is not an `M = 0`
+  `(3N + 2M) * size_of::<S>()`, and the box workspace's is `N * size_of::<S>()`,
+  both reported through `WorkspaceFootprint`. A problem with no inequalities is not an `M = 0`
   instantiation: it uses `solve_box`.
 - **The step is in the config**, since the problem description carries no
   execution parameter. `Q` must be symmetric positive semidefinite, which is not verified.

@@ -92,13 +92,7 @@ fn solve(case: &Case, scale: f64, tolerance: f64) -> (Result<SolveStatus, Solver
         a: FixedMatrix::from_row_major_array(case.a),
         b: FixedVector::from_array(case.b.map(|value| value * scale)),
     };
-    let mut workspace = ConstrainedWorkspace::<f64, 2, 2>::new(
-        FixedVector::from_array([0.0; 2]),
-        FixedVector::from_array([0.0; 2]),
-        FixedVector::from_array([0.0; 2]),
-        FixedVector::from_array([0.0; 2]),
-        FixedVector::from_array([0.0; 2]),
-    );
+    let mut workspace = ConstrainedWorkspace::<f64, 2, 2>::filled(0.0);
     let config = Run {
         max_iterations: 8,
         tolerance,

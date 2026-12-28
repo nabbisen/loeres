@@ -8,12 +8,12 @@ mod tolerance;
 
 use super::BoxWorkspace;
 use crate::config::TimingMode;
-use crate::workspace::{DeviceWorkspaceDiagnostic, WorkspaceFor};
 use loeres::{
-    AsCoreReport, BoxReport, DiagnosticSnapshot, Extent, Fault, Input, InputFault, SolveStatus,
-    SolverError, TerminationReason,
+    AsCoreReport, BoxReport, Extent, Fault, Input, InputFault, SolveStatus, SolverError,
+    TerminationReason,
 };
 use loeres_backend_static::array::FixedVector;
+use loeres_backend_static::workspace::WorkspaceFootprint;
 
 mod fixtures;
 use fixtures::*;
@@ -168,15 +168,10 @@ fn workspace_reused_after_non_convergence() {
 }
 
 #[test]
-fn workspace_for_sizing_matches_workspace() {
-    let bytes = <Quadratic<2> as WorkspaceFor<Quadratic<2>>>::required_workspace_bytes();
+fn footprint_is_the_gradient_buffer() {
+    let bytes = <BoxWorkspace<f64, 2> as WorkspaceFootprint>::footprint_bytes();
     assert_eq!(bytes, core::mem::size_of::<BoxWorkspace<f64, 2>>());
-}
-
-#[test]
-fn workspace_diagnostic_is_empty_in_baseline() {
-    let ws = workspace::<2>();
-    assert_eq!(ws.diagnostic(), DiagnosticSnapshot::EMPTY);
+    assert_eq!(bytes, 2 * 8);
 }
 
 #[test]

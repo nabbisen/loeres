@@ -696,13 +696,7 @@ fn run_device_shape<const N: usize, const M: usize, const NN: usize, const MN: u
         b: FixedVector::from_array(to_array::<M>(&p.constraint_rhs)?),
     };
     let mut x = FixedVector::from_array(to_array::<N>(&p.initial)?);
-    let mut workspace = device::ConstrainedWorkspace::<f64, N, M>::new(
-        FixedVector::from_array([0.0; N]),
-        FixedVector::from_array([0.0; N]),
-        FixedVector::from_array([0.0; N]),
-        FixedVector::from_array([0.0; M]),
-        FixedVector::from_array([0.0; M]),
-    );
+    let mut workspace = device::ConstrainedWorkspace::<f64, N, M>::filled(0.0);
     let config = kernel_config(f, projection_max_sweeps);
     Ok(PathRun {
         result: device::solve_constrained(

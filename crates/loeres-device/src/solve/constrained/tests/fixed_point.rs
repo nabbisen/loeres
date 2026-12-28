@@ -93,13 +93,7 @@ fn solve<const F: u32, const N: usize, const M: usize, const NN: usize, const MN
         a: FixedMatrix::from_row_major_array(setup.a.map(q)),
         b: FixedVector::from_array(setup.b.map(q)),
     };
-    let mut workspace = ConstrainedWorkspace::<Q32<F>, N, M>::new(
-        FixedVector::from_array([Q32::zero(); N]),
-        FixedVector::from_array([Q32::zero(); N]),
-        FixedVector::from_array([Q32::zero(); N]),
-        FixedVector::from_array([Q32::zero(); M]),
-        FixedVector::from_array([Q32::zero(); M]),
-    );
+    let mut workspace = ConstrainedWorkspace::<Q32<F>, N, M>::filled(Q32::zero());
     let config = Run {
         max_iterations: setup.iterations,
         tolerance: Q32::from_raw(4),

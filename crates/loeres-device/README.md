@@ -16,7 +16,7 @@ Deterministic, bounded-iteration, panic-averse edge solver entrypoints with call
   a `loeres::QuadraticProgram` with `M >= 1` linear inequalities `Ax <= b` over a
   box, with `loeres::ConstrainedConfig`, `loeres::ConstrainedReport`, and the
   caller-owned `ConstrainedWorkspace<S, N, M>` (footprint
-  `(3N + 2M)·size_of::<S>()` plus a 16-byte header), all behind `owned-arrays`.
+  `(3N + 2M)·size_of::<S>()`), all behind `owned-arrays`.
   A device problem with **no** inequalities uses `solve_box`
   instead; `M >= 1` is a compile-time assertion.
 - `config`: `TimingMode`; the step, caps and tolerances are in
@@ -27,9 +27,9 @@ Deterministic, bounded-iteration, panic-averse edge solver entrypoints with call
   visits every row and coordinate. Every solve therefore runs
   `max_iterations × projection_max_sweeps` sweeps: size both for the time you
   have. An error still returns at once.
-- `workspace`: `DeviceWorkspace` (overwritten on entry and reused),
-  `DeviceWorkspaceDiagnostic` and `WorkspaceFor`. The built-in workspaces'
-  diagnostic snapshot carries nothing.
+- `workspace`: `DeviceWorkspace` (overwritten on entry and reused). Both
+  workspaces are built by `filled(value)`, a `const fn`, so one can live in a
+  `static`, and both report their size through `WorkspaceFootprint`.
 
 The shipped scope is one projected-first-order family — over a box, and over a
 box with linear inequalities — not broad LP/SOCP parity. Determinism and
@@ -102,7 +102,6 @@ gates no code today: enabling it changes nothing.
 |---|---|---|
 | `owned-arrays` | off | the concrete projected first-order kernels (`solve`) over fixed-size workspaces; forwards `loeres-backend-static/owned-arrays` |
 | `constant-iteration` | off | a timing-stabilized mode, `TimingMode::ConstantIteration`, that runs fixed iteration and sweep counts; not constant-time in the cryptographic sense |
-| `diagnostic-snapshot` | off | reserved; no effect yet |
 | `panic-gate` | off | reserved; no effect yet (panic paths are checked by `cargo xtask panic-audit`) |
 
 See the workspace [README](https://github.com/nabbisen/loeres), the [architecture](https://github.com/nabbisen/loeres/blob/main/docs/src/architecture.md)

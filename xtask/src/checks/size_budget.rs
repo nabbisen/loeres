@@ -82,9 +82,6 @@ pub fn run() -> bool {
         report_rlib_composition("target/thumbv7em-none-eabihf/debug/libloeres_device.rlib");
     let reference_ok = report_reference_instantiation();
     eprintln!("  enforced: SolverError <= 16 bytes (const assert in crates/loeres/src/error.rs)");
-    eprintln!(
-        "  advisory: DiagnosticSnapshot pinned by core size tests in crates/loeres/src/error/tests.rs"
-    );
     let ok = rlib_ok && reference_ok;
     eprintln!("[size-budget] {}", if ok { "PASS" } else { "FAIL" });
     ok

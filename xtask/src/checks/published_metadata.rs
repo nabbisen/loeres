@@ -121,13 +121,11 @@ const MAX_KEYWORD_LENGTH: usize = 20;
 const RESERVED_INERT_FEATURES: &[(&str, &str)] = &[
     ("loeres", "libm"),
     ("loeres-backend-static", "static-views"),
-    ("loeres-backend-static", "diagnostic-snapshot"),
     ("loeres-backend-std", "serde"),
     ("loeres-backend-std", "parallel-rayon"),
     ("loeres-backend-std", "adapter-ndarray"),
     ("loeres-backend-std", "adapter-nalgebra"),
     ("loeres-backend-std", "native-linalg"),
-    ("loeres-device", "diagnostic-snapshot"),
     ("loeres-device", "panic-gate"),
     ("loeres-cluster", "observability-tracing"),
     ("loeres-cluster", "observability-metrics"),

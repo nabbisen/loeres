@@ -316,7 +316,7 @@ pub struct DevicePoint {
     pub measured: Measured,
     /// `WorkspaceFootprint::footprint_bytes()`: `size_of` of the workspace struct, `[measured]`.
     pub footprint_bytes: usize,
-    /// `(3N + 2M)·size_of::<f64>() + 16`, RFC 027's documented formula, `[derived]`.
+    /// `(3N + 2M)·size_of::<f64>()`, RFC 027's documented formula, `[derived]`.
     pub documented_bytes: usize,
 }
 
@@ -324,13 +324,7 @@ fn run_device<const N: usize, const M: usize, const NN: usize, const MN: usize>(
     off: f64,
 ) -> Result<DevicePoint, String> {
     let problem = DeviceProgram::<N, M, NN, MN>::new(off)?;
-    let mut workspace = device::ConstrainedWorkspace::<f64, N, M>::new(
-        FixedVector::from_array([0.0; N]),
-        FixedVector::from_array([0.0; N]),
-        FixedVector::from_array([0.0; N]),
-        FixedVector::from_array([0.0; M]),
-        FixedVector::from_array([0.0; M]),
-    );
+    let mut workspace = device::ConstrainedWorkspace::<f64, N, M>::filled(0.0);
     let config = solve_config();
     let mut x = FixedVector::from_array([0.0; N]);
     let report = device::solve_constrained(
@@ -352,7 +346,7 @@ fn run_device<const N: usize, const M: usize, const NN: usize, const MN: usize>(
         },
         footprint_bytes:
             <device::ConstrainedWorkspace<f64, N, M> as WorkspaceFootprint>::footprint_bytes(),
-        documented_bytes: (3 * N + 2 * M) * core::mem::size_of::<f64>() + 16,
+        documented_bytes: (3 * N + 2 * M) * core::mem::size_of::<f64>(),
     })
 }
 
@@ -611,7 +605,7 @@ pub fn legend() -> String {
         "    proj ops ≤  = projection_max_sweeps · m · n per outer iteration: an upper bound,",
         "                  because the actual sweep count is not in the record.",
         "    footprint   = size_of of the device workspace struct (WorkspaceFootprint), measured.",
-        "    documented  = (3N + 2M)·8 + 16, RFC 027's formula, derived. Equal or not is a finding.",
+        "    documented  = (3N + 2M)·8, RFC 027's formula, derived. Equal or not is a finding.",
         "Counted work is reproducible for the host target only (RFC 037 §4.3).",
         "No wall time is reported (RFC 037 §4.4: throughput is S4, advisory, with its host).",
     ]

@@ -28,7 +28,7 @@ use loeres_backend_static::workspace::WorkspaceFootprint;
 
 use crate::boundary::{require_ordered, require_size, scan_slice, uniform_step};
 use crate::config::TimingMode;
-use crate::workspace::{DeviceWorkspace, DeviceWorkspaceDiagnostic};
+use crate::workspace::DeviceWorkspace;
 
 /// An input of `fault`'s kind that breaks a rule.
 #[inline]
@@ -94,35 +94,29 @@ pub struct ConstrainedWorkspace<S, const N: usize, const M: usize> {
     multipliers: FixedVector<S, M>,
     /// Precomputed, boundary-validated `‖aᵢ‖²`, computed once per solve.
     row_norms_sq: FixedVector<S, M>,
-    diagnostic: loeres::DiagnosticSnapshot,
 }
 
-impl<S, const N: usize, const M: usize> ConstrainedWorkspace<S, N, M> {
-    /// Build a workspace from five caller-owned scratch buffers. Contents are
-    /// irrelevant: every buffer is overwritten before it is read
-    /// (overwrite-on-use, RFC 005 §7).
+impl<S: Copy, const N: usize, const M: usize> ConstrainedWorkspace<S, N, M> {
+    /// A workspace whose five buffers hold `value` throughout.
+    ///
+    /// The value does not matter: every buffer is overwritten before it is read
+    /// (overwrite-on-use, RFC 005 §7). `const`, so a workspace can live in a
+    /// `static`.
     #[inline]
-    pub const fn new(
-        gradient: FixedVector<S, N>,
-        outer_previous: FixedVector<S, N>,
-        box_increment: FixedVector<S, N>,
-        multipliers: FixedVector<S, M>,
-        row_norms_sq: FixedVector<S, M>,
-    ) -> Self {
+    pub const fn filled(value: S) -> Self {
         const {
             assert!(
                 M > 0,
                 "ConstrainedWorkspace requires M > 0; a device problem with \
-                 no inequalities uses the RFC 006 entrypoint (RFC 027 §0.2.4)"
+                 no inequalities uses `solve_box` (RFC 027 §0.2.4)"
             );
         }
         Self {
-            gradient,
-            outer_previous,
-            box_increment,
-            multipliers,
-            row_norms_sq,
-            diagnostic: loeres::DiagnosticSnapshot::EMPTY,
+            gradient: FixedVector::from_array([value; N]),
+            outer_previous: FixedVector::from_array([value; N]),
+            box_increment: FixedVector::from_array([value; N]),
+            multipliers: FixedVector::from_array([value; M]),
+            row_norms_sq: FixedVector::from_array([value; M]),
         }
     }
 }
@@ -130,21 +124,11 @@ impl<S, const N: usize, const M: usize> ConstrainedWorkspace<S, N, M> {
 impl<S, const N: usize, const M: usize> DeviceWorkspace for ConstrainedWorkspace<S, N, M> {
     #[inline]
     fn reset_for_entry(&mut self) {
-        // Overwrite-on-use: every N/M buffer is reset to zero (or otherwise
-        // overwritten) at the point it is first used within a solve, not
-        // here — `dykstra_project` zeroes the box increment and multipliers at
-        // the start of every call, and boundary validation overwrites `row_norms_sq`
-        // before the loop reads it.
-        self.diagnostic = loeres::DiagnosticSnapshot::EMPTY;
-    }
-}
-
-impl<S, const N: usize, const M: usize> DeviceWorkspaceDiagnostic
-    for ConstrainedWorkspace<S, N, M>
-{
-    #[inline]
-    fn diagnostic(&self) -> loeres::DiagnosticSnapshot {
-        self.diagnostic
+        // Nothing to reset here: every buffer is zeroed, or otherwise
+        // overwritten, where it is first used within a solve. `dykstra_project`
+        // zeroes the box increment and the multipliers at the start of every
+        // call, and boundary validation overwrites `row_norms_sq` before the
+        // loop reads it.
     }
 }
 

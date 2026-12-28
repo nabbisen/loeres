@@ -1508,7 +1508,7 @@ struct RunOutcome {
 fn run_device(fixture: &Fixture) -> Result<RunOutcome, String> {
     let problem = DeviceDiagonalProblem::new(fixture)?;
     let mut x = fixed(&fixture.problem.initial)?;
-    let mut workspace = device::BoxWorkspace::new(FixedVector::from_array([0.0, 0.0]));
+    let mut workspace = device::BoxWorkspace::filled(0.0);
     let config = box_config(fixture);
     let timing = TimingMode::EarlyExitAllowed;
     Ok(

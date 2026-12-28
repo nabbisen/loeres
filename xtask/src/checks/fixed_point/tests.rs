@@ -114,7 +114,7 @@ fn solve_q<const F: u32>(instance: &Instance) -> (SolveStatus, [f64; N]) {
         center: instance.center.map(build),
         step_scale: build(0.5 / max_diag(instance)),
     };
-    let mut workspace = BoxWorkspace::new(FixedVector::from_array([Q32::<F>::zero(); N]));
+    let mut workspace = BoxWorkspace::filled(Q32::<F>::zero());
     let step = Step::Uniform(problem.step_scale);
     let mut config = BoxConfig::new(step, Q32::<F>::from_raw(4));
     config.max_iterations = 5_000;
@@ -133,7 +133,7 @@ fn solve_f64(instance: &Instance) -> (SolveStatus, [f64; N]) {
         center: instance.center,
         step_scale: 0.5 / max_diag(instance),
     };
-    let mut workspace = BoxWorkspace::new(FixedVector::from_array([0.0; N]));
+    let mut workspace = BoxWorkspace::filled(0.0);
     let step = Step::Uniform(problem.step_scale);
     let mut config = BoxConfig::new(step, 1e-10);
     config.max_iterations = 5_000;

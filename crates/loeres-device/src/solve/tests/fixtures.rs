@@ -2,7 +2,6 @@
 
 use crate::config::TimingMode;
 use crate::solve::{BoxWorkspace, solve_box};
-use crate::workspace::WorkspaceFor;
 use loeres::{
     AccumulateScalar, BoxBounds, BoxConfig, BoxReport, Fault, FiniteScalar, Input, InputFault,
     MetricScalar, NoInequalities, Objective, SolverError, Step,
@@ -45,14 +44,6 @@ impl<const N: usize> BoxBounds for Quadratic<N> {
 impl<const N: usize> Stepped for Quadratic<N> {
     fn step(&self) -> f64 {
         self.alpha
-    }
-}
-
-impl<const N: usize> WorkspaceFor<Quadratic<N>> for Quadratic<N> {
-    type Workspace = BoxWorkspace<f64, N>;
-
-    fn required_workspace_bytes() -> usize {
-        core::mem::size_of::<BoxWorkspace<f64, N>>()
     }
 }
 
@@ -117,7 +108,7 @@ pub(super) fn quad2() -> Quadratic<2> {
 }
 
 pub(super) fn workspace<const N: usize>() -> BoxWorkspace<f64, N> {
-    BoxWorkspace::new(FixedVector::from_array([0.0; N]))
+    BoxWorkspace::filled(0.0)
 }
 
 /// How a test runs a solve. The step is the problem's, through [`Stepped`].

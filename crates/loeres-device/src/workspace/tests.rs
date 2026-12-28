@@ -1,8 +1,7 @@
-use super::{DeviceWorkspace, DeviceWorkspaceDiagnostic, WorkspaceFor};
-use loeres::DiagnosticSnapshot;
+use super::DeviceWorkspace;
 
-// Test fixtures only: RFC 005 owns the lifecycle traits; concrete solver
-// workspaces and problem families are RFC 006-owned.
+// A fixture only: RFC 005 owns the lifecycle trait; the concrete solver
+// workspaces are RFC 006-owned.
 struct TestWorkspace {
     scratch: [f64; 4],
     entered: bool,
@@ -15,22 +14,6 @@ impl DeviceWorkspace for TestWorkspace {
     }
 }
 
-impl DeviceWorkspaceDiagnostic for TestWorkspace {
-    fn diagnostic(&self) -> DiagnosticSnapshot {
-        DiagnosticSnapshot::EMPTY
-    }
-}
-
-struct TestProblem;
-struct TestFamily;
-
-impl WorkspaceFor<TestProblem> for TestFamily {
-    type Workspace = TestWorkspace;
-    fn required_workspace_bytes() -> usize {
-        core::mem::size_of::<TestWorkspace>()
-    }
-}
-
 #[test]
 fn reset_for_entry_logically_initializes() {
     let mut w = TestWorkspace {
@@ -39,23 +22,6 @@ fn reset_for_entry_logically_initializes() {
     };
     w.reset_for_entry();
     assert!(w.entered);
-}
-
-#[test]
-fn diagnostic_accessor_returns_snapshot() {
-    let w = TestWorkspace {
-        scratch: [0.0; 4],
-        entered: false,
-    };
-    assert_eq!(w.diagnostic(), DiagnosticSnapshot::EMPTY);
-}
-
-#[test]
-fn workspace_for_reports_size_of_bytes() {
-    assert_eq!(
-        <TestFamily as WorkspaceFor<TestProblem>>::required_workspace_bytes(),
-        core::mem::size_of::<TestWorkspace>()
-    );
 }
 
 #[test]

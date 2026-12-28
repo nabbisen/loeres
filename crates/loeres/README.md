@@ -2,7 +2,7 @@
 
 Shared mathematical contracts for the Loeres family: stratified scalars,
 storage-agnostic vector/matrix access, solver outcome/status and validation
-vocabulary, dimensions, and allocation-free errors/diagnostics. Defines **no**
+vocabulary, dimensions, and allocation-free errors. Defines **no**
 storage, runtime, or OS assumptions. The `problem` namespace defines a
 storage-agnostic quadratic-program contract (RFC 027); LP is expressible as
 `Q = 0`, without a convergence guarantee; a `Converged` result need not be
@@ -18,7 +18,7 @@ contract exists.
   accumulation.
 - `access` / `dimension`: storage-agnostic vector and matrix contracts, borrowed
   views, and dimension descriptors.
-- `error` / `diagnostic`: allocation-free errors and numeric diagnostic types.
+- `error`: allocation-free errors.
 - `solver`: the outcome and status types.
 - `validation`: a record of which input checks have been performed.
 - `problem`: the quadratic-program contract.

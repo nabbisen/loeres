@@ -547,7 +547,7 @@ mod owned_arrays {
                 center: array2(&fixture.center),
             };
             let mut x = FixedVector::from_array(array2(&fixture.initial));
-            let mut workspace = BoxWorkspace::new(FixedVector::from_array([0.0, 0.0]));
+            let mut workspace = BoxWorkspace::filled(0.0);
             let mut config = BoxConfig::new(Step::Uniform(fixture.step_scale), fixture.tolerance);
             config.max_iterations = fixture.max_iterations;
             let result = solve_box(
@@ -851,13 +851,7 @@ mod owned_arrays {
             b: FixedVector::from_array(to_array::<M>(&f.constraint_rhs)),
         };
         let mut x = FixedVector::from_array(to_array::<N>(&f.initial));
-        let mut workspace = ConstrainedWorkspace::<f64, N, M>::new(
-            FixedVector::from_array([0.0; N]),
-            FixedVector::from_array([0.0; N]),
-            FixedVector::from_array([0.0; N]),
-            FixedVector::from_array([0.0; M]),
-            FixedVector::from_array([0.0; M]),
-        );
+        let mut workspace = ConstrainedWorkspace::<f64, N, M>::filled(0.0);
         let step = Step::Uniform(f.step_scale);
         let mut config = ConstrainedConfig::new(step, f.tolerance, f.projection_tolerance);
         config.max_iterations = f.max_iterations;

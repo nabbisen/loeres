@@ -85,13 +85,7 @@ fn solve<const M: usize, const MN: usize>(
         a: FixedMatrix::from_row_major_array(a),
         b: FixedVector::from_array(b),
     };
-    let mut workspace = ConstrainedWorkspace::<f64, 4, M>::new(
-        FixedVector::from_array([0.0; 4]),
-        FixedVector::from_array([0.0; 4]),
-        FixedVector::from_array([0.0; 4]),
-        FixedVector::from_array([0.0; M]),
-        FixedVector::from_array([0.0; M]),
-    );
+    let mut workspace = ConstrainedWorkspace::<f64, 4, M>::filled(0.0);
     let config = Run {
         max_iterations: limits.0,
         tolerance: 1e-10,

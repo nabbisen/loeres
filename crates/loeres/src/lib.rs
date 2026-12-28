@@ -19,7 +19,6 @@
 //! - [`solver`]: status and termination.
 //! - [`report`]: what a solve reports.
 //! - [`error`]: [`SolverError`] and the classification of refusals.
-//! - [`diagnostic`]: compact numeric diagnostic types.
 //! - [`validation`]: a record of which input checks have been performed. It runs
 //!   none itself.
 #![cfg_attr(not(test), no_std)]
@@ -27,7 +26,6 @@
 
 pub mod access;
 pub mod config;
-pub mod diagnostic;
 pub mod dimension;
 pub mod error;
 pub mod problem;
@@ -44,7 +42,6 @@ pub use access::{
     VectorViewMut, require_positive_semidefinite, require_symmetric,
 };
 pub use config::{BoxConfig, ConstrainedConfig, Step};
-pub use diagnostic::{DiagnosticCode, DiagnosticSnapshot};
 pub use dimension::{Dim2, DimensionKind};
 pub use error::{
     Extent, Fault, Input, InputFault, Position, RefusalClass, SolverError, error_code_to_str,

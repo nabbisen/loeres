@@ -63,7 +63,7 @@ fn solve_box<S: RecordScalar, const N: usize, const NN: usize>(
         upper: vector(&problem.upper)?,
     };
     let mut x: FixedVector<S, N> = vector(&problem.start)?;
-    let mut workspace = device::BoxWorkspace::new(vector(&vec![0; N])?);
+    let mut workspace = device::BoxWorkspace::filled(S::from_units(0));
     let step = Step::Uniform(S::from_units(problem.step));
     let mut config = BoxConfig::new(step, S::from_units(problem.tolerance));
     config.max_iterations = problem.max_iterations;
@@ -146,13 +146,8 @@ fn solve_constrained<
         b: vector(&problem.b)?,
     };
     let mut x: FixedVector<S, N> = vector(&problem.start)?;
-    let mut workspace: device::ConstrainedWorkspace<S, N, M> = device::ConstrainedWorkspace::new(
-        vector(&vec![0; N])?,
-        vector(&vec![0; N])?,
-        vector(&vec![0; N])?,
-        vector(&vec![0; M])?,
-        vector(&vec![0; M])?,
-    );
+    let mut workspace: device::ConstrainedWorkspace<S, N, M> =
+        device::ConstrainedWorkspace::filled(S::from_units(0));
     let mut config = ConstrainedConfig::new(
         Step::Uniform(S::from_units(problem.step)),
         S::from_units(problem.tolerance),

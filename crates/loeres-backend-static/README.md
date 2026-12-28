@@ -27,7 +27,6 @@ gates no code today: enabling it changes nothing.
 |---|---|---|
 | `owned-arrays` | off | owned fixed-size wrappers around arrays; no heap allocation |
 | `static-views` | off | reserved; no effect yet |
-| `diagnostic-snapshot` | off | reserved; no effect yet |
 
 See the workspace [README](https://github.com/nabbisen/loeres), the [architecture](https://github.com/nabbisen/loeres/blob/main/docs/src/architecture.md)
 chapter, and the [RFC index](https://github.com/nabbisen/loeres/blob/main/rfcs/README.md).

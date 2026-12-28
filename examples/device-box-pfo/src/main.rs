@@ -99,7 +99,7 @@ fn main() -> Result<(), SolverError> {
     // separate `&mut x` — and is built once here, then reused for every case
     // below. On a device this buffer would live in a static or on the caller's
     // stack; nothing in the solve path allocates.
-    let mut workspace = BoxWorkspace::new(FixedVector::from_array([0.0; N]));
+    let mut workspace = BoxWorkspace::filled(0.0);
 
     for case in cases() {
         let mut config = BoxConfig::new(Step::Uniform(case.step_scale), 1e-9);

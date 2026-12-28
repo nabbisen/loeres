@@ -155,7 +155,7 @@ fn plan_move(state: f64, workspace: &mut BoxWorkspace<f64, N>) -> Result<Option<
 
 fn main() -> Result<(), SolverError> {
     // One workspace for the whole run: the plans differ, the scratch does not.
-    let mut workspace = BoxWorkspace::new(FixedVector::from_array([0.0; N]));
+    let mut workspace = BoxWorkspace::filled(0.0);
 
     println!(
         "{:>4} {:>8} {:>8} {:>8}  outcome",

@@ -4,7 +4,6 @@
 //! the size budgets, the stable code mapping, and the classification contract —
 //! not merely the current code shape.
 
-use crate::diagnostic::{DiagnosticCode, DiagnosticSnapshot};
 use crate::error::{
     Extent, Fault, Input, InputFault, RefusalClass, SolverError, error_code_to_str, refusal_class,
     refusal_vocabulary_case,
@@ -44,12 +43,6 @@ fn all_errors() -> [SolverError; 13] {
 fn solver_error_within_size_budget() {
     // RFC 003 §3.3
     assert!(core::mem::size_of::<SolverError>() <= 16);
-}
-
-#[test]
-fn diagnostic_snapshot_within_size_budget() {
-    // RFC 003 §3.4
-    assert!(core::mem::size_of::<DiagnosticSnapshot>() <= 16);
 }
 
 #[test]
@@ -254,25 +247,4 @@ fn refusal_class_assigns_the_four_five_four_split_rfc_064_tables() {
         }
     }
     assert_eq!((scope, precision, operational), (4, 5, 4));
-}
-
-#[test]
-fn diagnostic_default_is_empty() {
-    let d = DiagnosticSnapshot::default();
-    assert_eq!(d, DiagnosticSnapshot::EMPTY);
-    assert_eq!(d.code, DiagnosticCode::None);
-    assert_eq!((d.iteration, d.primary_index, d.secondary_index), (0, 0, 0));
-}
-
-#[test]
-fn diagnostic_snapshot_is_constructible_and_copy() {
-    let d = DiagnosticSnapshot {
-        code: DiagnosticCode::IterationLimit,
-        iteration: 128,
-        primary_index: 4,
-        secondary_index: 0,
-    };
-    let copied = d;
-    assert_eq!(copied, d);
-    assert_eq!(copied.code, DiagnosticCode::IterationLimit);
 }

@@ -281,7 +281,7 @@ pub fn baseline_findings(
                 compare(&mut findings, &row, "device", pin, &measured);
                 if footprint != documented {
                     findings.push(format!(
-                        "BASELINE: {row} (device): workspace footprint expected {documented} bytes (RFC 027's (3N + 2M)·8 + 16), measured {footprint}"
+                        "BASELINE: {row} (device): workspace footprint expected {documented} bytes (RFC 027's (3N + 2M)·8), measured {footprint}"
                     ));
                 }
             }

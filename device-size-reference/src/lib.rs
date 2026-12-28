@@ -109,13 +109,7 @@ fn problem(seed: f64) -> Problem {
 #[unsafe(no_mangle)]
 pub extern "C" fn reference_solve(seed: f64) -> u32 {
     let problem = problem(seed);
-    let mut workspace = ConstrainedWorkspace::<f64, N, M>::new(
-        FixedVector::from_array([0.0; N]),
-        FixedVector::from_array([0.0; N]),
-        FixedVector::from_array([0.0; N]),
-        FixedVector::from_array([0.0; M]),
-        FixedVector::from_array([0.0; M]),
-    );
+    let mut workspace = ConstrainedWorkspace::<f64, N, M>::filled(0.0);
     let mut config = ConstrainedConfig::new(Step::Uniform(0.3), 1e-9, 1e-9);
     config.max_iterations = 500;
     config.projection_max_sweeps = 100;

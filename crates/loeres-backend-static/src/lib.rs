@@ -13,8 +13,8 @@
 //! - `array` (feature `owned-arrays`): the owned `FixedVector` and `FixedMatrix`,
 //!   which also implement `WorkspaceFootprint`.
 //!
-//! The `static-views` and `diagnostic-snapshot` features are reserved and add
-//! nothing: there are no strided, column or sub-matrix views.
+//! The `static-views` feature is reserved and adds nothing: there are no
+//! strided, column or sub-matrix views.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 

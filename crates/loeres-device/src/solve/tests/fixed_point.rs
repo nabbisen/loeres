@@ -60,7 +60,7 @@ fn one_step(x0: f64, gradient: f64, step: f64) -> f64 {
         upper: FixedVector::from_array([q(127.0)]),
         step: q(step),
     };
-    let mut workspace = BoxWorkspace::new(FixedVector::from_array([Q::zero()]));
+    let mut workspace = BoxWorkspace::filled(Q::zero());
     let config = Run {
         max_iterations: 1,
         tolerance: Q::from_raw(1),

@@ -28,39 +28,36 @@ mod tests;
 #[cfg(feature = "owned-arrays")]
 mod owned {
     use loeres::{
-        AccumulateScalar, BoxBounds, BoxConfig, BoxOnly, BoxReport, DiagnosticSnapshot, Extent,
-        Fault, FiniteScalar, Input, InputFault, MetricScalar, Narrowed, SolveReport, SolverError,
+        AccumulateScalar, BoxBounds, BoxConfig, BoxOnly, BoxReport, Extent, Fault, FiniteScalar,
+        Input, InputFault, MetricScalar, Narrowed, SolveReport, SolverError,
     };
     use loeres_backend_static::array::FixedVector;
 
     use crate::boundary::{require_ordered, require_size, scan_slice, uniform_step};
     use crate::config::TimingMode;
-    use crate::workspace::{DeviceWorkspace, DeviceWorkspaceDiagnostic};
+    use crate::workspace::DeviceWorkspace;
+    use loeres_backend_static::workspace::WorkspaceFootprint;
 
-    /// Scratch workspace for the projected first-order kernel.
+    /// Scratch workspace for the box kernel.
     ///
     /// Pure scratch (I2): the solution vector is a separate `&mut x` parameter,
     /// not stored here. Carries the gradient buffer the oracle writes into. Bound
-    /// to the kernel concretely by the shared `N`, so a wrong-sized workspace is
-    /// a compile error. Its RFC 005 [`WorkspaceFor`] sizing impl is supplied by
-    /// the concrete problem family.
-    ///
-    /// [`WorkspaceFor`]: crate::workspace::WorkspaceFor
+    /// to the kernel concretely by the shared `N`, so a workspace of the wrong
+    /// size for `x` is a compile error. [`WorkspaceFootprint`] reports its size.
     pub struct BoxWorkspace<S, const N: usize> {
         gradient: FixedVector<S, N>,
-        diagnostic: DiagnosticSnapshot,
     }
 
-    impl<S, const N: usize> BoxWorkspace<S, N> {
-        /// Build a workspace from a caller-owned gradient scratch buffer.
+    impl<S: Copy, const N: usize> BoxWorkspace<S, N> {
+        /// A workspace whose buffer holds `value` throughout.
         ///
-        /// The buffer contents are irrelevant: the kernel overwrites the gradient
-        /// each iteration before reading it (overwrite-on-use).
+        /// The value does not matter: the kernel overwrites the buffer before it
+        /// reads it (overwrite-on-use). `const`, so a workspace can live in a
+        /// `static`.
         #[inline]
-        pub const fn new(gradient: FixedVector<S, N>) -> Self {
+        pub const fn filled(value: S) -> Self {
             Self {
-                gradient,
-                diagnostic: DiagnosticSnapshot::EMPTY,
+                gradient: FixedVector::from_array([value; N]),
             }
         }
     }
@@ -68,16 +65,15 @@ mod owned {
     impl<S, const N: usize> DeviceWorkspace for BoxWorkspace<S, N> {
         #[inline]
         fn reset_for_entry(&mut self) {
-            // Overwrite-on-use: the gradient is rewritten by the oracle each
-            // iteration, so only the diagnostic needs resetting here.
-            self.diagnostic = DiagnosticSnapshot::EMPTY;
+            // Nothing to reset: the oracle writes the gradient in each iteration
+            // before it is read.
         }
     }
 
-    impl<S, const N: usize> DeviceWorkspaceDiagnostic for BoxWorkspace<S, N> {
+    impl<S, const N: usize> WorkspaceFootprint for BoxWorkspace<S, N> {
         #[inline]
-        fn diagnostic(&self) -> DiagnosticSnapshot {
-            self.diagnostic
+        fn footprint_bytes() -> usize {
+            core::mem::size_of::<Self>()
         }
     }
 

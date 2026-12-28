@@ -130,13 +130,7 @@ where
         },
         b: FixedVector::from_array(case.b),
     };
-    let mut workspace = ConstrainedWorkspace::<S, 2, M>::new(
-        FixedVector::from_array([zero; 2]),
-        FixedVector::from_array([zero; 2]),
-        FixedVector::from_array([zero; 2]),
-        FixedVector::from_array([zero; M]),
-        FixedVector::from_array([zero; M]),
-    );
+    let mut workspace = ConstrainedWorkspace::<S, 2, M>::filled(zero);
     let config = Run {
         max_iterations: iterations,
         tolerance: case.tolerance,

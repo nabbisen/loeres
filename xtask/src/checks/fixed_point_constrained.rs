@@ -1052,13 +1052,7 @@ fn the_device_constrained_kernel_compiles_and_runs_over_q32() {
         a: FixedMatrix::from_row_major_array([build(1.0), build(1.0)]),
         b: FixedVector::from_array([build(1.0)]),
     };
-    let mut workspace = ConstrainedWorkspace::<Q, DN, DM>::new(
-        FixedVector::from_array([Q::zero(); DN]),
-        FixedVector::from_array([Q::zero(); DN]),
-        FixedVector::from_array([Q::zero(); DN]),
-        FixedVector::from_array([Q::zero(); DM]),
-        FixedVector::from_array([Q::zero(); DM]),
-    );
+    let mut workspace = ConstrainedWorkspace::<Q, DN, DM>::filled(Q::zero());
     let step = Step::Uniform(build(0.4));
     let mut config = ConstrainedConfig::new(step, Q::from_raw(4), Q::from_raw(4));
     config.max_iterations = 2_000;

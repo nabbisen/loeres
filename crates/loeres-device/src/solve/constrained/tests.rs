@@ -12,7 +12,6 @@ mod tolerance;
 use super::ConstrainedWorkspace;
 use crate::config::TimingMode;
 use crate::solve::{BoxWorkspace, solve_box};
-use crate::workspace::{DeviceWorkspace, DeviceWorkspaceDiagnostic};
 use loeres::{
     AccumulateScalar, BoxBounds, BoxConfig, ConstrainedConfig, ConstrainedReport, DivisibleScalar,
     Fault, FiniteScalar, Input, InputFault, LinearInequalities, MetricScalar, NoInequalities,
@@ -82,13 +81,7 @@ fn box_only_config(max_iterations: u32, tolerance: f64) -> Run<f64> {
 }
 
 fn workspace_2x1() -> ConstrainedWorkspace<f64, 2, 1> {
-    ConstrainedWorkspace::new(
-        FixedVector::from_array([0.0, 0.0]),
-        FixedVector::from_array([0.0, 0.0]),
-        FixedVector::from_array([0.0, 0.0]),
-        FixedVector::from_array([0.0]),
-        FixedVector::from_array([0.0]),
-    )
+    ConstrainedWorkspace::filled(0.0)
 }
 
 // --- RFC 006 problem with the exact same target/box/alpha, for the identity
@@ -176,7 +169,7 @@ fn m_at_least_one_all_inactive_matches_rfc006_within_tolerance() {
         hi: FixedVector::from_array([1.0_f64, 1.0]),
     };
     let mut x_rfc006 = FixedVector::from_array([0.0_f64, 0.0]);
-    let mut ws_rfc006 = BoxWorkspace::new(FixedVector::from_array([0.0, 0.0]));
+    let mut ws_rfc006 = BoxWorkspace::filled(0.0);
     let cfg_rfc006 = rfc006_config(alpha);
     solve_box(
         &rfc006,
@@ -238,7 +231,7 @@ fn box_constraint_active_matches_rfc006_projection() {
         hi: FixedVector::from_array([1.0_f64, 1.0]),
     };
     let mut x_rfc006 = FixedVector::from_array([0.0_f64, 0.0]);
-    let mut ws_rfc006 = BoxWorkspace::new(FixedVector::from_array([0.0, 0.0]));
+    let mut ws_rfc006 = BoxWorkspace::filled(0.0);
     let cfg = rfc006_config(alpha);
     solve_box(
         &rfc006,
@@ -626,13 +619,7 @@ fn qp_1x2(b: [f64; 2]) -> Qp1x2 {
 
 fn solve_1x2(problem: &Qp1x2, config: &Run<f64>) -> Result<ConstrainedReport<f64>, SolverError> {
     let mut x = FixedVector::from_array([0.0_f64]);
-    let mut ws = ConstrainedWorkspace::new(
-        FixedVector::from_array([0.0]),
-        FixedVector::from_array([0.0]),
-        FixedVector::from_array([0.0]),
-        FixedVector::from_array([0.0, 0.0]),
-        FixedVector::from_array([0.0, 0.0]),
-    );
+    let mut ws = ConstrainedWorkspace::<f64, 1, 2>::filled(0.0);
     solve_stepped(problem, 0.5, &mut x, &mut ws, config)
 }
 
@@ -714,27 +701,20 @@ fn footprint_is_size_of_self() {
     );
 }
 
-/// RFC 027 §11.4 stands: `(3N + 2M)·size_of::<S>() + header`, where the header
-/// is the `DiagnosticSnapshot` (16 bytes).
+/// RFC 027 §11.4: `(3N + 2M)·size_of::<S>()`. There is no header since the
+/// workspace carries no diagnostic (RFC 082).
 #[test]
-fn footprint_is_three_n_plus_two_m_scalars_plus_the_header() {
+fn footprint_is_three_n_plus_two_m_scalars() {
     assert_eq!(
         core::mem::size_of::<ConstrainedWorkspace<f64, 2, 1>>(),
-        (3 * 2 + 2) * 8 + 16
+        (3 * 2 + 2) * 8
     );
     assert_eq!(
         core::mem::size_of::<ConstrainedWorkspace<f64, 3, 3>>(),
-        (3 * 3 + 2 * 3) * 8 + 16
+        (3 * 3 + 2 * 3) * 8
     );
-    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 2, 1>>(), 80);
-    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 3, 3>>(), 136);
-}
-
-#[test]
-fn reset_for_entry_clears_the_diagnostic() {
-    let mut ws = workspace_2x1();
-    ws.reset_for_entry();
-    assert_eq!(ws.diagnostic(), loeres::DiagnosticSnapshot::EMPTY);
+    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 2, 1>>(), 64);
+    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 3, 3>>(), 120);
 }
 
 #[test]
@@ -1386,13 +1366,7 @@ fn projection_program(a: [f64; 4], b: [f64; 2], t: [f64; 2]) -> Qp2x2 {
 }
 
 fn workspace_2x2() -> ConstrainedWorkspace<f64, 2, 2> {
-    ConstrainedWorkspace::new(
-        FixedVector::from_array([0.0, 0.0]),
-        FixedVector::from_array([0.0, 0.0]),
-        FixedVector::from_array([0.0, 0.0]),
-        FixedVector::from_array([0.0, 0.0]),
-        FixedVector::from_array([0.0, 0.0]),
-    )
+    ConstrainedWorkspace::filled(0.0)
 }
 
 fn config_2x2(projection_tolerance: f64, sweeps: u32) -> Run<f64> {

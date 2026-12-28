@@ -7,8 +7,9 @@
 
 /// Byte-footprint reporting for static, caller-owned workspace storage.
 ///
-/// The footprint is the in-memory size of the storage block in bytes, used by
-/// device workspaces to report `required_workspace_bytes()` (RFC 005 §5.2). The
+/// The footprint is the in-memory size of the storage block in bytes. The device
+/// workspaces implement it too, which is how their size is reported (RFC 005
+/// §5.2). The
 /// canonical implementation returns `core::mem::size_of::<Self>()`; no `BYTES`
 /// constant is added to the RFC 004 array types (decision M8, consistent with
 /// the RFC 004 D2 decision).

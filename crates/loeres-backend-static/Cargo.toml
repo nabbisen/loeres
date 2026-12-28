@@ -14,7 +14,6 @@ categories = ["no-std", "embedded", "data-structures"]
 default = []
 owned-arrays = []         # owned fixed-size array wrappers (RFC 004)
 static-views = []         # advanced strided / row / column / sub-matrix views (RFC 004)
-diagnostic-snapshot = []  # compact numeric diagnostic snapshots (RFC 004/005)
 
 [dependencies]
 loeres = { workspace = true }
