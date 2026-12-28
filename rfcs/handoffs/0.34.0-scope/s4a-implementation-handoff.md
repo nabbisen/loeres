@@ -1,8 +1,7 @@
 # Implementation handoff — `0.34.0` slice S4a: convexity
 
 **Architect, 2026-12-28.** RFC 081 §7 and Amendments 1 and 2.
-**In force: the owner approved Amendments 1 and 2 on 2026-12-28.** What rests on Amendment 3, a
-negative diagonal entry in the two helpers and the tool, waits for its approval.
+**In force: the owner approved Amendments 1 to 3, the last on 2026-12-29.**
 
 S4 is split. S4a refuses a problem that is visibly not convex. S4b changes what `converged` means and
 adds the bound, and has its own handoff after S4a.
@@ -52,7 +51,7 @@ It returns the scopes it checked.
 - `require_symmetric`, `require_positive_semidefinite` and `require_positive_semidefinite_fixed`
   return the first two, naming a matrix; the method renames them to the quadratic matrix. Their
   tolerance is as it is, except that both semidefiniteness helpers refuse any diagonal entry below
-  zero, as `NotPositiveSemidefinite`, judged on the matrix as given (Amendment 3).
+  zero, as `NotPositiveSemidefinite` **at that entry**, judged on the matrix as given (Amendment 3).
 - Where `trusted` contains `FINITE` and a check meets an entry that is not finite, it judges nothing
   and returns neither scope. The loop reports it, as today.
 
@@ -101,6 +100,9 @@ Every place that says `Q`'s symmetry or semidefiniteness is unchecked now says w
 side, each number type and each policy. Search for them all; `problem.rs`, the crate pages, the
 READMEs and both user guides have them. The limit of Amendment 2 is on the cluster solves: what the
 check costs, where it stops, and how to vouch.
+
+Say also that the tolerance does not cover a negative diagonal entry, and that vouching does not
+skip that check. Where the entry is rounding noise, the fix is to write zero.
 
 ## 6. Acceptance
 

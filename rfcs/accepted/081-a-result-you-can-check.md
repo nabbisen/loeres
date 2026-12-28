@@ -1,14 +1,13 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1 and 2 are approved. Amendment 3 is
-proposed and awaits the owner.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2 and 3 are approved.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
 put to them with it. The owner approved Amendment 1 on 2026-12-28 (*"Yes. Approved."*), including
 that a very large server problem is refused, or waits long, unless the caller trusts convexity. Asked
 to verify it against their philosophy, the architect proposed Amendment 2, which the owner approved
-the same day (*"Yes. Approved."*).
+the same day (*"Yes. Approved."*), and Amendment 3 on 2026-12-29.
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slices S4, S5, S6 and
@@ -74,7 +73,7 @@ For S4b, without a change of design: §4's bound holds only for a convex objecti
 convexity was not checked (a device, `Q32`, a custom objective, a caller who vouched) its
 documentation says it rests on the caller's promise.
 
-## 0.3 Amendment 3 — found while implementing (2026-12-29, proposed)
+## 0.3 Amendment 3 — found while implementing (2026-12-29)
 
 1. **Amendment 1's one changed conformance path does not change.** The box runs of
    `pfo-cache-hot-loop-numerical-domain-001` use a custom objective, which writes no

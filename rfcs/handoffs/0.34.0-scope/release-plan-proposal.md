@@ -136,7 +136,7 @@ passes the wrong answer (§8).
 | S5 | RFC 081 | **Proof of infeasibility**, replacing the heuristic flag. |
 | S6 | RFC 081 | **A step per variable** (§3.1): the tool's default when it chooses the step; opt-in in the library, so existing library results do not move. |
 | S7 | RFC 083 | **Bounded time:** `timeout` checked inside a solve; a stated work limit in the tool (A5, B3). |
-| S8 | RFC 081 | **The command-line report:** print the bound and the proof. |
+| S8 | RFC 081 | **The command-line report:** print the bound and the proof; name the entry when a negative diagonal refuses a file (RFC 081 Amendment 3). |
 | S9 | none | **Documents:** a compiled example on each crate page; "which entry point"; convexity and finite-bound rules on the traits (C5). |
 | S10 | none | **Before the cut:** a gate for the absence of `alloc`, and an independent reading of what the release promises. |
 
