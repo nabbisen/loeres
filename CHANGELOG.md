@@ -32,6 +32,10 @@ count, status and violation, bit for bit. The old names are removed, with no dep
 | `validate_boundary` | `BoxBounds::validate` |
 | `bounds`, `lower_bound`, `upper_bound` | `lower_bounds`, `upper_bounds` |
 | `gradient_at` | `gradient_into` |
+| `QuadraticObjective::gradient_into`, an override too | `quadratic_gradient_into` |
+| `curvature_bounds`, `suggested_step_scale` on `QuadraticProgram` | on `QuadraticObjective` |
+| the associated types `Linear`, `Bound` and `Rhs` | removed; slices of the problem's `Scalar` |
+| `dimension()`, on a problem and on the cluster's box workspace | `variables()` |
 | `objective_at` | removed |
 | `step_scale` on the problem | `Step::Uniform(..)`, an argument of the config's `new` |
 | `solve_projected_first_order`, `_dyn` | `solve_box` |
