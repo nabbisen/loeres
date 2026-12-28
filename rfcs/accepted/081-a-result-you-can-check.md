@@ -1,6 +1,7 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendment 1 is approved.
+**Status.** Accepted (design frozen 2026-12-26). Amendment 1 is approved. Amendment 2 is proposed and awaits
+the owner.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
@@ -36,6 +37,40 @@ nothing about `Q`.
    hours before its first step; it cannot be cancelled there until RFC 083 is implemented. The way
    out is the one §7 leaves: a caller who knows `Q` passes another validation policy, such as trust
    in `SYMMETRY` and `POSITIVE_SEMIDEFINITE`, which keeps the finite scans and the diagonal check.
+
+## 0.2 Amendment 2 — Amendment 1 checked against the code and the owner's philosophy (2026-12-28, proposed)
+
+The owner asked for this check after approving Amendment 1. Four things do not hold up.
+
+1. **Trusting one thing silently dropped another.** §7 runs the checks only under
+   `ValidateAllInputs`. A caller who trusted only finiteness, or who used
+   `RespectBackendValidationState`, got no symmetry or semidefiniteness check, and had said nothing
+   about convexity. Now the cluster runs each of the two unless the caller vouched for that one: the
+   trusted scope, or the cached evidence, holds `SYMMETRY` or `POSITIVE_SEMIDEFINITE`. Where
+   finiteness is trusted and a check meets an entry that is not finite, it judges nothing, records
+   neither scope, and the loop reports it as before. The cost: a cached solve whose evidence lacks
+   the two scopes now runs the checks every time.
+2. **A solve that works today could take the machine down.** Amendment 1 said a large problem would be
+   refused or wait. With the default memory settings of Linux, a reservation smaller than memory and
+   swap together succeeds, and filling it can swap the machine or get the process killed. A sparse
+   problem of 50,000 variables would ask for 20 GB. Now, **above 4,096 variables the cluster starts
+   neither check**. A caller who has not vouched for them is refused at once, `InvalidDimension` on
+   the variables, *too large for the convexity check*. Who wants a large matrix checked runs the
+   library's two checks themselves and then vouches. The semidefiniteness check measured 0.2 s at
+   1,024 variables and 1.7 s at 2,048; at 4,096 no reliable figure was taken.
+3. **The refusal did not say what was wrong.** `UnsupportedProblemStructure` gives an asymmetric or
+   indefinite matrix as an example, and says neither which it is nor where; a negative diagonal is
+   already `InvalidInput` on the matrix. All three are now `InvalidInput` on the quadratic matrix:
+   *row 0, column 1: not symmetric*, and *not positive semidefinite*. The library's own
+   `require_symmetric` and `require_positive_semidefinite` say the same of a matrix. The tool's lines
+   and exit statuses do not change.
+4. **A box solve names a broken `c` too.** Amendment 1 named a non-finite entry of `Q` in a box solve
+   and left `c`, so the same `NaN` was bad input in a constrained solve and a numerical failure in a
+   box solve. The check reads `c` as well, where finiteness is not trusted.
+
+For S4b, without a change of design: §4's bound holds only for a convex objective, so where
+convexity was not checked (a device, `Q32`, a custom objective, a caller who vouched) its
+documentation says it rests on the caller's promise.
 
 ## 1. Summary
 

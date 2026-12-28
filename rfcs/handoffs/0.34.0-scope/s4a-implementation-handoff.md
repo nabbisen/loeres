@@ -1,7 +1,7 @@
 # Implementation handoff — `0.34.0` slice S4a: convexity
 
-**Architect, 2026-12-28.** RFC 081 §7 and Amendment 1.
-**In force: the owner approved Amendment 1 on 2026-12-28.**
+**Architect, 2026-12-28.** RFC 081 §7 and Amendments 1 and 2.
+**On hold until the owner approves Amendment 2.** Do not start.
 
 S4 is split. S4a refuses a problem that is visibly not convex. S4b changes what `converged` means and
 adds the bound, and has its own handoff after S4a.
@@ -39,14 +39,20 @@ the empty scope. For a quadratic:
 | step | when | refusal |
 |---|---|---|
 | `Q` is `n × n` | always | `DimensionMismatch` on the quadratic matrix |
-| every entry of `Q` is finite | `trusted` does not contain `FINITE` | `NonFiniteInput`, at the entry |
+| every entry of `c`, then of `Q`, is finite | `trusted` does not contain `FINITE` | `NonFiniteInput`, at the entry |
 | no diagonal entry is negative | always | `InvalidInput`, `Negative`, at the entry |
-| symmetric | `scratch` holds `n × n` | `UnsupportedProblemStructure` |
-| semidefinite | `scratch` holds `n × n`, and the type has the check | `UnsupportedProblemStructure` |
+| symmetric | `scratch` holds `n × n`, and `trusted` lacks `SYMMETRY` | `InvalidInput`, `NotSymmetric`, at the entry |
+| semidefinite | `scratch` holds `n × n`, `trusted` lacks `POSITIVE_SEMIDEFINITE`, and the type has the check | `InvalidInput`, `NotPositiveSemidefinite` |
 
-It returns the scopes it checked. Symmetry and semidefiniteness are the library's two existing
-checks, with their tolerance as it is. A refusal from them that names a plain matrix is renamed to the
-quadratic matrix.
+It returns the scopes it checked.
+
+- **New faults:** `NotSymmetric` (*not symmetric*), `NotPositiveSemidefinite` (*not positive
+  semidefinite*) and `TooLargeToCheck` (*too large for the convexity check*).
+- `require_symmetric`, `require_positive_semidefinite` and `require_positive_semidefinite_fixed`
+  return the first two, naming a matrix; the method renames them to the quadratic matrix. Their
+  tolerance is as it is.
+- Where `trusted` contains `FINITE` and a check meets an entry that is not finite, it judges nothing
+  and returns neither scope. The loop reports it, as today.
 
 How generic code reaches a check that only `f32` and `f64` have is yours to design: a provided method
 on a scalar trait is one way. Say what you chose and why.
@@ -64,13 +70,19 @@ cancellation, config, sizes, finite values, **the diagonal**, step size, bounds'
 **symmetry and semidefiniteness**, the problem's `validate`.
 
 - **Every kernel** calls it once with an empty `scratch` after the finite values, passing the finite
-  scope only where the policy trusts or has cached it. For a box solve this is where `Q` is first
-  seen.
-- **The cluster, under `ValidateAllInputs`,** calls it again after the rows, with `n × n` scratch.
-  The scratch is the workspace's: allocated at the first solve that needs it, kept after, and
-  `InvalidDimension` on the workspace where it cannot be. Under any other policy it is not allocated.
-- `checked_scope` gains `SYMMETRY` and `POSITIVE_SEMIDEFINITE` where each was checked. Trust is not
-  recorded as a check.
+  scope where the policy trusts or has cached it, or where the kernel has scanned them already, so
+  that nothing is read twice. For a box solve this is where `Q` is first seen.
+- **The cluster calls it again after the rows**, with `n × n` scratch, **unless the caller vouched
+  for every check the type has.** A caller vouches by the scope of `TrustedByCaller`, or by the scope
+  of the cached evidence a solve accepts; each of `SYMMETRY` and `POSITIVE_SEMIDEFINITE` counts for
+  itself. This holds under every policy.
+- **Above 4,096 variables it starts neither check.** A caller who has not vouched is refused,
+  `InvalidDimension` on the variables, `TooLargeToCheck`, before anything is allocated. The limit is
+  a named constant and not a setting; the solve's documentation states it and how to vouch.
+- The scratch is the workspace's: allocated at the first solve that needs it, kept after, and
+  `InvalidDimension` on the workspace where it cannot be.
+- `checked_scope` gains `SYMMETRY` and `POSITIVE_SEMIDEFINITE` where each was checked, or stood for by
+  cached evidence. Trust is not recorded as a check.
 - Both sides name the same thing for the same broken value: add the diagonal and a non-finite `Q` to
   the order tests, box and constrained.
 
@@ -78,20 +90,24 @@ cancellation, config, sizes, finite values, **the diagonal**, step size, bounds'
 
 It already checks symmetry and semidefiniteness, with messages of its own. It must not check twice:
 after its own checks it solves under trust in those two scopes and no other, so the kernel still scans
-finiteness. **Every line and exit status stays as it is**; compare before and after, as in S3a.
+finiteness. It reads the library's refusals, which change with §2. **Every line, error code and exit
+status stays as it is**; compare before and after, as in S3a.
 
 ## 5. What the documentation says
 
 Every place that says `Q`'s symmetry or semidefiniteness is unchecked now says what is true of each
 side, each number type and each policy. Search for them all; `problem.rs`, the crate pages, the
-READMEs and both user guides have them. The limit of Amendment 1's third point is on the cluster
-solves: what the check costs, and what to pass instead.
+READMEs and both user guides have them. The limit of Amendment 2 is on the cluster solves: what the
+check costs, where it stops, and how to vouch.
 
 ## 6. Acceptance
 
 - `Q = [-1]` is refused by all four solves. An asymmetric and an indefinite `Q` with a non-negative
-  diagonal are refused by the cluster under `ValidateAllInputs`, accepted under trust, and accepted on
-  a device, where the documentation says it is the caller's promise.
+  diagonal are refused by the cluster under `ValidateAllInputs` and under trust in `FINITE` alone,
+  accepted where the caller vouched, and accepted on a device, where the documentation says it is the
+  caller's promise.
+- A sparse problem of 50,000 variables is refused at once by the cluster, and solved when vouched for.
+- A `NaN` in `c` and one in `Q` are named the same by all four solves.
 - A `Q32` cluster solve records `SYMMETRY` and not `POSITIVE_SEMIDEFINITE`.
 - A semidefinite `Q` that is singular is accepted.
 - `record.txt` unchanged. The record test holds the one line Amendment 1 changes beside it, with the
