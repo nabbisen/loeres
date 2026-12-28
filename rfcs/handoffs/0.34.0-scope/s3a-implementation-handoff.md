@@ -1,7 +1,7 @@
 # Implementation handoff — `0.34.0` slice S3a: one problem description, one shape on both sides
 
 **Architect, 2026-12-27.** RFC 082 §3.1 to §3.4, the workspaces of §3.7, and Amendments 1 and 2.
-**In force: S2 passed review on 2026-12-27.**
+**Passed review 2026-12-28.** Three items carried into S3b.
 
 **No computed number changes.** A solve that succeeds today returns the same iterate, iteration
 count, status and violation, bit for bit. §1 proves it, and comes first.
