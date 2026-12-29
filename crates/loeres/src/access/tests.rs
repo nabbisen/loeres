@@ -39,6 +39,12 @@ fn not_semidefinite() -> SolverError {
     ))
 }
 
+/// RFC 081 Amendment 3: the refusal of a diagonal entry below zero.
+fn negative_diagonal(index: usize) -> SolverError {
+    let fault = InputFault::new(Input::Matrix, Fault::NotPositiveSemidefinite);
+    SolverError::InvalidInput(fault.at_entry(index, index))
+}
+
 /// RFC 082 §3.5, rule 3: the refusal of an index the vector does not have.
 fn no_element(index: usize) -> SolverError {
     let fault = InputFault::new(Input::Vector, Fault::IndexOutOfRange);
@@ -595,16 +601,33 @@ fn require_positive_semidefinite_proof_7b_randomized_differential_test() {
         }
 
         let flip = seed % n;
+        let kept = q[flip * n + flip];
         q[flip * n + flip] = -10.0 - next() * 5.0;
         let vi = MatrixView::from_row_major(&q, n, n).unwrap();
         let mut wsi = vec![0.0_f64; n * n];
         match require_positive_semidefinite(&vi, &mut wsi) {
-            Err(e) if e == not_semidefinite() => refused_indefinite += 1,
+            Err(e) if e == negative_diagonal(flip) => refused_indefinite += 1,
             other => panic!(
                 "seed {seed}: n={n} rank={rank} flip={flip}: indefinite Q not refused as \
                  not positive semidefinite: {other:?}"
             ),
         }
+
+        // Indefinite with every diagonal entry left alone, so that the
+        // factorization decides: since RFC 081 Amendment 3 a diagonal entry
+        // below zero is refused before it. The 2×2 minor of the first two
+        // variables is negative.
+        let mut crossed = q.clone();
+        crossed[flip * n + flip] = kept;
+        let off = crossed[0] + crossed[n + 1] + 1.0;
+        crossed[1] = off;
+        crossed[n] = off;
+        let vc = MatrixView::from_row_major(&crossed, n, n).unwrap();
+        assert_eq!(
+            require_positive_semidefinite(&vc, &mut wsi),
+            Err(not_semidefinite()),
+            "seed {seed}: n={n} rank={rank}"
+        );
     }
 
     assert_eq!(accepted_singular_psd, SEEDS);

@@ -39,12 +39,29 @@ fn definite_and_singular_matrices_are_accepted() {
     assert_eq!(verdict::<24>(&[100.0; 16], 4), Ok(()));
 }
 
+/// RFC 081 Amendment 3: the refusal of the diagonal entry at `index`.
+fn negative_diagonal(index: usize) -> SolverError {
+    let fault = InputFault::new(Input::Matrix, Fault::NotPositiveSemidefinite);
+    SolverError::InvalidInput(fault.at_entry(index, index))
+}
+
 /// `τ` for a `1×1` matrix is one unit: zero is accepted, `-τ` is not.
 #[test]
 fn the_shift_is_the_boundary() {
     let unit = 2f64.powi(-16);
     assert_eq!(verdict::<16>(&[0.0], 1), Ok(()));
-    assert_eq!(verdict::<16>(&[-unit], 1), Err(not_semidefinite()));
+    assert_eq!(verdict::<16>(&[-unit], 1), Err(negative_diagonal(0)));
+}
+
+/// RFC 081 Amendment 3: `τ` does not cover the diagonal. Here it is two units,
+/// and the shifted factorization would accept one unit below zero.
+#[test]
+fn a_diagonal_entry_below_zero_is_refused_however_small() {
+    let unit = 2f64.powi(-16);
+    assert_eq!(
+        verdict::<16>(&[1.0, 0.0, 0.0, -unit], 2),
+        Err(negative_diagonal(1))
+    );
 }
 
 #[test]
@@ -108,15 +125,24 @@ fn differential<const F: u32>(seed: u64) -> (usize, usize, usize) {
             if verdict::<F>(&semidefinite, n).is_err() {
                 refused += 1;
             }
+            // The same bound with the diagonal left alone, so that the
+            // factorization decides: since RFC 081 Amendment 3 a shifted entry
+            // below zero is refused before it. The first 2×2 minor is negative.
+            let mut crossed = semidefinite.clone();
+            let off = crossed[0] + crossed[n + 1] + 3.0 * tau;
+            crossed[1] = off;
+            crossed[n] = off;
             // `λ_min = -3τ` before rounding, which moves it by at most `τ/2`.
-            let mut indefinite = semidefinite;
+            let mut shifted = semidefinite;
             for i in 0..n {
-                indefinite[i * n + i] -= 3.0 * tau;
+                shifted[i * n + i] -= 3.0 * tau;
             }
-            if verdict::<F>(&indefinite, n).is_ok() {
-                accepted += 1;
+            for indefinite in [shifted, crossed] {
+                if verdict::<F>(&indefinite, n).is_ok() {
+                    accepted += 1;
+                }
+                trials += 1;
             }
-            trials += 1;
         }
     }
     (refused, accepted, trials)
@@ -133,8 +159,9 @@ fn random_rank_deficient_matrices_and_their_indefinite_shifts() {
         (30, differential::<30>(0x077E)),
     ] {
         println!(
-            "Q32<{frac_bits}>: {trials} rank-deficient matrices, {refused} refused; \
-             {trials} with λ_min < -2τ, {accepted} accepted"
+            "Q32<{frac_bits}>: {} rank-deficient matrices, {refused} refused; \
+             {trials} with λ_min < -2τ, {accepted} accepted",
+            trials / 2
         );
         assert_eq!((refused, accepted), (0, 0), "Q32<{frac_bits}>");
     }

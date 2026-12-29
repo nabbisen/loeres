@@ -62,6 +62,13 @@ pub(crate) const NOT_SEMIDEFINITE: SolverError = SolverError::InvalidInput(Input
     Fault::NotPositiveSemidefinite,
 ));
 
+/// A diagonal entry below zero, which no tolerance covers (RFC 081
+/// Amendment 3).
+fn negative_diagonal(index: usize) -> SolverError {
+    let fault = InputFault::new(Input::Matrix, Fault::NotPositiveSemidefinite);
+    SolverError::InvalidInput(fault.at_entry(index, index))
+}
+
 /// A declared shape whose element count does not fit `usize`.
 const TOO_LARGE: SolverError =
     SolverError::InvalidDimension(InputFault::new(Input::Matrix, Fault::TooLarge));
@@ -236,6 +243,11 @@ fn scale_to_unit<S: FloatScalar>(a: &mut [S]) -> Result<(), SolverError> {
 /// matrix), and scaled by `maxᵢ|Qᵢᵢ|` so the verdict is invariant to the
 /// units `Q` is written in.
 ///
+/// **The tolerance does not cover the diagonal** (RFC 081 Amendment 3). A
+/// positive semidefinite matrix has no diagonal entry below zero, so any such
+/// entry is refused, however small, and judged on the matrix as given. Where it
+/// is rounding noise, write zero. `-0.0` is not below zero.
+///
 /// **A near-zero pivot needs its row checked, not just skipped.** For a
 /// positive semidefinite matrix, a zero diagonal entry forces its entire row
 /// to zero (the `2×2` principal-minor determinant `aₖₖaᵢᵢ - aₖᵢ² ≥ 0`
@@ -306,9 +318,10 @@ let _ = require_positive_semidefinite(&q, &mut workspace);
 /// [`SolverError::InvalidDimension`] if `m` is not square.
 /// [`SolverError::WorkspaceTooSmall`] if `workspace.len() < n*n`.
 /// [`SolverError::NonFiniteInput`] if an element is NaN or infinite.
-/// [`SolverError::InvalidInput`], [`Fault::NotPositiveSemidefinite`], if a
-/// pivot is negative beyond the tolerance above, a near-zero pivot's row fails
-/// the bound above, or a pivot or an updated entry is not finite.
+/// [`SolverError::InvalidInput`], [`Fault::NotPositiveSemidefinite`]: at the
+/// first diagonal entry below zero; and with no position if a pivot is negative
+/// beyond the tolerance above, a near-zero pivot's row fails the bound above, or
+/// a pivot or an updated entry is not finite.
 ///
 /// A finite matrix is never answered with [`SolverError::Overflow`]: a
 /// semidefinite matrix cannot overflow the factorization after scaling, so an
@@ -337,6 +350,12 @@ where
                 return Err(SolverError::NonFiniteInput(fault));
             }
             flat_set(a, i, j, n, value)?;
+        }
+    }
+    // Before scaling, which can round a small entry to zero.
+    for i in 0..n {
+        if flat_get(a, i, i, n)? < S::zero() {
+            return Err(negative_diagonal(i));
         }
     }
     scale_to_unit(a)?;

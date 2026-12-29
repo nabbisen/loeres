@@ -16,6 +16,12 @@ fn not_semidefinite() -> SolverError {
     ))
 }
 
+/// RFC 081 Amendment 3: the refusal of the diagonal entry at `index`.
+fn negative_diagonal(index: usize) -> SolverError {
+    let fault = InputFault::new(Input::Matrix, Fault::NotPositiveSemidefinite);
+    SolverError::InvalidInput(fault.at_entry(index, index))
+}
+
 fn verdict<S: FloatScalar>(q: &[S], n: usize) -> Result<(), SolverError> {
     let view = MatrixView::from_row_major(q, n, n)?;
     require_positive_semidefinite(&view, &mut [S::zero(); CELLS])
@@ -53,10 +59,11 @@ fn a_finite_matrix_is_never_answered_with_overflow() {
     for q in [
         [1e-300, 1e10, 1e10, 1e-300],
         [1e-300, f64::MAX, f64::MAX, 1e-300],
-        [f64::MAX, f64::MAX, f64::MAX, -f64::MAX],
     ] {
         assert_eq!(verdict(&q, 2), Err(not_semidefinite()), "{q:?}");
     }
+    let q = [f64::MAX, f64::MAX, f64::MAX, -f64::MAX];
+    assert_eq!(verdict(&q, 2), Err(negative_diagonal(1)));
     assert_eq!(verdict(&[f64::MAX; 4], 2), Ok(()));
     assert_eq!(verdict(&[f64::from_bits(1); 4], 2), Ok(()));
 }
@@ -158,4 +165,35 @@ units_do_not_matter!(
 fn a_matrix_indefinite_by_less_than_the_tolerance_passes() {
     let q = [1.0, 0.0, 0.0, 0.0, 0.0, 2e-8, 0.0, 2e-8, 0.0];
     assert_eq!(verdict(&q, 3), Ok(()));
+}
+
+/// RFC 081 Amendment 3: the tolerance does not cover the diagonal.
+#[test]
+fn a_diagonal_entry_below_zero_is_refused_however_small() {
+    // Far inside the tolerance of a matrix whose largest entry is 1.
+    let q = [1.0, 0.0, 0.0, -1e-18];
+    assert_eq!(verdict(&q, 2), Err(negative_diagonal(1)));
+    assert_eq!(verdict(&q.map(|v| v as f32), 2), Err(negative_diagonal(1)));
+    // Judged on the matrix as given: scaled by the units, this entry would
+    // round to zero.
+    let q = [f64::MAX, 0.0, 0.0, -f64::from_bits(1)];
+    assert_eq!(verdict(&q, 2), Err(negative_diagonal(1)));
+    // The first such entry.
+    let q = [-1.0, 0.0, 0.0, -1.0];
+    assert_eq!(verdict(&q, 2), Err(negative_diagonal(0)));
+}
+
+#[test]
+fn a_negative_zero_on_the_diagonal_is_not_below_zero() {
+    assert_eq!(verdict(&[-0.0], 1), Ok(()));
+    assert_eq!(verdict(&[1.0, 0.0, 0.0, -0.0], 2), Ok(()));
+}
+
+#[test]
+fn a_non_finite_element_is_named_before_a_negative_diagonal_entry() {
+    let fault = InputFault::new(Input::Matrix, Fault::NotFinite).at_entry(1, 1);
+    assert_eq!(
+        verdict(&[-1.0, 0.0, 0.0, f64::NAN], 2),
+        Err(SolverError::NonFiniteInput(fault))
+    );
 }

@@ -18,6 +18,10 @@ use crate::scalar::Q32;
 /// rounded to `Q32` moves its eigenvalues by at most `τ/2`, so it is still
 /// accepted, singular or not.
 ///
+/// **`τ` does not cover the diagonal** (RFC 081 Amendment 3). Any diagonal entry
+/// below zero is refused, by one unit as by more. Where it is rounding noise,
+/// write zero.
+///
 /// It is a setup check you call: no solve runs it, where a cluster solve runs
 /// the float one. It uses `f64`, which is software arithmetic on a device
 /// without a double-precision unit. `O(n³)` time; `n*n` values of `workspace`,
@@ -31,8 +35,9 @@ use crate::scalar::Q32;
 /// [`SolverError::InvalidDimension`] if `m` is not square.
 /// [`SolverError::WorkspaceTooSmall`] if `workspace.len() < n*n`.
 /// [`SolverError::InvalidInput`],
-/// [`Fault::NotPositiveSemidefinite`](crate::Fault::NotPositiveSemidefinite), if
-/// a pivot of `Q + τI` is not positive. Element-access errors propagate unchanged.
+/// [`Fault::NotPositiveSemidefinite`](crate::Fault::NotPositiveSemidefinite): at
+/// the first diagonal entry below zero; and with no position if a pivot of
+/// `Q + τI` is not positive. Element-access errors propagate unchanged.
 pub fn require_positive_semidefinite_fixed<M, const F: u32>(
     m: &M,
     workspace: &mut [f64],
@@ -49,6 +54,12 @@ where
     let a = workspace
         .get_mut(..required)
         .ok_or(SolverError::WorkspaceTooSmall)?;
+
+    for i in 0..n {
+        if m.get(i, i)?.to_f64() < 0.0 {
+            return Err(super::negative_diagonal(i));
+        }
+    }
 
     let shift = (n as f64) * Q32::<F>::from_raw(1).to_f64();
     for i in 0..n {

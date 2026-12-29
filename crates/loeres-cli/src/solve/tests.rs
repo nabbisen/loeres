@@ -231,6 +231,34 @@ fn a_negative_quadratic_diag_entry_is_refused() {
     }
 }
 
+/// RFC 081 Amendment 3: the semidefiniteness check's tolerance does not cover
+/// the diagonal. The tool refuses such a file as it does the rest of the class,
+/// not as a value the kernel names.
+#[test]
+fn a_negative_diagonal_entry_within_the_tolerance_is_refused() {
+    let problem = Problem {
+        n: 2,
+        m: 0,
+        quadratic: vec![1.0, 0.0, 0.0, -1e-18],
+        linear: vec![-0.5, 0.0],
+        lower: vec![0.0, 0.0],
+        upper: vec![1.0, 1.0],
+        constraint_matrix: Vec::new(),
+        constraint_rhs: Vec::new(),
+        initial: vec![0.0, 0.0],
+        initial_is_default: true,
+        sugar_objective: None,
+    };
+    match solve(&problem, &default_config()) {
+        Outcome::Refused(refusal) => {
+            assert_eq!(refusal.error, SolverError::UnsupportedProblemStructure);
+            assert_eq!(refusal.detail, Some(NOT_POSITIVE_SEMIDEFINITE_DETAIL));
+            assert_eq!(refusal.second_clause, None);
+        }
+        Outcome::Solved(_) => panic!("a negative diagonal entry must be refused"),
+    }
+}
+
 /// RFC 079 §3.6: finiteness is judged before anything is asked about the
 /// values, so a file with a non-finite bound is refused for the bound even
 /// when its `Q` is also outside the class.
