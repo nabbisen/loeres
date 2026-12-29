@@ -4,12 +4,12 @@ use loeres::{
     BoxBounds, ConstrainedConfig, ConstrainedReport, Fault, HasInequalities, Input, InputFault,
     LinearInequalities, MatrixAccess, MatrixView, Position, QuadraticObjective, QuadraticProgram,
     RefusalClass, SolveStatus, SolverError, Step, refusal_class, require_positive_semidefinite,
-    require_symmetric,
+    require_symmetric, validation::ValidationScope,
 };
 use loeres_backend_std::DenseVector;
 use loeres_cluster::{
     ClusterCancellationToken, ClusterExecutionContext, ClusterRecord, ClusterValidationPolicy,
-    ConstrainedWorkspace, solve_constrained,
+    ConstrainedWorkspace, TrustToken, TrustedByCaller, solve_constrained,
 };
 
 use crate::read::{Config, Problem, input_of_key};
@@ -499,10 +499,18 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
             return refused(error, problem, Some((step_scale, step_scale_origin)));
         }
     };
+    // Symmetry and semidefiniteness are checked above, so the kernel is not
+    // asked to check them again. Nothing else is vouched for: it still scans
+    // that every value is finite.
+    let checked_above = ValidationScope::SYMMETRY.union(ValidationScope::POSITIVE_SEMIDEFINITE);
     let context = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
         0,
-        ClusterValidationPolicy::ValidateAllInputs,
+        ClusterValidationPolicy::TrustedByCaller(TrustedByCaller::caller_assertion(
+            checked_above,
+            TrustToken::new(1),
+            Some("checked by the command line"),
+        )),
     );
     let mut kernel_config = ConstrainedConfig::new(
         Step::Uniform(step_scale),

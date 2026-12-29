@@ -1,3 +1,4 @@
+use loeres::validation::ValidationScope;
 use loeres::{Extent, Fault, Input, InputFault, RefusalClass, SolverError, VectorAccess};
 
 use super::*;
@@ -28,6 +29,20 @@ fn unconstrained_problem() -> Problem {
         initial: vec![0.0],
         initial_is_default: true,
         sugar_objective: None,
+    }
+}
+
+/// RFC 081 §7: the tool checks `Q` for symmetry and semidefiniteness itself, and
+/// does not ask the kernel to do it again. The kernel records what it ran: the
+/// finite scan, and neither of those two.
+#[test]
+fn the_kernel_does_not_repeat_the_tools_checks() {
+    match solve(&unconstrained_problem(), &default_config()) {
+        Outcome::Solved(solved) => assert_eq!(
+            solved.record.checked_scope(),
+            ValidationScope::PROBLEM_CONFIG.union(ValidationScope::FINITE)
+        ),
+        Outcome::Refused(refusal) => panic!("refused: {:?}", refusal.error),
     }
 }
 
