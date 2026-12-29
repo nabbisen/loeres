@@ -119,6 +119,10 @@ pub trait Objective {
     /// `n × n` values. Above 4,096 variables the solve makes no such call: it
     /// refuses.
     ///
+    /// **Answering `Ok` for a check that could not be made means it is not
+    /// run.** The solve takes `Ok` as the last word and does not ask again. A
+    /// method that needs more scratch answers `WorkspaceTooSmall`.
+    ///
     /// # A custom objective
     ///
     /// It need not write this. The method here checks nothing and returns the
