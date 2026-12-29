@@ -113,8 +113,11 @@ writing Rust, the `loeres` command (crate `loeres-cli`) reads one problem from a
 The library and the command solve exactly one class:
 
 > Minimize `f(x) = ½xᵀQx + cᵀx` subject to `lo ≤ x ≤ hi` and `Ax ≤ b`, with all data finite and
-> `Q` symmetric positive semidefinite as an unverified caller precondition. There are no equality
-> constraints and no free variables.
+> `Q` symmetric positive semidefinite. There are no equality constraints and no free variables.
+
+Every solve refuses a `Q` with a negative diagonal entry, however small. The cluster solves and the command also
+refuse one that is asymmetric or, over `f32` and `f64`, indefinite (RFC 081 §7). On a device, and
+over fixed point for semidefiniteness, the rest is an unverified caller precondition.
 
 Equality constraints and unbounded variables are **absent from the design**, not unimplemented.
 
@@ -454,8 +457,8 @@ Important scope rule:
   quadratic-program contract `min ½xᵀQx + cᵀx` over `lo <= x <= hi` and `Ax <= b`
   (`QuadraticObjective`, `BoxBounds`, `LinearInequalities`, `QuadraticProgram`,
   `ProgramShape`) over the RFC 002 access traits, and both execution crates ship a
-  constrained projected-first-order kernel consuming it. `Q` symmetric positive
-  semidefinite is a caller precondition and is not verified.
+  constrained projected-first-order kernel consuming it. `Q` must be symmetric positive
+  semidefinite; what of that is verified is stated with the class, above.
 - **PF-001 (LP) — contract-only, not solved.** An LP is expressible as `Q = 0`;
   no kernel solves it, because projected gradient on a linear objective has no
   curvature to converge against.

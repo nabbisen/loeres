@@ -103,8 +103,18 @@ semidefinite `Q`, `curvature_bounds()` gives `U ≥ λ_max` and `L ≤ λ_max` (
 it, a step `< 2/U` converges when the projection is exact, which over linear inequalities it is not, so no
 convergence claim is made, the band between is accepted, `suggested_step_scale()` returns `1/U` (not
 tuned to the problem, never applied for you), and no numeric convergence rate is claimed (RFC 032); `Q` symmetric
-positive semidefinite is a caller precondition and is not verified; and device and cluster agree within
-tolerance, not bitwise (RFC 013).
+positive semidefinite is required, and checked before the first step as **Convexity** below says; and
+device and cluster agree within tolerance, not bitwise (RFC 013).
+
+Convexity (RFC 081): a solve refuses a `Q` with a negative diagonal entry, one that is not exactly
+symmetric and, over `f32` and `f64`, one that is not positive semidefinite. The last check has a
+tolerance, which does not cover the diagonal: a negative entry there is refused however small and
+whatever you vouch for, and where it is rounding noise the fix is to write zero.
+The last two take `n²` values and `O(n³)` operations before the first step. A caller vouches for either,
+with `SYMMETRY` or `POSITIVE_SEMIDEFINITE` in the scope of `TrustedByCaller`, or in that of accepted
+cached evidence. **Above 4,096 variables neither check is started**, and a caller who has not vouched is
+refused, `too large for the convexity check`. Over `Q32` semidefiniteness is the caller's promise, as is
+the convexity of a custom objective that does not write `check_convexity`.
 
 Validation note: `ValidateAllInputs` scans eligible model-owned data, whatever
 evidence is supplied. `RespectBackendValidationState` may consume

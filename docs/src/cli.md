@@ -121,7 +121,9 @@ projection_tolerance = 1e-10
   The first of the two also names the first `(row, col)` whose two entries
   disagree, because a flat row-major array is not something you can eyeball.
   The second check has a tolerance: a `Q` indefinite by less than it passes,
-  and can be `converged` far from its minimum.
+  and can be `converged` far from its minimum. The tolerance does not cover the
+  diagonal: an entry there below zero is refused however small, and where it is
+  rounding noise the fix is to write `0`.
 
   Even a symmetric, positive semidefinite `quadratic` can be unrepresentable
   in two further ways, both involving the step size this door suggests when

@@ -15,7 +15,7 @@
 //!
 //! The problem is `minimize ½ xᵀQx + cᵀx` over `0 ≤ x ≤ 10` and `Ax ≤ b`, with
 //! `Q = [[2, 0.5], [0.5, 1]]` and `c = (−4, −2)`. `Q` must be symmetric positive
-//! semidefinite; that is a caller precondition the kernel does not verify.
+//! semidefinite; a cluster solve checks that before its first step.
 //!
 //! What this example does **not** show: an LP (`Q = 0`), which this kernel takes
 //! without a convergence guarantee (RFC 039) — a different case from the one

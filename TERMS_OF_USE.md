@@ -139,10 +139,15 @@ constrained (quadratic-program) kernels are:
   linearly by `max(|1 - a*lambda_min|, |1 - a*lambda_max|)` (`a` the step). The
   library computes neither `lambda_min` nor `lambda_max`, so it gives no numeric
   rate; for a merely semidefinite `Q` no rate is claimed.
-- **`Q` must be symmetric positive semidefinite.** That is a documented caller
-  precondition; the kernels do not verify it, because verifying it needs a
-  factorization. The opt-in check, which the command line also runs, has a
-  tolerance: a `Q` indefinite by less than it passes.
+- **`Q` must be symmetric positive semidefinite.** Every solve refuses a
+  negative diagonal entry, however small; where it is rounding noise, write
+  zero. The cluster solves also check, before the first step,
+  that `Q` is exactly symmetric and, over `f32` and `f64`, positive
+  semidefinite; they skip a check you vouch for, and above 4,096 variables they
+  run neither and refuse you unless you vouch. **On a device, and over fixed
+  point for semidefiniteness, it is your promise and is not verified.** The
+  semidefiniteness check has a tolerance, which does not cover the diagonal: a
+  `Q` indefinite by less than it elsewhere passes.
 - **Device and cluster agree within tolerance, not bitwise** (RFC 013).
 
 Conformance evidence is a **bounded smoke corpus** — small, fixed dimension.

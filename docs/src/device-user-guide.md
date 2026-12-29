@@ -114,7 +114,8 @@ What differs from the box-only solve:
   both reported through `WorkspaceFootprint`. A problem with no inequalities is not an `M = 0`
   instantiation: it uses `solve_box`.
 - **The step is in the config**, since the problem description carries no
-  execution parameter. `Q` must be symmetric positive semidefinite, which is not verified.
+  execution parameter. `Q` must be symmetric positive semidefinite, of which a device
+  checks the diagonal and no more.
   The step is only partly checked: a step at or above `2/L` is rejected, and
   nothing else about it is verified (see **Choosing the step** below).
 - **There are two caps and two tolerances.** `ConstrainedConfig` adds
@@ -214,7 +215,12 @@ the cap. (The cluster batch path carries the hint too, under the same warning �
   routinely.
 - The step is bounded, not chosen for you; see **Choosing the step** below. No
   numeric convergence rate is claimed.
-- `Q` symmetric positive semidefinite is a caller precondition.
+- **`Q` symmetric positive semidefinite is your promise on a device** (RFC 081).
+  A solve refuses a negative diagonal entry, however small (write zero where it
+  is rounding noise), and `c` or `Q` entries that are not finite, before the first
+  step, and checks no more. A `Q` that is not can be
+  solved to a result that is no minimum. The cluster solves check both, so test
+  your problem data there.
 - Device and cluster results agree within tolerance, not bitwise.
 
 **Choosing the step (RFC 032).** The kernels take the step from the config,
@@ -244,7 +250,7 @@ tuned to the problem, and `U` can overestimate `lambda_max`. **Nothing calls it 
 substituting a step silently would change results — so put it in the config yourself. If you
 know `lambda_max`, or have measured your own step, use that. Both bounds are
 **meaningless unless `Q` is symmetric positive semidefinite**, which is your
-responsibility and is not verified.
+responsibility on a device.
 
 None of this table applies to an LP (`Q = 0`): `U = 0`, so `suggested_step_scale()`
 returns `NumericalDomain` rather than a number — correctly, since there is no

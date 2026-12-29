@@ -90,8 +90,9 @@ cut off can still show a violation of `0`.
   convergence claim is made. The band between is accepted.
   `suggested_step_scale()` returns `1/U`: not tuned to the problem, never applied for you.
   No numeric convergence rate is claimed.
-- `Q` symmetric positive semidefinite is a caller precondition and is not
-  verified.
+- **`Q` symmetric positive semidefinite is your promise on a device.** A
+  negative diagonal entry, however small, is refused and nothing more is checked: a `Q` that is
+  not can be solved to a result that is no minimum. The cluster solves check it.
 - Device and cluster agree within tolerance, not bitwise (RFC 013).
 
 ## Features

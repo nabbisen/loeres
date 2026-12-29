@@ -92,12 +92,10 @@ surface no kernel reads.
 
 ### Symmetry (RFC 058 S2)
 
-A general-form `quadratic` (`Q`) is checked for symmetry only where a caller
-opts in — `loeres::require_symmetric`, `O(n²)`, allocation-free, `no_std`, and
-unreachable from `loeres-device` or either backend (RFC 058 §4.5 item 3: the
-validation types it would need are already forbidden to `loeres-device` by
-`zero_bleed.rs`). It is not run inside any solve loop and nothing in this
-corpus or in `loeres-cluster`'s production solve paths calls it today. A
+A general-form `quadratic` (`Q`) is checked for symmetry by
+`loeres::require_symmetric`, `O(n²)`, allocation-free and `no_std`. The cluster
+solves run it before their first step (RFC 081 §7), and a caller may call it.
+`loeres-device` does not run it, and it is never run inside a solve loop. A
 sugar-form (`quadratic_diag`-sourced) fixture reports symmetry coverage
 `NotApplicable`, never `Checked` — asymmetry is unrepresentable in that form,
 so there is nothing to check. 61 of the 62 real fixtures in this corpus are

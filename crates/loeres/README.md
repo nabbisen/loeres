@@ -24,8 +24,10 @@ contract exists.
 - `problem`: the quadratic-program contract.
 
 The contract names *what* a quadratic program is, never how it is stored or
-solved. `Q` symmetric positive semidefinite is a caller precondition and is not
-verified. `curvature_bounds()` and `suggested_step_scale()` (RFC 032) bound
+solved. `Q` must be symmetric positive semidefinite: every solve refuses a
+negative diagonal entry, however small, the cluster solves check the rest (semidefiniteness
+over `f32` and `f64`), and on a device it is the caller's promise
+(`Objective::check_convexity`, RFC 081). `curvature_bounds()` and `suggested_step_scale()` (RFC 032) bound
 `λ_max(Q)` from above (Gershgorin) and below (the largest diagonal entry), up to
 rounding over `f32` and `f64`; a step below `2/U` converges when the projection is
 exact, which over linear inequalities it is not. Both bounds are meaningless

@@ -74,8 +74,14 @@ in-loop non-finite values map to `NumericalDomain` and are never skippable. Two
 nested loops are each bounded by a caller-supplied cap, so worst-case work grows
 as `max_iterations x projection_max_sweeps`: a service that accepts those caps
 from a request must bound both. Cluster solves poll cancellation between
-sweeps. `Q` symmetric positive semidefinite is an unverified caller precondition;
-a violation degrades convergence, it does not corrupt memory. A set infeasible
+sweeps. The cluster solves check before the first step that `Q` is symmetric and,
+over `f32` and `f64`, positive semidefinite, unless the caller vouches for it; on
+a device, and over `Q32` for semidefiniteness, it is an unverified caller
+precondition beyond the diagonal. A violation degrades the result, it does not
+corrupt memory. That check takes `n²` values and `O(n³)` operations, each batch
+job its own, and does not poll cancellation: it is not started above 4,096
+variables, and a service that accepts a problem's size from a request must still
+bound it. A set infeasible
 by more than `projection_tolerance` is reported as `NotConverged`, not rejected,
 or ends in an error if the projection's multipliers leave the scalar's range,
 and one empty by less can read `Converged`; the

@@ -119,8 +119,8 @@ count, status and violation, bit for bit. The old names are removed, with no dep
 - A problem with linear inequalities no longer compiles with `solve_box`, which would ignore them.
 - A config's `new` sets `max_iterations` to 5,000, and `projection_max_sweeps` to 100,000. Under
   `ConstantIteration` a device solve runs every one of them, so set the caps you can afford.
-- A box solve sees an `Objective`, so a `Q` of the wrong size is found at the first gradient:
-  `DimensionMismatch` on the matrix, with `x` untouched.
+- A `Q` of the wrong size is `DimensionMismatch` on the matrix, with `x` untouched. A box solve
+  finds it before its first step (see below).
 - `DenseVector` gains `as_slice` and `as_mut_slice`.
 
 Three changes of behaviour:
@@ -128,9 +128,10 @@ Three changes of behaviour:
 - **A tolerance of zero is accepted on both sides**; a server refused it. Below zero both now say
   `must not be negative`. The command line still refuses zero and below, as before.
 - **Both sides check in one order**: cancellation (cluster), the config with the step, the sizes,
-  finite values, the step size, the bounds' order, the rows of `A`, then the problem's own check.
-  Where two things are wrong, the one named can differ from `0.33.0`. A batch job checks
-  cancellation and the config before it sizes its workspace.
+  finite values, the diagonal of `Q`, the step size, the bounds' order, the rows of `A`, the
+  cluster's checks of `Q`, then the problem's own check. Where two things are wrong, the one named
+  can differ from `0.33.0`. A batch job checks cancellation and the config before it sizes its
+  workspace.
 - **`validate` is called last**, and may assume everything checked before it. A cluster context that
   trusts or has cached finite values still skips that one check.
 
@@ -166,6 +167,61 @@ Three changes of behaviour:
 - An index out of range — `get`, `set`, a sparse matrix's triplets and `try_get_stored` — is
   `InvalidInput` with `Fault::IndexOutOfRange`, carrying the coordinates asked for. It was
   `DimensionMismatch`.
+
+### A problem that is visibly not convex is refused
+
+**Breaking.** A solve refuses, before its first step, an objective that it can see is not convex
+(RFC 081 §7). No computed number changes: a solve that still succeeds returns what it returned.
+
+| check of a quadratic | device | cluster |
+|---|---|---|
+| no diagonal entry of `Q` is negative | checked | checked |
+| `Q` is exactly symmetric | your promise | checked |
+| `Q` is positive semidefinite, over `f32` and `f64` | your promise | checked |
+| `Q` is positive semidefinite, over `Q32` | your promise | your promise |
+
+- A `Q` with a negative diagonal entry is `InvalidInput` at that entry, on every solve, however
+  small the entry and whatever you vouch for. The cluster refuses the other two as `InvalidInput`
+  too, `not symmetric` at the entry, or `not positive semidefinite`. It returned a result for them
+  before.
+- A box solve now reads `c` and `Q` before its first step. A value of either that is not finite is
+  `NonFiniteInput` at its place, where it was `NumericalDomain` from the loop, and a `Q` of the
+  wrong size is refused before the first step.
+- New: `Objective::check_convexity`, a provided method. A custom objective need not write it, and
+  is then not checked. **A wrapper of your own that forwards `Objective` and not this method loses
+  the check of what it wraps, and nothing says so.**
+- New: `MetricScalar::semidefinite_check`, and the faults `NotSymmetric`, `NotPositiveSemidefinite`
+  and `TooLargeToCheck`. `require_symmetric` now returns the first, and
+  `require_positive_semidefinite` and `require_positive_semidefinite_fixed` the second, as
+  `InvalidInput`, where they returned `UnsupportedProblemStructure`. The command line's messages
+  are unchanged.
+- **The tolerance of the semidefiniteness check no longer covers the diagonal.**
+  `require_positive_semidefinite` and `require_positive_semidefinite_fixed` refuse any diagonal
+  entry below zero, as `NotPositiveSemidefinite` at that entry, where they accepted one within
+  their tolerance. So the command line refuses a file with an entry such as `-1e-18`, with its
+  `not positive semidefinite` words and exit status `3`. It solved such a file before. Where the
+  entry is rounding noise, the fix is to write zero.
+- The line of `UnsupportedProblemStructure` is `this problem's structure is not supported`; it no
+  longer gives a matrix as the example.
+- A cluster record's `checked_scope` holds `SYMMETRY` and `POSITIVE_SEMIDEFINITE` where they were
+  checked, or stood for by cached evidence.
+
+**A large problem.** The two cluster checks take `n²` values and `O(n³)` operations before the first
+step. The workspace allocates the memory at the first solve that needs it and keeps it, each batch
+job its own, and the check does not poll for cancellation. **Above 4,096 variables neither check is
+started**: the solve is refused, `InvalidDimension` on the variables, `too large for the convexity
+check`. If you know your `Q` is symmetric and positive semidefinite, vouch for it, and it is solved
+with neither check:
+
+```rust
+let vouched = ValidationScope::SYMMETRY.union(ValidationScope::POSITIVE_SEMIDEFINITE);
+let trust = TrustedByCaller::caller_assertion(vouched, TrustToken::new(1), Some("built as AᵀA"));
+let policy = ClusterValidationPolicy::TrustedByCaller(trust);
+```
+
+Each of the two scopes is its own claim. Vouching for them does not stop the finite-value scans:
+that is `FINITE`, which you add only if you claim it. Under `RespectBackendValidationState`, the
+scope of the cached evidence a solve accepts vouches the same way.
 
 ### Safety fixes
 

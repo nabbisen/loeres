@@ -28,8 +28,11 @@
 //!
 //! What the contract does **not** carry:
 //!
-//! - **`Q` symmetry and positive semidefiniteness are caller preconditions**, not
-//!   checked. Verifying them needs a factorization (RFC 027 §11.5).
+//! - **A proof that `Q` is symmetric positive semidefinite.** A solve refuses
+//!   what [`Objective::check_convexity`] can see (RFC 081 §7): every solve a
+//!   negative diagonal entry, the cluster solves also an asymmetric `Q` and,
+//!   over `f32` and `f64`, one that is not positive semidefinite. On a device,
+//!   and over `Q32` for semidefiniteness, that is the caller's promise.
 //! - **Numeric validation** — finiteness scans of `Q`, `c`, `A`, `b`, and the
 //!   bounds, and the row norms a projection needs — belongs to the solving kernel,
 //!   where RFC 012's trust policy decides what may be skipped. [`QuadraticProgram::shape`]
@@ -164,8 +167,9 @@ pub trait Objective {
 /// The objective `f(x) = ½ xᵀQx + cᵀx`.
 ///
 /// `Q` is `n × n` and `c` has length `n`, where `n` is the number of variables.
-/// `Q` must be symmetric positive semidefinite; that is the caller's
-/// responsibility and is not verified. The number type is that of `Q`.
+/// `Q` must be symmetric positive semidefinite. A solve refuses a `Q` that it
+/// can see is not, as [`Objective::check_convexity`] says; what it does not
+/// check stays the caller's responsibility. The number type is that of `Q`.
 ///
 /// Every implementation is an [`Objective`] whose gradient is
 /// [`quadratic_gradient_into`](Self::quadratic_gradient_into).
@@ -297,7 +301,8 @@ pub trait QuadraticObjective {
     /// kernels reject only the second row, also where a bound would have held
     /// the step; the middle band is accepted and no claim is made about it.
     /// **Both bounds are meaningless unless `Q` is symmetric positive
-    /// semidefinite**, which is the caller's responsibility and is not verified.
+    /// semidefinite.** This method does not check that:
+    /// [`Objective::check_convexity`] does, as far as it goes.
     ///
     /// Each row sum is accumulated through [`AccumulateScalar`], adding or
     /// subtracting each element so that no magnitude is formed first. Over
@@ -587,8 +592,9 @@ pub struct ProgramShape {
 /// Two cheap bounds on the largest eigenvalue of `Q`, from
 /// [`QuadraticObjective::curvature_bounds`] (RFC 032).
 ///
-/// Both assume `Q` is symmetric positive semidefinite — the unverified caller
-/// precondition of RFC 027 §11.5 — and are meaningless without it.
+/// Both assume `Q` is symmetric positive semidefinite, which
+/// [`QuadraticObjective::curvature_bounds`] does not check, and are meaningless
+/// without it.
 #[derive(Copy, Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct CurvatureBounds<S> {

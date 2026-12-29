@@ -9,8 +9,9 @@
 //! - [`scalar`]: capability tiers for number types, and, with the
 //!   `fixed-point-hooks` feature, the `Q32` fixed-point type.
 //! - [`access`]: vector and matrix access, borrowed views over caller-owned
-//!   memory, and the opt-in checks [`require_symmetric`] and
-//!   [`require_positive_semidefinite`].
+//!   memory, and the checks [`require_symmetric`] and
+//!   [`require_positive_semidefinite`], which the cluster solves run of `Q` and
+//!   a caller may call.
 //! - [`dimension`]: a row and column pair, and whether an extent is fixed at
 //!   compile time or at run time.
 //! - [`problem`]: what a problem is, as traits that say what it is and not how

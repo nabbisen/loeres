@@ -540,7 +540,7 @@ The external scalar families are:
 | `OrderedScalar` | Ordering and extrema for projection, comparison, and box constraints | ordering category, `min` / `max` / `clamp` (NaN-propagating for floating-point) | opt-in; implied by `MetricScalar` |
 | `FiniteScalar` | Boundary validation for hostile or broken inputs | finite/NaN/infinite checks or equivalent domain-validity checks | required by public solve boundaries that accept floating-like values |
 | `DivisibleScalar` | Algorithms that need guarded division or inverse-like operations | checked division, denominator validation, reciprocal category | opt-in |
-| `MetricScalar` | Tolerances, residuals, convergence metrics | absolute magnitude, epsilon/tolerance comparison, norm component category | opt-in by convergence-checking solvers |
+| `MetricScalar` | Tolerances, residuals, convergence metrics | absolute magnitude, epsilon/tolerance comparison, norm component category; names the type's semidefiniteness check, where it has one (RFC 081) | opt-in by convergence-checking solvers |
 | `AdvancedNumericalScalar` | Expensive or specialized numerical functions | square root, logarithm, exponential, powers, barrier-method support | strictly opt-in |
 | `AccumulateScalar` | Sums of products with no lost intermediate value, and overflow reported rather than clamped (RFC 077) | wide accumulator; narrowing to within, above, or below the range; no default implementation | required by solve kernels, gradient evaluation, and curvature bounds |
 | `FloatScalar` | Marks a scalar whose step is relative to magnitude, for error analysis that assumes it (RFC 077) | marker | required by the floating-point semidefiniteness check |
@@ -645,6 +645,11 @@ Initial public problem families:
 > `LinearInequalities`, `QuadraticProgram`) with constrained kernels on device and
 > cluster. The LP row is contract-only: expressible as `Q = 0`, not solved. The
 > SOCP row is unchanged and unimplemented.
+>
+> **Convexity (RFC 081 §7).** `Objective::check_convexity` refuses, before the
+> first step, what a solve can see is not convex: every solve a negative diagonal
+> entry of `Q`; the cluster solves also an asymmetric `Q` and, over `f32` and
+> `f64`, an indefinite one, up to 4,096 variables unless the caller vouches.
 
 Mixed-integer programming, nonlinear symbolic modeling, and expression parsing are outside the device baseline.
 

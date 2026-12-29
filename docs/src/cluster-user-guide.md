@@ -250,9 +250,40 @@ the cap. The batch path carries the hint too (RFC 042), under the same warning.
   `projection_tolerance`.
 - The step is bounded, not chosen for you; see **Choosing the step** below. No
   numeric convergence rate is claimed.
-- `Q` symmetric positive semidefinite is a caller precondition and is not
-  verified.
+- `Q` must be symmetric positive semidefinite; see **Convexity** below for what
+  is checked.
 - Device and cluster results agree within tolerance, not bitwise.
+
+**Convexity (RFC 081).** Before the first step a solve refuses a problem that it
+can see is not convex, as `InvalidInput` naming `Q`:
+
+| check of a quadratic's `Q` | `f32`, `f64` | `Q32` |
+|---|---|---|
+| no diagonal entry is negative | always | always |
+| exactly symmetric | unless you vouch for `SYMMETRY` | unless you vouch for `SYMMETRY` |
+| positive semidefinite, within a tolerance | unless you vouch for `POSITIVE_SEMIDEFINITE` | your promise |
+
+You vouch for a check with its scope in `TrustedByCaller`, or, under
+`RespectBackendValidationState`, with cached evidence that records it. The record's
+`checked_scope` names what was checked, and never what you vouched for.
+
+The tolerance does not cover the diagonal. A diagonal entry below zero is refused
+however small, vouching does not skip that check, and
+`require_positive_semidefinite` refuses it too. Where the entry is rounding noise,
+write zero. A matrix that is very slightly not convex elsewhere still passes,
+within rounding.
+
+The last two checks take `n²` values and `O(n³)` operations before the first
+step. The workspace allocates the memory at the first solve that needs it and
+keeps it, each job of a batch its own, and the check does not poll for
+cancellation. **Above 4,096 variables neither is started:** the solve returns
+`InvalidDimension`, `too large for the convexity check`, unless you vouched for
+every check the number type has. So a large sparse problem that you know to be
+convex needs `SYMMETRY` and `POSITIVE_SEMIDEFINITE` in the trusted scope.
+
+A custom `Objective` is checked only if it writes `check_convexity`. A wrapper of
+your own that forwards `Objective` and not that method loses the check of what it
+wraps.
 
 **Choosing the step (RFC 032).** The kernels take the step from the config,
 `Step::Uniform(a)`, and never choose it. For symmetric positive semidefinite `Q`, projected gradient with
@@ -280,8 +311,9 @@ are computed in rounded arithmetic.
 tuned to the problem, and `U` can overestimate `lambda_max`. **Nothing calls it for you** —
 substituting a step silently would change results — so put it in the config yourself. If you
 know `lambda_max`, or have measured your own step, use that. Both bounds are
-**meaningless unless `Q` is symmetric positive semidefinite**, which is your
-responsibility and is not verified.
+**meaningless unless `Q` is symmetric positive semidefinite**, which
+`curvature_bounds()` does not check; a solve checks what **Convexity** above
+says.
 
 None of this table applies to an LP (`Q = 0`): `U = 0`, so `suggested_step_scale()`
 returns `NumericalDomain` rather than a number — correctly, since there is no
