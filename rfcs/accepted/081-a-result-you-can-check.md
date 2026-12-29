@@ -1,7 +1,6 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3 and 4 are approved. Amendment 5 is
-proposed and awaits the owner.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4 and 5 are approved.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
@@ -10,7 +9,8 @@ that a very large server problem is refused, or waits long, unless the caller tr
 to verify it against their philosophy, the architect proposed Amendment 2, which the owner approved
 the same day (*"Yes. Approved."*), and Amendments 3 and 4 on 2026-12-29. With Amendment 4 the owner
 asked that it be verified against their philosophy and not taken in haste. That check found it
-insufficient, and the architect proposed Amendment 5.
+insufficient, and the architect proposed Amendment 5, which the owner approved the same day
+(*"Yes. Approved."*).
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slices S4, S5, S6 and
@@ -114,7 +114,7 @@ programs with rows, 190 to 192 are confirmed where 200 were; of 30 larger strict
 27 where 30 were. No family measured gained a wrong `converged`, and the other original families are
 unchanged.
 
-## 0.5 Amendment 5 — rounding may not excuse a variable that moves the slope (2026-12-29, proposed)
+## 0.5 Amendment 5 — rounding may not excuse a variable that moves the slope (2026-12-29)
 
 Asked to verify Amendment 4, the architect measured what it had not: coupled dense problems, where
 the terms of a slope are large, and fixed point with small curvature or cost. It does not hold.

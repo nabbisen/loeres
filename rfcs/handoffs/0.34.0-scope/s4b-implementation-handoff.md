@@ -1,7 +1,7 @@
 # Implementation handoff — `0.34.0` slice S4b: what `converged` means, and the bound
 
 **Architect, 2026-12-29.** RFC 081 §3, §4, §8 and Amendments 4 and 5.
-**On hold until the owner approves Amendment 5.** §1 may start now.
+**In force.** The owner approved Amendment 5 on 2026-12-29.
 
 **This is the slice that changes answers.** Some solves that said `converged` now say
 `not converged`, and iteration counts change. The arithmetic of a step does not: with
@@ -75,8 +75,9 @@ gap = Σⱼ max(rⱼ (xⱼ − loⱼ), rⱼ (xⱼ − hiⱼ))  +  Σᵢ λᵢ (b
 not the narrower sum the test of §2 above uses. Both sums use the same prices, those of the last
 test; a row that counts for no variable has price zero. With a filtered slope the figure can fall
 below the true difference: `f = −x₀`, the row `1000·x₀ + x₁ ≤ 1000`, `x = (0.999, 0.5)`,
-`λ = 0.001`, tolerance `0.001` gives `0.0005` where the difference is `0.001`. Add a margin of `n + m + 4` units of **the terms that make the sum, not of its
-result**:
+`λ = 0.001`, tolerance `0.001` gives `0.0005` where the difference is `0.001`.
+
+Add a margin of `n + m + 4` units of **the terms that make the sum, not of its result**:
 
 ```text
 Σᵢ λᵢ (|bᵢ| + Σⱼ |aᵢⱼ xⱼ|)  +  Σⱼ (|cⱼ| + Σₖ |Qⱼₖ xₖ| + Σᵢ |aᵢⱼ| λᵢ) · (hiⱼ − loⱼ)
@@ -98,8 +99,9 @@ finite.
   the tolerances are. When set, `converged` also needs a bound, within it.
 - What the test needs of an objective for one variable is **one provided method**, so that a wrapper
   cannot forward half of it. A custom objective writes nothing. A wrapper that forwards only the
-  gradient falls back to evaluation with a zero allowance, which is stricter and still safe. Its
-  shape is yours; say what you chose.
+  gradient falls back to the custom rows of §2. That loses `Qⱼⱼ`: where the curvature is too small
+  to show in the computed slope, a priced variable is excused where the quadratic rule would not
+  excuse it. Say so on the trait. The method's shape is yours; say what you chose.
 - What rounding can have put into a sum, per type, on `AccumulateScalar` (RFC 081 §8).
 - Workspaces gain what the test needs. **The test never writes the caller's `x`:** move a variable
   in a copy.
@@ -122,12 +124,14 @@ finite.
   kinds of objective: no `converged` farther than the family's distance (`1e-6`; `2e-3` at
   tolerance `1e-4`; `5e-3` at 16 steps), and no bound below the exact difference.
 - Amendment 5's cases, each failing under Amendment 4's rule: `Q32<16>`, `f = -k·x` on `[0, 1]` for
-  `k` of 2 to 8 steps is not `converged` at `x = 0`; `Q32<16>`, curvature `0.001`, minimum `0.5`,
-  tolerance 16 steps, small step, is not `converged` farther than `0.01` from it; `f32`, 1,000
-  coupled variables (`Q = ½I + ½·11ᵀ`) at `1e-6` has no `converged` with a variable farther than a
-  few tolerances from its best value.
+  `k` of 2 to 8 steps is not `converged` at `x = 0`; `Q32<16>`, curvature `0.001`, minimum `0.5` in
+  `[0, 1]`, tolerance 16 steps, step `10`, is not `converged` farther than `0.01` from it; `f32`,
+  1,000 coupled variables (`Q = ½I + ½·11ᵀ`, the minimum in `[0.5, 1]`, box `±10`, step `1/U`) at
+  `1e-6` has no `converged` with a variable farther than a few tolerances from its best value
+  (`amendment5/coupled.rs` builds it).
 - Amendment 4's cases, each failing with the old rule and passing with the new: the row
-  `1e6·x₀ + x₁ ≤ 1` at a step 10,000 times too small is not `converged`; a row of 1,000 ones; a
+  `1e6·x₀ + x₁ ≤ 1` at a step 10,000 times too small is not `converged`; nor is a row of 1,000
+  ones at a step 100 times too small (`amendment4/drive.py` builds it); a
   dense `f32` problem of 4,000 variables and a `Q32` separable one of 100,000 converge only within a
   few tolerances. Keep the large ones cheap enough for CI, or say why not.
 - Larger strictly convex problems with rows (300 variables) still converge; report how many of the
