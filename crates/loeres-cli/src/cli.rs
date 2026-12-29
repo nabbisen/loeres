@@ -52,11 +52,12 @@ fn long_help() -> String {
         "What is solved:\n\n{PROBLEM_STATEMENT}\n\n\
          A problem file that solves, with every key:\n\n{EXAMPLE_PROBLEM}\n\n\
          Exit status:\n\
-         \x20 0  converged: the point stopped moving and every check passed. This does\n\
-         \x20    not prove it is the minimum: on a badly scaled problem the point can\n\
-         \x20    stop moving far from the minimum.\n\
-         \x20 1  not converged (still moving at max_iterations), or not accepted (the\n\
-         \x20    point stopped and a check failed)\n\
+         \x20 0  converged: no single variable is more than the tolerance from its best\n\
+         \x20    value, the others held. This does not bound the distance to the best\n\
+         \x20    point: where variables nearly cancel, each can be right and the point\n\
+         \x20    is not.\n\
+         \x20 1  not converged (max_iterations came first), or not accepted (the point\n\
+         \x20    stopped moving without passing)\n\
          \x20 2  usage: the command line, or no such file\n\
          \x20 3  out of scope: the file asks for something this door does not solve\n\
          \x20 4  unrepresentable precision: a number is not finite, or overflows\n\

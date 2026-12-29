@@ -45,15 +45,15 @@ fn loose_row(q: f64, c: [f64; 2], lo: [f64; 2], hi: [f64; 2]) -> Program {
     program([q, 0.0, 0.0, q], c, lo, hi, &[1.0, 0.0], &[1e12])
 }
 
-/// G2: a step that moves nothing is not an optimum. `1 + 1e-20` is `1`; the
+/// G2: a step that moves nothing is not convergence (RFC 081 §3). `1 + 1e-20` is `1`; the
 /// minimum is at `x₀ = 1000`.
 #[test]
-fn a_point_a_step_leaves_where_it_was_need_not_be_optimal() {
+fn a_point_a_step_leaves_where_it_was_is_not_converged() {
     let problem = loose_row(0.0, [-1e-20, 0.0], [0.0, 0.0], [1000.0, 1000.0]);
     let result = solve(&problem, 1.0, [1.0, 0.0], 100_000);
     assert!(
         matches!(result, Ok((record, x))
-            if record.report().status() == SolveStatus::Converged && x == [1.0, 0.0]),
+            if record.report().status() == SolveStatus::NotConverged && x == [1.0, 0.0]),
         "{result:?}"
     );
 }
@@ -143,7 +143,8 @@ fn rounding_can_hide_a_violation_that_is_small_beside_a_rows_terms() {
     );
 }
 
-/// G9: a projection cut off after one sweep, with a violation of `0`.
+/// G9: a projection cut off after one sweep, with a violation of `0`. The
+/// point here is the minimum, and the test reads the point (RFC 081 §3).
 #[test]
 fn a_projection_cut_off_need_not_show_a_violation() {
     let problem = program(
@@ -157,7 +158,7 @@ fn a_projection_cut_off_need_not_show_a_violation() {
     let result = solve(&problem, 1.0, [0.0, 0.0], 1);
     assert!(
         matches!(result, Ok((record, _))
-            if record.report().status() == SolveStatus::NotConverged
+            if record.report().status() == SolveStatus::Converged
                 && record.report().projection_cap_hits() > 0
                 && record.report().max_constraint_violation() == 0.0),
         "{result:?}"

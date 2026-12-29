@@ -5,6 +5,7 @@ mod convexity;
 mod fixed_point;
 mod mismatch;
 mod own_box;
+mod stopping;
 mod tolerance;
 
 use super::BoxWorkspace;
@@ -168,11 +169,13 @@ fn workspace_reused_after_non_convergence() {
     assert_eq!(r2.status(), SolveStatus::Converged);
 }
 
+/// The gradient, and the point and gradient the test of `converged` tries a
+/// variable at: `3N` values.
 #[test]
-fn footprint_is_the_gradient_buffer() {
+fn footprint_is_three_vectors() {
     let bytes = <BoxWorkspace<f64, 2> as WorkspaceFootprint>::footprint_bytes();
     assert_eq!(bytes, core::mem::size_of::<BoxWorkspace<f64, 2>>());
-    assert_eq!(bytes, 2 * 8);
+    assert_eq!(bytes, 3 * 2 * 8);
 }
 
 #[test]

@@ -22,18 +22,19 @@
 pub enum SolveStatus {
     /// The convergence criterion was satisfied within the iteration cap.
     ///
-    /// For the projected first-order kernels the criterion is about movement:
-    /// the last step moved no coordinate by more than `tolerance`. A constrained
-    /// kernel also requires the constraint violation, as computed, to be within
-    /// `projection_tolerance`, and that the last projection met its criterion
-    /// within its sweep cap. That criterion is about movement too, so the point
-    /// can be far from the true projection.
+    /// For the projected first-order kernels the criterion is a test of the
+    /// returned point, not of the last step (RFC 081 §3): every variable is
+    /// within `tolerance` of its best value, the others held. A constrained
+    /// kernel also requires every row within `projection_tolerance`, and prices
+    /// the rows at their limit into the test. Each solve function says exactly
+    /// what it tests.
     ///
     /// **This is no bound on the distance to the minimizer, nor on the objective
-    /// gap.** With `Q = diag(1, 1e-8)`, `c = (0, -1e-6)`, a box of `±1000`, a
-    /// start of `(0, 0)`, a step of `1` and a tolerance of `1e-6`, a solve is
-    /// `Converged` after one iteration at `(0, 1e-6)`. The minimizer is
-    /// `(0, 100)`. A smaller tolerance is a stricter test, and still no bound.
+    /// gap.** With `Q = [[1, k], [k, 1]]`, `k = 0.999999999999`,
+    /// `c = (-3e-12, 3e-12)`, a box of `±5`, a start of `(0, 0)`, a step of
+    /// `0.5` and a tolerance of `1e-8`, a solve is `Converged` after one
+    /// iteration beside `(0, 0)`. The minimizer is `(3, -3)`. A smaller
+    /// tolerance is a stricter test, and still no bound.
     Converged,
     /// The solver terminated without meeting the convergence criterion. Bounded,
     /// expected progress information — never an error.

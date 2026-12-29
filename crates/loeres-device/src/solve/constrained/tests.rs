@@ -7,6 +7,7 @@ mod constant_iteration;
 mod fixed_point;
 mod mismatch;
 mod non_finite;
+mod prices;
 mod tolerance;
 
 use super::ConstrainedWorkspace;
@@ -701,20 +702,21 @@ fn footprint_is_size_of_self() {
     );
 }
 
-/// RFC 027 §11.4: `(3N + 2M)·size_of::<S>()`. There is no header since the
-/// workspace carries no diagnostic (RFC 082).
+/// `(4N + 3M)·size_of::<S>()`: RFC 027 §11.4's buffers, and the gradient and
+/// slacks the test of `converged` needs. There is no header since the workspace
+/// carries no diagnostic (RFC 082).
 #[test]
-fn footprint_is_three_n_plus_two_m_scalars() {
+fn footprint_is_four_n_plus_three_m_scalars() {
     assert_eq!(
         core::mem::size_of::<ConstrainedWorkspace<f64, 2, 1>>(),
-        (3 * 2 + 2) * 8
+        (4 * 2 + 3) * 8
     );
     assert_eq!(
         core::mem::size_of::<ConstrainedWorkspace<f64, 3, 3>>(),
-        (3 * 3 + 2 * 3) * 8
+        (4 * 3 + 3 * 3) * 8
     );
-    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 2, 1>>(), 64);
-    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 3, 3>>(), 120);
+    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 2, 1>>(), 88);
+    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 3, 3>>(), 168);
 }
 
 #[test]
@@ -1012,18 +1014,19 @@ fn constant_iteration_applies_the_rule_to_the_final_projection() {
 // ---------------------------------------------------------------------------
 
 /// The false-positive shape RFC 034 found: a feasible problem whose rows never
-/// bind, so every multiplier is identically zero. One sweep cannot clamp the far
-/// target into the box, so the projection caps; only the positive-violation
-/// condition keeps it `NotConverged`.
+/// bind, so every multiplier is identically zero. The solve stalls with its
+/// projection capped; only the positive-violation condition keeps the evidence
+/// field false.
 #[test]
 fn a_feasible_problem_whose_rows_are_never_active_sets_no_evidence() {
-    let problem = projection_program([1.0, 1.0, -1.0, 0.0], [1e9, 1e9], [50.0, 50.0]);
-    let mut x = FixedVector::from_array([0.0, 0.0]);
+    let problem = projection_program([1.0, 1.0, -1.0, 0.0], [1e9, 1e9], [50.0, 0.0]);
+    let mut x = FixedVector::from_array([10.0, 5.0]);
     let mut ws = workspace_2x2();
-    let report = solve_stepped(&problem, 1.0, &mut x, &mut ws, &config_2x2(1e-10, 1)).unwrap();
+    let report = solve_stepped(&problem, 1e-13, &mut x, &mut ws, &config_2x2(1e-13, 1)).unwrap();
     assert!(report.projection_cap_hits() > 0);
     assert_eq!(report.max_constraint_violation(), 0.0);
     assert_eq!(report.status(), SolveStatus::NotConverged);
+    assert_eq!(report.core().termination(), TerminationReason::NoProgress);
     assert!(!report.infeasibility_evidence());
 }
 
@@ -1086,8 +1089,7 @@ fn a_feasible_wedge_cut_off_early_sets_no_evidence() {
 
 mod amendment_1 {
     use super::super::{
-        Projection, Snapshots, SolveReport, has_infeasibility_evidence, infeasibility_evidence_of,
-        stationary_report,
+        Projection, Snapshots, has_infeasibility_evidence, infeasibility_evidence_of, no_progress,
     };
 
     fn snap(
@@ -1175,37 +1177,17 @@ mod amendment_1 {
         assert!(infeasibility_evidence_of(false, p(true, true)));
     }
 
-    /// The status never depends on the evidence and is never `Infeasible` (there is
-    /// no such status): feasible and exact converges, everything else at a stationary
-    /// step is `NotConverged` with `NoProgress`.
+    /// `NoProgress` is a statement about the point and never about the
+    /// evidence: `x` unchanged, or a small step with a row broken or the
+    /// projection capped.
     #[test]
-    fn the_status_at_a_stationary_step_does_not_depend_on_the_evidence() {
-        let converged = SolveReport::converged_early(5);
-        let stalled = SolveReport::not_converged_stalled(5);
-        let p = |capped, infeasibility_evidence| Projection {
-            capped,
-            infeasibility_evidence,
-        };
-        assert_eq!(
-            stationary_report(true, p(false, false), 5, converged),
-            converged
-        );
-        assert_eq!(
-            stationary_report(true, p(true, true), 5, converged),
-            stalled
-        );
-        assert_eq!(
-            stationary_report(false, p(true, true), 5, converged),
-            stalled
-        );
-        assert_eq!(
-            stationary_report(false, p(true, false), 5, converged),
-            stalled
-        );
-        assert_eq!(
-            stationary_report(false, p(false, false), 5, converged),
-            stalled
-        );
+    fn a_point_stops_moving_when_it_stays_or_a_small_step_cannot_help() {
+        assert!(no_progress(true, true, true, false));
+        assert!(!no_progress(false, true, true, false));
+        assert!(no_progress(false, true, false, false));
+        assert!(no_progress(false, true, true, true));
+        // A step longer than the tolerance goes on, whatever else.
+        assert!(!no_progress(false, false, false, true));
     }
 }
 

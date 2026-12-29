@@ -19,8 +19,8 @@
 use loeres::validation::{TrustToken, TrustedByCaller, ValidationScope};
 use loeres::{
     BoxBounds, BoxConfig, ConstrainedConfig as KernelConfig, HasInequalities, LinearInequalities,
-    MatrixView, QuadraticObjective, SolveReport, SolveStatus, SolverError, Step, TerminationReason,
-    VectorAccess, error_code_to_str,
+    MatrixView, NoInequalities, Objective, QuadraticObjective, SlopeFact, SlopeQuery, SolveReport,
+    SolveStatus, SolverError, Step, TerminationReason, VectorAccess, error_code_to_str,
 };
 use loeres_backend_static::array::{FixedMatrix, FixedVector};
 use loeres_backend_std::{DenseMatrix, DenseVector};
@@ -116,11 +116,62 @@ pub(super) fn identity_policies() -> [(&'static str, ClusterValidationPolicy); 2
     ]
 }
 
+/// RFC 016's oracle, saying that it is a quadratic, as the constrained program
+/// does. The test of `converged` asks a quadratic after every step and an
+/// objective that says nothing only once its step is small (RFC 081 §3), so
+/// identity is between solves that know the same about their objective.
+struct Declared(ClusterDiagonalProblem);
+
+impl Objective for Declared {
+    type Scalar = f64;
+    fn variables(&self) -> usize {
+        self.0.variables()
+    }
+    fn gradient_into(&self, x: &[f64], grad: &mut [f64]) -> Result<(), SolverError> {
+        self.0.gradient_into(x, grad)
+    }
+    fn slope_facts(&self, query: SlopeQuery<'_, f64>) -> Result<SlopeFact<f64>, SolverError> {
+        let SlopeQuery::Rate { variable } = query else {
+            return Ok(SlopeFact::Unknown);
+        };
+        match (self.0.q.get(variable), self.0.center.get(variable)) {
+            (Some(&q), Some(&center)) => Ok(SlopeFact::Quadratic {
+                curvature: q,
+                linear: -q * center,
+            }),
+            _ => Err(SolverError::InternalInvariantViolation),
+        }
+    }
+}
+
+impl BoxBounds for Declared {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        self.0.lower_bounds()
+    }
+    fn upper_bounds(&self) -> &[f64] {
+        self.0.upper_bounds()
+    }
+}
+
+/// The box solve of the fixture's oracle as the fixtures pose it, an objective
+/// that says nothing of itself. The record runs it.
+#[cfg(test)]
 pub(super) fn run_rfc016(
     fixture: &Fixture,
     policy: ClusterValidationPolicy,
 ) -> Result<Result<Solved, SolverError>, String> {
-    let problem = ClusterDiagonalProblem::new(fixture)?;
+    run_box(&ClusterDiagonalProblem::new(fixture)?, fixture, policy)
+}
+
+fn run_box<P>(
+    problem: &P,
+    fixture: &Fixture,
+    policy: ClusterValidationPolicy,
+) -> Result<Result<Solved, SolverError>, String>
+where
+    P: BoxBounds<Scalar = f64, Inequalities = NoInequalities>,
+{
     let mut x = super::dense(&fixture.problem.initial)?;
     let mut workspace =
         BoxWorkspace::new(2).map_err(|e| format!("cluster workspace init failed: {e:?}"))?;
@@ -128,7 +179,7 @@ pub(super) fn run_rfc016(
     let mut config = BoxConfig::new(step, fixture.config.tolerance);
     config.max_iterations = fixture.config.max_iterations;
     Ok(solve_box(
-        &problem,
+        problem,
         &mut x,
         &mut workspace,
         &config,
@@ -237,7 +288,8 @@ pub(super) fn m0_identity(fixture: &Fixture) -> Result<CategoryResult, String> {
     }
     for (name, policy) in identity_policies() {
         let trusted = matches!(policy, ClusterValidationPolicy::TrustedByCaller(_));
-        let reference = run_rfc016(fixture, policy)?;
+        let declared = Declared(ClusterDiagonalProblem::new(fixture)?);
+        let reference = run_box(&declared, fixture, policy)?;
         let constrained = run_constrained_m0(fixture, policy)?;
         if let Err(detail) = compare_identity(name, trusted, &reference, &constrained) {
             return Ok(CategoryResult::Fail(detail));

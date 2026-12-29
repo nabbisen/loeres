@@ -35,6 +35,8 @@ mod record;
 #[cfg(test)]
 mod reference;
 mod spec_keys;
+#[cfg(test)]
+mod stopping;
 
 const CORPUS: &str = "conformance";
 

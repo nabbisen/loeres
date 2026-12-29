@@ -53,10 +53,7 @@ fn an_unconstrained_problem_solves_with_m_zero() {
     let config = default_config();
     match solve(&problem, &config) {
         Outcome::Solved(solved) => {
-            assert!(reports_success(
-                solved.record.report(),
-                config.projection_tolerance
-            ));
+            assert!(reports_success(solved.record.report()));
             assert_eq!(solved.step_scale_origin, STEP_SCALE_SUGGESTED);
             assert!((solved.x.get(0).unwrap() - 1.0).abs() < 1e-6);
         }
@@ -99,18 +96,10 @@ fn an_all_zero_objective_is_refused_naming_step_scale() {
     }
 }
 
+/// RFC 081 §3: the test reads the point. One early projection is cut off (see
+/// `tests/exit_statuses.rs`), the point returned passes, and the status is `0`.
 #[test]
-fn a_tight_projection_cap_reports_status_1_even_though_the_report_converged() {
-    // RFC 064 A1.2: a converged SolveReport is not sufficient on its own.
-    // `x1 <= 0` always binds; `x1 - 0.001*x2 <= -0.001` is nearly parallel to
-    // it and binds only transiently, while `x2` is still small early in the
-    // outer loop -- so Dykstra needs many sweeps on one early outer
-    // iteration but not on the one that terminates the loop. Found by a
-    // grid search over `step_scale`/`projection_max_sweeps` (not derived in
-    // closed form): the run ends feasible with `SolveReport::status() ==
-    // Converged` -- the asserted precondition that makes this the case the
-    // old rule would have called `0` -- yet `projection_cap_hits == 1`, so
-    // `reports_success` must say `false`.
+fn a_projection_cut_off_on_the_way_does_not_refuse_a_point_that_passes() {
     let problem = Problem {
         n: 2,
         m: 2,
@@ -133,16 +122,8 @@ fn a_tight_projection_cap_reports_status_1_even_though_the_report_converged() {
     };
     match solve(&problem, &config) {
         Outcome::Solved(solved) => {
-            assert_eq!(
-                solved.record.report().status(),
-                loeres::SolveStatus::Converged,
-                "this case must be the one the old rule would have called `0`"
-            );
             assert_eq!(solved.record.report().projection_cap_hits(), 1);
-            assert!(!reports_success(
-                solved.record.report(),
-                config.projection_tolerance
-            ));
+            assert!(reports_success(solved.record.report()));
         }
         Outcome::Refused(refusal) => panic!("expected a solve, got a refusal: {:?}", refusal.error),
     }

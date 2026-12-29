@@ -916,20 +916,13 @@ fn first_asymmetric_pair(hessian: &MatrixView<'_, f64>) -> Option<(usize, usize)
     None
 }
 
-/// RFC 064 A1.2: status `0` requires `SolveReport::status() ==
-/// SolveStatus::Converged` **and** that the projection stayed under its
-/// sweep cap **and** that the terminal violation is within
-/// `projection_tolerance`. A1.2's "only if" states a condition *on top of*
-/// the kernel's own convergence claim, not a replacement for it -- without
-/// `matches!(record.report().status(), SolveStatus::Converged)` here, an
-/// outer loop that exhausted `max_iterations` without ever stabilizing
-/// could still be reported `0`, which is exactly the wrong answer A1.2 was
-/// written to prevent.
+/// Status `0` is the kernel's [`SolveStatus::Converged`]: the point returned
+/// passed the test of RFC 081 §3, with every row within
+/// `projection_tolerance`. A projection cut off on the way, or at the point
+/// itself, does not refuse a point that passes.
 #[must_use]
-pub fn reports_success(report: &ConstrainedReport<f64>, projection_tolerance: f64) -> bool {
+pub fn reports_success(report: &ConstrainedReport<f64>) -> bool {
     matches!(report.status(), SolveStatus::Converged)
-        && report.projection_cap_hits() == 0
-        && report.max_constraint_violation() <= projection_tolerance
 }
 
 #[cfg(test)]

@@ -2,11 +2,12 @@ use std::path::Path;
 
 use super::{RECORD, lines};
 
-/// RFC 082 §6: every solve returns what it returned before the slice, to the
-/// bit. On a difference the lines of this run are written beside the build,
-/// for comparison. `record.txt` itself is not to be edited.
+/// RFC 082 §6: every solve returns what the record holds, to the bit. On a
+/// difference the lines of this run are written beside the build, for
+/// comparison. `record.txt` is rewritten only for a change that is meant to
+/// change numbers, and then after what did not change has been checked.
 #[test]
-fn every_solve_returns_what_it_returned_before_the_rename() {
+fn every_solve_returns_what_the_record_holds() {
     let actual = match lines() {
         Ok(actual) => actual,
         Err(message) => panic!("the cases did not run: {message}"),

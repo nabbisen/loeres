@@ -27,6 +27,7 @@ use loeres::{
 use loeres_backend_static::array::FixedVector;
 use loeres_backend_static::workspace::WorkspaceFootprint;
 
+use super::stopping::{Judge, Rows};
 use crate::boundary::{require_ordered, require_size, scan_slice, uniform_step};
 use crate::config::TimingMode;
 use crate::workspace::DeviceWorkspace;
@@ -67,14 +68,14 @@ fn within<S>(narrowed: Narrowed<S>) -> Result<S, SolverError> {
 /// inequalities is `BoxWorkspace` and the RFC 006 entrypoint,
 /// never an `M = 0` instantiation of this type.
 ///
-/// Footprint is `(3N + 2M)·size_of::<S>() + header` (RFC 027 §11.4): three
-/// `N`-length buffers — `outer_previous`, the box increment, and `gradient` —
-/// and two `M`-length ones. `outer_previous` must survive unchanged across
-/// every sweep of a projection so the outer criterion can compare the final
-/// projected iterate against it (RFC 006's criterion, kept unchanged), which
-/// rules out reusing it or the box increment as scratch; `gradient`'s role
-/// ends once the candidate is formed, so `dykstra_project` reuses it as the
-/// per-sweep "iterate before this sweep" snapshot.
+/// Footprint is `(4N + 3M)·size_of::<S>() + header`: four `N`-length buffers —
+/// `gradient`, `outer_previous`, the box increment and `trial_gradient` — and
+/// three `M`-length ones. `outer_previous` must survive unchanged across every
+/// sweep of a projection, so that the change of the step can be measured
+/// against it; `gradient`'s role ends once the candidate is formed, so
+/// `dykstra_project` reuses it as the per-sweep "iterate before this sweep"
+/// snapshot. After the step, the test of `converged` uses `outer_previous` and
+/// the box increment as its scratch, and turns the multipliers into prices.
 pub struct ConstrainedWorkspace<S, const N: usize, const M: usize> {
     /// `∇f(x)` scratch at the top of each outer iteration; reused as the
     /// per-Dykstra-sweep "iterate before this sweep" snapshot once its
@@ -95,10 +96,14 @@ pub struct ConstrainedWorkspace<S, const N: usize, const M: usize> {
     multipliers: FixedVector<S, M>,
     /// Precomputed, boundary-validated `‖aᵢ‖²`, computed once per solve.
     row_norms_sq: FixedVector<S, M>,
+    /// The gradient at a point the test of `converged` moves one variable to.
+    trial_gradient: FixedVector<S, N>,
+    /// Each row's slack at the point being tested.
+    slacks: FixedVector<S, M>,
 }
 
 impl<S: Copy, const N: usize, const M: usize> ConstrainedWorkspace<S, N, M> {
-    /// A workspace whose five buffers hold `value` throughout.
+    /// A workspace whose seven buffers hold `value` throughout.
     ///
     /// The value does not matter: every buffer is overwritten before it is read
     /// (overwrite-on-use, RFC 005 §7). `const`, so a workspace can live in a
@@ -118,6 +123,8 @@ impl<S: Copy, const N: usize, const M: usize> ConstrainedWorkspace<S, N, M> {
             box_increment: FixedVector::from_array([value; N]),
             multipliers: FixedVector::from_array([value; M]),
             row_norms_sq: FixedVector::from_array([value; M]),
+            trial_gradient: FixedVector::from_array([value; N]),
+            slacks: FixedVector::from_array([value; M]),
         }
     }
 }
@@ -407,25 +414,15 @@ fn has_infeasibility_evidence<S: MetricScalar + DivisibleScalar>(
     multipliers_diverging && violation_not_shrinking
 }
 
-/// The report for a *stationary* outer step, which is where RFC 027 §0.5.1 and
-/// RFC 033 decide the status: **`converged`** when the iterate is feasible and the
-/// final projection was not cut off by its cap, otherwise `NotConverged` with
-/// `NoProgress`. RFC 034 Amendment 2: the status is *never* `Infeasible` — there is
-/// no such status — and it does not depend on the evidence below.
-fn stationary_report(
-    feasible: bool,
-    last: Projection,
-    executed: u32,
-    converged: SolveReport,
-) -> SolveReport {
-    if feasible && !last.capped {
-        converged
-    } else {
-        SolveReport::not_converged_stalled(executed)
-    }
+/// Whether a point that did not pass the test will not be moved by a further
+/// step, so that the solve ends `NotConverged` with `NoProgress` (RFC 081 §3):
+/// `x` did not change at all, or the step was within `tolerance` and a row is
+/// still broken or the projection was cut off by its cap.
+fn no_progress(unchanged: bool, small_step: bool, feasible: bool, capped: bool) -> bool {
+    unchanged || (small_step && (!feasible || capped))
 }
 
-/// `infeasibility_evidence` for a *stationary* outer step (RFC 034 Amendment 2;
+/// `infeasibility_evidence` for a solve that stopped on `NoProgress` (RFC 034 Amendment 2;
 /// the five conditions are Amendment 1 §0.1.2, unchanged): the final projection
 /// capped; the cap is at least 64 sweeps; `max|λ|` at the final sweep is ≥ 1.9 ×
 /// at the midpoint; the terminal violation is not shrinking between those two
@@ -730,26 +727,48 @@ where
 /// [`BoxBounds::validate`](loeres::BoxBounds::validate). Thereafter each
 /// outer iteration computes `∇f(x)`, forms the candidate `x − α·∇f(x)`,
 /// and projects it onto `C = {lo ≤ x ≤ hi} ∩ {Ax ≤ b}` via bounded Dykstra
-/// sweeps, stopping when the outer step's net change is within
-/// `config.tolerance` (RFC 006's existing outer criterion, unchanged).
-/// `Converged` additionally requires the terminal constraint violation to be
-/// within `config.projection_tolerance` (RFC 027 §0.5.1) **and** the final outer
-/// iteration's projection must have returned without hitting
-/// `projection_max_sweeps` (RFC 033): an outer step within `tolerance` whose iterate
-/// is infeasible, or came from a capped projection, is `NotConverged` with
-/// `NoProgress`.
-/// `projection_cap_hits` still counts every capped projection; only the final one
-/// decides the status.
+/// sweeps.
 ///
-/// Under `ConstantIteration` the criterion is evaluated at the **final**
-/// iteration, so `converged_at_cap` is a claim about the returned iterate, not
-/// about an earlier step (RFC 029 §5.4); with §0.5.1 it requires that step
-/// to be within `tolerance` and the violation within `projection_tolerance`.
+/// # What `Converged` means
 ///
-/// Timing modes: under `EarlyExitAllowed` the kernel returns as soon as the
-/// outer criterion is met, and each projection stops as soon as it has
-/// converged. Under `ConstantIteration` it runs exactly `max_iterations` outer
-/// iterations of exactly `projection_max_sweeps` sweeps each (RFC 078 §3.4).
+/// A test of the returned point, not of the last step (RFC 081 §3). No row is
+/// broken by more than `config.projection_tolerance`, and every variable `j`
+/// passes the test [`solve_box`](crate::solve::solve_box) describes, on
+/// `r_j = g_j + Σ a_ij λ_i` in place of the gradient `g_j`:
+///
+/// - `λ_i >= 0` is a price for row `i`, taken from the projection's multipliers
+///   and, where the test fails, refined. A row is in the sum for variable `j`
+///   only while its slack is at most
+///   `projection_tolerance + tolerance * |a_ij|`: a row that close to its
+///   limit counts as at it.
+/// - A variable with `Q_jj = 0` that has a price also passes where `r_j` is
+///   zero to the rounding of that balance, 8 units of `|c_j|` and 64 of
+///   `Σ |a_ij| λ_i`. Rounding excuses nothing else.
+///
+/// **It is not the distance to the best point.** Each variable is judged alone,
+/// the others held: where variables nearly cancel, each can be right and the
+/// point is not. The slope is judged as the arithmetic computes it, so a
+/// tolerance finer than that ends without converging.
+///
+/// The point is tested, however its projection ended: one cut off at
+/// `projection_max_sweeps` can pass. `projection_cap_hits` counts every one.
+///
+/// `NotConverged` is `NoProgress` where a further step cannot help: `x` no
+/// longer changes, or a step within `tolerance` leaves a row broken or its
+/// projection cut off. It is `IterationCap` otherwise.
+///
+/// The test reads `A` a few times over, and refining the prices about 50 times
+/// more; refining is tried only once a step is within `tolerance`, and at the
+/// last iteration.
+///
+/// # Timing modes
+///
+/// Under `EarlyExitAllowed` the kernel returns as soon as the point passes, and
+/// each projection stops as soon as it has converged. Under `ConstantIteration`
+/// it runs exactly `max_iterations` outer iterations of exactly
+/// `projection_max_sweeps` sweeps each (RFC 078 §3.4), and then tests the
+/// returned point once: every row and variable, and all 16 passes of the
+/// refinement.
 /// **The claim is this and no more:** neither iteration count depends on the
 /// data, and every sweep visits every row and coordinate. It is not a
 /// constant-time claim, and an error still returns at once.
@@ -787,13 +806,12 @@ where
 ///
 /// # What this does not claim (RFC 027 §11.6)
 ///
-/// - LP is expressible (`Q = 0`), without a convergence guarantee. A converged
-///   result need not be optimal: it says the last step moved no coordinate by
-///   more than `tolerance`, which a small `step_scale · |c|` meets far from the
-///   optimum (RFC 039 measured none sub-optimal at a tolerance of `1e-10`).
-///   The projection's sweep cap can bind, or, for a wide box and a small step
-///   scale, the outer iteration cap can, with **zero** `projection_cap_hits` in
-///   that case; scale the step to the problem's extent to clear it (RFC 039).
+/// - LP is expressible (`Q = 0`), without a convergence guarantee. A variable
+///   without curvature passes only at a bound, with no slope, or with a price
+///   that balances its slope. The projection's sweep cap can bind, or, for a
+///   wide box and a small step scale, the outer iteration cap can, with
+///   **zero** `projection_cap_hits` in that case; scale the step to the
+///   problem's extent to clear it (RFC 039).
 /// - Infeasibility is not detected as a status. A set with no point that meets
 ///   every row within `projection_tolerance` is reported as `NotConverged`, with
 ///   a positive violation that does not shrink as `projection_max_sweeps` is
@@ -810,8 +828,8 @@ where
 ///   [`ConstrainedConfig::new`](loeres::ConstrainedConfig::new) sets
 ///   `projection_max_sweeps` to 100,000; the cap must suit
 ///   `projection_tolerance`.
-/// - **`Converged` is no proof of a minimum.** A projection stops on how little
-///   one sweep moved, so it can meet its test far from the true projection.
+/// - **`Converged` is no proof of a minimum.** It tests each variable alone,
+///   and rows to within `projection_tolerance`.
 /// - The step is bounded, not chosen for you (RFC 032). For symmetric positive
 ///   semidefinite `Q`: `step_scale ≥ 2/L` (`L = maxᵢ Qᵢᵢ ≤ λ_max`) can diverge
 ///   and is rejected as [`SolverError::InvalidInput`], also where a bound would
@@ -846,19 +864,23 @@ where
     let constant_iteration = runs_every_step(timing);
 
     let mut converged = false;
+    // The step is within `tolerance` and no further step can help: the test has
+    // not passed and `x` stays, or a row stays broken, or the projection is cut
+    // off (RFC 081 §3).
+    let mut stopped_moving = false;
     // What the *final* outer iteration's projection reported (RFC 033: whether it
     // hit its sweep cap; RFC 034: whether its multipliers were diverging).
-    // Assigned every iteration, like `converged`: it must describe the returned
-    // iterate, not an earlier one.
+    // Assigned every iteration: it must describe the returned iterate.
     let mut last_projection = Projection {
         capped: false,
         infeasibility_evidence: false,
     };
     let mut projection_cap_hits: u32 = 0;
     let mut executed: u32 = 0;
+    let mut last_failed = 0;
+    problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
     while executed < max_iterations {
         copy_in_place(&mut workspace.outer_previous, x);
-        problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
         let projection = form_candidate(x, &workspace.gradient, step)
             .and_then(|()| dykstra_project(problem, x, workspace, config, constant_iteration));
         last_projection = match projection {
@@ -878,51 +900,108 @@ where
             let delta = x.get(j)?.sub(workspace.outer_previous.get(j)?).abs();
             change = change.max(delta);
         }
-        // An assignment, not a set-once flag: when the loop ends `converged`
-        // is the *last* iteration's result (RFC 029 §5.1).
-        converged = change.lte_tolerance(tolerance);
+        // The gradient at the new point, for the test and the next step.
+        problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
+        let last = executed == max_iterations;
+        // Constant iteration makes the test once, at the end.
+        if constant_iteration && !last {
+            continue;
+        }
+        let small_step = change.lte_tolerance(tolerance);
+        let judge = Judge {
+            objective: problem,
+            x: x.as_slice(),
+            gradient: workspace.gradient.as_slice(),
+            lower: problem.lower_bounds(),
+            upper: problem.upper_bounds(),
+            tolerance,
+            projection_tolerance: config.projection_tolerance,
+            stopped: last || small_step,
+            every: constant_iteration,
+        };
+        let mut rows = Rows {
+            a: problem.constraint_matrix(),
+            b: problem.constraint_rhs(),
+            prices: workspace.multipliers.as_mut_slice(),
+            slacks: workspace.slacks.as_mut_slice(),
+        };
+        // An assignment, not a set-once flag: when the loop ends `converged` is
+        // about the returned point (RFC 029 §5.1).
+        converged = passes(
+            &judge,
+            &mut rows,
+            step,
+            // Free until the next step copies `x` into it.
+            workspace.outer_previous.as_mut_slice(),
+            workspace.trial_gradient.as_mut_slice(),
+            workspace.box_increment.as_mut_slice(),
+            &mut last_failed,
+        )?;
         if converged && !constant_iteration {
-            // RFC 027 §0.5.1: a stationary outer step is `Converged` only
-            // at a feasible iterate; a capped projection has a fixed point
-            // even when the polyhedron is empty. RFC 033: and only when the
-            // projection that produced it was not capped, since a capped
-            // projection returns a feasible point that need not be *the*
-            // projection.
             let violation = max_constraint_violation(problem, x)?;
-            let feasible = violation.lte_tolerance(config.projection_tolerance);
-            let core = stationary_report(
-                feasible,
-                last_projection,
-                executed,
-                SolveReport::converged_early(executed),
+            let core = SolveReport::converged_early(executed);
+            return Ok(ConstrainedReport::new(core, projection_cap_hits, violation));
+        }
+        if !converged && small_step {
+            let violation = max_constraint_violation(problem, x)?;
+            stopped_moving = no_progress(
+                change.is_zero(),
+                small_step,
+                violation.lte_tolerance(config.projection_tolerance),
+                last_projection.capped,
             );
-            return Ok(ConstrainedReport::new(core, projection_cap_hits, violation)
-                .with_infeasibility_evidence(infeasibility_evidence_of(
-                    feasible,
-                    last_projection,
-                )));
+            if stopped_moving {
+                break;
+            }
         }
     }
 
     let violation = max_constraint_violation(problem, x)?;
     let feasible = violation.lte_tolerance(config.projection_tolerance);
-    let core = if !converged {
-        SolveReport::not_converged_cap(max_iterations)
+    let core = if converged {
+        SolveReport::converged_at_cap(max_iterations)
+    } else if stopped_moving {
+        SolveReport::not_converged_stalled(executed)
     } else {
-        // Stationary at the final iteration; decided exactly as at the early exit.
-        stationary_report(
-            feasible,
-            last_projection,
-            max_iterations,
-            SolveReport::converged_at_cap(max_iterations),
-        )
+        SolveReport::not_converged_cap(max_iterations)
     };
-    // The evidence is observed only at a stationary outer step (Amendment 1 §0.1.5).
+    // The evidence is observed only where the solve stopped moving.
     Ok(
         ConstrainedReport::new(core, projection_cap_hits, violation).with_infeasibility_evidence(
-            converged && infeasibility_evidence_of(feasible, last_projection),
+            stopped_moving && infeasibility_evidence_of(feasible, last_projection),
         ),
     )
+}
+
+/// The test of `converged` at a projected point: the rows met, and every
+/// variable passing with the projection's prices or, at a stopped point, with
+/// prices refined on the rows at their limits.
+fn passes<P, S>(
+    judge: &Judge<'_, P>,
+    rows: &mut Rows<'_, P::Constraints, S>,
+    step: S,
+    trial: &mut [S],
+    trial_gradient: &mut [S],
+    slopes: &mut [S],
+    last_failed: &mut usize,
+) -> Result<bool, SolverError>
+where
+    P: QuadraticProgram<Scalar = S>,
+    S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
+{
+    judge.price_rows(rows, step)?;
+    let met = rows.met(judge.x, judge.projection_tolerance)?;
+    if !met && !judge.every {
+        return Ok(false);
+    }
+    let first = judge.variables(rows, trial, trial_gradient, last_failed)?;
+    let mut passed = met && first;
+    if judge.stopped && (judge.every || !passed) {
+        judge.refine(rows, slopes)?;
+        let second = judge.variables(rows, trial, trial_gradient, last_failed)?;
+        passed |= met && second;
+    }
+    Ok(passed)
 }
 
 #[cfg(test)]

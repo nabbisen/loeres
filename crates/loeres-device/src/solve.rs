@@ -22,6 +22,9 @@ mod constrained;
 #[cfg_attr(docsrs, doc(cfg(feature = "owned-arrays")))]
 pub use constrained::{ConstrainedWorkspace, solve_constrained};
 
+#[cfg(feature = "owned-arrays")]
+mod stopping;
+
 #[cfg(all(test, feature = "owned-arrays"))]
 mod tests;
 
@@ -30,10 +33,11 @@ mod owned {
     use loeres::validation::ValidationScope;
     use loeres::{
         AccumulateScalar, BoxBounds, BoxConfig, BoxOnly, BoxReport, Extent, Fault, FiniteScalar,
-        Input, InputFault, MetricScalar, Narrowed, SolveReport, SolverError,
+        Input, InputFault, MatrixView, MetricScalar, Narrowed, SolveReport, SolverError,
     };
     use loeres_backend_static::array::FixedVector;
 
+    use super::stopping::{Judge, Rows};
     use crate::boundary::{require_ordered, require_size, scan_slice, uniform_step};
     use crate::config::TimingMode;
     use crate::workspace::DeviceWorkspace;
@@ -42,23 +46,28 @@ mod owned {
     /// Scratch workspace for the box kernel.
     ///
     /// Pure scratch (I2): the solution vector is a separate `&mut x` parameter,
-    /// not stored here. Carries the gradient buffer the oracle writes into. Bound
-    /// to the kernel concretely by the shared `N`, so a workspace of the wrong
-    /// size for `x` is a compile error. [`WorkspaceFootprint`] reports its size.
+    /// not stored here. Carries the gradient the oracle writes, and the point and
+    /// gradient at which the test of `converged` tries one variable. Bound to
+    /// the kernel concretely by the shared `N`, so a workspace of the wrong size
+    /// for `x` is a compile error. [`WorkspaceFootprint`] reports its size.
     pub struct BoxWorkspace<S, const N: usize> {
         gradient: FixedVector<S, N>,
+        trial: FixedVector<S, N>,
+        trial_gradient: FixedVector<S, N>,
     }
 
     impl<S: Copy, const N: usize> BoxWorkspace<S, N> {
-        /// A workspace whose buffer holds `value` throughout.
+        /// A workspace whose three buffers hold `value` throughout.
         ///
-        /// The value does not matter: the kernel overwrites the buffer before it
+        /// The value does not matter: the kernel overwrites each buffer before it
         /// reads it (overwrite-on-use). `const`, so a workspace can live in a
         /// `static`.
         #[inline]
         pub const fn filled(value: S) -> Self {
             Self {
                 gradient: FixedVector::from_array([value; N]),
+                trial: FixedVector::from_array([value; N]),
+                trial_gradient: FixedVector::from_array([value; N]),
             }
         }
     }
@@ -66,8 +75,7 @@ mod owned {
     impl<S, const N: usize> DeviceWorkspace for BoxWorkspace<S, N> {
         #[inline]
         fn reset_for_entry(&mut self) {
-            // Nothing to reset: the oracle writes the gradient in each iteration
-            // before it is read.
+            // Nothing to reset: every buffer is written before it is read.
         }
     }
 
@@ -163,21 +171,46 @@ mod owned {
     /// ([`SolverError::InvalidInput`]); and last
     /// [`BoxBounds::validate`](loeres::BoxBounds::validate), which may assume all
     /// of the above. Thereafter it iterates
-    /// `x <- clamp(x - alpha * grad f(x), lo, hi)` and stops when the largest
-    /// coordinate change is within `config.tolerance` (I7).
+    /// `x <- clamp(x - alpha * grad f(x), lo, hi)` until the point passes the
+    /// test below, stays where it is, or the iterations run out.
+    ///
+    /// # What `Converged` means
+    ///
+    /// A test of the returned point, not of the last step (RFC 081 §3). Write
+    /// `r` for the gradient at `x`. Every variable `j` has no more than
+    /// `config.tolerance` of room inside its bounds against `r_j`, or else:
+    ///
+    /// - a quadratic's variable with `Q_jj != 0` has `|r_j| <= Q_jj * tolerance`;
+    /// - one with `Q_jj = 0` has `r_j = 0`;
+    /// - a custom objective's variable, moved by `tolerance` against `r_j`, sees
+    ///   the slope no longer point the same way. Where the move leaves the
+    ///   computed slope unchanged, no curvature is seen, and only `r_j = 0`
+    ///   passes.
+    ///
+    /// **It is not the distance to the best point.** Each variable is judged
+    /// alone, the others held: where variables nearly cancel, each can be right
+    /// and the point is not. The slope is judged as the arithmetic computes it,
+    /// so a tolerance finer than that ends without converging.
+    ///
+    /// A quadratic is tested after each step, on the gradient the next step
+    /// needs anyway. A custom objective costs a gradient for each variable
+    /// tried, up to `n` for a test that passes, so it is tested once a step is
+    /// within `tolerance` and at the last iteration; writing
+    /// [`Objective::slope_facts`](loeres::Objective::slope_facts) avoids that.
+    ///
+    /// `NotConverged` is `NoProgress` where `x` no longer changes, and
+    /// `IterationCap` otherwise.
     ///
     /// Timing modes (I8): under `EarlyExitAllowed` the kernel returns as soon as
-    /// the criterion is met (`converged_early`) or at the cap
-    /// (`not_converged_cap`). Under `ConstantIteration` it always runs the full
-    /// `max_iterations` and reports `converged_at_cap` / `not_converged_cap`, so
-    /// `iterations_executed == max_iterations`. The criterion is evaluated at the
-    /// **final** iteration, so `converged_at_cap` is a claim about the returned
-    /// iterate, not about an earlier step (RFC 029 §5.4).
+    /// the point passes (`converged_early`) or stays where it is. Under
+    /// `ConstantIteration` it always runs the full `max_iterations`, so
+    /// `iterations_executed == max_iterations`, and makes the test once, of the
+    /// returned point, of every variable.
     ///
     /// Non-convergence is an `Ok` outcome, never a [`SolverError`]; errors are
     /// reserved for invalid configuration, invalid bounds, dimension mismatch,
-    /// and oracle failures. After any error `x` holds the last completed
-    /// iterate, or the initial guess (RFC 078 §3.5).
+    /// and oracle failures, those of the test included. After any error `x`
+    /// holds the last completed iterate, or the initial guess (RFC 078 §3.5).
     ///
     /// # Convexity
     ///
@@ -337,10 +370,17 @@ mod owned {
             TimingMode::ConstantIteration => true,
         };
 
+        // A box solve has no rows, and so no prices.
+        let none: [S; 0] = [];
+        let no_rows = MatrixView::from_row_major(&none, 0, n)?;
+
         let mut converged = false;
+        // `x` stays where it is, and the test has not passed there.
+        let mut stopped_moving = false;
+        let mut last_failed = 0;
         let mut executed: u32 = 0;
+        problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
         while executed < max_iterations {
-            problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
             let change = projected_gradient_step(
                 x.as_mut_slice(),
                 workspace.gradient.as_slice(),
@@ -349,16 +389,51 @@ mod owned {
                 alpha,
             )?;
             executed += 1;
+            // The gradient at the new point, for the test and the next step.
+            problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
+            let last = executed == max_iterations;
+            // Constant iteration makes the test once, at the end.
+            if constant_iteration && !last {
+                continue;
+            }
+            let judge = Judge {
+                objective: problem,
+                x: x.as_slice(),
+                gradient: workspace.gradient.as_slice(),
+                lower: problem.lower_bounds(),
+                upper: problem.upper_bounds(),
+                tolerance,
+                projection_tolerance: S::zero(),
+                stopped: last || change.lte_tolerance(tolerance),
+                every: constant_iteration,
+            };
+            let rows = Rows {
+                a: &no_rows,
+                b: &[],
+                prices: &mut [],
+                slacks: &mut [],
+            };
             // An assignment, not a set-once flag: when the loop ends `converged`
-            // is the *last* iteration's result (RFC 029 §5.1).
-            converged = change.lte_tolerance(tolerance);
+            // is about the returned point (RFC 029 §5.1).
+            converged = judge.variables(
+                &rows,
+                workspace.trial.as_mut_slice(),
+                workspace.trial_gradient.as_mut_slice(),
+                &mut last_failed,
+            )?;
             if converged && !constant_iteration {
                 return Ok(BoxReport::new(SolveReport::converged_early(executed)));
+            }
+            stopped_moving = !converged && change.is_zero();
+            if stopped_moving {
+                break;
             }
         }
 
         let report = if converged {
             SolveReport::converged_at_cap(max_iterations)
+        } else if stopped_moving {
+            SolveReport::not_converged_stalled(executed)
         } else {
             SolveReport::not_converged_cap(max_iterations)
         };

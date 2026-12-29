@@ -209,7 +209,8 @@ fn the_outer_cap_can_run_out_with_a_count_above_zero() {
     let mut config = constrained_config();
     config.max_iterations = 1;
     config.projection_max_sweeps = 1;
-    let job = ConstrainedJob::new(program(&[1.0], &[0.25]), zero(), config);
+    // `x ≥ 0.75`: the one projection moves to it, and the minimum, 1, is beyond.
+    let job = ConstrainedJob::new(program(&[-1.0], &[-0.75]), zero(), config);
     let item = job.run_boxed(&context());
     let (_, report) = finished(&item);
     let ItemReport::Constrained(report) = report else {

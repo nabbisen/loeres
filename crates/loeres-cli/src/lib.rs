@@ -253,12 +253,16 @@ struct Status {
 /// What the run did (RFC 079 §3.1, §3.3).
 #[derive(Clone, Copy)]
 enum StatusLabel {
-    /// The point stopped moving and every check passed.
+    /// The point passed the test of the kernel (RFC 081 §3).
     Converged,
-    /// The point was still moving at the iteration cap.
+    /// The iteration cap came before the point passed it.
     NotConverged { max_iterations: u32 },
-    /// The point stopped moving and a check failed.
-    NotAccepted { iterations: u32 },
+    /// The point stopped moving without passing it.
+    NotAccepted {
+        iterations: u32,
+        /// Whether the file chose the step.
+        step_from_file: bool,
+    },
 }
 
 impl StatusLabel {
@@ -275,26 +279,37 @@ impl Status {
     /// Everything after `status = N (label): `.
     fn explanation(&self) -> String {
         match self.label {
-            StatusLabel::Converged => {
-                "the point stopped moving; this does not prove it is the minimum".to_owned()
-            }
+            StatusLabel::Converged => "no single variable is more than the tolerance from its \
+                 best value, the others held; this does not bound the distance to the best point"
+                .to_owned(),
             StatusLabel::NotConverged { max_iterations } => {
-                let iterations = if max_iterations == 1 {
-                    "iteration"
-                } else {
-                    "iterations"
-                };
                 let mut parts = vec![format!(
-                    "the point was still moving after `[config].max_iterations` = \
-                     {max_iterations} {iterations}"
+                    "`[config].max_iterations` = {max_iterations} was reached before the point \
+                     passed that test"
                 )];
                 parts.extend(self.failed_checks.iter().cloned());
                 parts.join("; ")
             }
-            StatusLabel::NotAccepted { iterations } => format!(
-                "the point stopped moving after {iterations} iteration(s), but {}",
-                self.failed_checks.join("; ")
-            ),
+            StatusLabel::NotAccepted {
+                iterations,
+                step_from_file,
+            } => {
+                let why = if self.failed_checks.is_empty() {
+                    let step = if step_from_file {
+                        ", and `[config].step_scale` may be too small"
+                    } else {
+                        ""
+                    };
+                    format!(
+                        "a single variable can still be improved by more than \
+                         `[config].tolerance`; that tolerance may be finer than the arithmetic \
+                         resolves{step}"
+                    )
+                } else {
+                    self.failed_checks.join("; ")
+                };
+                format!("the point stopped moving after {iterations} iteration(s), but {why}")
+            }
         }
     }
 }
@@ -329,7 +344,7 @@ fn failed_checks(report: &ConstrainedReport<f64>, config: &read::Config) -> Vec<
 impl Report {
     fn new(problem: &read::Problem, config: &read::Config, solved: Solved) -> Self {
         let report = solved.record.report();
-        let success = solve::reports_success(report, config.projection_tolerance);
+        let success = solve::reports_success(report);
         let iterations_executed = report.iterations_executed();
         let status = if success {
             Status {
@@ -338,7 +353,7 @@ impl Report {
                 failed_checks: Vec::new(),
             }
         } else {
-            // The kernel stops early only once the point has stopped moving.
+            // The kernel stops early only once a further step cannot help.
             let label = if report.termination() == TerminationReason::IterationCap {
                 StatusLabel::NotConverged {
                     max_iterations: config.max_iterations,
@@ -346,6 +361,7 @@ impl Report {
             } else {
                 StatusLabel::NotAccepted {
                     iterations: iterations_executed,
+                    step_from_file: solved.step_scale_origin == solve::STEP_SCALE_FROM_FILE,
                 }
             };
             Status {

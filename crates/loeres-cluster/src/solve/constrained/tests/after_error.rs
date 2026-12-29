@@ -69,32 +69,52 @@ fn solve(iterations: u32, at: u32, cancel: bool) -> (Result<(), SolverError>, u3
     (result.map(|_| ()), problem.a.reads.get(), after)
 }
 
-/// The first iterate, and a read inside the second iteration's sweeps.
-fn first_iterate_and_a_read_after_it() -> (Vec<f64>, u32) {
-    let (result, reads, first) = solve(1, u32::MAX, false);
-    assert_eq!(result, Ok(()));
-    assert_ne!(first, [-5.0, -5.0]);
-    // One past the reads of a solve that stops there.
-    (first, reads + 1)
+/// The initial guess and the first three iterates, and the reads of the solve
+/// that makes three.
+fn completed() -> ([Vec<f64>; 4], u32) {
+    let after = |iterations| {
+        let (result, reads, x) = solve(iterations, u32::MAX, false);
+        assert_eq!(result, Ok(()));
+        (reads, x)
+    };
+    let (_, first) = after(1);
+    let (_, second) = after(2);
+    let (reads, third) = after(3);
+    let start = vec![-5.0, -5.0];
+    assert_ne!(first, start);
+    ([start, first, second, third], reads)
+}
+
+/// A read of `A` is in a sweep or in the test of `converged`. Cancellation from
+/// any of them leaves a completed iterate, never a candidate.
+#[test]
+fn a_cancellation_leaves_a_completed_iterate() {
+    let (iterates, reads) = completed();
+    let mut cancelled = 0;
+    for at in (1..=reads).step_by(7) {
+        let (result, _, x) = solve(3, at, true);
+        if result == Err(SolverError::Cancelled) {
+            cancelled += 1;
+        } else {
+            // Raised after the last poll.
+            assert_eq!(result, Ok(()), "{at}");
+        }
+        assert!(iterates.contains(&x), "{at}: {x:?}");
+    }
+    assert!(cancelled > 100, "{cancelled}");
 }
 
 #[test]
-fn a_cancellation_raised_during_a_sweep_leaves_the_last_completed_iterate() {
-    let (first, at) = first_iterate_and_a_read_after_it();
-    let (result, reads, x) = solve(3, at, true);
-    assert!(reads >= at);
-    assert_eq!((result, x), (Err(SolverError::Cancelled), first));
-}
-
-#[test]
-fn an_error_raised_during_a_sweep_leaves_the_last_completed_iterate() {
-    let (first, at) = first_iterate_and_a_read_after_it();
-    let (result, reads, x) = solve(3, at, false);
-    assert_eq!(reads, at);
-    assert_eq!(
-        (result, x),
-        (Err(SolverError::InternalInvariantViolation), first)
-    );
+fn an_error_leaves_a_completed_iterate() {
+    let (iterates, reads) = completed();
+    let mut at_the_first = 0;
+    for at in (1..=reads).step_by(7) {
+        let (result, _, x) = solve(3, at, false);
+        assert_eq!(result, Err(SolverError::InternalInvariantViolation), "{at}");
+        assert!(iterates.contains(&x), "{at}: {x:?}");
+        at_the_first += u32::from(x == iterates[1]);
+    }
+    assert!(at_the_first > 0);
 }
 
 /// `m = 0`: the step writes the first coordinate before the second one's

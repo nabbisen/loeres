@@ -164,9 +164,14 @@ where
 /// `A` for the violation at its midpoint and final sweeps, and the solve reads
 /// it twice at the boundary, for finiteness and then for the row norms, and
 /// once for the reported violation.
+///
+/// The test of `converged`, made once, reads `A` 54 times over: twice for the
+/// prices, once for the violation, twice for the two tests of the variables,
+/// once for the slopes the refinement starts from, and three times in each of
+/// its 16 passes, for a row's slack, its quotient and the slopes it moves.
 fn every_sweep(rows: u32, sweeps: u32) -> u32 {
     let matrix = rows * 2;
-    ITERATIONS * (sweeps * 2 * matrix + 2 * matrix) + 3 * matrix
+    ITERATIONS * (sweeps * 2 * matrix + 2 * matrix) + 3 * matrix + 54 * matrix
 }
 
 /// `x ≤ 0` in both coordinates: one sweep finds the projection.
@@ -259,25 +264,39 @@ fn a_row_satisfied_past_the_range_is_still_visited() {
     }
 }
 
-/// RFC 078 §3.5: an error in the second iteration's sweeps leaves the first
-/// iterate, in both modes.
+/// RFC 078 §3.5: an error at a read of `A`, in a sweep or in the test of
+/// `converged`, leaves a completed iterate or the initial guess, never a
+/// candidate awaiting projection, in both modes.
 #[test]
-fn an_error_after_a_completed_iteration_leaves_that_iterate() {
+fn an_error_leaves_a_completed_iterate() {
     for mode in [TimingMode::EarlyExitAllowed, TimingMode::ConstantIteration] {
-        let (result, reads, first) = solve_failing_at(wedge(), 1, 300, mode, u32::MAX);
-        assert!(result.is_ok());
-        assert_ne!(first.as_slice(), wedge().x0);
+        let after = |iterations| {
+            let (result, reads, x) = solve_failing_at(wedge(), iterations, 300, mode, u32::MAX);
+            assert!(result.is_ok());
+            (reads, x)
+        };
+        let (_, first) = after(1);
+        let (_, second) = after(2);
+        let (reads, third) = after(3);
+        let start = FixedVector::from_array(wedge().x0);
+        let completed = [&start, &first, &second, &third].map(|x| x.as_slice());
+        assert_ne!(completed[1], completed[0]);
 
-        // One past the reads of a solve that stops after one iteration.
-        let (result, at, x) = solve_failing_at(wedge(), 3, 300, mode, reads + 1);
-        assert_eq!(at, reads + 1, "{mode:?}");
-        assert_eq!(
-            (result.map(|_| ()), x.as_slice()),
-            (
+        let mut seen = [false; 4];
+        // Every seventh read: enough to land in every iteration.
+        for fails_at in (1..=reads).step_by(7) {
+            let (result, _, x) = solve_failing_at(wedge(), 3, 300, mode, fails_at);
+            assert_eq!(
+                result.map(|_| ()),
                 Err(SolverError::InternalInvariantViolation),
-                first.as_slice()
-            ),
-            "{mode:?}"
-        );
+                "{mode:?} {fails_at}"
+            );
+            let at = completed.iter().position(|&done| done == x.as_slice());
+            assert!(at.is_some(), "{mode:?} {fails_at}: {:?}", x.as_slice());
+            if let Some(seen) = at.and_then(|at| seen.get_mut(at)) {
+                *seen = true;
+            }
+        }
+        assert!(seen[0] && seen[1], "{mode:?}: {seen:?}");
     }
 }

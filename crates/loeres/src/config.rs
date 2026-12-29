@@ -38,14 +38,15 @@ pub struct BoxConfig<S> {
     pub step: Step<S>,
     /// Maximum iterations (`> 0`).
     pub max_iterations: u32,
-    /// The solve meets its criterion when one step moves no coordinate by more
-    /// than this. Finite and not negative.
+    /// A solve is `Converged` when each variable is within this of its best
+    /// value, the others held. Finite and not negative.
     ///
-    /// It bounds how far the point moved in the last step, **not** the distance
-    /// to the minimizer or the objective gap. A smaller value is a stricter
-    /// test, and still no bound: see
-    /// [`SolveStatus::Converged`](crate::SolveStatus::Converged). Zero asks that
-    /// no coordinate moved at all.
+    /// It is **not** a bound on the distance to the minimizer or on the
+    /// objective gap. A smaller value is a stricter test, and still no bound:
+    /// see [`SolveStatus::Converged`](crate::SolveStatus::Converged).
+    ///
+    /// It is also what counts as a small step: a custom objective is tested
+    /// once a step moves no coordinate by more than this.
     pub tolerance: S,
 }
 
@@ -93,14 +94,16 @@ pub struct ConstrainedConfig<S> {
     pub step: Step<S>,
     /// Maximum outer gradient iterations (`> 0`).
     pub max_iterations: u32,
-    /// The outer criterion is met when one whole outer step (gradient move plus
-    /// projection) moves no coordinate by more than this. Finite and not
-    /// negative.
+    /// A solve is `Converged` when each variable is within this of its best
+    /// value, the others held, with the rows at their limits priced into the
+    /// test. Finite and not negative.
     ///
-    /// It bounds how far the point moved in the last step, **not** the distance
-    /// to the minimizer or the objective gap. A smaller value is a stricter
-    /// test, and still no bound: see
-    /// [`SolveStatus::Converged`](crate::SolveStatus::Converged).
+    /// It is **not** a bound on the distance to the minimizer or on the
+    /// objective gap. A smaller value is a stricter test, and still no bound:
+    /// see [`SolveStatus::Converged`](crate::SolveStatus::Converged).
+    ///
+    /// It also decides how close to its limit a row counts as at it, and what
+    /// counts as a small outer step (gradient move plus projection).
     pub tolerance: S,
     /// Maximum projection sweeps per outer iteration (`> 0`).
     ///
@@ -118,9 +121,13 @@ pub struct ConstrainedConfig<S> {
     /// converged only when, in one sweep, the iterate's change, the
     /// multipliers' change and the terminal constraint violation are all within
     /// it (RFC 027 §0.3.3): a dual method may not be stopped on the primal
-    /// iterate alone. An outer step within `tolerance` reads `Converged` only if
-    /// the violation is within it too, and `infeasibility_evidence` is set only
-    /// if it is not.
+    /// iterate alone. A point reads `Converged` only if its violation is within
+    /// it too, and `infeasibility_evidence` is set only if it is not.
+    ///
+    /// The rows' prices in the test of `Converged` come from the projection's
+    /// multipliers, so they are only as exact as this: where a solve with many
+    /// rows at their limits ends without converging, set it well below
+    /// `tolerance`.
     ///
     /// It is in the units of the constraints, where `tolerance` is in the units
     /// of the variables. Nothing else is checked against it: it is no bound on

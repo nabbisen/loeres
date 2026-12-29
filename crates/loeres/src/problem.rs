@@ -39,17 +39,15 @@
 //!   checks structure only.
 //! - **The step.** It is a solve's configuration ([`crate::Step`]), not the
 //!   problem's.
-//! - **LP (`Q = 0`) is expressible, without a convergence guarantee.**
-//!   `Converged` does not mean optimal: it says the last step moved no
-//!   coordinate by more than `tolerance`, which a small `step_scale · |c|`
-//!   meets far from the optimum (see [`crate::SolveStatus::Converged`]). At a
-//!   tolerance of `1e-10`, no converged result of a random sample was
-//!   sub-optimal (RFC 039: 298-300 of 300 instances converged). Convergence can
-//!   fail at the projection's sweep cap, or — since a linear objective sets no
-//!   stability upper bound on the step — at the outer iteration cap when a wide
-//!   box is paired with a small step scale, with **zero** projection cap hits in
-//!   that case; scale the step to the problem's extent to clear it
-//!   (RFC 027 §11.6, RFC 039).
+//! - **LP (`Q = 0`) is expressible, without a convergence guarantee.** A
+//!   variable without curvature passes the test of `Converged` only at a bound,
+//!   with no slope, or with a row's price that balances its slope to rounding
+//!   (see [`crate::SolveStatus::Converged`]). Convergence can fail at the
+//!   projection's sweep cap, or — since a linear objective sets no stability
+//!   upper bound on the step — at the outer iteration cap when a wide box is
+//!   paired with a small step scale, with **zero** projection cap hits in that
+//!   case; scale the step to the problem's extent to clear it (RFC 027 §11.6,
+//!   RFC 039).
 //!
 //! Contracts only — no modeling DSL, no expression parsing (external design §2.7).
 

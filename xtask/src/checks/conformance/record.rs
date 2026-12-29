@@ -1,9 +1,11 @@
 //! RFC 082 §6: what every solve computes, one line a case, to the bit.
 //!
-//! `record.txt` was written on `0.33.0`'s names, before the traits, configs,
-//! reports, names, workspaces and order of checks of `0.34.0` changed. The
-//! calls in this module follow those changes; **the file is never written
-//! again**, so a difference is a change of a computed number. S4 retires both.
+//! `record.txt` was first written on `0.33.0`'s names, and held through the
+//! changes of shape of `0.34.0` without being written again. RFC 081 changed
+//! when a solve says it has `converged`, and it was written once more: before
+//! that, every case was run capped at its recorded iteration count with the new
+//! test switched off, and every `x`, violation and cap-hit count was the same to
+//! the bit. A difference now is a change of a computed number.
 
 mod cases;
 mod cluster;

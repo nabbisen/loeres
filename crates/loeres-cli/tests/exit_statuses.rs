@@ -50,19 +50,12 @@ fn status_0_solved() {
     assert_eq!(status.code(), Some(0));
 }
 
+/// RFC 081 §3: the test reads the point. `x1 <= 0` always binds;
+/// `x1 - 0.001*x2 <= -0.001` is nearly parallel to it and binds only early,
+/// while `x2` is still small, so one early projection is cut off. The point
+/// returned passes, and the status is `0`.
 #[test]
-fn status_1_not_converged_under_a1_2_even_though_the_report_converged() {
-    // RFC 064 A1.2: `x1 <= 0` always binds; `x1 - 0.001*x2 <= -0.001` is
-    // nearly parallel to it and binds only transiently, while `x2` is still
-    // small early in the outer loop, so Dykstra needs many sweeps on one
-    // early outer iteration but not on the one that actually terminates the
-    // loop. The run below ends feasible (`max_constraint_violation == 0`)
-    // with `SolveReport::status() == Converged` -- the case the old rule
-    // would have called `0` -- yet `projection_cap_hits == 1` from that one
-    // earlier iteration, so A1.2 reports `1`. Found by a grid search over
-    // `step_scale`/`projection_max_sweeps`, not derived in closed form;
-    // verified directly against `loeres_cli::solve::solve` before being
-    // reproduced here through the real binary.
+fn a_projection_cut_off_on_the_way_does_not_refuse_a_point_that_passes() {
     let path = write_problem(
         "status-1",
         r#"
@@ -84,23 +77,9 @@ fn status_1_not_converged_under_a1_2_even_though_the_report_converged() {
     );
     let out = output(&[path.to_str().unwrap()]);
     std::fs::remove_file(&path).ok();
-    assert_eq!(out.status.code(), Some(1));
-    // N1 (architect review 152 §3): attributed to its real cause, the
-    // sweep cap, and labelled "converged" rather than "not converged"
-    // since the kernel's own status is Converged here.
     let stdout = String::from_utf8_lossy(&out.stdout);
-    let status_line = stdout
-        .lines()
-        .find(|line| line.starts_with("status ="))
-        .expect("the status line must be printed");
-    assert!(
-        status_line.contains("status = 1 (not accepted)"),
-        "{stdout}"
-    );
-    assert!(
-        status_line.contains("`[config].projection_max_sweeps`"),
-        "{stdout}"
-    );
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+    assert!(stdout.contains("status = 0 (converged): "), "{stdout}");
 }
 
 #[test]
@@ -123,6 +102,7 @@ fn status_1_exhausted_iteration_budget_is_not_converged() {
         [config]
         max_iterations = 1
         tolerance = 1e-14
+        step_scale = 0.25
     "#,
     );
     let out = output(&[path.to_str().unwrap()]);
@@ -205,7 +185,7 @@ fn status_1_reaches_two_causes_each_asserted_individually() {
     assert_eq!(causes.len(), 2, "{causes:?}");
     assert_eq!(
         causes[0],
-        "the point was still moving after `[config].max_iterations` = 5 iterations"
+        "`[config].max_iterations` = 5 was reached before the point passed that test"
     );
     assert_eq!(
         causes[1],
@@ -1404,6 +1384,7 @@ fn rfc034_amendment2_an_ordinary_not_converged_run_prints_no_infeasibility_line(
         [config]
         max_iterations = 1
         tolerance = 1e-14
+        step_scale = 0.25
     "#,
     );
     let out = output(&[path.to_str().unwrap()]);
@@ -1552,28 +1533,53 @@ fn status_line(name: &str, contents: &str) -> (Option<i32>, String) {
     (out.status.code(), line.to_owned())
 }
 
-/// RFC 079 §3.1 (U7): the point stops moving 100 away from the minimum
-/// `(0, 100)`. The line says what was checked and no more.
+/// RFC 081 §3 and §7: `Q = [[1, k], [k, 1]]`, `k` just under 1, minimized at
+/// `(3, -3)`. Beside the origin each variable alone is within the tolerance of
+/// its best value, so the solve is `converged` there, and the line says that
+/// this bounds no distance.
 #[test]
-fn rfc_079_status_0_says_converged_and_that_it_is_no_proof_of_a_minimum() {
+fn status_0_says_what_was_tested_and_that_it_bounds_no_distance() {
     let printed = status_line(
-        "rfc079-u7",
+        "rfc081-nearly-cancelling",
         r#"
         [problem]
-        lower = [-1000.0, -1000.0]
-        upper = [1000.0, 1000.0]
-        quadratic_diag = [1.0, 1e-12]
-        center = [0.0, 100.0]
+        lower = [-5.0, -5.0]
+        upper = [5.0, 5.0]
+        quadratic = [1.0, 0.999999999999, 0.999999999999, 1.0]
+        linear = [-3e-12, 3e-12]
+        [config]
+        tolerance = 1e-8
+        step_scale = 0.5
     "#,
     );
     assert_eq!(
         printed,
         (
             Some(0),
-            "status = 0 (converged): the point stopped moving; this does not prove it is the \
-             minimum"
+            "status = 0 (converged): no single variable is more than the tolerance from its best \
+             value, the others held; this does not bound the distance to the best point"
                 .to_owned()
         )
+    );
+}
+
+/// RFC 081 §7: a point that stopped with no check to name says why it was not
+/// accepted, and names `step_scale` only where the file chose it.
+#[test]
+fn a_point_that_stopped_without_passing_says_so() {
+    let file = |step: &str| {
+        format!(
+            "[problem]\nlower = [0.0]\nupper = [1.0]\nquadratic_diag = [1.0]\ncenter = [1.0]\n\
+             initial = [0.5]\n[config]\nmax_iterations = 10\ntolerance = 1e-300\n{step}"
+        )
+    };
+    let (code, line) = status_line("rfc081-stopped-short", &file("step_scale = 1e-20\n"));
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        line,
+        "status = 1 (not accepted): the point stopped moving after 1 iteration(s), but a single \
+         variable can still be improved by more than `[config].tolerance`; that tolerance may be \
+         finer than the arithmetic resolves, and `[config].step_scale` may be too small"
     );
 }
 
@@ -1604,24 +1610,27 @@ fn rfc_079_a_point_that_stopped_and_failed_a_check_is_not_accepted() {
     assert!(!line.contains("max_iterations"), "{line}");
 }
 
-/// RFC 079 §3.1: status `0` also requires that no projection was cut off. Here
-/// the first one is and the later ones are not.
+/// RFC 079 §3.3: a point that stopped short with its projection cut off names
+/// the cut off projection. `x0` is held at its bound, so the one sweep does not
+/// finish, and the step moves `x1` by less than the tolerance.
 #[test]
-fn rfc_079_a_cut_off_projection_is_not_accepted() {
+fn a_point_that_stopped_with_a_cut_off_projection_names_it() {
     let (code, line) = status_line(
-        "rfc079-cut-off",
+        "rfc081-stalled-cut-off",
         r#"
         [problem]
-        lower = [-1000.0, -1000.0]
-        upper = [1000.0, 1000.0]
+        lower = [-10.0, -10.0]
+        upper = [10.0, 10.0]
         quadratic_diag = [1.0, 1.0]
-        center = [0.0, 0.0]
-        initial = [100.0, 100.0]
+        center = [50.0, 0.0]
+        initial = [10.0, 5.0]
         constraint_matrix = [1.0, 1.0]
-        constraint_rhs = [10.0]
+        constraint_rhs = [1e9]
         [config]
+        tolerance = 1e-12
+        step_scale = 1e-13
+        projection_tolerance = 1e-13
         projection_max_sweeps = 1
-        step_scale = 0.5
     "#,
     );
     assert_eq!(code, Some(1));
@@ -1973,9 +1982,10 @@ fn rfc_079_help_and_readme_carry_one_statement_and_one_file() {
     assert!(short.lines().count() < 15, "{short}");
 }
 
-/// Review 219 N3: one iteration is not "iterations".
+/// RFC 081 §7: the line says the cap was reached, not that the point was still
+/// moving, which it need not have been.
 #[test]
-fn rfc_079_one_iteration_is_singular() {
+fn a_run_that_reaches_the_cap_is_not_converged() {
     let (code, line) = status_line(
         "rfc079-one-iteration",
         "[problem]\nlower = [-10]\nupper = [10]\nquadratic = [1]\nlinear = [-1]\n\
@@ -1984,8 +1994,8 @@ fn rfc_079_one_iteration_is_singular() {
     assert_eq!(code, Some(1));
     assert_eq!(
         line,
-        "status = 1 (not converged): the point was still moving after \
-         `[config].max_iterations` = 1 iteration"
+        "status = 1 (not converged): `[config].max_iterations` = 1 was reached before the point \
+         passed that test"
     );
 }
 

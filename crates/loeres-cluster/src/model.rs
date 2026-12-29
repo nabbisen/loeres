@@ -29,10 +29,11 @@ where
 
 /// Reusable single-scratch workspace for the typed solve entrypoint.
 ///
-/// Holds one gradient-scratch vector of length `variables`, allocated at
-/// construction and reused via [`reset_for_entry`](Self::reset_for_entry). The
+/// Holds three vectors of length `variables`, allocated at construction and
+/// reused via [`reset_for_entry`](Self::reset_for_entry): the gradient, and the
+/// point and gradient at which the test of `converged` tries one variable. The
 /// candidate iterate is computed with scalar temporaries and written into `x` in
-/// place, so no second vector and no per-iteration allocation are needed (C4).
+/// place, so there is no per-iteration allocation (C4).
 ///
 /// The first solve that checks `Q`'s symmetry or semidefiniteness (see
 /// [`solve_box`](crate::solve::solve_box)) allocates `n²` values more, before
@@ -40,6 +41,8 @@ where
 #[derive(Clone, Debug)]
 pub struct BoxWorkspace<S> {
     gradient: DenseVector<S>,
+    trial: DenseVector<S>,
+    trial_gradient: DenseVector<S>,
     convexity: Vec<S>,
 }
 
@@ -54,8 +57,12 @@ impl<S: FiniteScalar + MetricScalar> BoxWorkspace<S> {
             return Err(bad_size(Input::Variables, Fault::NotPositive));
         }
         let gradient = DenseVector::from_vec(try_zeros(variables)?)?;
+        let trial = DenseVector::from_vec(try_zeros(variables)?)?;
+        let trial_gradient = DenseVector::from_vec(try_zeros(variables)?)?;
         Ok(Self {
             gradient,
+            trial,
+            trial_gradient,
             convexity: Vec::new(),
         })
     }
@@ -88,6 +95,15 @@ impl<S: FiniteScalar + MetricScalar> BoxWorkspace<S> {
     /// Crate-internal scratch read access for the projected step.
     pub(crate) fn gradient(&self) -> &DenseVector<S> {
         &self.gradient
+    }
+
+    /// The gradient, and the two scratch vectors of the test of `converged`.
+    pub(crate) fn test_buffers(&mut self) -> (&[S], &mut [S], &mut [S]) {
+        (
+            self.gradient.as_slice(),
+            self.trial.as_mut_slice(),
+            self.trial_gradient.as_mut_slice(),
+        )
     }
 }
 

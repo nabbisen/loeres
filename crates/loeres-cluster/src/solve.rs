@@ -209,6 +209,7 @@ fn checked_before_sizing(
 }
 
 mod constrained;
+mod stopping;
 pub use constrained::{ConstrainedJob, ConstrainedWorkspace, solve_constrained};
 mod projected_first_order;
 pub use projected_first_order::{BoxCacheOptions, BoxJob, solve_box, solve_box_cached};

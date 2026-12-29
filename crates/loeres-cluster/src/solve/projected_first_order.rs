@@ -10,8 +10,8 @@
 
 use loeres::validation::ValidationScope;
 use loeres::{
-    AccumulateScalar, BoxBounds, BoxConfig, BoxOnly, BoxReport, Extent, Fault, FiniteScalar, Input,
-    InputFault, MetricScalar, Narrowed, SolveReport, SolverError,
+    AccumulateScalar, BaseScalar, BoxBounds, BoxConfig, BoxOnly, BoxReport, Extent, Fault,
+    FiniteScalar, Input, InputFault, MatrixView, MetricScalar, Narrowed, SolveReport, SolverError,
 };
 use loeres_backend_std::DenseVector;
 
@@ -20,6 +20,7 @@ use crate::convexity::{NEEDS_SCRATCH, check_in_full};
 use crate::fault::{bad_size, invalid, require_size, scan_slice};
 use crate::model::{BoxWorkspace, ClusterRecord, FiniteEvidence};
 use crate::runtime::ClusterValidationPolicy;
+use crate::solve::stopping::{Judge, Rows};
 use crate::solve::{ClusterExecutionContext, ClusterJob, checked_before_sizing, uniform_step};
 use crate::validation_cache::{
     CacheableBoxProblem, CachedValidationEvidence, ProvidedValidationEvidence,
@@ -256,13 +257,22 @@ where
     }
 
     // Iteration (C4 single-scratch in-place; C5 counting mirrors RFC 006).
+    // A box solve has no rows, and so no prices.
+    let none: [P::Scalar; 0] = [];
+    let no_rows = MatrixView::from_row_major(&none, 0, n)?;
+    let tolerance = config.tolerance;
+    // `x` stays where it is, and the test has not passed there.
+    let mut stopped_moving = false;
+    let mut last_failed = 0;
     let mut executed: u32 = 0;
     while executed < config.max_iterations {
         let poll = ctx.poll_interval();
         if (poll == 0 || executed % poll == 0) && ctx.is_cancelled() {
             return Err(SolverError::Cancelled);
         }
-        problem.gradient_into(x.as_slice(), workspace.gradient_mut().as_mut_slice())?;
+        if executed == 0 {
+            problem.gradient_into(x.as_slice(), workspace.gradient_mut().as_mut_slice())?;
+        }
         let change = projected_step_dyn(
             x.as_mut_slice(),
             workspace.gradient().as_slice(),
@@ -272,16 +282,46 @@ where
             n,
         )?;
         executed += 1;
-        if change.lte_tolerance(config.tolerance) {
+        // The gradient at the new point, for the test and the next step.
+        problem.gradient_into(x.as_slice(), workspace.gradient_mut().as_mut_slice())?;
+        let (gradient, trial, trial_gradient) = workspace.test_buffers();
+        let judge = Judge {
+            objective: problem,
+            x: x.as_slice(),
+            gradient,
+            lower: problem.lower_bounds(),
+            upper: problem.upper_bounds(),
+            tolerance,
+            projection_tolerance: P::Scalar::zero(),
+            stopped: executed == config.max_iterations || change.lte_tolerance(tolerance),
+            every: false,
+            ctx,
+        };
+        let rows = Rows {
+            a: &no_rows,
+            b: &[],
+            prices: &mut [],
+            slacks: &mut [],
+        };
+        if judge.variables(&rows, trial, trial_gradient, &mut last_failed)? {
             return Ok(ClusterRecord::new(
                 BoxReport::new(SolveReport::converged_early(executed)),
                 checked_scope,
                 finite_evidence,
             ));
         }
+        stopped_moving = change.is_zero();
+        if stopped_moving {
+            break;
+        }
     }
+    let report = if stopped_moving {
+        SolveReport::not_converged_stalled(executed)
+    } else {
+        SolveReport::not_converged_cap(config.max_iterations)
+    };
     Ok(ClusterRecord::new(
-        BoxReport::new(SolveReport::not_converged_cap(config.max_iterations)),
+        BoxReport::new(report),
         checked_scope,
         finite_evidence,
     ))
@@ -289,9 +329,37 @@ where
 
 /// Solve a dynamic box/bound-constrained projected first-order problem.
 ///
-/// `x` is the in/out iterate; `workspace` supplies reusable gradient scratch.
+/// `x` is the in/out iterate; `workspace` supplies reusable scratch. It takes
+/// steps `x <- clamp(x - alpha * grad f(x), lo, hi)` until the point passes the
+/// test below, stays where it is, or the iterations run out.
+///
+/// # What `Converged` means
+///
+/// A test of the returned point, not of the last step (RFC 081 §3). Write `r`
+/// for the gradient at `x`. Every variable `j` has no more than
+/// `config.tolerance` of room inside its bounds against `r_j`, or else:
+///
+/// - a quadratic's variable with `Q_jj != 0` has `|r_j| <= Q_jj * tolerance`;
+/// - one with `Q_jj = 0` has `r_j = 0`;
+/// - a custom objective's variable, moved by `tolerance` against `r_j`, sees the
+///   slope no longer point the same way. Where the move leaves the computed
+///   slope unchanged, no curvature is seen, and only `r_j = 0` passes.
+///
+/// **It is not the distance to the best point.** Each variable is judged alone,
+/// the others held: where variables nearly cancel, each can be right and the
+/// point is not. The slope is judged as the arithmetic computes it, so a
+/// tolerance finer than that ends without converging.
+///
+/// A quadratic is tested after each step, on the gradient the next step needs
+/// anyway. A custom objective costs a gradient for each variable tried, up to
+/// `n` for a test that passes, so it is tested once a step is within
+/// `tolerance` and at the last iteration; writing
+/// [`Objective::slope_facts`](loeres::Objective::slope_facts) avoids that.
+/// Cancellation is polled between the variables of a test.
+///
 /// Converged and not-converged both return `Ok` (the status/error split);
-/// fail-safe failures return `Err`. Cancellation returns
+/// `NotConverged` is `NoProgress` where `x` no longer changes, and
+/// `IterationCap` otherwise. Fail-safe failures return `Err`. Cancellation returns
 /// [`SolverError::Cancelled`], which the RFC 008 executor normalizes to
 /// `Cancelled`.
 ///

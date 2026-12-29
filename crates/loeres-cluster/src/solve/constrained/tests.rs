@@ -6,6 +6,7 @@ mod claims;
 mod fixed_point;
 mod mismatch;
 mod non_finite;
+mod prices;
 mod tolerance;
 
 use super::*;
@@ -18,7 +19,7 @@ use loeres::{
     LinearInequalities, MatrixView, NoInequalities, Objective, QuadraticObjective, SolveStatus,
     Step, TerminationReason, VectorView,
 };
-use loeres::{Dim2, DimensionKind};
+use loeres::{Dim2, DimensionKind, SlopeFact, SlopeQuery};
 use loeres_backend_std::{DenseMatrix, SparseIngestOptions, SparseMatrix};
 
 fn dv(v: &[f64]) -> DenseVector<f64> {
@@ -404,20 +405,26 @@ fn solve_status(
 /// The guard for the false-positive shape RFC 034 found: a feasible problem whose
 /// rows are never active, so every multiplier is identically zero. A ratio
 /// `λ(final)/λ(midpoint)` reads `0/0` there. The projection is capped (one sweep
-/// cannot clamp a far target into the box) and the multipliers are trivially
+/// does not meet its test) and the multipliers are trivially
 /// "not decreasing", so the other conditions hold — only the positive-violation
 /// condition keeps the evidence field false.
 #[test]
 fn a_feasible_problem_whose_rows_are_never_active_sets_no_evidence() {
-    // x0 + x1 <= 1e9 and -x0 <= 1e9 never bind; the box [-10, 10] does.
-    let problem = projection(2, &[1.0, 1.0, -1.0, 0.0], &[1e9, 1e9], &[50.0, 50.0]);
-    let (status, record) = solve_status(&problem, 1.0, 1, &[0.0, 0.0]);
+    // x0 + x1 <= 1e9 and -x0 <= 1e9 never bind; the box [-10, 10] does. The step
+    // is small: x0 is held at its bound, so every projection caps, and x1, which
+    // has to go from 5 to 0, moves by less than the tolerance.
+    let problem = projection(2, &[1.0, 1.0, -1.0, 0.0], &[1e9, 1e9], &[50.0, 0.0]);
+    let (status, record) = solve_status(&problem, 1e-11, 1, &[10.0, 5.0]);
     assert!(
         record.report().projection_cap_hits() > 0,
         "the projection must cap"
     );
     assert_eq!(record.report().max_constraint_violation(), 0.0);
     assert_eq!(status, SolveStatus::NotConverged);
+    assert_eq!(
+        record.report().core().termination(),
+        TerminationReason::NoProgress
+    );
     assert!(!record.report().infeasibility_evidence());
 }
 
@@ -735,8 +742,7 @@ fn infeasibility_detection_is_measured_by_sweep_cap() {
 
 mod amendment_1 {
     use super::super::{
-        Projection, Snapshots, SolveReport, has_infeasibility_evidence, infeasibility_evidence_of,
-        stationary_report,
+        Projection, Snapshots, has_infeasibility_evidence, infeasibility_evidence_of, no_progress,
     };
 
     fn snap(
@@ -824,37 +830,17 @@ mod amendment_1 {
         assert!(infeasibility_evidence_of(false, p(true, true)));
     }
 
-    /// The status never depends on the evidence and is never `Infeasible` (there is
-    /// no such status): feasible and exact converges, everything else at a stationary
-    /// step is `NotConverged` with `NoProgress`.
+    /// `NoProgress` is a statement about the point and never about the
+    /// evidence: `x` unchanged, or a small step with a row broken or the
+    /// projection capped.
     #[test]
-    fn the_status_at_a_stationary_step_does_not_depend_on_the_evidence() {
-        let converged = SolveReport::converged_early(5);
-        let stalled = SolveReport::not_converged_stalled(5);
-        let p = |capped, infeasibility_evidence| Projection {
-            capped,
-            infeasibility_evidence,
-        };
-        assert_eq!(
-            stationary_report(true, p(false, false), 5, converged),
-            converged
-        );
-        assert_eq!(
-            stationary_report(true, p(true, true), 5, converged),
-            stalled
-        );
-        assert_eq!(
-            stationary_report(false, p(true, true), 5, converged),
-            stalled
-        );
-        assert_eq!(
-            stationary_report(false, p(true, false), 5, converged),
-            stalled
-        );
-        assert_eq!(
-            stationary_report(false, p(false, false), 5, converged),
-            stalled
-        );
+    fn a_point_stops_moving_when_it_stays_or_a_small_step_cannot_help() {
+        assert!(no_progress(true, true, true, false));
+        assert!(!no_progress(false, true, true, false));
+        assert!(no_progress(false, true, false, false));
+        assert!(no_progress(false, true, true, true));
+        // A step longer than the tolerance goes on, whatever else.
+        assert!(!no_progress(false, false, false, true));
     }
 }
 
@@ -1250,7 +1236,9 @@ fn unconstrained(t: &[f64], lo: f64, hi: f64) -> Unconstrained {
     }
 }
 
-/// The RFC 016 oracle `q·(x − t)` with `q = 1`.
+/// The RFC 016 oracle `q·(x − t)` with `q = 1`, which says that it is a
+/// quadratic: the test of `converged` asks a quadratic after every step, and
+/// an objective that says nothing only once its step is small.
 struct Rfc016 {
     target: Vec<f64>,
     lo: DenseVector<f64>,
@@ -1267,6 +1255,15 @@ impl Objective for Rfc016 {
             *g = x - t;
         }
         Ok(())
+    }
+    fn slope_facts(&self, query: SlopeQuery<'_, f64>) -> Result<SlopeFact<f64>, SolverError> {
+        Ok(match query {
+            SlopeQuery::Rate { variable } => SlopeFact::Quadratic {
+                curvature: 1.0,
+                linear: -self.target[variable],
+            },
+            _ => SlopeFact::Unknown,
+        })
     }
 }
 

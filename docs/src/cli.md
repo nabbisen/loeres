@@ -226,7 +226,7 @@ initial = [0, 0] (from the default: 0, moved inside [lower, upper])
 max_constraint_violation = 0
 x = [0.49999999997089617, 0]
 iterations_executed = 17
-status = 0 (converged): the point stopped moving; this does not prove it is the minimum
+status = 0 (converged): no single variable is more than the tolerance from its best value, the others held; this does not bound the distance to the best point
 ```
 
 `max_constraint_violation` is printed on every run, success included. It is how
@@ -304,37 +304,45 @@ naming what is wrong: this objective has no curvature (`quadratic` or
 `quadratic_diag` is all zero), so there is no safe step to suggest; supply
 `step_scale` in `[config]`.
 
-**A default is legitimate only because of this rule:** status `0` requires
-that no projection was cut off and that `max_constraint_violation`, as computed,
-is within `projection_tolerance`. An inadequate `projection_max_sweeps` becomes
-status `1`, not status `0`. The status line then says
-how many projections were cut off. The count does not tell a projection that
-needed more sweeps from an outer loop that needed more iterations; the line's
-words do: `not accepted: the point stopped moving …` for the first,
-`not converged: the point was still moving …` for the second.
+**A default is legitimate only because of this rule:** status `0` requires that
+the point returned passes the test of §5, with every constraint, as computed,
+within `projection_tolerance`. A `projection_max_sweeps` too small for the
+problem cannot make a point pass that does not; the status line says how many
+projections were cut off.
 
 ## 5. Exit statuses
 
 | status | meaning | decided by |
 |---|---|---|
-| `0` | converged: the point stopped moving and every check passed | the solve |
+| `0` | converged: the point passed the test below | the solve |
 | `1` | not converged, or not accepted — a first-class answer, not a failure of the tool | the solve |
 | `2` | usage — the command line itself was wrong, or `FILE` names no file | the argument parser, or this binary for a missing `FILE` |
 | `3` | out of scope | the error's classification |
 | `4` | unrepresentable precision | the error's classification |
 | `5` | operational | the error's classification |
 
-Status `0` is what was checked, and no more: the last step moved no
-variable by more than `tolerance`, every constraint, as computed, holds within
-`projection_tolerance`, and no projection was cut off by
-`projection_max_sweeps`. It does not prove that the point is the minimum. On a
-badly scaled problem, or with nearly parallel constraints, the point can stop
-moving far from it: a projection stops on how little one sweep moved.
+Status `0` is what was tested, and no more. Every constraint, as computed,
+holds within `projection_tolerance`, and no single variable is more than
+`tolerance` from its best value, the others held. A constraint within
+`projection_tolerance` of its limit counts as at it, and the test weighs how hard
+it pushes.
 
-Status `1` has two labels. `not converged` means the point was still moving
-after `max_iterations` iterations. `not accepted` means the point stopped and
-a check failed, so raising `max_iterations` changes nothing. Either line then
-lists each failed check.
+**It does not bound the distance to the best point.** Each variable is judged
+alone: where variables nearly cancel, each can be right and the point is not.
+With `quadratic = [1, k, k, 1]`, `k = 0.999999999999`, `linear = [-3e-12, 3e-12]`,
+a box of `±5` and a tolerance of `1e-8`, the door answers `converged` beside
+`(0, 0)`, and the minimum is `(3, -3)`. The slope is judged as `f64` computes
+it, so a tolerance finer than that ends without converging. Where `quadratic` is
+zero for a variable, a constraint's price that balances its slope is accepted to
+the rounding of that balance, and where a linear program is nearly flat that can
+be some way from its optimum.
+
+Status `1` has two labels. `not converged` means `max_iterations` came before
+the point passed the test. `not accepted` means the point stopped moving without
+passing it, so raising `max_iterations` changes nothing: a constraint it breaks
+or a projection cut off is named, and where there is neither, a variable can
+still be improved by more than `tolerance`, which may be finer than the
+arithmetic resolves, or `step_scale` may be too small.
 
 A script that treats every nonzero status as failure will call a
 legitimate "no answer exists here" an error. Check for `1` specifically if

@@ -7,4 +7,4 @@ initial = [0, 0] (from the default: 0, moved inside [lower, upper])
 max_constraint_violation = 0
 x = [0.49999999997089617, 0]
 iterations_executed = 17
-status = 0 (converged): the point stopped moving; this does not prove it is the minimum
+status = 0 (converged): no single variable is more than the tolerance from its best value, the others held; this does not bound the distance to the best point
