@@ -168,10 +168,12 @@ where
 /// The test of `converged`, made once, reads `A` 54 times over: twice for the
 /// prices, once for the violation, twice for the two tests of the variables,
 /// once for the slopes the refinement starts from, and three times in each of
-/// its 16 passes, for a row's slack, its quotient and the slopes it moves.
+/// its 16 passes, for a row's slack, its quotient and the slopes it moves. The
+/// bound, made once, reads it three times more: for the violation, by column for
+/// the slopes and by row for the slacks.
 fn every_sweep(rows: u32, sweeps: u32) -> u32 {
     let matrix = rows * 2;
-    ITERATIONS * (sweeps * 2 * matrix + 2 * matrix) + 3 * matrix + 54 * matrix
+    ITERATIONS * (sweeps * 2 * matrix + 2 * matrix) + 3 * matrix + 54 * matrix + 3 * matrix
 }
 
 /// `x ≤ 0` in both coordinates: one sweep finds the projection.

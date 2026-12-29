@@ -5,11 +5,14 @@
 //! quadratic and, where a kernel takes one, as a custom objective: the box
 //! kernels do, the constrained ones are quadratic only. Every
 //! `converged` is compared with [`exact_optimum`] or [`exact_lp_optimum`].
+//!
+//! RFC 081 §4: every bound, converged or not, is at least `f(x) − f*`, both
+//! taken over the problem as the type stores it.
 
 use loeres::scalar::Q32;
 use loeres::{
     AccumulateScalar, BoxBounds, Dim2, DimensionKind, DivisibleScalar, FiniteScalar, MatrixAccess,
-    MetricScalar, NoInequalities, QuadraticObjective, SolverError,
+    MetricScalar, NoInequalities, QuadraticObjective, SolveStatus, SolverError,
 };
 
 use crate::checks::exact::{DenseQp, exact_lp_optimum, exact_optimum};
@@ -257,20 +260,117 @@ impl<S: Number> BoxBounds for Boxed<S> {
 
 const ITERATIONS: u32 = 1000;
 
+/// What a solve left behind.
+struct Solved {
+    converged: bool,
+    x: Vec<f64>,
+    bound: Option<f64>,
+}
+
+impl Solved {
+    fn of<S: Number>(status: SolveStatus, x: &[S], bound: Option<S>) -> Self {
+        Solved {
+            converged: status == SolveStatus::Converged,
+            x: x.iter().map(|v| v.value()).collect(),
+            bound: bound.map(S::value),
+        }
+    }
+}
+
+/// The problem as `S` stores it, and its minimum.
+struct Stored {
+    qp: DenseQp,
+    best: Option<Vec<f64>>,
+}
+
+impl Stored {
+    fn of<S: Number>(family: &str, qp: &DenseQp) -> Self {
+        let held = |v: &[f64]| v.iter().map(|&v| S::of(v).value()).collect();
+        let qp = DenseQp {
+            n: qp.n,
+            q: held(&qp.q),
+            c: held(&qp.c),
+            lower: held(&qp.lower),
+            upper: held(&qp.upper),
+            a: held(&qp.a),
+            b: held(&qp.b),
+        };
+        let best = exact(family, &qp);
+        Stored { qp, best }
+    }
+
+    /// Assert that `bound` is not below `f(x) − f*`, to the rounding of the
+    /// two values here.
+    fn holds(&self, x: &[f64], bound: f64, what: &str) {
+        let Some(best) = &self.best else {
+            return;
+        };
+        let value = |x: &[f64]| {
+            let n = self.qp.n;
+            let (mut value, mut size) = (0.0, 0.0);
+            for i in 0..n {
+                for j in 0..n {
+                    let term = 0.5 * x[i] * self.qp.q[i * n + j] * x[j];
+                    value += term;
+                    size += term.abs();
+                }
+                value += self.qp.c[i] * x[i];
+                size += (self.qp.c[i] * x[i]).abs();
+            }
+            (value, size)
+        };
+        let ((at, size), (least, _)) = (value(x), value(best));
+        let difference = at - least;
+        assert!(
+            bound >= difference - 32.0 * f64::EPSILON * size,
+            "{what}: a bound of {bound} under a difference of {difference} at {x:?}"
+        );
+    }
+}
+
 /// `converged` solves and solves that were not, of one family over one type.
 #[derive(Default)]
 struct Tally {
     converged: usize,
     not: usize,
+    /// The largest bound of a `converged` solve.
+    widest: f64,
 }
 
 impl Tally {
-    fn judge(&mut self, point: Option<Vec<f64>>, best: &[f64], distance: f64, what: &str) {
-        let Some(point) = point else {
+    /// Count a solve, and hold its bound to the exact difference. A solve that
+    /// ended in an error claims nothing.
+    fn count(&mut self, solved: Option<Solved>, stored: &Stored, what: &str) -> Option<Vec<f64>> {
+        let Some(solved) = solved else {
             self.not += 1;
+            return None;
+        };
+        if let Some(bound) = solved.bound {
+            stored.holds(&solved.x, bound, what);
+        }
+        if !solved.converged {
+            self.not += 1;
+            return None;
+        }
+        self.converged += 1;
+        let bound = solved.bound;
+        self.widest = self
+            .widest
+            .max(bound.unwrap_or_else(|| panic!("{what}: converged and no bound")));
+        Some(solved.x)
+    }
+
+    fn judge(
+        &mut self,
+        solved: Option<Solved>,
+        stored: &Stored,
+        best: &[f64],
+        distance: f64,
+        what: &str,
+    ) {
+        let Some(point) = self.count(solved, stored, what) else {
             return;
         };
-        self.converged += 1;
         let away = point
             .iter()
             .zip(best)

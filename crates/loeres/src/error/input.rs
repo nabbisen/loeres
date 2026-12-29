@@ -42,6 +42,8 @@ pub enum Input {
     ProjectionMaxSweeps,
     /// The config field `projection_tolerance`.
     ProjectionTolerance,
+    /// The config field `max_objective_gap`.
+    MaxObjectiveGap,
     /// The workspace.
     Workspace,
     /// Cached or supplied validation evidence.

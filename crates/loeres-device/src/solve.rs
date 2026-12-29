@@ -377,6 +377,8 @@ mod owned {
         let mut converged = false;
         // `x` stays where it is, and the test has not passed there.
         let mut stopped_moving = false;
+        // The bound at the returned point (RFC 081 §4).
+        let mut bound = None;
         let mut last_failed = 0;
         let mut executed: u32 = 0;
         problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
@@ -421,10 +423,29 @@ mod owned {
                 workspace.trial_gradient.as_mut_slice(),
                 &mut last_failed,
             )?;
-            if converged && !constant_iteration {
-                return Ok(BoxReport::new(SolveReport::converged_early(executed)));
+            // With a `max_objective_gap`, `converged` also needs a bound
+            // within it.
+            let sizes = workspace.trial_gradient.as_mut_slice();
+            let mut found = None;
+            if let Some(most) = config.max_objective_gap {
+                if converged || constant_iteration {
+                    let gap = judge.bound(&rows, sizes)?;
+                    converged &= gap.is_some_and(|gap| gap <= most);
+                    found = Some(gap);
+                }
             }
+            let returns_early = converged && !constant_iteration;
             stopped_moving = !converged && change.is_zero();
+            if returns_early || stopped_moving || last {
+                bound = match found {
+                    Some(gap) => gap,
+                    None => judge.bound(&rows, sizes)?,
+                };
+            }
+            if returns_early {
+                let report = BoxReport::new(SolveReport::converged_early(executed));
+                return Ok(report.with_objective_gap_bound(bound));
+            }
             if stopped_moving {
                 break;
             }
@@ -437,6 +458,6 @@ mod owned {
         } else {
             SolveReport::not_converged_cap(max_iterations)
         };
-        Ok(BoxReport::new(report))
+        Ok(BoxReport::new(report).with_objective_gap_bound(bound))
     }
 }

@@ -2,8 +2,7 @@
 
 use loeres::scalar::Q32;
 use loeres::{
-    BoxBounds, BoxConfig, NoInequalities, Objective, QuadraticObjective, SolveStatus, SolverError,
-    Step,
+    BoxBounds, BoxConfig, NoInequalities, Objective, QuadraticObjective, SolverError, Step,
 };
 use loeres_backend_static::array::FixedVector;
 use loeres_backend_std::DenseVector;
@@ -13,7 +12,7 @@ use loeres_cluster::{
 use loeres_device::config::TimingMode;
 use loeres_device::solve as device;
 
-use super::{Boxed, ITERATIONS, N, Number, Tally, exact, problem, step};
+use super::{Boxed, ITERATIONS, N, Number, Solved, Stored, Tally, exact, problem, step};
 
 /// The same function told only through its gradient.
 struct Custom<S>(Boxed<S>);
@@ -38,8 +37,8 @@ impl<S: Number> BoxBounds for Custom<S> {
     }
 }
 
-/// The point of a `converged` solve, on the device.
-fn on_device<P, S>(problem: &P, step: f64) -> Option<Vec<f64>>
+/// A solve on the device.
+fn on_device<P, S>(problem: &P, step: f64) -> Option<Solved>
 where
     P: BoxBounds<Scalar = S, Inequalities = NoInequalities>,
     S: Number,
@@ -56,12 +55,12 @@ where
         TimingMode::EarlyExitAllowed,
     )
     .unwrap_or_else(|error| panic!("{error:?}"));
-    (report.status() == SolveStatus::Converged)
-        .then(|| x.as_slice().iter().map(|v| v.value()).collect())
+    let bound = report.objective_gap_bound();
+    Some(Solved::of(report.status(), x.as_slice(), bound))
 }
 
-/// The point of a `converged` solve, on the cluster.
-fn on_cluster<P, S>(problem: &P, step: f64) -> Option<Vec<f64>>
+/// A solve on the cluster.
+fn on_cluster<P, S>(problem: &P, step: f64) -> Option<Solved>
 where
     P: BoxBounds<Scalar = S, Inequalities = NoInequalities>,
     S: Number,
@@ -77,8 +76,8 @@ where
     );
     let record = loeres_cluster::solve_box(problem, &mut x, &mut workspace, &config, &context)
         .unwrap_or_else(|error| panic!("{error:?}"));
-    (record.report().status() == SolveStatus::Converged)
-        .then(|| x.as_slice().iter().map(|v| v.value()).collect())
+    let bound = record.report().objective_gap_bound();
+    Some(Solved::of(record.report().status(), x.as_slice(), bound))
 }
 
 /// `count` problems of `family`, each with its step divided by `divisor`.
@@ -92,14 +91,15 @@ fn box_family<S: Number>(family: &str, count: u64, divisor: f64) -> Tally {
         let step = step(&qp) / divisor;
         let quadratic = Boxed::<S>::of(&qp);
         let custom = Custom(Boxed::<S>::of(&qp));
-        for (point, kind) in [
+        let stored = Stored::of::<S>(family, &qp);
+        for (solved, kind) in [
             (on_device(&quadratic, step), "device quadratic"),
             (on_cluster(&quadratic, step), "cluster quadratic"),
             (on_device(&custom, step), "device custom"),
             (on_cluster(&custom, step), "cluster custom"),
         ] {
             let what = format!("{family} {seed} {} {kind} /{divisor}", S::NAME);
-            tally.judge(point, &best, S::DISTANCE, &what);
+            tally.judge(solved, &stored, &best, S::DISTANCE, &what);
         }
     }
     tally
@@ -112,10 +112,11 @@ fn box_problems<S: Number>() {
         for divisor in [1.0, 100.0] {
             let tally = box_family::<S>(family, 30, divisor);
             println!(
-                "{} {family} /{divisor}: {} converged, {} not",
+                "{} {family} /{divisor}: {} converged, {} not, widest bound {:e}",
                 S::NAME,
                 tally.converged,
-                tally.not
+                tally.not,
+                tally.widest
             );
             if divisor == 1.0 {
                 assert!(tally.converged > 2 * tally.not, "{family} {}", S::NAME);

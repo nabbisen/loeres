@@ -2,8 +2,7 @@
 
 use loeres::scalar::Q32;
 use loeres::{
-    BoxBounds, ConstrainedConfig, HasInequalities, LinearInequalities, QuadraticObjective,
-    SolveStatus, Step,
+    BoxBounds, ConstrainedConfig, HasInequalities, LinearInequalities, QuadraticObjective, Step,
 };
 use loeres_backend_static::array::FixedVector;
 use loeres_backend_std::DenseVector;
@@ -14,7 +13,9 @@ use loeres_cluster::{
 use loeres_device::config::TimingMode;
 use loeres_device::solve as device;
 
-use super::{Boxed, ITERATIONS, Matrix, N, Number, ROWS, Tally, exact, problem, step};
+use super::{
+    Boxed, ITERATIONS, Matrix, N, Number, ROWS, Solved, Stored, Tally, exact, problem, step,
+};
 use crate::checks::exact::DenseQp;
 
 /// A problem with rows.
@@ -82,9 +83,8 @@ fn rows_config<S: Number>(step: f64) -> ConstrainedConfig<S> {
     config
 }
 
-/// The point of a `converged` solve with rows, on the device. A solve that
-/// ends in an error claims nothing.
-fn rows_on_device<S: Number>(problem: &Rowed<S>, step: f64) -> Option<Vec<f64>> {
+/// A solve with rows on the device, or `None` where it ends in an error.
+fn rows_on_device<S: Number>(problem: &Rowed<S>, step: f64) -> Option<Solved> {
     let mut x = FixedVector::from_array([S::of(0.0); N]);
     let mut workspace = device::ConstrainedWorkspace::<S, N, ROWS>::filled(S::of(0.0));
     let report = device::solve_constrained(
@@ -95,12 +95,12 @@ fn rows_on_device<S: Number>(problem: &Rowed<S>, step: f64) -> Option<Vec<f64>> 
         TimingMode::EarlyExitAllowed,
     )
     .ok()?;
-    (report.status() == SolveStatus::Converged)
-        .then(|| x.as_slice().iter().map(|v| v.value()).collect())
+    let bound = report.objective_gap_bound();
+    Some(Solved::of(report.status(), x.as_slice(), bound))
 }
 
 /// The same on the cluster.
-fn rows_on_cluster<S: Number>(problem: &Rowed<S>, step: f64) -> Option<Vec<f64>> {
+fn rows_on_cluster<S: Number>(problem: &Rowed<S>, step: f64) -> Option<Solved> {
     let mut x = DenseVector::from_vec(vec![S::of(0.0); N]).unwrap_or_else(|e| panic!("{e:?}"));
     let mut workspace = ConstrainedWorkspace::new(N, ROWS).unwrap_or_else(|e| panic!("{e:?}"));
     let context = ClusterExecutionContext::new(
@@ -116,8 +116,8 @@ fn rows_on_cluster<S: Number>(problem: &Rowed<S>, step: f64) -> Option<Vec<f64>>
         &context,
     )
     .ok()?;
-    (record.report().status() == SolveStatus::Converged)
-        .then(|| x.as_slice().iter().map(|v| v.value()).collect())
+    let bound = record.report().objective_gap_bound();
+    Some(Solved::of(record.report().status(), x.as_slice(), bound))
 }
 
 /// `count` problems with rows of `family`, each with its step divided by
@@ -131,17 +131,18 @@ fn rows_family<S: Number>(family: &str, count: u64, divisor: f64) -> Tally {
         };
         let step = step(&qp) / divisor;
         let rowed = Rowed::<S>::of(&qp);
-        for (point, side) in [
+        let stored = Stored::of::<S>(family, &qp);
+        for (solved, side) in [
             (rows_on_device(&rowed, step), "device"),
             (rows_on_cluster(&rowed, step), "cluster"),
         ] {
             let what = format!("{family} {seed} {} {side} /{divisor}", S::NAME);
             if (family, seed, S::NAME, divisor) == ("lp_rows", 20, "q32", 1.0) {
+                let point = tally.count(solved, &stored, &what);
                 judge_the_flat_program(&qp, point, &best, S::DISTANCE, &what);
-                tally.converged += 1;
                 continue;
             }
-            tally.judge(point, &best, S::DISTANCE, &what);
+            tally.judge(solved, &stored, &best, S::DISTANCE, &what);
         }
     }
     tally
@@ -180,10 +181,11 @@ fn rows_problems<S: Number>() {
         for divisor in [1.0, 100.0] {
             let tally = rows_family::<S>(family, 30, divisor);
             println!(
-                "{} {family} /{divisor}: {} converged, {} not",
+                "{} {family} /{divisor}: {} converged, {} not, widest bound {:e}",
                 S::NAME,
                 tally.converged,
-                tally.not
+                tally.not,
+                tally.widest
             );
             if divisor == 1.0 && family != "units_rows" {
                 assert!(tally.converged > tally.not, "{family} {}", S::NAME);

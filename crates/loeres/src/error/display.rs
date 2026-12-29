@@ -22,6 +22,7 @@ const fn input_name(input: Input) -> &'static str {
         Input::Step => "step",
         Input::MaxIterations => "max_iterations",
         Input::Tolerance => "tolerance",
+        Input::MaxObjectiveGap => "max_objective_gap",
         Input::ProjectionMaxSweeps => "projection_max_sweeps",
         Input::ProjectionTolerance => "projection_tolerance",
         Input::Workspace => "workspace",

@@ -265,6 +265,8 @@ where
     let mut stopped_moving = false;
     let mut last_failed = 0;
     let mut executed: u32 = 0;
+    // The bound at the returned point (RFC 081 §4).
+    let mut bound = None;
     while executed < config.max_iterations {
         let poll = ctx.poll_interval();
         if (poll == 0 || executed % poll == 0) && ctx.is_cancelled() {
@@ -284,6 +286,7 @@ where
         executed += 1;
         // The gradient at the new point, for the test and the next step.
         problem.gradient_into(x.as_slice(), workspace.gradient_mut().as_mut_slice())?;
+        let last = executed == config.max_iterations;
         let (gradient, trial, trial_gradient) = workspace.test_buffers();
         let judge = Judge {
             objective: problem,
@@ -293,7 +296,7 @@ where
             upper: problem.upper_bounds(),
             tolerance,
             projection_tolerance: P::Scalar::zero(),
-            stopped: executed == config.max_iterations || change.lte_tolerance(tolerance),
+            stopped: last || change.lte_tolerance(tolerance),
             every: false,
             ctx,
         };
@@ -303,14 +306,31 @@ where
             prices: &mut [],
             slacks: &mut [],
         };
-        if judge.variables(&rows, trial, trial_gradient, &mut last_failed)? {
+        let mut converged = judge.variables(&rows, trial, trial_gradient, &mut last_failed)?;
+        // With a `max_objective_gap`, `converged` also needs a bound within it.
+        let mut found = None;
+        if let Some(most) = config.max_objective_gap {
+            if converged {
+                let gap = judge.bound(&rows, trial_gradient)?;
+                converged = gap.is_some_and(|gap| gap <= most);
+                found = Some(gap);
+            }
+        }
+        stopped_moving = !converged && change.is_zero();
+        if converged || stopped_moving || last {
+            bound = match found {
+                Some(gap) => gap,
+                None => judge.bound(&rows, trial_gradient)?,
+            };
+        }
+        if converged {
+            let report = BoxReport::new(SolveReport::converged_early(executed));
             return Ok(ClusterRecord::new(
-                BoxReport::new(SolveReport::converged_early(executed)),
+                report.with_objective_gap_bound(bound),
                 checked_scope,
                 finite_evidence,
             ));
         }
-        stopped_moving = change.is_zero();
         if stopped_moving {
             break;
         }
@@ -321,7 +341,7 @@ where
         SolveReport::not_converged_cap(config.max_iterations)
     };
     Ok(ClusterRecord::new(
-        BoxReport::new(report),
+        BoxReport::new(report).with_objective_gap_bound(bound),
         checked_scope,
         finite_evidence,
     ))

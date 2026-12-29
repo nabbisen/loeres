@@ -878,6 +878,8 @@ where
     let mut projection_cap_hits: u32 = 0;
     let mut executed: u32 = 0;
     let mut last_failed = 0;
+    // The bound at the returned point (RFC 081 §4).
+    let mut bound = None;
     problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
     while executed < max_iterations {
         copy_in_place(&mut workspace.outer_previous, x);
@@ -937,11 +939,18 @@ where
             workspace.box_increment.as_mut_slice(),
             &mut last_failed,
         )?;
-        if converged && !constant_iteration {
-            let violation = max_constraint_violation(problem, x)?;
-            let core = SolveReport::converged_early(executed);
-            return Ok(ConstrainedReport::new(core, projection_cap_hits, violation));
+        // With a `max_objective_gap`, `converged` also needs a bound within
+        // it.
+        let sizes = workspace.trial_gradient.as_mut_slice();
+        let mut found = None;
+        if let Some(most) = config.max_objective_gap {
+            if converged || constant_iteration {
+                let gap = judge.bound(&rows, sizes)?;
+                converged &= gap.is_some_and(|gap| gap <= most);
+                found = Some(gap);
+            }
         }
+        let returns_early = converged && !constant_iteration;
         if !converged && small_step {
             let violation = max_constraint_violation(problem, x)?;
             stopped_moving = no_progress(
@@ -950,9 +959,21 @@ where
                 violation.lte_tolerance(config.projection_tolerance),
                 last_projection.capped,
             );
-            if stopped_moving {
-                break;
-            }
+        }
+        if returns_early || stopped_moving || last {
+            bound = match found {
+                Some(gap) => gap,
+                None => judge.bound(&rows, sizes)?,
+            };
+        }
+        if returns_early {
+            let violation = max_constraint_violation(problem, x)?;
+            let core = SolveReport::converged_early(executed);
+            return Ok(ConstrainedReport::new(core, projection_cap_hits, violation)
+                .with_objective_gap_bound(bound));
+        }
+        if stopped_moving {
+            break;
         }
     }
 
@@ -966,11 +987,10 @@ where
         SolveReport::not_converged_cap(max_iterations)
     };
     // The evidence is observed only where the solve stopped moving.
-    Ok(
-        ConstrainedReport::new(core, projection_cap_hits, violation).with_infeasibility_evidence(
-            stopped_moving && infeasibility_evidence_of(feasible, last_projection),
-        ),
-    )
+    let evidence = stopped_moving && infeasibility_evidence_of(feasible, last_projection);
+    Ok(ConstrainedReport::new(core, projection_cap_hits, violation)
+        .with_objective_gap_bound(bound)
+        .with_infeasibility_evidence(evidence))
 }
 
 /// The test of `converged` at a projected point: the rows met, and every

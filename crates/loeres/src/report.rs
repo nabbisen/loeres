@@ -6,25 +6,55 @@
 //! whose status is [`SolveStatus::NotConverged`], never a
 //! [`SolverError`](crate::SolverError).
 
-use core::marker::PhantomData;
-
 use crate::solver::{AsCoreReport, SolveReport, SolveStatus, TerminationReason};
 
 /// The outcome of a box solve.
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 pub struct BoxReport<S> {
     core: SolveReport,
-    scalar: PhantomData<S>,
+    objective_gap_bound: Option<S>,
+}
+
+impl<S: Copy> BoxReport<S> {
+    /// A bound on `f(x) − f*`, how far the objective at the returned point is
+    /// above its minimum `f*`, in the objective's units; converged or not.
+    ///
+    /// ```text
+    /// Σⱼ max(rⱼ (xⱼ − loⱼ), rⱼ (xⱼ − hiⱼ)),   r = ∇f(x)
+    /// ```
+    ///
+    /// plus a margin for rounding, and never below zero. `None` where a value in
+    /// it does not fit or is not finite.
+    ///
+    /// **It rests on convexity**: where that was not checked, it rests on the
+    /// caller's promise. **It grows with the width of the box**, so it can be
+    /// large at a good point, and it says nothing about the distance to the
+    /// best point. For a custom objective it is as accurate as its gradient.
+    #[inline]
+    #[must_use]
+    pub const fn objective_gap_bound(&self) -> Option<S> {
+        self.objective_gap_bound
+    }
+
+    /// Set [`objective_gap_bound`](Self::objective_gap_bound).
+    #[inline]
+    #[must_use]
+    pub const fn with_objective_gap_bound(mut self, objective_gap_bound: Option<S>) -> Self {
+        self.objective_gap_bound = objective_gap_bound;
+        self
+    }
 }
 
 impl<S> BoxReport<S> {
     /// Wrap a core [`SolveReport`].
+    /// [`objective_gap_bound`](Self::objective_gap_bound) starts `None`; see
+    /// [`with_objective_gap_bound`](Self::with_objective_gap_bound).
     #[inline]
     #[must_use]
     pub const fn new(core: SolveReport) -> Self {
         Self {
             core,
-            scalar: PhantomData,
+            objective_gap_bound: None,
         }
     }
 
@@ -74,6 +104,7 @@ pub struct ConstrainedReport<S> {
     projection_cap_hits: u32,
     max_constraint_violation: S,
     infeasibility_evidence: bool,
+    objective_gap_bound: Option<S>,
 }
 
 impl<S: Copy> ConstrainedReport<S> {
@@ -92,7 +123,40 @@ impl<S: Copy> ConstrainedReport<S> {
             projection_cap_hits,
             max_constraint_violation,
             infeasibility_evidence: false,
+            objective_gap_bound: None,
         }
+    }
+
+    /// A bound on `f(x) − f*`, how far the objective at the returned point is
+    /// above its minimum `f*` over the feasible set, in the objective's units;
+    /// converged or not.
+    ///
+    /// ```text
+    /// Σⱼ max(rⱼ (xⱼ − loⱼ), rⱼ (xⱼ − hiⱼ)) + Σᵢ λᵢ (bᵢ − aᵢᵀx),
+    /// r = ∇f(x) + Aᵀλ,   λ ≥ 0 the rows' prices
+    /// ```
+    ///
+    /// plus a margin for rounding, and never below zero. `None` where a row is
+    /// broken by more than `projection_tolerance`, or where a value in it does
+    /// not fit or is not finite. At a point that breaks a row by less, `f(x)`
+    /// can be below `f*`; the bound is still on `f(x) − f*`.
+    ///
+    /// **It rests on convexity**: where that was not checked, it rests on the
+    /// caller's promise. **It grows with the width of the box**, so it can be
+    /// large at a good point, and it says nothing about the distance to the
+    /// best point. For a custom objective it is as accurate as its gradient.
+    #[inline]
+    #[must_use]
+    pub const fn objective_gap_bound(&self) -> Option<S> {
+        self.objective_gap_bound
+    }
+
+    /// Set [`objective_gap_bound`](Self::objective_gap_bound).
+    #[inline]
+    #[must_use]
+    pub const fn with_objective_gap_bound(mut self, objective_gap_bound: Option<S>) -> Self {
+        self.objective_gap_bound = objective_gap_bound;
+        self
     }
 
     /// Set [`infeasibility_evidence`](Self::infeasibility_evidence).

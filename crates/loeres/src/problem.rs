@@ -234,7 +234,7 @@ pub trait Objective {
 /// matrix.
 ///
 /// ```
-/// use loeres::{BoxBounds, QuadraticObjective, ScalarOf, SolverError};
+/// use loeres::{BoxBounds, MetricScalar, QuadraticObjective, ScalarOf, SolverError};
 ///
 /// struct Wrapper<P>(P);
 ///
@@ -253,6 +253,16 @@ pub trait Objective {
 ///         gradient: &mut [ScalarOf<P::Hessian>],
 ///     ) -> Result<(), SolverError> {
 ///         self.0.quadratic_gradient_into(x, gradient)
+///     }
+///     fn quadratic_term_sizes_into(
+///         &self,
+///         x: &[ScalarOf<P::Hessian>],
+///         sizes: &mut [ScalarOf<P::Hessian>],
+///     ) -> Result<(), SolverError>
+///     where
+///         ScalarOf<P::Hessian>: MetricScalar,
+///     {
+///         self.0.quadratic_term_sizes_into(x, sizes)
 ///     }
 /// }
 ///
@@ -295,7 +305,9 @@ pub trait QuadraticObjective {
     /// kernel's hot-loop finiteness check, which RFC 012 never lets a caller skip.
     ///
     /// An implementation with structure to exploit — a sparse `Q`, say — may
-    /// override this, and must keep the same result.
+    /// override this, and must keep the same result. Override
+    /// [`quadratic_term_sizes_into`](Self::quadratic_term_sizes_into) with it:
+    /// a solve asks for those once, and the default reads all `n²` elements.
     ///
     /// # Errors
     ///

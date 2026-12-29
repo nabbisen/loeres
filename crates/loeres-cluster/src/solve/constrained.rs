@@ -854,6 +854,8 @@ where
         infeasibility_evidence: false,
     };
     let mut last_failed = 0;
+    // The bound at the returned point (RFC 081 §4).
+    let mut bound = None;
     while executed < config.max_iterations {
         if poll_cancelled(ctx, executed) {
             return Err(SolverError::Cancelled);
@@ -892,6 +894,7 @@ where
         // The gradient at the new point, for the test and the next step.
         problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
         let small_step = change.lte_tolerance(tolerance);
+        let last = executed == config.max_iterations;
         let judge = Judge {
             objective: problem,
             x: x.as_slice(),
@@ -900,7 +903,7 @@ where
             upper: problem.upper_bounds(),
             tolerance,
             projection_tolerance: config.projection_tolerance,
-            stopped: executed == config.max_iterations || small_step,
+            stopped: last || small_step,
             every: false,
             ctx,
         };
@@ -920,10 +923,18 @@ where
             workspace.box_increment.as_mut_slice(),
             &mut last_failed,
         )?;
-        if converged {
-            break;
+        // With a `max_objective_gap`, `converged` also needs a bound within
+        // it.
+        let sizes = workspace.trial_gradient.as_mut_slice();
+        let mut found = None;
+        if let Some(most) = config.max_objective_gap {
+            if converged {
+                let gap = judge.bound(&rows, sizes)?;
+                converged = gap.is_some_and(|gap| gap <= most);
+                found = Some(gap);
+            }
         }
-        if small_step {
+        if !converged && small_step {
             let violation = max_constraint_violation(problem, x, m)?;
             stopped_moving = no_progress(
                 change.is_zero(),
@@ -931,9 +942,15 @@ where
                 violation.lte_tolerance(config.projection_tolerance),
                 last_projection.capped,
             );
-            if stopped_moving {
-                break;
-            }
+        }
+        if converged || stopped_moving || last {
+            bound = match found {
+                Some(gap) => gap,
+                None => judge.bound(&rows, sizes)?,
+            };
+        }
+        if converged || stopped_moving {
+            break;
         }
     }
 
@@ -947,10 +964,10 @@ where
         SolveReport::not_converged_cap(config.max_iterations)
     };
     // The evidence is observed only where the solve stopped moving.
+    let evidence = stopped_moving && infeasibility_evidence_of(feasible, last_projection);
     let report = ConstrainedReport::new(core, projection_cap_hits, violation)
-        .with_infeasibility_evidence(
-            stopped_moving && infeasibility_evidence_of(feasible, last_projection),
-        );
+        .with_objective_gap_bound(bound)
+        .with_infeasibility_evidence(evidence);
     Ok(ClusterRecord::new(report, checked_scope, finite_evidence))
 }
 

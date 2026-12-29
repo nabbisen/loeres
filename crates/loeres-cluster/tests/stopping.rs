@@ -93,6 +93,14 @@ impl QuadraticObjective for Dense {
         }
         Ok(())
     }
+    fn quadratic_term_sizes_into(&self, x: &[f32], sizes: &mut [f32]) -> Result<(), SolverError> {
+        let along: f32 = self.u.iter().zip(x).map(|(u, x)| (u * x).abs()).sum();
+        for (j, slot) in sizes.iter_mut().enumerate() {
+            // No less than `|c_j| + Σ_k |Q_jk x_k|`.
+            *slot = self.c[j].abs() + (self.d[j] * x[j]).abs() + self.u[j].abs() * along;
+        }
+        Ok(())
+    }
 }
 
 impl BoxBounds for Dense {
@@ -224,6 +232,12 @@ impl QuadraticObjective for Separable {
     fn quadratic_gradient_into(&self, x: &[Q], gradient: &mut [Q]) -> Result<(), SolverError> {
         for ((slot, &x), &c) in gradient.iter_mut().zip(x).zip(&self.c) {
             *slot = Q::from_raw(x.to_raw() + c.to_raw());
+        }
+        Ok(())
+    }
+    fn quadratic_term_sizes_into(&self, x: &[Q], sizes: &mut [Q]) -> Result<(), SolverError> {
+        for ((slot, &x), &c) in sizes.iter_mut().zip(x).zip(&self.c) {
+            *slot = Q::from_raw(x.to_raw().abs() + c.to_raw().abs());
         }
         Ok(())
     }

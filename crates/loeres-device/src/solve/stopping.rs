@@ -11,6 +11,8 @@
 //! **A value that does not fit or is not finite fails the test. It is never an
 //! error.** Only an error of the objective or of a matrix access is returned.
 
+mod bound;
+
 use loeres::{
     AccumulateScalar, BaseScalar, DivisibleScalar, FiniteScalar, MatrixAccess, MetricScalar,
     Narrowed, Objective, OrderedScalar, SlopeFact, SlopeQuery, SolverError,

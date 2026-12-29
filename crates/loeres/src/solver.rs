@@ -26,8 +26,9 @@ pub enum SolveStatus {
     /// returned point, not of the last step (RFC 081 §3): every variable is
     /// within `tolerance` of its best value, the others held. A constrained
     /// kernel also requires every row within `projection_tolerance`, and prices
-    /// the rows at their limit into the test. Each solve function says exactly
-    /// what it tests.
+    /// the rows at their limit into the test. Where the configuration sets
+    /// `max_objective_gap`, the report's bound must also be within it. Each
+    /// solve function says exactly what it tests.
     ///
     /// **This is no bound on the distance to the minimizer, nor on the objective
     /// gap.** With `Q = [[1, k], [k, 1]]`, `k = 0.999999999999`,

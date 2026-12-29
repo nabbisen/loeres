@@ -48,6 +48,15 @@ pub struct BoxConfig<S> {
     /// It is also what counts as a small step: a custom objective is tested
     /// once a step moves no coordinate by more than this.
     pub tolerance: S,
+    /// Where set, a solve is `Converged` only if it also has a bound on
+    /// `f(x) − f*` within this, `f*` being the minimum: see
+    /// [`BoxReport::objective_gap_bound`](crate::BoxReport::objective_gap_bound).
+    /// It is in the objective's units. Finite and not negative; `None` by
+    /// default.
+    ///
+    /// The bound grows with the width of the box, and what rounding adds to it
+    /// sets a floor: a value below that floor is never met.
+    pub max_objective_gap: Option<S>,
 }
 
 impl<S> BoxConfig<S> {
@@ -62,23 +71,25 @@ impl<S> BoxConfig<S> {
             step,
             max_iterations: MAX_ITERATIONS,
             tolerance,
+            max_objective_gap: None,
         }
     }
 }
 
 impl<S: FiniteScalar + OrderedScalar> BoxConfig<S> {
-    /// Check the fields, in this order: `max_iterations`, `tolerance`, `step`.
-    /// A solve calls this first.
+    /// Check the fields, in this order: `max_iterations`, `tolerance`,
+    /// `max_objective_gap`, `step`. A solve calls this first.
     ///
     /// # Errors
     ///
     /// [`SolverError::InvalidInput`] for `max_iterations == 0`, a negative
-    /// `tolerance`, or a step that is not greater than zero;
-    /// [`SolverError::NonFiniteInput`] for a `tolerance` or a step that is not
+    /// `tolerance` or `max_objective_gap`, or a step that is not greater than
+    /// zero; [`SolverError::NonFiniteInput`] for any of these that is not
     /// finite. Each names its input.
     pub fn validate(&self) -> Result<(), SolverError> {
         positive(Input::MaxIterations, self.max_iterations)?;
         tolerance(Input::Tolerance, self.tolerance)?;
+        gap(self.max_objective_gap)?;
         step(self.step)
     }
 }
@@ -133,6 +144,15 @@ pub struct ConstrainedConfig<S> {
     /// of the variables. Nothing else is checked against it: it is no bound on
     /// the distance to the exact projection, or to the minimizer.
     pub projection_tolerance: S,
+    /// Where set, a solve is `Converged` only if it also has a bound on
+    /// `f(x) − f*` within this, `f*` being the minimum: see
+    /// [`ConstrainedReport::objective_gap_bound`](crate::ConstrainedReport::objective_gap_bound).
+    /// It is in the objective's units. Finite and not negative; `None` by
+    /// default.
+    ///
+    /// The bound grows with the width of the box and the rows' prices, and what
+    /// rounding adds to it sets a floor: a value below that floor is never met.
+    pub max_objective_gap: Option<S>,
 }
 
 impl<S> ConstrainedConfig<S> {
@@ -151,26 +171,28 @@ impl<S> ConstrainedConfig<S> {
             tolerance,
             projection_max_sweeps: PROJECTION_MAX_SWEEPS,
             projection_tolerance,
+            max_objective_gap: None,
         }
     }
 }
 
 impl<S: FiniteScalar + OrderedScalar> ConstrainedConfig<S> {
     /// Check the fields, in this order: `max_iterations`,
-    /// `projection_max_sweeps`, `tolerance`, `projection_tolerance`, `step`. A
-    /// solve calls this first.
+    /// `projection_max_sweeps`, `tolerance`, `projection_tolerance`,
+    /// `max_objective_gap`, `step`. A solve calls this first.
     ///
     /// # Errors
     ///
-    /// [`SolverError::InvalidInput`] for a cap of zero, a negative tolerance, or
-    /// a step that is not greater than zero;
-    /// [`SolverError::NonFiniteInput`] for a tolerance or a step that is not
-    /// finite. Each names its input.
+    /// [`SolverError::InvalidInput`] for a cap of zero, a negative tolerance or
+    /// `max_objective_gap`, or a step that is not greater than zero;
+    /// [`SolverError::NonFiniteInput`] for any of these that is not finite. Each
+    /// names its input.
     pub fn validate(&self) -> Result<(), SolverError> {
         positive(Input::MaxIterations, self.max_iterations)?;
         positive(Input::ProjectionMaxSweeps, self.projection_max_sweeps)?;
         tolerance(Input::Tolerance, self.tolerance)?;
         tolerance(Input::ProjectionTolerance, self.projection_tolerance)?;
+        gap(self.max_objective_gap)?;
         step(self.step)
     }
 }
@@ -188,6 +210,11 @@ fn positive(input: Input, cap: u32) -> Result<(), SolverError> {
         return Err(invalid(input, Fault::NotPositive));
     }
     Ok(())
+}
+
+/// `max_objective_gap`, where set, is held to the rule of the tolerances.
+fn gap<S: FiniteScalar + OrderedScalar>(value: Option<S>) -> Result<(), SolverError> {
+    value.map_or(Ok(()), |value| tolerance(Input::MaxObjectiveGap, value))
 }
 
 /// The one rule for every tolerance: finite and not negative.

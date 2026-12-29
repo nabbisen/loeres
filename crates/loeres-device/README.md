@@ -17,7 +17,7 @@ Deterministic, bounded-iteration, panic-averse edge solver entrypoints with call
   a `loeres::QuadraticProgram` with `M >= 1` linear inequalities `Ax <= b` over a
   box, with `loeres::ConstrainedConfig`, `loeres::ConstrainedReport`, and the
   caller-owned `ConstrainedWorkspace<S, N, M>` (footprint
-  `(3N + 2M)·size_of::<S>()`), all behind `owned-arrays`.
+  `(4N + 3M)·size_of::<S>()`), all behind `owned-arrays`.
   A device problem with **no** inequalities uses `solve_box`
   instead; `M >= 1` is a compile-time assertion.
 - `config`: `TimingMode`; the step, caps and tolerances are in

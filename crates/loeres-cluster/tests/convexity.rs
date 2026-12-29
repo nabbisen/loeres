@@ -399,6 +399,12 @@ impl<K> QuadraticObjective for Identity<K> {
         gradient.copy_from_slice(x);
         Ok(())
     }
+    fn quadratic_term_sizes_into(&self, x: &[f64], sizes: &mut [f64]) -> Result<(), SolverError> {
+        for (size, x) in sizes.iter_mut().zip(x) {
+            *size = x.abs();
+        }
+        Ok(())
+    }
 }
 
 impl<K: InequalityKind> BoxBounds for Identity<K> {

@@ -1,6 +1,7 @@
 //! Tests for the baseline projected first-order kernel (RFC 006).
 
 mod after_error;
+mod bound;
 mod convexity;
 mod fixed_point;
 mod mismatch;
