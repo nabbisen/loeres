@@ -86,6 +86,7 @@
 #![forbid(unsafe_code)]
 
 pub mod batch;
+mod convexity;
 mod fault;
 pub mod gateway;
 pub mod model;

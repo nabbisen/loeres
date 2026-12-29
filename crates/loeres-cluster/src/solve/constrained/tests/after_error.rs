@@ -98,21 +98,21 @@ fn an_error_raised_during_a_sweep_leaves_the_last_completed_iterate() {
 }
 
 /// `m = 0`: the step writes the first coordinate before the second one's
-/// gradient overflows. `Q` is not symmetric, which the kernel does not check.
+/// gradient, `1e308 + 1e308`, overflows.
 #[test]
 fn an_unconstrained_step_that_fails_leaves_the_initial_guess() {
     let problem = Qp {
-        q: DenseMatrix::from_row_major_vec(2, 2, vec![1.0, 0.0, 1e308, 1.0]).unwrap(),
-        c: dv(&[0.0, 0.0]),
-        lo: dv(&[-20.0, -20.0]),
-        hi: dv(&[20.0, 20.0]),
+        q: identity(2),
+        c: dv(&[0.0, 1e308]),
+        lo: dv(&[-f64::MAX, -f64::MAX]),
+        hi: dv(&[f64::MAX, f64::MAX]),
         a: MatrixView::from_row_major(&[], 0, 2).unwrap(),
         b: VectorView::from_slice(&[]),
     };
     let config = limits(3, 1e-9, 10, 1e-9);
-    let mut x = dv(&[10.0, 0.0]);
+    let mut x = dv(&[10.0, 1e308]);
     let mut workspace = ConstrainedWorkspace::new(2, 0).unwrap();
     let result = solve_stepped(&problem, 0.5, &mut x, &mut workspace, &config, &scan());
     assert_eq!(result.map(|_| ()), Err(SolverError::NumericalDomain));
-    assert_eq!((x.get(0), x.get(1)), (Ok(10.0), Ok(0.0)));
+    assert_eq!((x.get(0), x.get(1)), (Ok(10.0), Ok(1e308)));
 }

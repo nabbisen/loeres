@@ -18,6 +18,7 @@
 //! from `problem` (RFC 027 §0.2.1: the adapter from a `QuadraticProgram` to a
 //! kernel is this function itself).
 
+use loeres::validation::ValidationScope;
 use loeres::{
     AccumulateScalar, ConstrainedConfig, ConstrainedReport, DivisibleScalar, Extent, Fault,
     FiniteScalar, Input, InputFault, MatrixAccess, MetricScalar, Narrowed, QuadraticProgram,
@@ -159,14 +160,16 @@ fn copy_in_place<S: Copy, const K: usize>(dst: &mut FixedVector<S, K>, src: &Fix
 /// Boundary validation (RFC 027 §11.5), structural and always run, never
 /// skippable, in one order with the cluster's (RFC 082): the configuration; the
 /// sizes, the program's parts, then `x`, then the workspace; `c`, `Q`, the
-/// bounds, `A`, `b` and `x` finite; the step-size test; `lo ≤ hi`; no row of
-/// `A` all zero, each norm representable; the problem's own check. Writes the
-/// precomputed `‖aᵢ‖²` into `workspace.row_norms_sq` and returns the step.
+/// bounds, `A`, `b` and `x` finite; no diagonal entry of `Q` negative; the
+/// step-size test; `lo ≤ hi`; no row of `A` all zero, each norm representable;
+/// the problem's own check. Writes the precomputed `‖aᵢ‖²` into
+/// `workspace.row_norms_sq` and returns the step.
 ///
-/// `Q` symmetry/positive-semidefiniteness is a caller precondition, never
-/// checked (RFC 027 §11.5). The loop consumes the gradient only through
-/// [`QuadraticProgram`]'s own oracle; `c` and `Q` are read here to refuse, by
-/// name, a value the caller wrote that is not finite (RFC 082 §3.5).
+/// `Q` symmetry/positive-semidefiniteness is a caller precondition on a device,
+/// never checked here (RFC 027 §11.5, RFC 081 §7). The loop consumes the
+/// gradient only through [`QuadraticProgram`]'s own oracle; `c` and `Q` are
+/// read here to refuse, by name, a value the caller wrote that is not finite
+/// (RFC 082 §3.5).
 fn validate_boundary<P, S, const N: usize, const M: usize>(
     problem: &P,
     x: &FixedVector<S, N>,
@@ -207,6 +210,9 @@ where
     }
     scan_slice(problem.constraint_rhs(), Input::ConstraintRhs)?;
     scan_slice(x.as_slice(), Input::Start)?;
+
+    // `Q`'s size and diagonal (RFC 081 §7); `c` and `Q` are scanned above.
+    problem.check_convexity(ValidationScope::FINITE, &mut [])?;
 
     // After the scans: an entry of `Q` that is not finite is not a step too
     // large.
@@ -817,7 +823,9 @@ where
 /// - Over `f32` and `f64` the violation is computed in rounded arithmetic, which
 ///   can hide one that is small beside a row's terms. Over `Q32` each row is
 ///   rounded up.
-/// - `Q` symmetric positive semidefinite is a caller precondition, not verified.
+/// - **That `Q` is symmetric and positive semidefinite is the caller's promise
+///   on a device**, which refuses a negative diagonal entry and checks no more.
+///   The cluster solves check both.
 /// - Device and cluster results agree within tolerance, not bitwise (RFC 013).
 pub fn solve_constrained<P, S, const N: usize, const M: usize>(
     problem: &P,

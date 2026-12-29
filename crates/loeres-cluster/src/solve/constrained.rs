@@ -38,6 +38,7 @@ use loeres::{
 use loeres_backend_std::DenseVector;
 
 use crate::batch::{BatchItemOutcome, ClusterSolution, ItemReport};
+use crate::convexity::{NEEDS_SCRATCH, check_in_full};
 use crate::fault::{bad_size, invalid, non_finite, require_size, scan_slice};
 use crate::model::{ClusterRecord, FiniteEvidence, try_zeros};
 use crate::runtime::ClusterValidationPolicy;
@@ -80,6 +81,10 @@ fn set_slot<S>(values: &mut [S], index: usize, value: S) -> Result<(), SolverErr
 /// `gradient`'s role ends once the candidate is formed, so the projection
 /// reuses it as the per-sweep "iterate before this sweep" snapshot. `m` may be
 /// zero, in which case the two `m`-length buffers are empty.
+///
+/// The first solve that checks `Q`'s symmetry or semidefiniteness allocates `n²`
+/// values more, before its first iteration, and the workspace keeps them. The
+/// device has no such check.
 #[derive(Clone, Debug)]
 pub struct ConstrainedWorkspace<S> {
     gradient: DenseVector<S>,
@@ -87,6 +92,7 @@ pub struct ConstrainedWorkspace<S> {
     box_increment: DenseVector<S>,
     multipliers: Vec<S>,
     row_norms_sq: Vec<S>,
+    convexity: Vec<S>,
 }
 
 impl<S: FiniteScalar + MetricScalar> ConstrainedWorkspace<S> {
@@ -106,6 +112,7 @@ impl<S: FiniteScalar + MetricScalar> ConstrainedWorkspace<S> {
             box_increment: vector()?,
             multipliers: try_zeros(constraints)?,
             row_norms_sq: try_zeros(constraints)?,
+            convexity: Vec::new(),
         })
     }
 
@@ -603,9 +610,16 @@ where
 /// device one does: cancellation; the configuration; the sizes, those of the
 /// program, then `x`, then the workspace; that `c`, `Q`, the bounds, `A`, `b`
 /// and `x` are finite, as the context's policy
-/// governs; the step size against `Q`'s
-/// diagonal; `lo <= hi`; the rows of `A`; and last
+/// governs; that no diagonal entry of `Q` is negative; the step size against
+/// `Q`'s diagonal; `lo <= hi`; the rows of `A`; that `Q` is symmetric and
+/// positive semidefinite, which only the cluster solves check; and last
 /// [`BoxBounds::validate`](loeres::BoxBounds::validate).
+///
+/// `Q` is checked to be exactly symmetric and, over `f32` and `f64`, positive
+/// semidefinite, on the terms of [`solve_box`](crate::solve::solve_box)'s
+/// *Convexity*: what it costs, how to vouch for it, and the limit of 4,096
+/// variables above which a caller who has not vouched is refused
+/// ([`Fault::TooLargeToCheck`]).
 ///
 /// A value that does not fit the scalar is [`SolverError::Overflow`], never a
 /// clamped number (RFC 077), and a non-zero row whose squared norm rounds to
@@ -651,7 +665,9 @@ where
 /// - Over `f32` and `f64` the violation is computed in rounded arithmetic, which
 ///   can hide one that is small beside a row's terms. Over `Q32` each row is
 ///   rounded up.
-/// - `Q` symmetric positive semidefinite is a caller precondition, not verified.
+/// - Over `Q32`, `Q`'s semidefiniteness is not checked; nor is what the caller
+///   vouched for. A `Q` that is not positive semidefinite can then be solved to
+///   a result that is no minimum.
 /// - Device and cluster results agree within tolerance, not bitwise (RFC 013).
 pub fn solve_constrained<P>(
     problem: &P,
@@ -709,6 +725,10 @@ where
         }
         scan_slice(x.as_slice(), Input::Start)?;
     }
+
+    // What of the convexity check needs no scratch (RFC 081 §7). `c` and `Q`
+    // are scanned above or trusted, so neither is read twice.
+    problem.check_convexity(ValidationScope::FINITE, &mut [])?;
 
     // RFC 032: a step at or above 2/L, with L = max diag(Q) <= lambda_max, is
     // one that can diverge. The indeterminate band 2/U <= step < 2/L is NOT
@@ -784,14 +804,21 @@ where
         }
     }
 
+    // Symmetry and semidefiniteness, unless the caller vouched for them.
+    let vouched = match ctx.validation_policy() {
+        ClusterValidationPolicy::TrustedByCaller(t) => t.scope.intersect(NEEDS_SCRATCH),
+        _ => ValidationScope::EMPTY,
+    };
+    let checked = check_in_full(problem, n, vouched, &mut workspace.convexity)?;
+
     // The problem's own check, last: it may assume all of the above.
     problem.validate()?;
 
-    let checked_scope = if finite_trusted {
-        ValidationScope::PROBLEM_CONFIG
-    } else {
-        ValidationScope::PROBLEM_CONFIG.union(ValidationScope::FINITE)
-    };
+    // Trust is not recorded as a check.
+    let mut checked_scope = ValidationScope::PROBLEM_CONFIG.union(checked.intersect(NEEDS_SCRATCH));
+    if !finite_trusted {
+        checked_scope = checked_scope.union(ValidationScope::FINITE);
+    }
 
     let mut projection_cap_hits: u32 = 0;
     let mut executed: u32 = 0;

@@ -33,9 +33,14 @@ where
 /// construction and reused via [`reset_for_entry`](Self::reset_for_entry). The
 /// candidate iterate is computed with scalar temporaries and written into `x` in
 /// place, so no second vector and no per-iteration allocation are needed (C4).
+///
+/// The first solve that checks `Q`'s symmetry or semidefiniteness (see
+/// [`solve_box`](crate::solve::solve_box)) allocates `n²` values more, before
+/// its first iteration, and the workspace keeps them.
 #[derive(Clone, Debug)]
 pub struct BoxWorkspace<S> {
     gradient: DenseVector<S>,
+    convexity: Vec<S>,
 }
 
 impl<S: FiniteScalar + MetricScalar> BoxWorkspace<S> {
@@ -49,7 +54,10 @@ impl<S: FiniteScalar + MetricScalar> BoxWorkspace<S> {
             return Err(bad_size(Input::Variables, Fault::NotPositive));
         }
         let gradient = DenseVector::from_vec(try_zeros(variables)?)?;
-        Ok(Self { gradient })
+        Ok(Self {
+            gradient,
+            convexity: Vec::new(),
+        })
     }
 
     /// The number of variables this workspace was built for.
@@ -70,6 +78,11 @@ impl<S: FiniteScalar + MetricScalar> BoxWorkspace<S> {
     /// Crate-internal mutable scratch access for the kernel oracle call.
     pub(crate) fn gradient_mut(&mut self) -> &mut DenseVector<S> {
         &mut self.gradient
+    }
+
+    /// Scratch for the convexity check: empty until a solve needs it.
+    pub(crate) fn convexity_mut(&mut self) -> &mut Vec<S> {
+        &mut self.convexity
     }
 
     /// Crate-internal scratch read access for the projected step.

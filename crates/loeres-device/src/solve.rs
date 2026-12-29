@@ -27,6 +27,7 @@ mod tests;
 
 #[cfg(feature = "owned-arrays")]
 mod owned {
+    use loeres::validation::ValidationScope;
     use loeres::{
         AccumulateScalar, BoxBounds, BoxConfig, BoxOnly, BoxReport, Extent, Fault, FiniteScalar,
         Input, InputFault, MetricScalar, Narrowed, SolveReport, SolverError,
@@ -154,7 +155,11 @@ mod owned {
     /// configuration ([`BoxConfig::validate`]); the sizes, both bounds and `x`
     /// against [`Objective::variables`](loeres::Objective::variables)
     /// ([`SolverError::DimensionMismatch`]); that the bounds and `x` are finite
-    /// ([`SolverError::NonFiniteInput`]); `lo <= hi`
+    /// ([`SolverError::NonFiniteInput`]); what
+    /// [`Objective::check_convexity`](loeres::Objective::check_convexity) checks
+    /// without scratch, for a quadratic that `c` and `Q` are finite
+    /// ([`SolverError::NonFiniteInput`]) and that no diagonal entry of `Q` is
+    /// negative ([`SolverError::InvalidInput`]); `lo <= hi`
     /// ([`SolverError::InvalidInput`]); and last
     /// [`BoxBounds::validate`](loeres::BoxBounds::validate), which may assume all
     /// of the above. Thereafter it iterates
@@ -173,6 +178,13 @@ mod owned {
     /// reserved for invalid configuration, invalid bounds, dimension mismatch,
     /// and oracle failures. After any error `x` holds the last completed
     /// iterate, or the initial guess (RFC 078 §3.5).
+    ///
+    /// # Convexity
+    ///
+    /// **That `Q` is symmetric and positive semidefinite is the caller's promise
+    /// on a device**: it checks the diagonal and no more. A `Q` that is neither
+    /// can be solved to a result that is no minimum. The cluster solves check
+    /// both.
     ///
     /// # A problem with linear inequalities
     ///
@@ -309,6 +321,9 @@ mod owned {
         scan_slice(lo, Input::LowerBound)?;
         scan_slice(hi, Input::UpperBound)?;
         scan_slice(x.as_slice(), Input::Start)?;
+        // `Q`'s size, `c` and `Q` finite, the diagonal (RFC 081 §7). With no
+        // scratch nothing else is checked, here or at all.
+        problem.check_convexity(ValidationScope::EMPTY, &mut [])?;
         require_ordered(lo, hi)?;
         problem.validate()?;
 

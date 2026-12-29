@@ -123,8 +123,8 @@ fn validate_is_called_on_a_quadratic() {
     assert_eq!(Portfolio::new().validate(), Ok(()));
 }
 
-/// `Q` of the wrong size for `c`. A box solve sees an objective, so the first
-/// gradient is where it finds out.
+/// `Q` of the wrong size for `c`. A box solve sees an objective, and finds out
+/// from its convexity check, before the first step.
 struct WrongHessian {
     q: DenseMatrix<f64>,
 }

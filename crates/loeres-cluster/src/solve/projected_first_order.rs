@@ -16,13 +16,14 @@ use loeres::{
 use loeres_backend_std::DenseVector;
 
 use crate::batch::{BatchItemOutcome, ClusterSolution, ItemReport};
+use crate::convexity::{NEEDS_SCRATCH, check_in_full};
 use crate::fault::{bad_size, invalid, require_size, scan_slice};
 use crate::model::{BoxWorkspace, ClusterRecord, FiniteEvidence};
 use crate::runtime::ClusterValidationPolicy;
 use crate::solve::{ClusterExecutionContext, ClusterJob, checked_before_sizing, uniform_step};
 use crate::validation_cache::{
-    CacheableBoxProblem, ProvidedValidationEvidence, ValidationEvidenceCache,
-    ValidationEvidenceLookup,
+    CacheableBoxProblem, CachedValidationEvidence, ProvidedValidationEvidence,
+    ValidationEvidenceCache, ValidationEvidenceLookup,
 };
 
 /// One coordinate of the step: `clamp(xi − α·gi, loi, hii)`. A non-finite
@@ -84,9 +85,20 @@ where
     Ok(max_change)
 }
 
-#[derive(Copy, Clone, Debug, Default)]
+#[derive(Copy, Clone, Debug)]
 struct ModelFiniteCache {
     available: bool,
+    /// What the accepted evidence says was checked, of the two checks a caller
+    /// can vouch for.
+    covers: ValidationScope,
+}
+
+impl ModelFiniteCache {
+    /// No evidence accepted.
+    const NONE: Self = Self {
+        available: false,
+        covers: ValidationScope::EMPTY,
+    };
 }
 
 /// Options for the RFC 015 cached projected-first-order entrypoint.
@@ -107,17 +119,32 @@ fn model_finite_cache_from_options(
             return Err(invalid(Input::ValidationEvidence, Fault::EvidenceMismatch));
         }
         provided.evidence.validate_cacheable(&provided.key)?;
-        return Ok(ModelFiniteCache {
-            available: provided
-                .evidence
-                .model_checked_scope
-                .contains(lookup.required_model_scope),
-        });
+        return Ok(model_finite_cache(Some(provided.evidence), &lookup));
     }
 
-    Ok(ModelFiniteCache {
-        available: options.cache.and_then(|cache| cache.get(&lookup)).is_some(),
-    })
+    let cached = options.cache.and_then(|cache| cache.get(&lookup));
+    Ok(model_finite_cache(cached, &lookup))
+}
+
+/// `evidence` as this solve accepts it: not at all unless it covers what the
+/// lookup requires.
+fn model_finite_cache(
+    evidence: Option<CachedValidationEvidence>,
+    lookup: &ValidationEvidenceLookup,
+) -> ModelFiniteCache {
+    match evidence {
+        Some(evidence)
+            if evidence
+                .model_checked_scope
+                .contains(lookup.required_model_scope) =>
+        {
+            ModelFiniteCache {
+                available: true,
+                covers: evidence.model_checked_scope.intersect(NEEDS_SCRATCH),
+            }
+        }
+        _ => ModelFiniteCache::NONE,
+    }
 }
 
 fn solve_box_inner<P>(
@@ -183,6 +210,15 @@ where
         }
         scan_slice(x.as_slice(), Input::Start)?;
     }
+    // (c) What of the convexity check needs no scratch (RFC 081 §7): `Q`'s
+    // size, `c` and `Q` finite, the diagonal. A box solve sees `Q` here first,
+    // so it is scanned here unless trusted or cached.
+    let known = if finite_evidence == FiniteEvidence::Scanned {
+        ValidationScope::EMPTY
+    } else {
+        ValidationScope::FINITE
+    };
+    problem.check_convexity(known, &mut [])?;
     // Structural ordering: classify only finite lo > hi as InvalidInput (C3).
     // Non-finite bounds were caught above under scanning policies; under
     // trust/cache they propagate to the hot-loop candidate check (NumericalDomain).
@@ -193,17 +229,31 @@ where
         }
     }
 
+    // (d) Symmetry and semidefiniteness, unless the caller vouched for them: by
+    // the policy's scope, or by the cached evidence this solve accepted.
+    let cached = match finite_evidence {
+        FiniteEvidence::Cached => model_finite_cache.covers,
+        _ => ValidationScope::EMPTY,
+    };
+    let vouched = match ctx.validation_policy() {
+        ClusterValidationPolicy::TrustedByCaller(t) => t.scope.intersect(NEEDS_SCRATCH),
+        _ => cached,
+    };
+    let checked = check_in_full(problem, n, vouched, workspace.convexity_mut())?;
+
     // The problem's own check (F3), last: it may assume all of the above.
     problem.validate()?;
 
     // checked_scope: PROBLEM_CONFIG always (universal checks ran); FINITE only
-    // when finite responsibility was discharged by scans or cached evidence. The
-    // finite-discharge mode is in finite_evidence.
-    let checked_scope = if finite_trusted {
-        ValidationScope::PROBLEM_CONFIG
-    } else {
-        ValidationScope::PROBLEM_CONFIG.union(ValidationScope::FINITE)
-    };
+    // when finite responsibility was discharged by scans or cached evidence;
+    // symmetry and semidefiniteness where checked here or cached. Trust is not
+    // recorded as a check. The finite-discharge mode is in finite_evidence.
+    let mut checked_scope = ValidationScope::PROBLEM_CONFIG
+        .union(checked.intersect(NEEDS_SCRATCH))
+        .union(cached);
+    if !finite_trusted {
+        checked_scope = checked_scope.union(ValidationScope::FINITE);
+    }
 
     // Iteration (C4 single-scratch in-place; C5 counting mirrors RFC 006).
     let mut executed: u32 = 0;
@@ -256,8 +306,32 @@ where
 /// device one does: cancellation; the configuration
 /// ([`BoxConfig::validate`](loeres::BoxConfig::validate)); the sizes, both
 /// bounds, then `x`, then the workspace; that the bounds and `x` are finite, as
-/// the context's policy governs; `lo <= hi`; and last
+/// the context's policy governs; what
+/// [`Objective::check_convexity`](loeres::Objective::check_convexity) checks
+/// without scratch, for a quadratic that `c` and `Q` are finite and that no
+/// diagonal entry of `Q` is negative; `lo <= hi`; that `Q` is symmetric and
+/// positive semidefinite, which only the cluster solves check; and last
 /// [`BoxBounds::validate`](loeres::BoxBounds::validate).
+///
+/// # Convexity
+///
+/// A quadratic's `Q` is checked to be exactly symmetric and, over `f32` and
+/// `f64`, positive semidefinite, before the first iteration. The check takes
+/// `n²` values, which the workspace allocates at the first solve that needs them
+/// and keeps, and `O(n³)` operations. It does not poll for cancellation. Over
+/// `Q32` symmetry alone is checked. A custom objective has the check it writes.
+///
+/// Each check is skipped only where the caller vouches for that one:
+/// [`SYMMETRY`](ValidationScope::SYMMETRY) or
+/// [`POSITIVE_SEMIDEFINITE`](ValidationScope::POSITIVE_SEMIDEFINITE), in the
+/// scope of [`ClusterValidationPolicy::TrustedByCaller`], or, under
+/// [`ClusterValidationPolicy::RespectBackendValidationState`], in the scope of
+/// the cached evidence [`solve_box_cached`] accepts.
+///
+/// **Above 4,096 variables the solve starts neither check.** A caller who has
+/// not vouched for every check the number type has is refused,
+/// [`SolverError::InvalidDimension`] on the variables
+/// ([`Fault::TooLargeToCheck`]).
 pub fn solve_box<P>(
     problem: &P,
     x: &mut DenseVector<P::Scalar>,
@@ -270,14 +344,7 @@ where
     P::Inequalities: BoxOnly,
     P::Scalar: FiniteScalar + MetricScalar + AccumulateScalar,
 {
-    solve_box_inner(
-        problem,
-        x,
-        workspace,
-        config,
-        ctx,
-        ModelFiniteCache::default(),
-    )
+    solve_box_inner(problem, x, workspace, config, ctx, ModelFiniteCache::NONE)
 }
 
 /// Solve a cacheable `f64` projected first-order problem with RFC 015
@@ -314,7 +381,7 @@ where
     } else if options.provided_evidence.is_some() {
         return Err(invalid(Input::ValidationEvidence, Fault::EvidenceMismatch));
     } else {
-        ModelFiniteCache::default()
+        ModelFiniteCache::NONE
     };
     solve_box_inner(problem, x, workspace, config, ctx, model_cache)
 }

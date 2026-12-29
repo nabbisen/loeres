@@ -23,6 +23,7 @@ const UPPER_NAN: Break = ("upper not finite", |c| c.upper[1] = f64::NAN);
 const A_NAN: Break = ("A not finite", |c| c.a[1] = f64::NAN);
 const B_NAN: Break = ("b not finite", |c| c.b[0] = f64::NAN);
 const X_NAN: Break = ("x not finite", |c| c.x[1] = f64::NAN);
+const DIAGONAL: Break = ("negative diagonal", |c| c.q[3] = -1.0);
 const STEP_TOO_LARGE: Break = ("step too large", |c| c.step = 10.0);
 const CROSSED: Break = ("lower above upper", |c| c.lower[0] = 2.0);
 const ZERO_ROW: Break = ("zero row", |c| c.a.fill(0.0));
@@ -47,14 +48,16 @@ const CONSTRAINED: &[Break] = &[
     A_NAN,
     B_NAN,
     X_NAN,
+    DIAGONAL,
     STEP_TOO_LARGE,
     CROSSED,
     ZERO_ROW,
     VETO,
 ];
 
-/// A box solve sees no `c`, `Q`, `A` or `b`, and its workspace has `x`'s length
-/// on a device, so a wrong workspace is not something both sides can be given.
+/// A box solve sees no `A` or `b`, and its workspace has `x`'s length on a
+/// device, so a wrong workspace is not something both sides can be given. It
+/// scans `c` and `Q` after the bounds and `x`, in the convexity check.
 const BOX: &[Break] = &[
     MAX_ITERATIONS,
     TOLERANCE,
@@ -65,6 +68,9 @@ const BOX: &[Break] = &[
     LOWER_NAN,
     UPPER_NAN,
     X_NAN,
+    C_NAN,
+    Q_NAN,
+    DIAGONAL,
     CROSSED,
     VETO,
 ];
@@ -132,4 +138,48 @@ fn a_box_solve_names_the_bounds_length_before_the_length_of_x() {
     };
     assert_eq!(box_on_device(&case), Err(expected));
     assert_eq!(box_on_cluster(&case), Err(expected));
+}
+
+#[test]
+fn a_value_of_c_or_q_that_is_not_finite_is_named_alike_by_all_four_solves() {
+    for broken_value in [C_NAN, Q_NAN] {
+        let case = broken(&[broken_value]);
+        let expected = box_on_device(&case);
+        assert!(matches!(expected, Err(SolverError::NonFiniteInput(_))));
+        for solve in [
+            box_on_cluster,
+            constrained_on_device,
+            constrained_on_cluster,
+        ] {
+            assert_eq!(solve(&case), expected, "{}", broken_value.0);
+        }
+    }
+}
+
+/// Symmetry is the cluster's alone to check (RFC 081 §7), after the rows and
+/// before the problem's own check. A device leaves it to the caller.
+#[test]
+fn the_cluster_checks_symmetry_after_the_rows_and_before_the_problems_own_check() {
+    const ASYMMETRIC: Break = ("Q not symmetric", |c| c.q[1] = 0.5);
+    for (cluster, device, earlier) in [
+        (
+            constrained_on_cluster as Solve,
+            constrained_on_device as Solve,
+            ZERO_ROW,
+        ),
+        (box_on_cluster as Solve, box_on_device as Solve, CROSSED),
+    ] {
+        let asymmetric = cluster(&broken(&[ASYMMETRIC]));
+        assert!(matches!(asymmetric, Err(SolverError::InvalidInput(_))));
+        assert_eq!(device(&broken(&[ASYMMETRIC])), Ok(()));
+        assert_eq!(cluster(&broken(&[ASYMMETRIC, VETO])), asymmetric);
+        let first = cluster(&broken(&[earlier]));
+        assert_ne!(first, asymmetric);
+        assert_eq!(
+            cluster(&broken(&[ASYMMETRIC, earlier])),
+            first,
+            "{}",
+            earlier.0
+        );
+    }
 }
