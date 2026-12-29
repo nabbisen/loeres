@@ -1,6 +1,6 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2 and 3 are approved. Amendment 4 is
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3 and 4 are approved. Amendment 5 is
 proposed and awaits the owner.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
@@ -8,7 +8,9 @@ including the cluster solver refusing, by default, a matrix that is not exactly 
 put to them with it. The owner approved Amendment 1 on 2026-12-28 (*"Yes. Approved."*), including
 that a very large server problem is refused, or waits long, unless the caller trusts convexity. Asked
 to verify it against their philosophy, the architect proposed Amendment 2, which the owner approved
-the same day (*"Yes. Approved."*), and Amendment 3 on 2026-12-29.
+the same day (*"Yes. Approved."*), and Amendments 3 and 4 on 2026-12-29. With Amendment 4 the owner
+asked that it be verified against their philosophy and not taken in haste. That check found it
+insufficient, and the architect proposed Amendment 5.
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slices S4, S5, S6 and
@@ -88,7 +90,7 @@ documentation says it rests on the caller's promise.
    `-1e-18`, which it solved before, with its existing "not positive semidefinite" words and exit
    status. The fix in the file is to write zero. Naming the entry in the tool's line is left to S8.
 
-## 0.4 Amendment 4 — two rules of §3 that loosened with size (2026-12-29, proposed)
+## 0.4 Amendment 4 — two rules of §3 that loosened with size (2026-12-29)
 
 §3 was verified up to eight variables and three rows. Measured again before S4b, two of its rules
 call a point `converged` that is far from right, and worse than today's rule does.
@@ -111,6 +113,57 @@ call a point `converged` that is far from right, and worse than today's rule doe
 programs with rows, 190 to 192 are confirmed where 200 were; of 30 larger strictly convex problems,
 27 where 30 were. No family measured gained a wrong `converged`, and the other original families are
 unchanged.
+
+## 0.5 Amendment 5 — rounding may not excuse a variable that moves the slope (2026-12-29, proposed)
+
+Asked to verify Amendment 4, the architect measured what it had not: coupled dense problems, where
+the terms of a slope are large, and fixed point with small curvature or cost. It does not hold.
+
+**The fault.** §3 adds a rounding allowance to what one `tolerance` changes. The allowance is taken
+on the size of the terms, which grows with coupled variables, and in fixed point it is a fixed number
+of steps, which can exceed all that a small curvature or cost amounts to. So `converged` came with
+one variable 776 times `tolerance` from its best value (`f32`, 1,000 coupled variables, `1e-6`;
+4,000 variables: 4,753 times); 522 times (`Q32<16>`, curvature `0.001`: `0.12` in a box of width 1);
+and, for a `Q32<16>` linear variable with a cost of 2 to 8 steps, at the wrong end of its box.
+
+**The rule.** It replaces the *Rounding* paragraph of §3 and item 1 of Amendment 4.
+
+- **A variable with curvature (`Qⱼⱼ ≠ 0`) is excused nothing.** It passes when
+  `|rⱼ| ≤ Qⱼⱼ · tolerance`, compared without rounding the product, or has no room to move more than
+  `tolerance` against `rⱼ`.
+- **A variable without curvature is excused only a balance with a price.** For a convex quadratic
+  its row of `Q` is zero, so its slope is its cost and the prices. Where some price enters it, the
+  allowance is 8 units of `|cⱼ|` and 64 of `Σᵢ |aᵢⱼ| λᵢ`. Where none does, the slope is the cost,
+  and nothing is excused.
+- **A custom objective** moves the variable by `tolerance` against `rⱼ`; the slope must no longer
+  point the same way. Where the move leaves the computed slope as it was, the variable is judged as
+  one without curvature: excused by the price part alone.
+
+Amendment 4's rule for which prices count, the refinement, the stops and the bound of §4 stay. In §4,
+`rⱼ` is the slope of §2, with every price.
+
+**What `converged` then says.** No single variable is more than `tolerance` from its best value, the
+others held, *as the solve's arithmetic computes the slope*. A tolerance finer than the arithmetic
+resolves ends without converging.
+
+**Measured.** On 26 coupled box problems and 8 whose variables are all equal, no `converged` had a
+variable farther than 1.3 times `tolerance` from its best value. On the original families, in all
+three number types and both step sizes, the confirmations are those of Amendment 4, and on the larger
+problems with rows the worst distance falls from 1.8 to 1.0 times `tolerance`. The custom
+objective's form, run over the original families, gives the same verdicts as Amendment 4.
+
+**What it costs.** Right answers not confirmed, only where the arithmetic is coarse:
+
+- small curvature with rows (100 problems per figure, the worst rows): `f32` 95 to 69;
+  `Q32<16>` 91 to 35;
+- large `f32` problems of coupled variables, where the computed slope is itself wrong by more than
+  `tolerance`: a right point is then `not converged`.
+
+On `f64` no family changed.
+
+**Not verified.** No kernel is changed yet. Linear programs with many rows whose large prices cancel
+were not tried. A test on the computed slope cannot see an error in that computation: none passed a
+wrong point here, and large `f32` problems are where one would.
 
 ## 1. Summary
 

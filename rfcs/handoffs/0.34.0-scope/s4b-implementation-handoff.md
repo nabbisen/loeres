@@ -1,14 +1,14 @@
 # Implementation handoff — `0.34.0` slice S4b: what `converged` means, and the bound
 
-**Architect, 2026-12-29.** RFC 081 §3, §4, §8 and Amendment 4.
-**On hold until the owner approves Amendment 4.** §1 may start now.
+**Architect, 2026-12-29.** RFC 081 §3, §4, §8 and Amendments 4 and 5.
+**On hold until the owner approves Amendment 5.** §1 may start now.
 
 **This is the slice that changes answers.** Some solves that said `converged` now say
 `not converged`, and iteration counts change. The arithmetic of a step does not: with
 `Step::Uniform`, every iterate equals today's, bit for bit, for as long as both run.
 
 The measurements and a working model of the test are in
-`.git-exclude/prototypes/rfc081/amendment4/`.
+`.git-exclude/prototypes/rfc081/amendment4/` and `amendment5/`.
 
 ## 1. Carried from S4a, first
 
@@ -29,19 +29,23 @@ One commit each.
 it returns passes all of:
 
 1. It is inside its bounds, and no row is broken by more than `projection_tolerance`.
-2. Every variable `j` passes, with
-   `rⱼ = gⱼ + Σ aᵢⱼ λᵢ`, **the sum over the rows whose slack `bᵢ − aᵢᵀx` is at most
-   `projection_tolerance + tolerance · |aᵢⱼ|`** (Amendment 4: per variable, not per row). A variable
-   passes if any of these holds:
-   - `|rⱼ|` is within the allowance;
-   - it has no more than `tolerance` of room, inside its bounds, against `rⱼ`;
-   - after moving `tolerance` against `rⱼ`, the slope no longer points the same way, beyond the
-     allowance. For a quadratic this is `|rⱼ| − Qⱼⱼ · tolerance ≤ allowance`, with no division.
+2. Every variable `j` passes, with `rⱼ = gⱼ + Σ aᵢⱼ λᵢ`, **the sum over the rows whose slack
+   `bᵢ − aᵢᵀx` is at most `projection_tolerance + tolerance · |aᵢⱼ|`** (Amendment 4: per variable,
+   not per row). A variable passes when it has no more than `tolerance` of room, inside its bounds,
+   against `rⱼ`, or else by what it is (Amendment 5):
 
-**The allowance** (Amendment 4) is 8 units of the magnitude of the terms of `∂f/∂xⱼ`
-(`|cⱼ| + Σₖ |Qⱼₖ xₖ|`), plus 64 units of `Σ |aᵢⱼ| λᵢ` over the same rows. A unit is `epsilon`
-relative to the magnitude for `f32` and `f64`, and one step for `Q32`. **Neither number depends on
-`n` or `m`.** A custom objective has no known terms: its first part is zero.
+| the variable | passes when |
+|---|---|
+| quadratic, `Qⱼⱼ ≠ 0` | `\|rⱼ\| ≤ Qⱼⱼ · tolerance`. **Nothing is excused.** |
+| quadratic, `Qⱼⱼ = 0`, no price term in `rⱼ` | `rⱼ` is zero |
+| quadratic, `Qⱼⱼ = 0`, priced | `\|rⱼ\| ≤` 8 units of `\|cⱼ\|` plus 64 units of `Σ \|aᵢⱼ\| λᵢ` |
+| custom, the slope changes when `xⱼ` moves `tolerance` against `rⱼ` | the slope after the move no longer points the same way. Nothing is excused. |
+| custom, the slope is unchanged by the move | `\|rⱼ\| ≤` 64 units of `Σ \|aᵢⱼ\| λᵢ` (zero when there is none) |
+
+Compare `|rⱼ|` with `Qⱼⱼ · tolerance` **without rounding the product**: in `Q32` a rounded product is
+a different rule. `narrow_up` of the wide `|rⱼ| − Qⱼⱼ · tolerance`, tested for `≤ 0`, does it. A unit
+is `epsilon` relative to the magnitude for `f32` and `f64`, and one step for `Q32`. The price part is
+over the rows that count for `j`.
 
 **Prices** start as the projection's multipliers, in the objective's units. Derive the scale from the
 kernel's own update and test it: at a solved linear program with rows, `rⱼ` is zero for every
@@ -67,8 +71,11 @@ the cap.
 gap = Σⱼ max(rⱼ (xⱼ − loⱼ), rⱼ (xⱼ − hiⱼ))  +  Σᵢ λᵢ (bᵢ − aᵢᵀx)
 ```
 
-Both sums use **the same prices**, those of the last test; a row that counts for no variable has
-price zero. Add a margin of `n + m + 4` units of **the terms that make the sum, not of its
+**Here `rⱼ` is the slope of RFC 081 §2: `gⱼ + Σ aᵢⱼ λᵢ` over every row, for every variable.** It is
+not the narrower sum the test of §2 above uses. Both sums use the same prices, those of the last
+test; a row that counts for no variable has price zero. With a filtered slope the figure can fall
+below the true difference: `f = −x₀`, the row `1000·x₀ + x₁ ≤ 1000`, `x = (0.999, 0.5)`,
+`λ = 0.001`, tolerance `0.001` gives `0.0005` where the difference is `0.001`. Add a margin of `n + m + 4` units of **the terms that make the sum, not of its
 result**:
 
 ```text
@@ -114,6 +121,11 @@ finite.
 - A corpus with exact solutions, device and cluster, `f64`, `f32`, `Q32`, box and rows, both
   kinds of objective: no `converged` farther than the family's distance (`1e-6`; `2e-3` at
   tolerance `1e-4`; `5e-3` at 16 steps), and no bound below the exact difference.
+- Amendment 5's cases, each failing under Amendment 4's rule: `Q32<16>`, `f = -k·x` on `[0, 1]` for
+  `k` of 2 to 8 steps is not `converged` at `x = 0`; `Q32<16>`, curvature `0.001`, minimum `0.5`,
+  tolerance 16 steps, small step, is not `converged` farther than `0.01` from it; `f32`, 1,000
+  coupled variables (`Q = ½I + ½·11ᵀ`) at `1e-6` has no `converged` with a variable farther than a
+  few tolerances from its best value.
 - Amendment 4's cases, each failing with the old rule and passing with the new: the row
   `1e6·x₀ + x₁ ≤ 1` at a step 10,000 times too small is not `converged`; a row of 1,000 ones; a
   dense `f32` problem of 4,000 variables and a `Q32` separable one of 100,000 converge only within a
@@ -137,7 +149,7 @@ when it may have stopped.
 |---|---|
 | `converged` | `no single variable is more than the tolerance from its best value, the others held; this does not bound the distance to the best point` |
 | `not converged` | `[config].max_iterations` = N was reached before the point passed that test, then the failed checks |
-| `not accepted` | the point stopped moving, then the failed checks; when there is none, that a single variable can still be improved by more than `[config].tolerance`, and, where the file set `step_scale`, that it may be too small |
+| `not accepted` | the point stopped moving, then the failed checks; when there is none, that a single variable can still be improved by more than `[config].tolerance`; that the tolerance may be finer than the arithmetic resolves; and, where the file set `step_scale`, that it may be too small |
 
 Exit statuses do not change. The bound's line, the `max_objective_gap` key and the rest of RFC 081
 §9 are S8.
@@ -145,10 +157,11 @@ Exit statuses do not change. The bound's line, the `max_objective_gap` key and t
 ## 8. What the documentation says
 
 Every description of `converged`: what is tested; that it is not the distance to the best point;
-that it is as far as the number type can tell, and a tolerance finer than that ends in `NoProgress`;
+that it judges the slope as the arithmetic computes it, and a tolerance finer than that resolves ends
+without converging; that rounding excuses only a linear variable's balance with a price;
 that a constraint within `projection_tolerance` of its limit counts as at it; what a custom
-objective costs (a passing test is up to `n` gradients; write the method to avoid it) and that its
-allowance is stricter. Every description of the bound: that it rests on convexity, so where that was
+objective costs (a passing test is up to `n` gradients; write the method to avoid it), and that where
+moving by `tolerance` does not change its computed slope, its curvature cannot be seen. Every description of the bound: that it rests on convexity, so where that was
 not checked it rests on the caller's promise, and that it grows with the box's width.
 
 ## Order and running it
