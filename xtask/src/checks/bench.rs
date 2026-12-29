@@ -316,7 +316,7 @@ pub struct DevicePoint {
     pub measured: Measured,
     /// `WorkspaceFootprint::footprint_bytes()`: `size_of` of the workspace struct, `[measured]`.
     pub footprint_bytes: usize,
-    /// `(3N + 2M)·size_of::<f64>()`, RFC 027's documented formula, `[derived]`.
+    /// `(4N + 3M)·size_of::<f64>()`, RFC 027's documented formula, `[derived]`.
     pub documented_bytes: usize,
 }
 
@@ -346,7 +346,7 @@ fn run_device<const N: usize, const M: usize, const NN: usize, const MN: usize>(
         },
         footprint_bytes:
             <device::ConstrainedWorkspace<f64, N, M> as WorkspaceFootprint>::footprint_bytes(),
-        documented_bytes: (3 * N + 2 * M) * core::mem::size_of::<f64>(),
+        documented_bytes: (4 * N + 3 * M) * core::mem::size_of::<f64>(),
     })
 }
 
@@ -605,7 +605,7 @@ pub fn legend() -> String {
         "    proj ops ≤  = projection_max_sweeps · m · n per outer iteration: an upper bound,",
         "                  because the actual sweep count is not in the record.",
         "    footprint   = size_of of the device workspace struct (WorkspaceFootprint), measured.",
-        "    documented  = (3N + 2M)·8, RFC 027's formula, derived. Equal or not is a finding.",
+        "    documented  = (4N + 3M)·8, the documented formula, derived. Equal or not is a finding.",
         "Counted work is reproducible for the host target only (RFC 037 §4.3).",
         "No wall time is reported (RFC 037 §4.4: throughput is S4, advisory, with its host).",
     ]

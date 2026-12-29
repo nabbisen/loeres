@@ -64,7 +64,12 @@ const MEASURED_PREFIXES: &[&str] = &[".text", ".rodata"];
 /// the compiler removed the convexity check's test of it: 10,144 then, and
 /// 10,280 with a diagonal that depends on the run's input, over the same
 /// library code.
-const REFERENCE_BASELINE_BYTES: u64 = 10_280;
+///
+/// The test of `converged` and the bound on the objective (RFC 081, slice S4b)
+/// brought it to 29,076. Most of that is `refine`, `bound`, the row checks and
+/// the slope facts, unrolled at `(8, 4)` over software `f64`; at
+/// `opt-level = "s"` the fixture went from 9,090 to 18,440.
+const REFERENCE_BASELINE_BYTES: u64 = 29_076;
 /// Proposed by the implementer (RFC 040 §2.3 deliberately states no number, so the
 /// architect rules on this one): loose enough to absorb ordinary rustc/LLVM codegen
 /// jitter across a minor toolchain bump, tight enough that a real change to the

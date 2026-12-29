@@ -110,7 +110,7 @@ What differs from the box-only solve:
 - **The constraint count `M` is a const generic and must be at least 1.** The
   workspace, `ConstrainedWorkspace<S, N, M>`, is caller-owned like the
   box-only one and reusable across solves; its footprint is
-  `(3N + 2M) * size_of::<S>()`, and the box workspace's is `N * size_of::<S>()`,
+  `(4N + 3M) * size_of::<S>()`, and the box workspace's is `3N * size_of::<S>()`,
   both reported through `WorkspaceFootprint`. A problem with no inequalities is not an `M = 0`
   instantiation: it uses `solve_box`.
 - **The step is in the config**, since the problem description carries no
@@ -131,27 +131,47 @@ What differs from the box-only solve:
   fields before trusting the answer. A projection that was cut off can still show
   a violation of `0`.
 
-**Read the status as three claims.** `Converged` requires all of: the constraint
-violation, **as computed**, is within `projection_tolerance` (RFC 027 Amendment
-5); the outer step is within `tolerance` at the **final** iteration (RFC 029 —
-under `ConstantIteration` a run that dipped within tolerance and then diverged is
-`NotConverged`); and the final outer iteration's projection returned without
-hitting `projection_max_sweeps` (RFC 033). `NotConverged` with
-`TerminationReason::NoProgress` means the iterate stopped moving but one of those
-failed: on a constrained solve, an infeasible polyhedron or a projection that hit
-its cap. The last iterate is still returned. `projection_cap_hits` counts every
-capped projection, early ones included; only the *final* one decides the status.
-On hard geometry — nearly parallel constraint normals — a point that is feasible
-and within tolerance can therefore still read `NotConverged`.
+**Read what `Converged` says.** It is a test of the returned point, not of the
+last step (RFC 081): the point is inside its bounds, no row is broken, **as
+computed**, by more than `projection_tolerance`, and no single variable is more
+than `tolerance` from its best value, the others held, with each row at its limit
+priced into that judgement. A projection that was cut off does not refuse a point
+that passes. `NotConverged` with `TerminationReason::NoProgress` means that no
+further step could help: the point stays where it is and does not pass, or a row
+stays broken, or the projection is cut off. `IterationCap` means the point was
+still moving. The last iterate is returned either way. `projection_cap_hits`
+counts every capped projection.
 
-**Those three claims are all there is.** They do not make the point a minimum.
-The projection stops on how little one sweep moved, so it can meet its test far
-from the true projection: with `Q = I`, `c = (-1, 0)`, the rows `x₂ <= 0` and
-`1e-11 x₁ <= x₂`, a start of `(1, 0)`, a step of `1` and tolerances of `1e-10`,
-a solve is `Converged` at `(1, 1e-11)`, and the minimum is `(0, 0)`. Over `f32`
-and `f64` the violation is computed in rounded arithmetic, which can hide one
-that is small beside a row's terms: `x₁ + x₂ <= 1e9` at `(1e9, 1e-8)` computes as
-met. Over `Q32` each row is rounded up.
+**It is no proof of a minimum, and no bound on the distance to one.**
+
+- Each variable is judged alone. Variables that nearly cancel pass beside a
+  point far from the minimum, and along a nearly flat edge of a linear program a
+  passing point can be far from the solution.
+- A row within `projection_tolerance` of its limit counts as at it.
+- The slope is judged as the arithmetic computes it, so a `tolerance` finer than
+  that resolves ends without converging. Rounding excuses only a linear
+  variable's balance with a row's price.
+- A row's price is made from the projection's multipliers, so it is only as exact
+  as `projection_tolerance`. Where a solve with many rows at their limits ends
+  without converging, set that well below `tolerance`.
+- Over `f32` and `f64` the violation is computed in rounded arithmetic, which can
+  hide one that is small beside a row's terms: `x₁ + x₂ <= 1e9` at
+  `(1e9, 1e-8)` computes as met. Over `Q32` each row is rounded up.
+
+**A bound on the objective.** The report's `objective_gap_bound()` is a bound on
+`f(x) − f*`, converged or not, and `max_objective_gap` in the config makes
+`Converged` need one within it. It rests on `Q` being positive semidefinite,
+which on a device is your promise, and it grows with the width of the box.
+
+**The cost of the test.** It is made after every step, or once at the end under
+`ConstantIteration`. A custom objective of a box solve is tested only once its
+step is within `tolerance`, and each variable tried costs one gradient: up to `N`
+of them, unless its `slope_facts` answers `SlopeQuery::Value` with the one partial
+derivative asked for. Where moving a variable by `tolerance` does not change the
+computed slope, its curvature cannot be seen, and only a row's price can excuse
+it. With rows, a test that fails at a point that has stopped moves the
+prices 16 times over, about 50 reads of `A`. The bound reads `Q`'s terms once a
+solve.
 
 **Reading `infeasibility_evidence` (RFC 034) — a heuristic, wrong in both
 directions.** The report's `infeasibility_evidence()` is `true` only at an outer
@@ -274,7 +294,7 @@ The cluster counterpart, with a runnable example, is in the
 
 <!-- example-output: device-box-pfo -->
 ```text
-interior optimum:      converged in 93 iteration(s); x = [1.4999999999999998, -2.0, 3.999999996114662], f(x) = 3.773963e-18
+interior optimum:      converged in 100 iteration(s); x = [1.4999999999999998, -2.0, 3.9999999991851856], f(x) = 1.659806e-19
 bounds active:         converged in 28 iteration(s); x = [1.0, -1.0, 0.24999999906867743], f(x) = 1.600000e1
 cap reached:           not converged (iteration cap reached) in 5 iteration(s); x = [0.4410895508999999, 0.4410895508999999, 0.4410895508999999], f(x) = 1.098824e2
 ```

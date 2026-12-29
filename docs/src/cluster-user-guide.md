@@ -98,7 +98,7 @@ Match with a catch-all arm.
 
 <!-- example-output: cluster-batch-solve -->
 ```text
-interior optimum:          converged in 93 iteration(s); x = [1.4999999999999998, -2.0, 3.999999996114662]
+interior optimum:          converged in 100 iteration(s); x = [1.4999999999999998, -2.0, 3.9999999991851856]
 bounds active:             converged in 2 iteration(s); x = [1.0, -1.0]
 cap reached:               not converged (cap reached) in 5 iteration(s); x = [0.4410895508999999, 0.4410895508999999]
 inverted bounds:           failed: lower bound, element 0: above the upper bound
@@ -131,44 +131,61 @@ and `max_constraint_violation()` — the terminal constraint violation
 projection cap hit is not an error, so the returned point may be only
 feasible-approximate.
 
-**What `tolerance` means.** It bounds how far the point moved in the last outer
-step: no coordinate moved by more than it. It does **not** bound the distance to
-the minimizer or the objective gap. With `Q = diag(1, 1e-8)`, `c = (0, -1e-6)`,
-a box of `±1000`, a start of `(0, 0)`, a step of `1` and a tolerance of `1e-6`,
-a solve is `Converged` after one iteration at `(0, 1e-6)`; the minimizer is
-`(0, 100)`. A smaller value is a stricter test, and still no bound.
+**What `tolerance` means.** A solve is `Converged` when no single variable is
+more than `tolerance` from its best value, the others held (RFC 081). It does
+**not** bound the distance to the minimizer or the objective gap. With
+`Q = [[1, k], [k, 1]]`, `k = 0.999999999999`, `c = (-3e-12, 3e-12)`, a box of
+`±5`, a start of `(0, 0)`, a step of `0.5` and a tolerance of `1e-8`, a solve is
+`Converged` after one iteration beside `(0, 0)`; the minimizer is `(3, -3)`. A
+smaller value is a stricter test, and still no bound.
 `projection_tolerance` is what a projection's sweep must meet (no coordinate and
 no multiplier changed by more, no constraint violated by more) and what the
 constraint violation is checked against once the outer step is within `tolerance`,
 both for the status and for the infeasibility hint.
 
-**`Converged` is three claims.** The constraint violation, **as computed**, is
-within `projection_tolerance` (RFC 027 Amendment 5), the outer step is within
-`tolerance` at the final iteration (RFC 029), **and** the final outer iteration's
-projection returned without hitting `projection_max_sweeps` (RFC 033).
-`NotConverged` with
-`TerminationReason::NoProgress` on a constrained solve indicates an infeasible
-polyhedron or a projection that hit its cap. `projection_cap_hits` counts every
-capped projection, early ones included; only the final one decides the status. On
-hard geometry (nearly parallel constraint normals) a feasible point within
-tolerance can therefore read `NotConverged`. A projection that was cut off can
-still show a violation of `0`.
+**`Converged` is a test of the returned point.** The point is inside its bounds,
+no row is broken, **as computed**, by more than `projection_tolerance`, and no
+single variable is more than `tolerance` from its best value, the others held,
+with each row at its limit priced into that judgement. A projection that was cut
+off does not refuse a point that passes. `NotConverged` with
+`TerminationReason::NoProgress` means that no further step could help: the point
+stays where it is and does not pass, or a row stays broken, or the projection is
+cut off. `projection_cap_hits` counts every capped projection. A projection that
+was cut off can still show a violation of `0`.
 
-**Those three claims are all there is.** They do not make the point a minimum.
-The projection stops on how little one sweep moved, so it can meet its test far
-from the true projection: with `Q = I`, `c = (-1, 0)`, the rows `x₂ <= 0` and
-`1e-11 x₁ <= x₂`, a start of `(1, 0)`, a step of `1` and tolerances of `1e-10`,
-a solve is `Converged` at `(1, 1e-11)`, and the minimum is `(0, 0)`. Over `f32`
-and `f64` the violation is computed in rounded arithmetic, which can hide one
-that is small beside a row's terms: `x₁ + x₂ <= 1e9` at `(1e9, 1e-8)` computes as
-met. Over `Q32` each row is rounded up.
+**That is all it says.** It does not make the point a minimum. Each variable is
+judged alone; a row within `projection_tolerance` of its limit counts as at it;
+and along a nearly flat edge of a linear program a passing point can be far from
+the solution. The slope is judged as the arithmetic computes it, so a tolerance
+finer than that resolves ends without converging, and rounding excuses only a
+linear variable's balance with a row's price. A row's price is made from the
+projection's multipliers, so it is only as exact as `projection_tolerance`: where
+a solve with many rows at their limits ends without converging, set that well
+below `tolerance`. Over `f32` and `f64` the violation is computed in rounded
+arithmetic, which can hide one that is small beside a row's terms: `x₁ + x₂ <=
+1e9` at `(1e9, 1e-8)` computes as met. Over `Q32` each row is rounded up.
+
+**A bound on the objective.** The report's `objective_gap_bound()` is a bound on
+`f(x) − f*`, converged or not, and `max_objective_gap` in the config makes
+`Converged` need one within it. It rests on convexity, so where that was not
+checked it rests on your promise, and it grows with the width of the box.
+
+**The cost of the test.** A custom objective of a box solve is tested only once
+its step is within `tolerance`, and each variable tried costs one gradient: up to
+`n` of them, unless its `slope_facts` answers `SlopeQuery::Value` with the one
+partial derivative asked for. Where moving a variable by `tolerance` does not
+change the computed slope, its curvature cannot be seen, and only a row's price
+can excuse it. With rows, a test that fails at a point that has stopped moves the
+prices 16 times over, about 50 reads of `A`. The bound asks for the terms of the
+gradient once a solve: for a sparse `Q`, override `quadratic_term_sizes_into` as
+you override the gradient.
 
 The example shows three cases:
 
 <!-- example-output: cluster-qp-constrained -->
 ```text
-slack halfspace:     converged in 56 iteration(s); x = [1.714286, 1.142857]; violation = 0.000e0; projection cap hits = 0; infeasibility evidence (heuristic) = false
-active halfspace:    converged in 41 iteration(s); x = [1.500000, 0.500000]; violation = 0.000e0; projection cap hits = 0; infeasibility evidence (heuristic) = false
+slack halfspace:     converged in 58 iteration(s); x = [1.714286, 1.142857]; violation = 0.000e0; projection cap hits = 0; infeasibility evidence (heuristic) = false
+active halfspace:    converged in 42 iteration(s); x = [1.500000, 0.500000]; violation = 0.000e0; projection cap hits = 0; infeasibility evidence (heuristic) = false
 infeasible:          not converged (no progress: not feasible, or the projection was cut off) in 46 iteration(s); x = [0.000000, 2.000000]; violation = 1.000e0; projection cap hits = 46; infeasibility evidence (heuristic) = true
 ```
 
@@ -220,14 +237,11 @@ the cap. The batch path carries the hint too (RFC 042), under the same warning.
 **Limits of this kernel** (RFC 027 §11.6):
 
 - **LP is expressible (`Q = 0`), without a convergence guarantee** (RFC 039).
-  `Converged` says only that no coordinate moved by more than `tolerance`, and
-  even no movement at all is not proof: `1 + 1e-20` is `1`. With `Q = 0`,
-  `c = (-1e-6, -1e-6)`, a box of `±1000`, a start of `(0, 0)`, a step of `1` and
-  a tolerance of `1e-6`, a solve is `Converged` after one step at
-  `(1e-6, 1e-6)`; the optimum is `(1000, 1000)`. At a tolerance of `1e-10`, on
-  298-300 of 300 random instances: zero sub-optimal converged results, worst
-  deviation `6.08e-10`. Convergence can fail two ways. The projection's sweep cap can
-  bind (`projection_max_sweeps`): the report reads `NoProgress`, with a nonzero
+  A linear variable must have no more than `tolerance` of room against its cost
+  and its rows' prices, so a small step along a cost is not `Converged`. Along a
+  nearly flat edge, rounding can still pass a point far from the solution.
+  Convergence can fail two ways. The projection's sweep cap can bind
+  (`projection_max_sweeps`): the report reads `NoProgress`, with a nonzero
   `projection_cap_hits`. Or, since a linear objective sets no stability upper
   bound on the step, the outer iteration cap can run out, when a wide box is
   paired with a small step scale: the report reads `IterationCap`, here with

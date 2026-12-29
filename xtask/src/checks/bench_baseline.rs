@@ -64,35 +64,35 @@ pub const PINNED: &[Pin] = &[
         n: 16,
         m: 8,
         off: 0.50,
-        outer_iterations: 48,
+        outer_iterations: 49,
         cap_hits: 0,
     },
     Pin {
         n: 32,
         m: 16,
         off: 0.50,
-        outer_iterations: 48,
+        outer_iterations: 49,
         cap_hits: 0,
     },
     Pin {
         n: 64,
         m: 32,
         off: 0.50,
-        outer_iterations: 48,
+        outer_iterations: 49,
         cap_hits: 0,
     },
     Pin {
         n: 128,
         m: 64,
         off: 0.50,
-        outer_iterations: 48,
+        outer_iterations: 49,
         cap_hits: 0,
     },
     Pin {
         n: 256,
         m: 128,
         off: 0.50,
-        outer_iterations: 48,
+        outer_iterations: 49,
         cap_hits: 0,
     },
     Pin {
@@ -106,21 +106,21 @@ pub const PINNED: &[Pin] = &[
         n: 32,
         m: 16,
         off: 0.90,
-        outer_iterations: 232,
+        outer_iterations: 238,
         cap_hits: 0,
     },
     Pin {
         n: 32,
         m: 16,
         off: 0.97,
-        outer_iterations: 578,
+        outer_iterations: 594,
         cap_hits: 0,
     },
     Pin {
         n: 32,
         m: 16,
         off: 0.99,
-        outer_iterations: 989,
+        outer_iterations: 1018,
         cap_hits: 0,
     },
 ];
@@ -281,7 +281,7 @@ pub fn baseline_findings(
                 compare(&mut findings, &row, "device", pin, &measured);
                 if footprint != documented {
                     findings.push(format!(
-                        "BASELINE: {row} (device): workspace footprint expected {documented} bytes (RFC 027's (3N + 2M)·8), measured {footprint}"
+                        "BASELINE: {row} (device): workspace footprint expected {documented} bytes (the documented (4N + 3M)·8), measured {footprint}"
                     ));
                 }
             }
@@ -408,7 +408,7 @@ mod tests {
             .iter()
             .find(|f| f.contains("n=32, m=16, off=0.50") && f.contains("(cluster)"))
             .expect("the moved row is named");
-        assert!(expected.contains("expected 48, measured 49"), "{expected}");
+        assert!(expected.contains("expected 49, measured 50"), "{expected}");
     }
 
     #[test]

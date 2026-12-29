@@ -7,7 +7,7 @@ evidence behind it, and says what the evidence does not show.
 | Part | What it is | Reproducible? | Checked? |
 |---|---|---|---|
 | Counted work | iterations, projection cap hits, workspace bytes | yes, on a given target | yes, against a real run (below) |
-| Truthfulness of `Converged` | whether a converged result is within the violation tolerance, stopped on its step criterion, and uncapped | yes | yes, against the solve records |
+| Truthfulness of `Converged` | whether a converged result is within the violation tolerance, stopped on the convergence criterion, and uncapped | yes | yes, against the solve records |
 | Throughput | solves per second, batch time, parallel speedup | **no**: wall time depends on the host | **no**: unchecked, and marked as such |
 
 ## Counted work
@@ -22,14 +22,14 @@ it more tightly coupled.
 Size, at moderate coupling (off = 0.50):
      n      m    off   iterations   cap hits   accepted
      4      2   0.50           30          0        yes
-    16      8   0.50           48          0        yes
-    64     32   0.50           48          0        yes
+    16      8   0.50           49          0        yes
+    64     32   0.50           49          0        yes
 
 Coupling, at fixed size (n = 32, m = 16):
      n      m    off   iterations   cap hits   accepted
     32     16   0.10           25          0        yes
-    32     16   0.90          232          0        yes
-    32     16   0.99          989          0        yes
+    32     16   0.90          238          0        yes
+    32     16   0.99         1018          0        yes
 
 A result is used only when accepted = yes: converged, feasible within 1e-10,
 and with no projection stopped by its sweep cap.
@@ -38,9 +38,9 @@ and with no projection stopped by its sweep cap.
 Two things follow from the table.
 
 - **Work does not grow much with size.** From four variables to sixty-four the iteration
-  count stays between 30 and 48.
+  count stays between 30 and 49.
 - **Work does grow with coupling.** Raising `off` from `0.10` to `0.99` takes the count from
-  25 to 989 at fixed size.
+  25 to 1018 at fixed size.
 
 A result is used only when it is accepted, which the last column records. The rule is in the
 program itself: the status is `Converged`, the constraint violation is within `1e-10`, and no
@@ -56,18 +56,18 @@ cargo run --manifest-path examples/cluster-counted-work/Cargo.toml
 ## Memory on the device path
 
 The device path reports its workspace size exactly. For `N` variables and `M` constraints the
-workspace is `(3N + 2M)·8` bytes on a 64-bit host. The figure is measured with `size_of`
+workspace is `(4N + 3M)·8` bytes on a 64-bit host. The figure is measured with `size_of`
 and matches that formula at every size in the corpus. For example, `N = 32` and `M = 16` takes
-1024 bytes. This figure is reported by `cargo xtask bench`; the book's checked figures are the
+1408 bytes. This figure is reported by `cargo xtask bench`; the book's checked figures are the
 counted-work table above.
 
 ## Effectiveness
 
-Over the twelve-point corpus, every solve converged, and every converged result is truthful on
-all three conditions the solver promises: its violation, as computed, is within tolerance, it
-stopped on its step criterion rather than on its iteration cap, and no projection was cut short.
-This is reported by `cargo xtask bench`, which checks the solve records directly. None of the
-three shows that a point is a minimum; the exact references below check that, at `n = 4` and
+Over the twelve-point corpus, every solve converged, and every converged result holds on all
+three counts the bench reads: its violation, as computed, is within tolerance, it passed the
+solver's test of convergence rather than running out of iterations, and no projection was cut
+short, which the solver no longer requires. This is reported by `cargo xtask bench`, which checks
+the solve records directly. None of the three shows that a point is a minimum; the exact references below check that, at `n = 4` and
 `n = 8`.
 
 **The deviation from the exact optimum is checked for `n = 4` and `n = 8`.** The repository's

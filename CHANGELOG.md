@@ -225,6 +225,63 @@ Each of the two scopes is its own claim. Vouching for them does not stop the fin
 that is `FINITE`, which you add only if you claim it. Under `RespectBackendValidationState`, the
 scope of the cached evidence a solve accepts vouches the same way.
 
+### `converged` says something about the point
+
+**Breaking.** A projected first-order solve is `Converged` when the point it returns passes a test,
+and no longer when the last step was small (RFC 081 §3). It passes where it is inside its bounds,
+breaks no row by more than `projection_tolerance`, and no single variable is more than `tolerance`
+from its best value, the others held. A row at its limit is priced into that judgement.
+
+**Every iterate is what it was, bit for bit, for as long as both versions run.** What changes is
+where a solve stops and what it says there:
+
+- A small step is not enough. With `Q = diag(1e6, 1e-6)` a solve no longer reads `Converged` while
+  one variable has hardly moved.
+- A point that already passes stops at once, where `0.33.0` went on until the step was small.
+- A solve that read `Converged` can now read `NotConverged`, and the reverse. A projection that was
+  cut off no longer refuses a point that passes.
+- `NoProgress` also means that the point stopped moving without passing.
+- Over `Q32`, rounding excuses only a linear variable's balance with a row's price.
+
+It is still **no bound on the distance to the minimizer**: two nearly cancelling variables pass
+beside a point far from the minimum, and along a nearly flat edge of a linear program a passing
+point can be far from the solution. `tolerance` is now in the units of the variables alone, and
+what a row's price is judged from is only as exact as `projection_tolerance`: where a solve with
+many rows at their limits ends without converging, set that well below `tolerance`.
+
+**Cost.** A quadratic is tested at every step from its diagonal and gradient. A custom objective is
+tested once the step is within `tolerance`, or at the last iteration, and each variable tried costs
+one gradient: up to `n` of them, unless its `slope_facts` answers `SlopeQuery::Value` itself.
+Where moving a variable by `tolerance` does not change the computed slope, its curvature cannot
+be seen. With rows, a test that fails at a point that has
+stopped moves the prices 16 times over, about 50 reads of `A`.
+
+### A bound on the objective
+
+Both reports gain `objective_gap_bound()`, a bound on `f(x) − f*`, converged or not (RFC 081 §4).
+Both configurations gain `max_objective_gap`, `None` by default: where it is set, `Converged` also
+needs a bound within it. The bound rests on convexity, so where that was not checked it rests on
+your promise; it grows with the width of the box; and for a custom objective it is as accurate as
+its gradient.
+
+- **Breaking:** `BoxReport` is no longer `Eq`. It holds a number of your type.
+- A quadratic is asked once a solve how large the terms of its gradient are, and the default reads
+  all of `Q`. **If you override `quadratic_gradient_into` for a sparse or structured `Q`, override
+  `quadratic_term_sizes_into` too**, or each solve pays `n²` reads.
+
+### What a problem and a number type must say
+
+- **Breaking:** a scalar type of your own implements `AccumulateScalar::rounding_allowance`.
+- New: `Objective::slope_facts`, a provided method, with `SlopeQuery` and `SlopeFact`. A custom
+  objective writes nothing. **A wrapper that forwards only the gradient makes the inner problem's
+  test that of a custom objective:** forward this method too.
+- New: `QuadraticObjective::quadratic_term_sizes_into`, a provided method.
+- Device workspaces are larger: a `BoxWorkspace` holds `3N` values, where it held `N`, and a
+  `ConstrainedWorkspace` `4N + 3M`, where it held `3N + 2M`.
+
+**The command line.** Exit status `0` is the kernel's `Converged`, and its words say what was
+tested. A projection cut off on the way no longer refuses a solve.
+
 ### Safety fixes
 
 - The command line no longer prints a key, a parser excerpt, a path or an argument as it was given:

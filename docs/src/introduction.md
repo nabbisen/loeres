@@ -57,9 +57,9 @@ set under `rfcs/`.
 Current solver breadth is one projected-first-order family on device and
 cluster, over a box and, in the `0.21.1` release (RFC 027), over a box with
 linear inequalities `Ax <= b`. LP (`Q = 0`) is expressible, without a
-convergence guarantee. A converged result need not be optimal: it says the last
-step moved no coordinate by more than `tolerance`, which a small step meets far
-from the optimum. The projection's sweep cap can bind, or, for a wide box and a small step scale, the
+convergence guarantee. A converged result need not be optimal: it says no single
+variable is more than `tolerance` from its best value, the others held, and
+variables that nearly cancel pass that far from the optimum. The projection's sweep cap can bind, or, for a wide box and a small step scale, the
 outer iteration cap can, with zero projection cap hits in that case; the remedy
 is to scale the step to the problem's extent (RFC 039). Infeasibility is not
 detected as a status (the solve record carries only a heuristic hint, wrong in
