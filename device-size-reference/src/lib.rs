@@ -81,7 +81,9 @@ impl LinearInequalities for Problem {
 fn problem(seed: f64) -> Problem {
     let mut q_data = [0.0_f64; NN];
     for i in 0..N {
-        q_data[i * N + i] = 2.0;
+        // Not a constant, or the compiler drops the kernel's test of the
+        // diagonal, which a caller pays for.
+        q_data[i * N + i] = 2.0 + seed;
         if i + 1 < N {
             q_data[i * N + i + 1] = 0.5;
             q_data[(i + 1) * N + i] = 0.5;

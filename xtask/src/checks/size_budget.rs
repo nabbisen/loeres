@@ -59,7 +59,12 @@ const MEASURED_PREFIXES: &[&str] = &[".text", ".rodata"];
 /// The one problem description, with vectors as slices, brought it to 10,144.
 /// The scans of `Q` and `A` stay two loops with constant bounds: one shared
 /// function taking the bounds as arguments measured 11,674.
-const REFERENCE_BASELINE_BYTES: u64 = 10_144;
+///
+/// The fixture's diagonal of `Q` was a constant until `0.34.0` slice S4b, so
+/// the compiler removed the convexity check's test of it: 10,144 then, and
+/// 10,280 with a diagonal that depends on the run's input, over the same
+/// library code.
+const REFERENCE_BASELINE_BYTES: u64 = 10_280;
 /// Proposed by the implementer (RFC 040 §2.3 deliberately states no number, so the
 /// architect rules on this one): loose enough to absorb ordinary rustc/LLVM codegen
 /// jitter across a minor toolchain bump, tight enough that a real change to the
