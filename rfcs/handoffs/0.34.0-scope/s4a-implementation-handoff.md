@@ -1,7 +1,7 @@
 # Implementation handoff — `0.34.0` slice S4a: convexity
 
 **Architect, 2026-12-28.** RFC 081 §7 and Amendments 1 and 2.
-**In force: the owner approved Amendments 1 to 3, the last on 2026-12-29.**
+**Passed review 2026-12-29.** Four items carried into S4b.
 
 S4 is split. S4a refuses a problem that is visibly not convex. S4b changes what `converged` means and
 adds the bound, and has its own handoff after S4a.

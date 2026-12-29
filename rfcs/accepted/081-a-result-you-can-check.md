@@ -1,6 +1,7 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2 and 3 are approved.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2 and 3 are approved. Amendment 4 is
+proposed and awaits the owner.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
@@ -86,6 +87,30 @@ documentation says it rests on the caller's promise.
    rest of the matrix. **A behaviour change:** the tool refuses a file with a diagonal entry such as
    `-1e-18`, which it solved before, with its existing "not positive semidefinite" words and exit
    status. The fix in the file is to write zero. Naming the entry in the tool's line is left to S8.
+
+## 0.4 Amendment 4 — two rules of §3 that loosened with size (2026-12-29, proposed)
+
+§3 was verified up to eight variables and three rows. Measured again before S4b, two of its rules
+call a point `converged` that is far from right, and worse than today's rule does.
+
+1. **The allowance grew with the number of variables.** At `n + m + 4` units, a dense `f32` problem
+   of 4,000 variables at tolerance `1e-6` is `converged` 757 times the tolerance from its minimum
+   (today's rule: 6 times). `Q32<16>`, 100,000 separable variables, is `converged` at its first
+   iteration, 8,750 times away. **The allowance for the gradient's terms is now 8 units, whatever
+   the size.** The 64 units for the prices stay. A custom objective has no known terms, so that part
+   is zero for it: stricter, never looser. The bound of §4 keeps `n + m + 4`, where a larger margin
+   is the safe side.
+2. **A constraint far from a variable still priced it.** A row counted as at its limit when its slack
+   was within `projection_tolerance + tolerance · Σⱼ |aᵢⱼ|`, what all variables moving together
+   could close, where the claim is about one. With `1e6·x₀ + x₁ ≤ 1`, `x₀` held at `0` and a step
+   10,000 times too small, `converged` came with `x₁ = 0.0001` where the minimum is `1`; with a row
+   of 1,000 ones, `x` was 999 times the tolerance away. **Now row `i`'s price counts for variable `j`
+   only when its slack is at most `projection_tolerance + tolerance · |aᵢⱼ|`.**
+
+**What it costs.** Some right points are no longer confirmed, and say `not converged`: of 200 linear
+programs with rows, 190 to 192 are confirmed where 200 were; of 30 larger strictly convex problems,
+27 where 30 were. No family measured gained a wrong `converged`, and the other original families are
+unchanged.
 
 ## 1. Summary
 
