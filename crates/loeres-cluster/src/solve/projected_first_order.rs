@@ -313,6 +313,11 @@ where
 /// positive semidefinite, which only the cluster solves check; and last
 /// [`BoxBounds::validate`](loeres::BoxBounds::validate).
 ///
+/// Where the context trusts finite values, or holds cached evidence for them,
+/// `c` and `Q` are not scanned: a value of either that is not finite is then
+/// [`SolverError::NumericalDomain`], from the loop, and not
+/// [`SolverError::NonFiniteInput`].
+///
 /// # Convexity
 ///
 /// A quadratic's `Q` is checked to be exactly symmetric and, over `f32` and

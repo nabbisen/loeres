@@ -161,8 +161,9 @@ Three changes of behaviour:
   on a server: a device kernel said `NonFiniteInput` for a gradient it had computed. One the caller
   wrote is `NonFiniteInput`: the device constrained solve now checks the linear term, `Q` and the
   right-hand side before it starts, and names the input and place; a `+inf` on the diagonal of
-  `Q` is no longer reported as a step too large. A box solve's problem shows only its gradient, so
-  a value behind it that is not finite is `NumericalDomain`, on both sides. The tool uses the server
+  `Q` is no longer reported as a step too large. A custom objective shows a box solve only its
+  gradient, so a value behind it that is not finite is `NumericalDomain`, on both sides. A
+  quadratic's `c` and `Q` are read before the first step (see below). The tool uses the server
   kernels and prints what it did.
 - An index out of range — `get`, `set`, a sparse matrix's triplets and `try_get_stored` — is
   `InvalidInput` with `Fault::IndexOutOfRange`, carrying the coordinates asked for. It was
@@ -186,7 +187,8 @@ Three changes of behaviour:
   before.
 - A box solve now reads `c` and `Q` before its first step. A value of either that is not finite is
   `NonFiniteInput` at its place, where it was `NumericalDomain` from the loop, and a `Q` of the
-  wrong size is refused before the first step.
+  wrong size is refused before the first step. A cluster solve that trusts finite values, or
+  holds cached evidence for them, does not scan: there it is still `NumericalDomain`.
 - New: `Objective::check_convexity`, a provided method. A custom objective need not write it, and
   is then not checked. **A wrapper of your own that forwards `Objective` and not this method loses
   the check of what it wraps, and nothing says so.**

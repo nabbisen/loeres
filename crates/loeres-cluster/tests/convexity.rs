@@ -196,6 +196,12 @@ fn a_negative_diagonal_entry_is_refused_under_every_policy() {
 }
 
 #[test]
+fn where_finiteness_is_trusted_a_value_that_is_not_finite_is_found_by_the_loop() {
+    let outcomes = both(|| dense(&[f64::NAN]), trusting(FINITE));
+    assert_eq!(outcomes, [Err(SolverError::NumericalDomain); 2]);
+}
+
+#[test]
 fn an_asymmetric_or_indefinite_matrix_is_refused_unless_vouched_for() {
     let cases = [
         (ASYMMETRIC, hessian(Fault::NotSymmetric).at_entry(0, 1)),
