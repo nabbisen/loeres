@@ -276,7 +276,9 @@ within rounding.
 The last two checks take `n²` values and `O(n³)` operations before the first
 step. The workspace allocates the memory at the first solve that needs it and
 keeps it, each job of a batch its own, and the check does not poll for
-cancellation. **Above 4,096 variables neither is started:** the solve returns
+cancellation. Each job checks its own `Q`, also when jobs share one. To check once,
+run `require_symmetric` and `require_positive_semidefinite` yourself and vouch for
+both for the batch, which vouches for every matrix in it. **Above 4,096 variables neither is started:** the solve returns
 `InvalidDimension`, `too large for the convexity check`, unless you vouched for
 every check the number type has. So a large sparse problem that you know to be
 convex needs `SYMMETRY` and `POSITIVE_SEMIDEFINITE` in the trusted scope.

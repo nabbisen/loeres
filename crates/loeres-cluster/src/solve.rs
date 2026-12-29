@@ -87,6 +87,13 @@ pub trait ClusterJob<S>: Send + Sync {
 /// job produced is kept: the solve finished, and only its cleanup failed. Under
 /// `panic = "abort"` nothing is caught.
 ///
+/// Each job checks the convexity of its own `Q`, also when jobs share one. To
+/// check a shared matrix once, run
+/// [`require_symmetric`](loeres::require_symmetric) and then
+/// [`require_positive_semidefinite`](loeres::require_positive_semidefinite)
+/// yourself, and vouch for both in the config's `validation_policy`. That vouches
+/// for every job of the batch, so every matrix in it must have passed.
+///
 /// # Errors
 /// [`ClusterError`] only for orchestration-level failures (invalid global
 /// config, worker-pool init, runtime shutdown) — never for per-item solver

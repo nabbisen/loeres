@@ -112,7 +112,9 @@ tolerance, which does not cover the diagonal: a negative entry there is refused 
 whatever you vouch for, and where it is rounding noise the fix is to write zero.
 The last two take `n²` values and `O(n³)` operations before the first step. A caller vouches for either,
 with `SYMMETRY` or `POSITIVE_SEMIDEFINITE` in the scope of `TrustedByCaller`, or in that of accepted
-cached evidence. **Above 4,096 variables neither check is started**, and a caller who has not vouched is
+cached evidence. Each job of a batch checks its own `Q`, also when jobs share one; to check once, run
+`require_symmetric` and `require_positive_semidefinite` yourself and vouch for both for the batch.
+**Above 4,096 variables neither check is started**, and a caller who has not vouched is
 refused, `too large for the convexity check`. Over `Q32` semidefiniteness is the caller's promise, as is
 the convexity of a custom objective that does not write `check_convexity`.
 
