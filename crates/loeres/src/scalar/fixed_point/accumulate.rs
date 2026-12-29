@@ -74,6 +74,12 @@ impl<const FRAC_BITS: u32> AccumulateScalar for Q32<FRAC_BITS> {
         let below_one_unit = (1_i128 << FRAC_BITS) - 1;
         Self::fit(acc.saturating_add(below_one_unit) >> FRAC_BITS)
     }
+
+    /// `units` steps: a step is absolute, so the magnitude does not enter.
+    #[inline]
+    fn rounding_allowance(_magnitude: Self, units: u32) -> Self {
+        Self::from_raw(i32::try_from(units).unwrap_or(i32::MAX))
+    }
 }
 
 #[cfg(test)]

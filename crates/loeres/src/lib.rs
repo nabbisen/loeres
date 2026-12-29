@@ -51,6 +51,7 @@ pub use error::{
 pub use problem::{
     BoxBounds, BoxOnly, CurvatureBounds, HasInequalities, InequalityKind, LinearInequalities,
     NoInequalities, Objective, ProgramShape, QuadraticObjective, QuadraticProgram, ScalarOf,
+    SlopeFact, SlopeQuery,
 };
 pub use report::{BoxReport, ConstrainedReport};
 pub use scalar::{

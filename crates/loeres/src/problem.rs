@@ -62,6 +62,9 @@ use crate::scalar::{
 use crate::validation::ValidationScope;
 
 mod convexity;
+mod slope;
+
+pub use slope::{SlopeFact, SlopeQuery};
 
 /// The number type of a matrix.
 pub type ScalarOf<M> = <M as MatrixAccess>::Scalar;
@@ -165,6 +168,54 @@ pub trait Objective {
     {
         let _ = (trusted, scratch);
         Ok(ValidationScope::EMPTY)
+    }
+
+    /// What a solve may know of the partial derivatives without evaluating the
+    /// gradient, for the test of `converged` and for
+    /// `objective_gap_bound` (RFC 081 §3, §4).
+    ///
+    /// # A custom objective
+    ///
+    /// It need not write this: the method here answers
+    /// [`SlopeFact::Unknown`] to every question. The solve then judges a
+    /// variable by moving it by `tolerance` and evaluating the gradient there,
+    /// so **a passing test costs up to `n` gradients**. To avoid that, answer
+    /// [`SlopeQuery::Value`] with the one partial derivative asked for, and
+    /// `Unknown` to everything else.
+    ///
+    /// Where moving `x_j` by `tolerance` leaves the computed derivative as it
+    /// was, its curvature cannot be seen, and the variable is judged as one
+    /// that has none.
+    ///
+    /// # A wrapper
+    ///
+    /// A type that wraps an objective, and forwards `gradient_into` but not this,
+    /// is judged as a custom objective is. That loses a quadratic's `Q_jj`:
+    /// where the curvature is too small to show in the computed derivative, a
+    /// variable with a constraint's price is excused where the quadratic rule
+    /// would not excuse it. A wrapper that implements [`QuadraticObjective`]
+    /// has the quadratic rule already.
+    ///
+    /// # A quadratic
+    ///
+    /// Every [`QuadraticObjective`] answers [`SlopeQuery::Rate`] with `Q_jj` and
+    /// `c_j`, and [`SlopeQuery::TermSizes`] through
+    /// [`quadratic_term_sizes_into`](QuadraticObjective::quadratic_term_sizes_into).
+    ///
+    /// # Errors
+    ///
+    /// Whatever the implementation cannot compute. The solve returns it, but for
+    /// an [`SolverError::Overflow`] to [`SlopeQuery::TermSizes`], after which
+    /// there is no bound.
+    fn slope_facts(
+        &self,
+        query: SlopeQuery<'_, Self::Scalar>,
+    ) -> Result<SlopeFact<Self::Scalar>, SolverError>
+    where
+        Self::Scalar: MetricScalar,
+    {
+        let _ = query;
+        Ok(SlopeFact::Unknown)
     }
 }
 
@@ -285,6 +336,32 @@ pub trait QuadraticObjective {
             *slot = within(ScalarOf::<Self::Hessian>::narrow(accumulated))?;
         }
         Ok(())
+    }
+
+    /// For every variable `j`, `|c_j| + Σ_k |Q_jk x_k|`, written into `sizes`:
+    /// how large the terms of `∂f/∂x_j` are at `x`. A solve asks once, for the
+    /// rounding margin of `objective_gap_bound`.
+    ///
+    /// It reads every element of `Q`. An implementation with structure to
+    /// exploit, a sparse `Q` say, may override this as it may
+    /// [`quadratic_gradient_into`](Self::quadratic_gradient_into), and must not
+    /// write less.
+    ///
+    /// # Errors
+    ///
+    /// [`SolverError::DimensionMismatch`] as
+    /// [`quadratic_gradient_into`](Self::quadratic_gradient_into);
+    /// [`SolverError::Overflow`] when a size does not fit the scalar.
+    /// Element-access errors propagate unchanged.
+    fn quadratic_term_sizes_into(
+        &self,
+        x: &[ScalarOf<Self::Hessian>],
+        sizes: &mut [ScalarOf<Self::Hessian>],
+    ) -> Result<(), SolverError>
+    where
+        ScalarOf<Self::Hessian>: MetricScalar,
+    {
+        slope::term_sizes(self, x, sizes)
     }
 
     /// Bounds on `λ_max(Q)`: `U = maxᵢ Σⱼ |Qᵢⱼ|` from above (Gershgorin) and
@@ -435,6 +512,16 @@ impl<P: QuadraticObjective + ?Sized> Objective for P {
         Self::Scalar: FiniteScalar + MetricScalar,
     {
         convexity::check(self, trusted, scratch)
+    }
+
+    fn slope_facts(
+        &self,
+        query: SlopeQuery<'_, Self::Scalar>,
+    ) -> Result<SlopeFact<Self::Scalar>, SolverError>
+    where
+        Self::Scalar: MetricScalar,
+    {
+        slope::quadratic(self, query)
     }
 }
 

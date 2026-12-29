@@ -6,6 +6,7 @@
 mod convexity;
 #[cfg(feature = "fixed-point-hooks")]
 mod fixed_point;
+mod slope;
 
 /// The mismatch an operation is expected to report.
 fn mismatch(input: Input, extent: Extent, expected: u32, actual: u32) -> SolverError {

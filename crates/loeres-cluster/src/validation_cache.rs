@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use loeres::validation::ValidationScope;
 use loeres::{
-    BoxBounds, BoxOnly, Fault, FiniteScalar, Input, MetricScalar, Objective, SolverError,
+    BoxBounds, BoxOnly, Fault, FiniteScalar, Input, MetricScalar, Objective, SlopeFact, SlopeQuery,
+    SolverError,
 };
 
 use crate::fault::invalid;
@@ -359,6 +360,17 @@ impl<P: Objective> Objective for CacheableBoxProblem<P> {
         P::Scalar: FiniteScalar + MetricScalar,
     {
         self.inner.check_convexity(trusted, scratch)
+    }
+
+    // Without this a cached quadratic would be judged as a custom objective.
+    fn slope_facts(
+        &self,
+        query: SlopeQuery<'_, P::Scalar>,
+    ) -> Result<SlopeFact<P::Scalar>, SolverError>
+    where
+        P::Scalar: MetricScalar,
+    {
+        self.inner.slope_facts(query)
     }
 }
 

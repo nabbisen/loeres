@@ -108,7 +108,8 @@ pub use loeres::{
     Extent, Fault, FiniteScalar, HasInequalities, InequalityKind, Input, InputFault,
     IterationReport, LinearInequalities, MatrixAccess, MatrixView, MetricScalar, Narrowed,
     NoInequalities, Objective, OrderedScalar, Position, ProgramShape, QuadraticObjective,
-    QuadraticProgram, ScalarOf, SolveReport, SolveStatus, SolverError, Step, TerminationReason,
+    QuadraticProgram, ScalarOf, SlopeFact, SlopeQuery, SolveReport, SolveStatus, SolverError, Step,
+    TerminationReason,
 };
 // What a validation policy and a record are made of.
 pub use loeres::validation::{

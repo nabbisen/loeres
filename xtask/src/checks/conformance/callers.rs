@@ -9,7 +9,7 @@ use loeres_device::{
 };
 
 use loeres::validation::ValidationScope;
-use loeres::{FiniteScalar, MetricScalar, ScalarOf};
+use loeres::{FiniteScalar, MetricScalar, ScalarOf, SlopeFact, SlopeQuery};
 
 /// `½ xᵀQx + cᵀx` in a box with one row, written once for both crates.
 pub(super) struct Portfolio {
@@ -173,6 +173,15 @@ impl<P: Objective> Objective for Forwarded<P> {
         P::Scalar: FiniteScalar + MetricScalar,
     {
         self.0.check_convexity(trusted, scratch)
+    }
+    fn slope_facts(
+        &self,
+        query: SlopeQuery<'_, P::Scalar>,
+    ) -> Result<SlopeFact<P::Scalar>, SolverError>
+    where
+        P::Scalar: MetricScalar,
+    {
+        self.0.slope_facts(query)
     }
 }
 

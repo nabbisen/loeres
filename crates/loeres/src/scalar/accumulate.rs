@@ -57,4 +57,12 @@ pub trait AccumulateScalar: BaseScalar {
     /// Round toward positive infinity, for a quantity that must not be
     /// understated.
     fn narrow_up(acc: Self::Wide) -> Narrowed<Self>;
+
+    /// What rounding can have put into a sum whose terms add up to `magnitude`
+    /// in size, taken as `units` units (RFC 081 §8). A unit is what one
+    /// operation can lose: over a binary floating-point type `epsilon` relative
+    /// to `magnitude`, over a fixed-point type one step, whatever the magnitude.
+    ///
+    /// The result must not be understated by more than its own rounding.
+    fn rounding_allowance(magnitude: Self, units: u32) -> Self;
 }

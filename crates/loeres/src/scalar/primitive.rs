@@ -82,6 +82,10 @@ macro_rules! impl_float_scalar {
             fn narrow_up(acc: $t) -> Narrowed<Self> {
                 Narrowed::Within(acc)
             }
+            #[inline]
+            fn rounding_allowance(magnitude: Self, units: u32) -> Self {
+                units as $t * <$t>::EPSILON * magnitude
+            }
         }
 
         impl OrderedScalar for $t {
