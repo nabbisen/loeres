@@ -68,9 +68,9 @@ fn within<S>(narrowed: Narrowed<S>) -> Result<S, SolverError> {
 /// inequalities is `BoxWorkspace` and the RFC 006 entrypoint,
 /// never an `M = 0` instantiation of this type.
 ///
-/// Footprint is `(4N + 3M)·size_of::<S>() + header`: four `N`-length buffers —
+/// Footprint is `(4N + 2M)·size_of::<S>() + header`: four `N`-length buffers —
 /// `gradient`, `outer_previous`, the box increment and `trial_gradient` — and
-/// three `M`-length ones. `outer_previous` must survive unchanged across every
+/// two `M`-length ones. `outer_previous` must survive unchanged across every
 /// sweep of a projection, so that the change of the step can be measured
 /// against it; `gradient`'s role ends once the candidate is formed, so
 /// `dykstra_project` reuses it as the per-sweep "iterate before this sweep"
@@ -98,12 +98,10 @@ pub struct ConstrainedWorkspace<S, const N: usize, const M: usize> {
     row_norms_sq: FixedVector<S, M>,
     /// The gradient at a point the test of `converged` moves one variable to.
     trial_gradient: FixedVector<S, N>,
-    /// Each row's slack at the point being tested.
-    slacks: FixedVector<S, M>,
 }
 
 impl<S: Copy, const N: usize, const M: usize> ConstrainedWorkspace<S, N, M> {
-    /// A workspace whose seven buffers hold `value` throughout.
+    /// A workspace whose six buffers hold `value` throughout.
     ///
     /// The value does not matter: every buffer is overwritten before it is read
     /// (overwrite-on-use, RFC 005 §7). `const`, so a workspace can live in a
@@ -124,7 +122,6 @@ impl<S: Copy, const N: usize, const M: usize> ConstrainedWorkspace<S, N, M> {
             multipliers: FixedVector::from_array([value; M]),
             row_norms_sq: FixedVector::from_array([value; M]),
             trial_gradient: FixedVector::from_array([value; N]),
-            slacks: FixedVector::from_array([value; M]),
         }
     }
 }
@@ -466,14 +463,17 @@ fn runs_every_step(mode: TimingMode) -> bool {
 ///
 /// Converged only when, in the same sweep, `maxⱼ|Δxⱼ|`, `maxᵢ|Δλᵢ|` **and** the
 /// terminal constraint violation are all within `projection_tolerance`
-/// (§0.3.3); the violation pass is evaluated only in a sweep where the first
-/// two already hold. Reports whether the sweep cap bound without that happening,
+/// (§0.3.3), and every row with `λᵢ > 0` is that near its limit, or as near as
+/// rounding explains (RFC 081 §0.7). The violation pass is evaluated only in a
+/// sweep where the first two already hold, and the rows held only where it
+/// passes. Reports whether the sweep cap bound without that happening,
 /// and whether the multipliers were diverging at the end of a capped run
 /// (RFC 034).
 ///
 /// Under `ConstantIteration` (RFC 078 §3.4) every sweep runs and visits every
-/// row, the criterion is computed, all of it, at the final sweep only, and the
-/// projection is capped when it is not met there.
+/// row, the criterion is computed, all of it and over every row whatever its
+/// multiplier, at the final sweep only, and the projection is capped when it is
+/// not met there.
 ///
 /// `workspace.gradient` is reused here as the "iterate before this sweep"
 /// snapshot: its gradient role for this outer iteration is over by the time
@@ -618,17 +618,26 @@ where
         }
 
         let tolerance = config.projection_tolerance;
+        // The multipliers say which rows are held.
+        let rows = Rows {
+            a,
+            b,
+            prices: workspace.multipliers.as_mut_slice(),
+        };
         if every_sweep {
             // `&`, not `&&`: the work must not depend on what each part finds.
             if sweep == final_sweep {
+                let held = rows.held_met(x.as_slice(), tolerance, true)?;
                 let met = change.lte_tolerance(tolerance)
                     & lambda_change.lte_tolerance(tolerance)
-                    & snap.final_violation.lte_tolerance(tolerance);
+                    & snap.final_violation.lte_tolerance(tolerance)
+                    & held;
                 cap_hit = !met;
             }
         } else if change.lte_tolerance(tolerance)
             && lambda_change.lte_tolerance(tolerance)
             && max_constraint_violation(problem, x)?.lte_tolerance(tolerance)
+            && rows.held_met(x.as_slice(), tolerance, false)?
         {
             cap_hit = false;
             break;
@@ -925,7 +934,6 @@ where
             a: problem.constraint_matrix(),
             b: problem.constraint_rhs(),
             prices: workspace.multipliers.as_mut_slice(),
-            slacks: workspace.slacks.as_mut_slice(),
         };
         // An assignment, not a set-once flag: when the loop ends `converged` is
         // about the returned point (RFC 029 §5.1).
@@ -951,14 +959,18 @@ where
             }
         }
         let returns_early = converged && !constant_iteration;
-        if !converged && small_step {
+        // Under constant iteration the pass over the rows is made whatever the
+        // step and the test say.
+        if constant_iteration || (!converged && small_step) {
             let violation = max_constraint_violation(problem, x)?;
-            stopped_moving = no_progress(
-                change.is_zero(),
-                small_step,
-                violation.lte_tolerance(config.projection_tolerance),
-                last_projection.capped,
-            );
+            stopped_moving = !converged
+                && small_step
+                && no_progress(
+                    change.is_zero(),
+                    small_step,
+                    violation.lte_tolerance(config.projection_tolerance),
+                    last_projection.capped,
+                );
         }
         if returns_early || stopped_moving || last {
             bound = match found {

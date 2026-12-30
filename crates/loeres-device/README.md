@@ -17,7 +17,7 @@ Deterministic, bounded-iteration, panic-averse edge solver entrypoints with call
   a `loeres::QuadraticProgram` with `M >= 1` linear inequalities `Ax <= b` over a
   box, with `loeres::ConstrainedConfig`, `loeres::ConstrainedReport`, and the
   caller-owned `ConstrainedWorkspace<S, N, M>` (footprint
-  `(4N + 3M)·size_of::<S>()`), all behind `owned-arrays`.
+  `(4N + 2M)·size_of::<S>()`), all behind `owned-arrays`.
   A device problem with **no** inequalities uses `solve_box`
   instead; `M >= 1` is a compile-time assertion.
 - `config`: `TimingMode`; the step, caps and tolerances are in
@@ -45,17 +45,21 @@ The box kernel checks the bounds itself, before it calls the problem's
 
 ### Reading a constrained solve
 
-`Converged` requires three things together: the constraint violation, **as
-computed**, is within `projection_tolerance` (RFC 027 Amendment 5); the outer
-step is within `tolerance` at the *final* iteration (RFC 029, which matters under
-`ConstantIteration`); and the final outer iteration's projection returned without
-hitting `projection_max_sweeps` (RFC 033). **It is no proof of a minimum:** a
-projection stops on how little one sweep moved, so it can meet its test far from
-the true projection. Over `f32` and `f64` the violation is computed in rounded
+`Converged` is a test of the returned point (RFC 081): no constraint is broken,
+**as computed**, by more than `projection_tolerance`, and no single variable is
+more than `tolerance` from its best value, the others held. A constraint counts
+as at its limit when it is within `projection_tolerance + tolerance ×` its
+smallest non-zero coefficient of it, and is priced into that judgement. A
+projection that was cut off does not refuse a point that passes. **It is no proof
+of a minimum:** each variable is judged alone, so variables that nearly cancel
+can pass beside a point far from it. `projection_tolerance` also bounds how far
+short of its limit a constraint the projection holds may stop; it is absolute, in
+the units of the row. Over `f32` and `f64` the violation is computed in rounded
 arithmetic, which can hide one that is small beside a row's terms; over `Q32` it
 is rounded up. `NotConverged` with
-`TerminationReason::NoProgress` on a constrained solve indicates an infeasible
-polyhedron or a projection that hit its cap. The report also carries
+`TerminationReason::NoProgress` on a constrained solve means that no further step
+could help: the point stays and does not pass, a constraint stays broken, or the
+projection is cut off. The report also carries
 `projection_cap_hits` (every capped projection, early ones included) and
 `max_constraint_violation`: read them, because an inner cap hit is not an error
 and the returned point may be only feasible-approximate. A projection that was
@@ -64,9 +68,9 @@ cut off can still show a violation of `0`.
 ### Limits of the constrained kernel (RFC 027 §11.6)
 
 - LP is expressible (`Q = 0`), without a convergence guarantee. A converged
-  result need not be optimal: it says the last step moved no coordinate by more
-  than `tolerance`, which a small step meets far from the optimum. The
-  projection's sweep cap can bind, or, for a wide box and a small step scale,
+  result need not be optimal: each variable is judged alone, and along a nearly
+  flat edge a passing point can be far from the solution. The projection's sweep
+  cap can bind, or, for a wide box and a small step scale,
   the outer iteration cap can, with **zero** projection cap hits in that case;
   scale the step to the problem's extent to clear it (RFC 039).
 - Infeasibility is not detected as a status. A set with no point that meets
@@ -80,7 +84,8 @@ cut off can still show a violation of `0`.
   cap), and missing most weakly infeasible systems.
 - The projection is inexact by design: it converges linearly at a rate set by
   the angles between constraint normals, and nearly parallel constraints can make
-  the inner cap bind routinely. `projection_max_sweeps`, 100,000 unless changed,
+  the inner cap bind routinely: a problem with rows within about 1% of parallel
+  mostly ends without converging. `projection_max_sweeps`, 100,000 unless changed,
   must suit `projection_tolerance`.
 - The step is bounded, not chosen for you (RFC 032): for symmetric positive
   semidefinite `Q`, `curvature_bounds()` gives `U ≥ λ_max` and `L ≤ λ_max` (up to

@@ -31,11 +31,11 @@ storage-agnostic quadratic-program contract — `QuadraticObjective`, `BoxBounds
 `LinearInequalities`, and `QuadraticProgram` over the RFC 002 access traits — and
 the device and cluster kernels consume it, projecting with bounded Dykstra
 sweeps (each halfspace its own set with a scalar multiplier, the box its own
-set). `Converged` means that the last step moved no coordinate by more than
-`tolerance`, the violation as computed is within `projection_tolerance`, and the
-last projection did not hit its sweep cap (RFC 027 Amendment 5, RFC 029, RFC 033);
-it is no proof of a minimum. A capped final projection is `NotConverged`, not an
-error. So is a set infeasible by more than `projection_tolerance`, unless the
+set). `Converged` means that the returned point passed a test: the violation as
+computed is within `projection_tolerance`, and no single variable is more than
+`tolerance` from its best value, the others held (RFC 081); it is no proof of a
+minimum. A capped projection is not an error, and does not refuse a point that
+passes. A set infeasible by more than `projection_tolerance` reads `NotConverged`, unless the
 projection's multipliers leave the scalar's range, which is an error. The solve record also carries a heuristic
 `infeasibility_evidence` hint (RFC 034), documented as wrong in both directions. The kernel's limits (RFC 027 §11.6) are in the
 [device](device-user-guide.md) and [cluster](cluster-user-guide.md) user guides.

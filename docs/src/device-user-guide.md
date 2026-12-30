@@ -11,8 +11,8 @@ Everything below appears there in full.
 ## What ships
 
 One solver family: a **projected first-order** kernel over fixed-size static
-storage. `x <- clamp(x - alpha * grad f(x), lo, hi)`, stopping when the largest
-coordinate change falls within tolerance. It comes in two forms: over a box (the
+storage. `x <- clamp(x - alpha * grad f(x), lo, hi)`, until the point passes a
+test of each variable (below). It comes in two forms: over a box (the
 rest of this page), and over a box together with linear inequalities `Ax <= b`
 (a quadratic program; see [Adding linear inequalities](#adding-linear-inequalities)).
 No LP, SOCP, or interior-point solver ships. See
@@ -57,8 +57,8 @@ example solves three problems with one workspace.
 
 **3. Configure.** `BoxConfig::new(Step::Uniform(a), tolerance)` sets the step
 size and the tolerance. `max_iterations` is a hard cap, 5,000 unless you change
-it, and `tolerance` is the stopping criterion on iterate change; it must be
-finite and not negative. The timing mode is an argument of the solve:
+it, and `tolerance` is how near each variable must be to its best value for the
+solve to stop as `Converged`; it must be finite and not negative. The timing mode is an argument of the solve:
 `TimingMode::EarlyExitAllowed` returns as soon as the criterion is met. The `constant-iteration` feature adds a mode that always
 runs the full cap, and in the constrained kernel the full
 `projection_max_sweeps` in every iteration, so neither *count* depends on the
@@ -66,17 +66,16 @@ data. Every solve then takes as long as the longest one could, so size both caps
 for the time you have. This is not constant-time execution in the cryptographic
 sense and must not be relied on for side-channel resistance.
 
-**What `tolerance` means.** It bounds how far the point moved in the last outer
-step: no coordinate moved by more than it. It does **not** bound the distance to
-the minimizer or the objective gap. With `Q = diag(1, 1e-8)`, `c = (0, -1e-6)`,
-a box of `±1000`, a start of `(0, 0)`, a step of `1` and a tolerance of `1e-6`,
-a solve is `Converged` after one iteration at `(0, 1e-6)`; the minimizer is
-`(0, 100)`. A smaller value is a stricter test, and still no bound. In the
-constrained kernel, `projection_tolerance` is what a projection's last sweep
-must meet (no coordinate and no multiplier changed by more, no constraint
-violated by more) and what the constraint violation is checked against once the
-outer step is within `tolerance`, both for the status and for the infeasibility
-hint.
+**What `tolerance` means.** A solve is `Converged` when no single variable is
+more than `tolerance` from its best value, the others held. It does **not** bound
+the distance to the minimizer or the objective gap. With `Q = [[1, k], [k, 1]]`,
+`k = 0.999999999999`, `c = (-3e-12, 3e-12)`, a box of `±5`, a start of `(0, 0)`,
+a step of `0.5` and a tolerance of `1e-8`, a solve is `Converged` after one
+iteration beside `(0, 0)`; the minimizer is `(3, -3)`. A smaller value is a
+stricter test, and still no bound. In the constrained kernel,
+`projection_tolerance` bounds how far a constraint may be broken, and how far
+short of its limit one that the projection holds may stop. It is absolute, in the
+units of the row: where values are near `1e4` or more, raise it and `tolerance`.
 
 **4. Call, then read the status.** This is the part most worth internalizing:
 
@@ -110,7 +109,7 @@ What differs from the box-only solve:
 - **The constraint count `M` is a const generic and must be at least 1.** The
   workspace, `ConstrainedWorkspace<S, N, M>`, is caller-owned like the
   box-only one and reusable across solves; its footprint is
-  `(4N + 3M) * size_of::<S>()`, and the box workspace's is `3N * size_of::<S>()`,
+  `(4N + 2M) * size_of::<S>()`, and the box workspace's is `3N * size_of::<S>()`,
   both reported through `WorkspaceFootprint`. A problem with no inequalities is not an `M = 0`
   instantiation: it uses `solve_box`.
 - **The step is in the config**, since the problem description carries no
@@ -147,13 +146,17 @@ counts every capped projection.
 - Each variable is judged alone. Variables that nearly cancel pass beside a
   point far from the minimum, and along a nearly flat edge of a linear program a
   passing point can be far from the solution.
-- A row within `projection_tolerance` of its limit counts as at it.
+- A row counts as at its limit when it is within
+  `projection_tolerance + tolerance ×` its smallest non-zero coefficient (in
+  size) of it.
+- Rows close to parallel (within about 1%) are slow to project, and such a
+  problem mostly ends without converging.
 - The slope is judged as the arithmetic computes it, so a `tolerance` finer than
   that resolves ends without converging. Rounding excuses only a linear
   variable's balance with a row's price.
 - A row's price is made from the projection's multipliers, so it is only as exact
-  as `projection_tolerance`. Where a solve with many rows at their limits ends
-  without converging, set that well below `tolerance`.
+  as the projection, which `projection_tolerance` and `projection_max_sweeps`
+  set.
 - Over `f32` and `f64` the violation is computed in rounded arithmetic, which can
   hide one that is small beside a row's terms: `x₁ + x₂ <= 1e9` at
   `(1e9, 1e-8)` computes as met. Over `Q32` each row is rounded up.
@@ -206,13 +209,10 @@ the cap. (The cluster batch path carries the hint too, under the same warning �
 **Limits of this kernel** (RFC 027 §11.6):
 
 - **LP is expressible (`Q = 0`), without a convergence guarantee** (RFC 039).
-  `Converged` says only that no coordinate moved by more than `tolerance`, and
-  even no movement at all is not proof: `1 + 1e-20` is `1`. With `Q = 0`,
-  `c = (-1e-6, -1e-6)`, a box of `±1000`, a start of `(0, 0)`, a step of `1` and
-  a tolerance of `1e-6`, a solve is `Converged` after one step at
-  `(1e-6, 1e-6)`; the optimum is `(1000, 1000)`. At a tolerance of `1e-10`, on
-  298-300 of 300 random instances: zero sub-optimal converged results, worst
-  deviation `6.08e-10`. Convergence can fail two ways. The projection's sweep cap can
+  `Converged` says that each variable alone passed the test above, so along a
+  nearly flat edge of a linear program a passing point can be far from the
+  optimum.
+  Convergence can fail two ways. The projection's sweep cap can
   bind (`projection_max_sweeps`): the report reads `NoProgress`, with a nonzero
   `projection_cap_hits`. Or, since a linear objective sets no stability upper
   bound on the step, the outer iteration cap can run out, when a wide box is

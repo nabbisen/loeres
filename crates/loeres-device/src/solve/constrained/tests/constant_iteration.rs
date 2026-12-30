@@ -161,9 +161,10 @@ where
 
 /// The reads of a solve that runs every sweep over `rows` rows: each sweep
 /// reads each row for its sum and again for its update, each projection reads
-/// `A` for the violation at its midpoint and final sweeps, and the solve reads
-/// it twice at the boundary, for finiteness and then for the row norms, and
-/// once for the reported violation.
+/// `A` for the violation at its midpoint and final sweeps and once more at the
+/// final one for the rows it holds, and the solve reads it twice at the
+/// boundary, for finiteness and then for the row norms, once for the violation
+/// that says whether it stopped, and once for the reported one.
 ///
 /// The test of `converged`, made once, reads `A` 54 times over: twice for the
 /// prices, once for the violation, twice for the two tests of the variables,
@@ -173,7 +174,7 @@ where
 /// the slopes and by row for the slacks.
 fn every_sweep(rows: u32, sweeps: u32) -> u32 {
     let matrix = rows * 2;
-    ITERATIONS * (sweeps * 2 * matrix + 2 * matrix) + 3 * matrix + 54 * matrix + 3 * matrix
+    ITERATIONS * (sweeps * 2 * matrix + 3 * matrix) + 4 * matrix + 54 * matrix + 3 * matrix
 }
 
 /// `x ≤ 0` in both coordinates: one sweep finds the projection.

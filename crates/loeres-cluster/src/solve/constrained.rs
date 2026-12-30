@@ -10,7 +10,8 @@
 //! increment vector. Multipliers persist for the whole projection call (§0.3.2),
 //! and the projection converges only when the iterate change, the multiplier
 //! change and the terminal constraint violation are all within
-//! `projection_tolerance` in the same sweep (§0.3.3).
+//! `projection_tolerance` in the same sweep (§0.3.3), and every row it holds is
+//! that near its limit, or as near as rounding explains (RFC 081 §0.7).
 //!
 //! Consumes [`loeres::QuadraticProgram`] directly through the RFC 002 access
 //! traits, so `A` may be dense or CSR without this module knowing which; every
@@ -74,15 +75,15 @@ fn set_slot<S>(values: &mut [S], index: usize, value: S) -> Result<(), SolverErr
 /// Reusable scratch for the constrained cluster kernel, sized to `(n, m)` and
 /// allocated once at construction; the solve loop never allocates.
 ///
-/// Seven buffers, matching the device workspace's `4N + 3M`: `gradient`,
+/// Six buffers, matching the device workspace's `4N + 2M`: `gradient`,
 /// `outer_previous`, `box_increment` and `trial_gradient` (each `n`), and
-/// `multipliers`, `row_norms_sq` and `slacks` (each `m`). `outer_previous` must
+/// `multipliers` and `row_norms_sq` (each `m`). `outer_previous` must
 /// survive unchanged across every sweep of a projection, so that the change of
 /// the step can be measured against it; `gradient`'s role ends once the
 /// candidate is formed, so the projection reuses it as the per-sweep "iterate
 /// before this sweep" snapshot. After the step, the test of `converged` uses
 /// `outer_previous` and `box_increment` as its scratch, and turns the
-/// multipliers into prices. `m` may be zero, in which case the three `m`-length
+/// multipliers into prices. `m` may be zero, in which case the two `m`-length
 /// buffers are empty.
 ///
 /// The first solve that checks `Q`'s symmetry or semidefiniteness allocates `n²`
@@ -96,7 +97,6 @@ pub struct ConstrainedWorkspace<S> {
     multipliers: Vec<S>,
     row_norms_sq: Vec<S>,
     trial_gradient: DenseVector<S>,
-    slacks: Vec<S>,
     convexity: Vec<S>,
 }
 
@@ -118,7 +118,6 @@ impl<S: FiniteScalar + MetricScalar> ConstrainedWorkspace<S> {
             multipliers: try_zeros(constraints)?,
             row_norms_sq: try_zeros(constraints)?,
             trial_gradient: vector()?,
-            slacks: try_zeros(constraints)?,
             convexity: Vec::new(),
         })
     }
@@ -358,9 +357,16 @@ where
             snap.final_violation = max_constraint_violation(problem, x, m)?;
         }
 
+        // The multipliers say which rows are held.
+        let rows = Rows {
+            a,
+            b,
+            prices: &mut workspace.multipliers,
+        };
         if change.lte_tolerance(tolerance)
             && lambda_change.lte_tolerance(tolerance)
             && max_constraint_violation(problem, x, m)?.lte_tolerance(tolerance)
+            && rows.held_met(x.as_slice(), tolerance, ctx)?
         {
             return Ok(Projection {
                 capped: false,
@@ -911,7 +917,6 @@ where
             a: problem.constraint_matrix(),
             b: problem.constraint_rhs(),
             prices: workspace.multipliers.as_mut_slice(),
-            slacks: workspace.slacks.as_mut_slice(),
         };
         converged = passes(
             &judge,

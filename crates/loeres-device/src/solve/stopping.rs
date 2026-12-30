@@ -2,8 +2,10 @@
 //!
 //! A variable is judged by its slope `r_j = ∂f/∂x_j + Σ a_ij λ_i`, how the
 //! objective changes as `x_j` alone moves, with the prices `λ_i ≥ 0` of the
-//! rows at their limits. A row's price counts for `x_j` only where the row's
-//! slack is at most `projection_tolerance + tolerance · |a_ij|`.
+//! rows at their limits. A row has one price, the same for every variable, and
+//! it is zero unless the row's slack is at most
+//! `projection_tolerance + tolerance · |a_ij|` for every `a_ij` that is not zero
+//! (RFC 081 §0.6).
 //!
 //! The cluster kernels have the same test over their own storage. A box solve
 //! passes a matrix of no rows.
@@ -26,6 +28,9 @@ const LINEAR_UNITS: u32 = 8;
 /// Units of `Σ |a_ij| λ_i` that rounding may explain: a price carries the
 /// projection's error too.
 const PRICE_UNITS: u32 = 64;
+/// Units of `|b_i| + Σ |a_ij x_j|` that rounding may explain in the shortfall
+/// of a row the projection holds.
+const HELD_UNITS: u32 = 8;
 
 /// The number types a test is made over.
 pub(super) trait Scalar: FiniteScalar + MetricScalar + AccumulateScalar {}
@@ -49,6 +54,15 @@ fn not_above_zero<S: Scalar>(wide: S::Wide) -> bool {
     }
 }
 
+/// `acc + |a·b|`.
+fn add_magnitude<S: Scalar>(acc: S::Wide, a: S, b: S) -> S::Wide {
+    if (a >= S::zero()) == (b >= S::zero()) {
+        S::wide_add_product(acc, a, b)
+    } else {
+        S::wide_sub_product(acc, a, b)
+    }
+}
+
 fn element<S: Copy>(values: &[S], index: usize) -> Result<S, SolverError> {
     values
         .get(index)
@@ -64,15 +78,12 @@ fn set<S>(values: &mut [S], index: usize, value: S) -> Result<(), SolverError> {
     Ok(())
 }
 
-/// The rows `A x ≤ b`, with what the test keeps for each.
-///
-/// For every row whose price is not zero, `slacks` holds its slack.
+/// The rows `A x ≤ b`, with the price of each.
 pub(super) struct Rows<'a, A, S> {
     pub(super) a: &'a A,
     pub(super) b: &'a [S],
     /// The projection's multipliers, then the prices made of them.
     pub(super) prices: &'a mut [S],
-    pub(super) slacks: &'a mut [S],
 }
 
 impl<A, S> Rows<'_, A, S>
@@ -91,6 +102,42 @@ where
             wide = S::wide_sub_product(wide, self.a.get(i, j)?, xj);
         }
         Ok(value(S::narrow_up(wide)))
+    }
+
+    /// Whether every row the projection holds, one with `λ_i > 0`, is at its
+    /// limit: its shortfall `b_i − a_iᵀx` is at most `tolerance`, or no more
+    /// than rounding explains, 8 units of `|b_i| + Σ |a_ij x_j|` (RFC 081 §0.7).
+    /// The prices here are the projection's multipliers.
+    ///
+    /// A shortfall that does not fit is a row not met, never an error, and a
+    /// magnitude that does not fit gives no allowance.
+    ///
+    /// With `every`, each row is read whatever its multiplier, so that the reads
+    /// do not depend on the data.
+    pub(super) fn held_met(&self, x: &[S], tolerance: S, every: bool) -> Result<bool, SolverError> {
+        let zero = S::zero();
+        let mut met = true;
+        for i in 0..self.count() {
+            let held = element(self.prices, i)? > zero;
+            if !held && !every {
+                continue;
+            }
+            let b = element(self.b, i)?;
+            let mut short = b.widen();
+            let mut size = magnitude(b);
+            for (j, &xj) in x.iter().enumerate() {
+                let a = self.a.get(i, j)?;
+                short = S::wide_sub_product(short, a, xj);
+                size = add_magnitude(size, a, xj);
+            }
+            let size = value(S::narrow_up(size));
+            let close = value(S::narrow_up(short)).is_some_and(|short| {
+                short <= tolerance
+                    || size.is_some_and(|size| short <= S::rounding_allowance(size, HELD_UNITS))
+            });
+            met &= !held || close;
+        }
+        Ok(met)
     }
 
     /// Whether no row is broken by more than `tolerance`.
@@ -132,7 +179,7 @@ where
     P: Objective + ?Sized,
     P::Scalar: Scalar,
 {
-    /// Whether a row of this slack counts for a variable with coefficient `a`:
+    /// Whether a row of this slack is at its limit for a coefficient `a`:
     /// `slack ≤ projection_tolerance + tolerance · |a|`.
     fn counts(&self, slack: P::Scalar, a: P::Scalar) -> bool {
         let wide = P::Scalar::wide_sub(slack.widen(), self.projection_tolerance);
@@ -144,7 +191,7 @@ where
         not_above_zero::<P::Scalar>(wide)
     }
 
-    /// `start + Σ a_ij λ_i` and `Σ |a_ij| λ_i` over the rows that count for `j`.
+    /// `start + Σ a_ij λ_i` and `Σ |a_ij| λ_i`, over the rows with a price.
     #[allow(clippy::type_complexity)]
     fn priced<A>(
         &self,
@@ -160,7 +207,7 @@ where
         for i in 0..rows.count() {
             let price = element(rows.prices, i)?;
             let a = rows.a.get(i, j)?;
-            if price.is_zero() || !self.counts(element(rows.slacks, i)?, a) {
+            if price.is_zero() {
                 continue;
             }
             slope = P::Scalar::wide_add_product(slope, a, price);
@@ -337,7 +384,7 @@ where
     /// the step moves `x` by `−step · ∇f`, and the projection moves it back by
     /// `−Σ λ_i a_i`, so at a point that stays `∇f + Σ (λ_i / step) a_i = 0`
     /// inside the box. A price that does not fit is zero, and so is that of a
-    /// row which counts for no variable.
+    /// row which is not at its limit for every variable in it, or has none.
     pub(super) fn price_rows<A>(
         &self,
         rows: &mut Rows<'_, A, P::Scalar>,
@@ -353,19 +400,25 @@ where
                 Ok(price) if price.is_finite() && price > zero => price,
                 _ => zero,
             };
-            // A slack that does not fit counts for no variable.
+            // A slack that does not fit is not at its limit.
             let slack = rows.slack(self.x, i)?;
-            if let Some(slack) = slack {
-                set(rows.slacks, i, slack)?;
-            }
-            let mut counts = false;
+            let mut within = true;
+            let mut any = false;
             for j in 0..self.x.len() {
                 let a = rows.a.get(i, j)?;
-                counts |= slack.is_some_and(|slack| self.counts(slack, a));
+                any |= !a.is_zero();
+                within &= self.at_limit(slack, a);
             }
+            let counts = any && within;
             set(rows.prices, i, if counts { price } else { zero })?;
         }
         Ok(())
+    }
+
+    /// Whether a row of this slack is at its limit for `a`, a coefficient of
+    /// zero asking nothing. A slack that does not fit is at no limit.
+    fn at_limit(&self, slack: Option<P::Scalar>, a: P::Scalar) -> bool {
+        a.is_zero() || slack.is_some_and(|slack| self.counts(slack, a))
     }
 
     /// Whether `x_j` is farther than `tolerance` from both its bounds.
@@ -410,11 +463,12 @@ where
     }
 
     /// One row of one pass: `λ_i ← max(0, λ_i − Σ a_ij r_j / Σ a_ij²)` over the
-    /// variables inside their bounds for which the row counts, and the slopes
-    /// that follow. `false` where a slope leaves the range.
+    /// variables inside their bounds, and the slopes that follow. `false` where
+    /// a slope leaves the range.
     ///
-    /// A row with no such variable, or whose quotient does not fit, keeps its
-    /// price: the same reads are made of it, and its change is zero.
+    /// A row not at its limit has no price and takes none. It, a row with no
+    /// variable inside its bounds, and one whose quotient does not fit keep
+    /// their price: the same reads are made of them, and the change is zero.
     fn move_price<A>(
         &self,
         rows: &mut Rows<'_, A, P::Scalar>,
@@ -426,14 +480,14 @@ where
         P::Scalar: DivisibleScalar,
     {
         let zero = P::Scalar::zero();
-        // A slack that does not fit counts for no variable.
         let slack = rows.slack(self.x, i)?;
-        let counts = |a| slack.is_some_and(|slack| self.counts(slack, a));
+        let mut within = true;
         let mut against = zero.widen();
         let mut norm = zero.widen();
         for (j, &slope) in slopes.iter().enumerate() {
             let a = rows.a.get(i, j)?;
-            if counts(a) && self.inside(j)? {
+            within &= self.at_limit(slack, a);
+            if self.inside(j)? {
                 against = P::Scalar::wide_add_product(against, a, slope);
                 norm = P::Scalar::wide_add_product(norm, a, a);
             }
@@ -442,7 +496,7 @@ where
         let norm = value(P::Scalar::narrow(norm));
         // `None` with no variable to move for, or a quotient that does not fit.
         let by = match (against, norm) {
-            (Some(against), Some(norm)) => against.checked_div(norm).ok(),
+            (Some(against), Some(norm)) if within => against.checked_div(norm).ok(),
             _ => None,
         };
         let old = element(rows.prices, i)?;
@@ -456,18 +510,13 @@ where
         // Both prices are non-negative, so their difference fits.
         let change = new.sub(old);
         set(rows.prices, i, new)?;
-        if let Some(slack) = slack {
-            set(rows.slacks, i, slack)?;
-        }
         let mut fits = true;
         for (j, slope) in slopes.iter_mut().enumerate() {
             let a = rows.a.get(i, j)?;
-            if counts(a) {
-                let moved = P::Scalar::wide_add_product(slope.widen(), change, a);
-                match value(P::Scalar::narrow(moved)) {
-                    Some(moved) => *slope = moved,
-                    None => fits = false,
-                }
+            let moved = P::Scalar::wide_add_product(slope.widen(), change, a);
+            match value(P::Scalar::narrow(moved)) {
+                Some(moved) => *slope = moved,
+                None => fits = false,
             }
         }
         Ok(fits)

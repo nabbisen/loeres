@@ -323,9 +323,15 @@ projections were cut off.
 
 Status `0` is what was tested, and no more. Every constraint, as computed,
 holds within `projection_tolerance`, and no single variable is more than
-`tolerance` from its best value, the others held. A constraint within
-`projection_tolerance` of its limit counts as at it, and the test weighs how hard
-it pushes.
+`tolerance` from its best value, the others held. A constraint counts as at its
+limit when it is within `projection_tolerance + tolerance ×` its smallest
+non-zero coefficient (in size) of it, and the test weighs how hard it pushes.
+
+`projection_tolerance` bounds how far a constraint may be broken, and how far
+short of its limit one that the projection holds may stop. It is absolute, in the
+units of the row: where values are near `1e4` or more, raise it and `tolerance`.
+Constraints close to parallel (within about 1%) are slow to project, and such a
+problem mostly ends without converging.
 
 **It does not bound the distance to the best point.** Each variable is judged
 alone: where variables nearly cancel, each can be right and the point is not.
@@ -338,11 +344,11 @@ the rounding of that balance, and where a linear program is nearly flat that can
 be some way from its optimum.
 
 Status `1` has two labels. `not converged` means `max_iterations` came before
-the point passed the test. `not accepted` means the point stopped moving without
-passing it, so raising `max_iterations` changes nothing: a constraint it breaks
-or a projection cut off is named, and where there is neither, a variable can
-still be improved by more than `tolerance`, which may be finer than the
-arithmetic resolves, or `step_scale` may be too small.
+the point passed the check of each variable. `not accepted` means the point
+stopped moving without passing it, so raising `max_iterations` changes nothing: a
+constraint it breaks or a projection cut off is named, and where there is
+neither, `tolerance` may be finer than the arithmetic resolves, or `step_scale`
+may be too small.
 
 A script that treats every nonzero status as failure will call a
 legitimate "no answer exists here" an error. Check for `1` specifically if

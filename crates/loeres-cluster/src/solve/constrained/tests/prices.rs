@@ -48,7 +48,6 @@ fn at_a_solved_linear_program_the_price_cancels_the_free_slope() -> Result<(), S
             a: &problem.a,
             b: &[1.5],
             prices: &mut workspace.multipliers,
-            slacks: &mut workspace.slacks,
         };
         judge.price_rows(&mut rows, step)?;
         let price = rows.prices[0];

@@ -32,10 +32,10 @@ over `f32` and `f64`), and on a device it is the caller's promise
 rounding over `f32` and `f64`; a step below `2/U` converges when the projection is
 exact, which over linear inequalities it is not. Both bounds are meaningless
 without that precondition. The kernels that consume it (`loeres-device`,
-`loeres-cluster`) report `Converged` when the last step moved no coordinate by
-more than `tolerance`, the violation as computed is within
-`projection_tolerance` and the last projection was not cut off; **that is no
-proof of a minimum**. Infeasibility is not detected as a status (a set infeasible
+`loeres-cluster`) report `Converged` when the returned point passes a test: the
+violation as computed is within `projection_tolerance`, and no single variable is
+more than `tolerance` from its best value, the others held; **that is no proof of
+a minimum**. Infeasibility is not detected as a status (a set infeasible
 by more than `projection_tolerance` is reported as `NotConverged`, or ends in an
 error if the projection's multipliers leave the scalar's range; the kernels'
 records carry only a heuristic `infeasibility_evidence` hint, wrong in both

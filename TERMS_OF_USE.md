@@ -61,11 +61,11 @@ and no LP, SOCP, interior-point, or ADMM solver ships. The limits of the
 constrained (quadratic-program) kernels are:
 
 - **LP is expressible (`Q = 0`), without a convergence guarantee, and a
-  `Converged` result need not be optimal.** `Converged` says that the last step
-  moved no coordinate by more than `tolerance`, which a small step meets far
-  from the optimum, and a step that rounds away meets without moving at all. At
-  a tolerance of `1e-10`, measured on 298-300 of 300 random
-  instances: zero sub-optimal, worst deviation `6.08e-10` (RFC 039).
+  `Converged` result need not be optimal.** `Converged` says that the returned
+  point passed a test of each variable alone: no single variable is more than
+  `tolerance` from its best value, the others held, with each constraint at its
+  limit priced into that judgement (RFC 081). Along a nearly flat edge of a
+  linear program such a point can be far from the optimum.
   Convergence is not guaranteed, for two distinct reasons
   distinguishable by `projection_cap_hits`: the projection's sweep cap can bind
   (`projection_max_sweeps`, nonzero `projection_cap_hits`), or — since a linear
@@ -96,25 +96,28 @@ constrained (quadratic-program) kernels are:
   The batch path carries this too (RFC 042), for an item whose problem had
   linear inequalities, under the same warning — never for control flow, wrong
   in both directions.
-  `Converged` on a constrained solve requires **three things together**: the
-  constraint violation at the returned iterate, **as computed**, is within
-  `projection_tolerance` (RFC 027 Amendment 5); the outer step is within
-  `tolerance` at the *final* iteration (RFC 029); and the final outer
-  iteration's projection met its stopping test without hitting
-  `projection_max_sweeps` (RFC 033). A solve missing any of them reports
-  `NotConverged` and still returns its last iterate.
-- **Those three do not make the point a minimum, or the projection exact.** The
-  projection's stopping test is on how little one sweep moved, so it can be met
-  far from the true projection. With `Q = I`, `c = (-1, 0)`, the rows `x₂ <= 0`
+  `Converged` on a constrained solve is a test of the returned point: no
+  constraint is broken, **as computed**, by more than `projection_tolerance`,
+  and each variable passes the test above. A constraint counts as at its limit
+  when it is within `projection_tolerance + tolerance ×` its smallest non-zero
+  coefficient of it. A projection that was cut off does not refuse a point that
+  passes. A solve that does not pass reports `NotConverged` and still returns its
+  last iterate.
+- **That does not make the point a minimum, or the projection exact.** The
+  projection's stopping test is on how little one sweep moved, on how far a row
+  is broken and on how far short of its limit a row it holds stops, so it can be
+  met far from the true projection. With `Q = I`, `c = (-1, 0)`, the rows `x₂ <= 0`
   and `1e-11 x₁ <= x₂`, a start of `(1, 0)`, a step of `1` and tolerances of
   `1e-10`, a solve is `Converged` at `(1, 1e-11)`; the minimum is `(0, 0)`.
 - **A violation can be hidden by rounding.** Over `f32` and `f64` the row sums
   are rounded to nearest, so a violation that is small beside a row's terms can
   compute as `0`: `x₁ + x₂ <= 1e9` at `(1e9, 1e-8)` does. Over `Q32` each row is
-  rounded up. The tolerance is absolute, in the row's own units.
+  rounded up. The tolerance is absolute, in the row's own units: where values
+  are near `1e4` or more, raise `projection_tolerance` and `tolerance`.
 - **The projection is inexact by design.** It converges linearly at a rate set
   by the angles between constraint normals, and nearly parallel constraints can
-  make the inner cap bind routinely. A cap hit is not an error: read
+  make the inner cap bind routinely: a problem with constraints within about 1%
+  of parallel mostly ends without converging. A cap hit is not an error: read
   `projection_cap_hits` and `max_constraint_violation` on the typed entrypoint.
   A projection that was cut off can still show a violation of `0`.
 - **The step size is bounded, not chosen for you.** For symmetric positive

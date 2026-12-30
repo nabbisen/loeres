@@ -128,20 +128,19 @@ pub struct ConstrainedConfig<S> {
     /// A device solve with `TimingMode::ConstantIteration` runs every sweep of
     /// every iteration, so there the two caps together set how long it takes.
     pub projection_max_sweeps: u32,
-    /// Inner convergence tolerance, finite and not negative: a projection is
-    /// converged only when, in one sweep, the iterate's change, the
-    /// multipliers' change and the terminal constraint violation are all within
-    /// it (RFC 027 §0.3.3): a dual method may not be stopped on the primal
-    /// iterate alone. A point reads `Converged` only if its violation is within
-    /// it too, and `infeasibility_evidence` is set only if it is not.
+    /// Inner convergence tolerance, finite and not negative: how far a
+    /// constraint may be broken, and how far short of its limit one that the
+    /// projection holds may stop. A projection is converged only when, in one
+    /// sweep, the iterate's change, the multipliers' change and the terminal
+    /// constraint violation are all within it (RFC 027 §0.3.3), and every row
+    /// with a multiplier is that near its limit, or as near as rounding
+    /// explains. A point reads `Converged` only if its violation is within it
+    /// too, and `infeasibility_evidence` is set only if it is not.
     ///
-    /// The rows' prices in the test of `Converged` come from the projection's
-    /// multipliers, so they are only as exact as this: where a solve with many
-    /// rows at their limits ends without converging, set it well below
-    /// `tolerance`.
-    ///
-    /// It is in the units of the constraints, where `tolerance` is in the units
-    /// of the variables. Nothing else is checked against it: it is no bound on
+    /// It is absolute, in the units of the rows, where `tolerance` is in the
+    /// units of the variables: for values near `1e4` or more, raise both. Rows
+    /// close to parallel, within about 1%, are slow to project and mostly end
+    /// without converging. Nothing else is checked against it: it is no bound on
     /// the distance to the exact projection, or to the minimizer.
     pub projection_tolerance: S,
     /// Where set, a solve is `Converged` only if it also has a bound on

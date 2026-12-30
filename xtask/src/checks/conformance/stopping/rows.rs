@@ -137,7 +137,7 @@ fn rows_family<S: Number>(family: &str, count: u64, divisor: f64) -> Tally {
             (rows_on_cluster(&rowed, step), "cluster"),
         ] {
             let what = format!("{family} {seed} {} {side} /{divisor}", S::NAME);
-            if (family, seed, S::NAME, divisor) == ("lp_rows", 20, "q32", 1.0) {
+            if (family, seed, S::NAME) == ("lp_rows", 20, "q32") {
                 let point = tally.count(solved, &stored, &what);
                 judge_the_flat_program(&qp, point, &best, S::DISTANCE, &what);
                 continue;
@@ -148,11 +148,11 @@ fn rows_family<S: Number>(family: &str, count: u64, divisor: f64) -> Tally {
     tally
 }
 
-/// The one `converged` farther than its family's distance, at the step `1/U`. The program is
-/// nearly flat along an edge, and the slopes left on that edge are within what
-/// RFC 081 §3 allows for rounding, so the point is `converged` 0.16 from the
-/// optimum, four units of `Q32<16>` from it in objective. Reported with the
-/// slice that brought the rule.
+/// The one program `converged` farther than its family's distance, at both
+/// steps and on both sides. It is nearly flat along an edge, and the slopes left
+/// on that edge are within what RFC 081 §3 allows for rounding, so the point is
+/// `converged` 0.16 from the optimum, within four units of `Q32<16>` of it in
+/// objective. The constants stay as they are, and it is named here.
 fn judge_the_flat_program(
     qp: &DenseQp,
     point: Option<Vec<f64>>,

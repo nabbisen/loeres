@@ -4,8 +4,10 @@ mod after_error;
 mod box_correction;
 mod claims;
 mod fixed_point;
+mod held_rows;
 mod mismatch;
 mod non_finite;
+mod one_price;
 mod prices;
 mod tolerance;
 

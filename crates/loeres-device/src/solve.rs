@@ -413,7 +413,6 @@ mod owned {
                 a: &no_rows,
                 b: &[],
                 prices: &mut [],
-                slacks: &mut [],
             };
             // An assignment, not a set-once flag: when the loop ends `converged`
             // is about the returned point (RFC 029 §5.1).

@@ -56,9 +56,9 @@ cargo run --manifest-path examples/cluster-counted-work/Cargo.toml
 ## Memory on the device path
 
 The device path reports its workspace size exactly. For `N` variables and `M` constraints the
-workspace is `(4N + 3M)·8` bytes on a 64-bit host. The figure is measured with `size_of`
+workspace is `(4N + 2M)·8` bytes on a 64-bit host. The figure is measured with `size_of`
 and matches that formula at every size in the corpus. For example, `N = 32` and `M = 16` takes
-1408 bytes. This figure is reported by `cargo xtask bench`; the book's checked figures are the
+1280 bytes. This figure is reported by `cargo xtask bench`; the book's checked figures are the
 counted-work table above.
 
 ## Effectiveness
@@ -66,7 +66,8 @@ counted-work table above.
 Over the twelve-point corpus, every solve converged, and every converged result holds on all
 three counts the bench reads: its violation, as computed, is within tolerance, it passed the
 solver's test of convergence rather than running out of iterations, and no projection was cut
-short, which the solver no longer requires. This is reported by `cargo xtask bench`, which checks
+short. `Converged` itself no longer requires that last one: the test of the returned point decides,
+whatever an earlier projection did. All three are reported by `cargo xtask bench`, which checks
 the solve records directly. None of the three shows that a point is a minimum; the exact references below check that, at `n = 4` and
 `n = 8`.
 

@@ -304,7 +304,6 @@ where
             a: &no_rows,
             b: &[],
             prices: &mut [],
-            slacks: &mut [],
         };
         let mut converged = judge.variables(&rows, trial, trial_gradient, &mut last_failed)?;
         // With a `max_objective_gap`, `converged` also needs a bound within it.

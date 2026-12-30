@@ -138,10 +138,9 @@ more than `tolerance` from its best value, the others held (RFC 081). It does
 `±5`, a start of `(0, 0)`, a step of `0.5` and a tolerance of `1e-8`, a solve is
 `Converged` after one iteration beside `(0, 0)`; the minimizer is `(3, -3)`. A
 smaller value is a stricter test, and still no bound.
-`projection_tolerance` is what a projection's sweep must meet (no coordinate and
-no multiplier changed by more, no constraint violated by more) and what the
-constraint violation is checked against once the outer step is within `tolerance`,
-both for the status and for the infeasibility hint.
+`projection_tolerance` bounds how far a constraint may be broken, and how far
+short of its limit one that the projection holds may stop. It is absolute, in the
+units of the row: where values are near `1e4` or more, raise it and `tolerance`.
 
 **`Converged` is a test of the returned point.** The point is inside its bounds,
 no row is broken, **as computed**, by more than `projection_tolerance`, and no
@@ -154,14 +153,16 @@ cut off. `projection_cap_hits` counts every capped projection. A projection that
 was cut off can still show a violation of `0`.
 
 **That is all it says.** It does not make the point a minimum. Each variable is
-judged alone; a row within `projection_tolerance` of its limit counts as at it;
-and along a nearly flat edge of a linear program a passing point can be far from
+judged alone; a row counts as at its limit when it is within
+`projection_tolerance + tolerance ×` its smallest non-zero coefficient (in size)
+of it; and along a nearly flat edge of a linear program a passing point can be far from
 the solution. The slope is judged as the arithmetic computes it, so a tolerance
 finer than that resolves ends without converging, and rounding excuses only a
 linear variable's balance with a row's price. A row's price is made from the
-projection's multipliers, so it is only as exact as `projection_tolerance`: where
-a solve with many rows at their limits ends without converging, set that well
-below `tolerance`. Over `f32` and `f64` the violation is computed in rounded
+projection's multipliers, so it is only as exact as the projection, which
+`projection_tolerance` and `projection_max_sweeps` set; rows close to parallel
+(within about 1%) are slow to project, and such a problem mostly ends without
+converging. Over `f32` and `f64` the violation is computed in rounded
 arithmetic, which can hide one that is small beside a row's terms: `x₁ + x₂ <=
 1e9` at `(1e9, 1e-8)` computes as met. Over `Q32` each row is rounded up.
 

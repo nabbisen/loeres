@@ -185,7 +185,8 @@ fn status_1_reaches_two_causes_each_asserted_individually() {
     assert_eq!(causes.len(), 2, "{causes:?}");
     assert_eq!(
         causes[0],
-        "`[config].max_iterations` = 5 was reached before the point passed that test"
+        "`[config].max_iterations` = 5 was reached before the point passed the check of each \
+         variable"
     );
     assert_eq!(
         causes[1],
@@ -1577,9 +1578,9 @@ fn a_point_that_stopped_without_passing_says_so() {
     assert_eq!(code, Some(1));
     assert_eq!(
         line,
-        "status = 1 (not accepted): the point stopped moving after 1 iteration(s), but a single \
-         variable can still be improved by more than `[config].tolerance`; that tolerance may be \
-         finer than the arithmetic resolves, and `[config].step_scale` may be too small"
+        "status = 1 (not accepted): the point stopped moving after 1 iteration(s) without \
+         passing the check of each variable; `[config].tolerance` may be finer than the \
+         arithmetic resolves, and `[config].step_scale` may be too small"
     );
 }
 
@@ -1605,7 +1606,10 @@ fn rfc_079_a_point_that_stopped_and_failed_a_check_is_not_accepted() {
         "{line}"
     );
     assert!(line.contains("is violated by 1, more than"), "{line}");
-    assert!(line.contains("`[config].projection_tolerance`"), "{line}");
+    assert!(
+        line.contains("(raise `[config].projection_tolerance` if it is finer than your values"),
+        "{line}"
+    );
     assert!(line.contains("if the constraints admit no point"), "{line}");
     assert!(!line.contains("max_iterations"), "{line}");
 }
@@ -1995,7 +1999,7 @@ fn a_run_that_reaches_the_cap_is_not_converged() {
     assert_eq!(
         line,
         "status = 1 (not converged): `[config].max_iterations` = 1 was reached before the point \
-         passed that test"
+         passed the check of each variable"
     );
 }
 

@@ -69,7 +69,12 @@ const MEASURED_PREFIXES: &[&str] = &[".text", ".rodata"];
 /// brought it to 29,076. Most of that is `refine`, `bound`, the row checks and
 /// the slope facts, unrolled at `(8, 4)` over software `f64`; at
 /// `opt-level = "s"` the fixture went from 9,090 to 18,440.
-const REFERENCE_BASELINE_BYTES: u64 = 29_076;
+///
+/// The check that a projection meets the rows it holds, and one price for each
+/// row (RFC 081 §0.6 and §0.7), brought it to 31,532. `Rows::held_met` is 1,674
+/// bytes of the 2,456; the rest is in the test of each variable, the refinement
+/// and `reference_solve`.
+const REFERENCE_BASELINE_BYTES: u64 = 31_532;
 /// Proposed by the implementer (RFC 040 §2.3 deliberately states no number, so the
 /// architect rules on this one): loose enough to absorb ordinary rustc/LLVM codegen
 /// jitter across a minor toolchain bump, tight enough that a real change to the

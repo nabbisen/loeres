@@ -6,6 +6,10 @@
 //! that, every case was run capped at its recorded iteration count with the new
 //! test switched off, and every `x`, violation and cap-hit count was the same to
 //! the bit. A difference now is a change of a computed number.
+//!
+//! It was written again when a projection came to meet the rows it holds
+//! (RFC 081 §0.7): constrained solves whose projection now sweeps on end at
+//! another point, and every box line stayed as it was.
 
 mod cases;
 mod cluster;

@@ -17,16 +17,7 @@ use loeres::{
     SolverError,
 };
 
-use super::{Judge, Rows, Scalar, element, magnitude, poll_cancelled, value};
-
-/// `acc + |a·b|`.
-fn add_magnitude<S: Scalar>(acc: S::Wide, a: S, b: S) -> S::Wide {
-    if (a >= S::zero()) == (b >= S::zero()) {
-        S::wide_add_product(acc, a, b)
-    } else {
-        S::wide_sub_product(acc, a, b)
-    }
-}
+use super::{Judge, Rows, Scalar, add_magnitude, element, magnitude, poll_cancelled, value};
 
 /// `from − less`, rounded up; `None` where it does not fit.
 fn difference<S: Scalar>(from: S, less: S) -> Option<S> {

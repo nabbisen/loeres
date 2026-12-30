@@ -63,29 +63,31 @@ reserved for a future separately reviewed native/legacy adapter. **Server-only.*
   `c = −t`); for a general `Q` the oracles differ in floating point and the
   agreement is within tolerance, not exact (RFC 027 §0.2.5). It additionally
   rejects a step at or above `2/L` (RFC 032), which RFC 016 would run.
-- `Converged` requires three things together: the constraint violation, **as
-  computed**, is within `projection_tolerance` (Amendment 5); the outer step is
-  within `tolerance` at the final iteration (RFC 029); and the final outer
-  iteration's projection returned without hitting `projection_max_sweeps`
-  (RFC 033). **It is no proof of a minimum:** a projection stops on how little one
-  sweep moved, so it can meet its test far from the true projection. Over `f32`
-  and `f64` the violation is computed in rounded arithmetic, which can hide one
-  that is small beside a row's terms; over `Q32` it is rounded up.
-  `NotConverged` with `NoProgress` indicates an infeasible polyhedron or a
-  projection that hit its cap; a projection that was cut off can still show a
-  violation of `0`.
+- `Converged` is a test of the returned point (RFC 081): no constraint is broken,
+  **as computed**, by more than `projection_tolerance`, and no single variable is
+  more than `tolerance` from its best value, the others held. A constraint counts
+  as at its limit when it is within `projection_tolerance + tolerance ×` its
+  smallest non-zero coefficient of it, and is priced into that judgement. A
+  projection that was cut off does not refuse a point that passes. **It is no
+  proof of a minimum:** each variable is judged alone. `projection_tolerance`
+  also bounds how far short of its limit a constraint the projection holds may
+  stop; it is absolute, in the units of the row. Over `f32` and `f64` the
+  violation is computed in rounded arithmetic, which can hide one that is small
+  beside a row's terms; over `Q32` it is rounded up. `NotConverged` with
+  `NoProgress` means that no further step could help: the point stays and does
+  not pass, a constraint stays broken, or the projection is cut off. A projection
+  that was cut off can still show a violation of `0`.
 - **A batch item says what a direct call says** (RFC 082). `ConstrainedJob`
   returns `BatchItemOutcome::Finished`, whose `ItemReport::Constrained` holds the
-  same `ConstrainedReport`, for a problem over no rows too. The status carries
-  the cap: a solve whose final projection hit it, feasible or not, reads
-  `NotConverged` (RFC 033 §6; before RFC 033 such a solve could read `Converged`
-  with a wrong answer).
+  same `ConstrainedReport`, for a problem over no rows too, with
+  `projection_cap_hits`; whether it reads `Converged` is decided by the test of
+  the returned point.
 - See `examples/cluster-qp-constrained/`.
 
 Limits (RFC 027 §11.6): LP is expressible (`Q = 0`), without a convergence
-guarantee. A converged result need not be optimal: it says the last step moved
-no coordinate by more than `tolerance`, which a small step meets far from the
-optimum. The projection's sweep cap can bind, or, for a wide box and a small
+guarantee. A converged result need not be optimal: each variable is judged
+alone, and along a nearly flat edge a passing point can be far from the
+solution. The projection's sweep cap can bind, or, for a wide box and a small
 step scale, the outer iteration cap can, with **zero** projection cap hits in
 that case; scale the step to the problem's extent to clear it (RFC 039);
 infeasibility is not detected as a status (a set with no point that meets every row within
@@ -96,7 +98,8 @@ on the report is only a heuristic hint, wrong in both directions (RFC 034: set o
 3 in 100,000 feasible near-parallel problems and 2 in 10,000 thin slivers, and missing
 most weakly infeasible systems); the projection is
 inexact by design, converging linearly at a rate set by constraint-normal
-angles, so nearly parallel constraints can make the inner cap bind routinely and
+angles, so nearly parallel constraints can make the inner cap bind routinely (rows
+within about 1% of parallel mostly end without converging) and
 `projection_max_sweeps`, 100,000 unless changed, must suit `projection_tolerance`; the step is bounded, not chosen for you: for symmetric positive
 semidefinite `Q`, `curvature_bounds()` gives `U ≥ λ_max` and `L ≤ λ_max` (up to rounding over `f32` and
 `f64`), a step `≥ 2/L` can diverge and is rejected as `InvalidInput`, also where a bound would have held

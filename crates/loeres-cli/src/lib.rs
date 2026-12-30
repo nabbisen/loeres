@@ -285,7 +285,7 @@ impl Status {
             StatusLabel::NotConverged { max_iterations } => {
                 let mut parts = vec![format!(
                     "`[config].max_iterations` = {max_iterations} was reached before the point \
-                     passed that test"
+                     passed the check of each variable"
                 )];
                 parts.extend(self.failed_checks.iter().cloned());
                 parts.join("; ")
@@ -294,21 +294,19 @@ impl Status {
                 iterations,
                 step_from_file,
             } => {
-                let why = if self.failed_checks.is_empty() {
-                    let step = if step_from_file {
-                        ", and `[config].step_scale` may be too small"
-                    } else {
-                        ""
-                    };
-                    format!(
-                        "a single variable can still be improved by more than \
-                         `[config].tolerance`; that tolerance may be finer than the arithmetic \
-                         resolves{step}"
-                    )
+                let stopped = format!("the point stopped moving after {iterations} iteration(s)");
+                if !self.failed_checks.is_empty() {
+                    return format!("{stopped}, but {}", self.failed_checks.join("; "));
+                }
+                let step = if step_from_file {
+                    ", and `[config].step_scale` may be too small"
                 } else {
-                    self.failed_checks.join("; ")
+                    ""
                 };
-                format!("the point stopped moving after {iterations} iteration(s), but {why}")
+                format!(
+                    "{stopped} without passing the check of each variable; `[config].tolerance` \
+                     may be finer than the arithmetic resolves{step}"
+                )
             }
         }
     }
@@ -320,8 +318,9 @@ fn failed_checks(report: &ConstrainedReport<f64>, config: &read::Config) -> Vec<
     if report.max_constraint_violation() > config.projection_tolerance {
         failed.push(format!(
             "`constraint_matrix · x ≤ constraint_rhs` is violated by {}, more than \
-             `[config].projection_tolerance` = {} (no setting helps if the constraints admit no \
-             point)",
+             `[config].projection_tolerance` = {} (raise `[config].projection_tolerance` if it is \
+             finer than your values can be computed to; no setting helps if the constraints admit \
+             no point)",
             render_f64_by_magnitude(report.max_constraint_violation()),
             render_f64_by_magnitude(config.projection_tolerance)
         ));

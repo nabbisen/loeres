@@ -2,9 +2,9 @@
 //! still converge.
 //!
 //! The prices of the rows come from the projection's multipliers, so they are
-//! only as exact as `projection_tolerance`. With it equal to `tolerance`, some
-//! of these sit within `3e-10` of their minimum and are not `converged`; a
-//! tighter one lets every one pass.
+//! only as exact as `projection_tolerance`. A projection meets the rows it
+//! holds to within it (RFC 081 §0.7), so every one of these is `converged` with
+//! it equal to `tolerance`, and with it far finer.
 
 use loeres::{
     BoxBounds, ConstrainedConfig, HasInequalities, LinearInequalities, QuadraticObjective,
@@ -147,14 +147,12 @@ fn solve(seed: u64, projection_tolerance: f64) -> (SolveStatus, f64) {
 #[test]
 fn three_hundred_variables_with_rows_still_converge() {
     for seed in 0..5 {
-        for (projection_tolerance, every_one) in [(1e-8, false), (1e-11, true)] {
+        for projection_tolerance in [1e-8, 1e-11] {
             let (status, away) = solve(seed, projection_tolerance);
             let what = format!("seed {seed}, projection_tolerance {projection_tolerance:e}");
             println!("{what}: {status:?}, {away:e} from the minimum");
             assert!(away <= 1e-6, "{what}: {away}");
-            if every_one {
-                assert_eq!(status, SolveStatus::Converged, "{what}");
-            }
+            assert_eq!(status, SolveStatus::Converged, "{what}");
         }
     }
 }

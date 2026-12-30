@@ -230,10 +230,17 @@ scope of the cached evidence a solve accepts vouches the same way.
 **Breaking.** A projected first-order solve is `Converged` when the point it returns passes a test,
 and no longer when the last step was small (RFC 081 §3). It passes where it is inside its bounds,
 breaks no row by more than `projection_tolerance`, and no single variable is more than `tolerance`
-from its best value, the others held. A row at its limit is priced into that judgement.
+from its best value, the others held. A row at its limit is priced into that judgement: it has
+one price, for every variable in it, and only while its slack is within
+`projection_tolerance + tolerance ×` its smallest non-zero coefficient.
 
-**Every iterate is what it was, bit for bit, for as long as both versions run.** What changes is
-where a solve stops and what it says there:
+**A projection now meets the rows it holds.** It has converged only when, besides what it met
+before, no row with a multiplier is short of its limit by more than `projection_tolerance`, or
+than rounding explains. **A constrained solve can therefore differ from `0.33.0`:** where the
+projection now sweeps on, the point is another. Box solves compute every iterate as before, bit
+for bit, for as long as both versions run.
+
+What changes in where a solve stops and what it says there:
 
 - A small step is not enough. With `Q = diag(1e6, 1e-6)` a solve no longer reads `Converged` while
   one variable has hardly moved.
@@ -241,13 +248,13 @@ where a solve stops and what it says there:
 - A solve that read `Converged` can now read `NotConverged`, and the reverse. A projection that was
   cut off no longer refuses a point that passes.
 - `NoProgress` also means that the point stopped moving without passing.
-- Over `Q32`, rounding excuses only a linear variable's balance with a row's price.
+- Rounding excuses only a linear variable's balance with a row's price, in every number type.
 
 It is still **no bound on the distance to the minimizer**: two nearly cancelling variables pass
 beside a point far from the minimum, and along a nearly flat edge of a linear program a passing
-point can be far from the solution. `tolerance` is now in the units of the variables alone, and
-what a row's price is judged from is only as exact as `projection_tolerance`: where a solve with
-many rows at their limits ends without converging, set that well below `tolerance`.
+point can be far from the solution. `tolerance` is now in the units of the variables alone.
+`projection_tolerance` is absolute, in the units of the rows: for values near `1e4` or more, raise
+both. Rows close to parallel, within about 1%, mostly end without converging.
 
 **Cost.** A quadratic is tested at every step from its diagonal and gradient. A custom objective is
 tested once the step is within `tolerance`, or at the last iteration, and each variable tried costs
@@ -277,7 +284,10 @@ its gradient.
   test that of a custom objective:** forward this method too.
 - New: `QuadraticObjective::quadratic_term_sizes_into`, a provided method.
 - Device workspaces are larger: a `BoxWorkspace` holds `3N` values, where it held `N`, and a
-  `ConstrainedWorkspace` `4N + 3M`, where it held `3N + 2M`.
+  `ConstrainedWorkspace` `4N + 2M`, where it held `3N + 2M`.
+- Device code is larger. With the test of `converged`, the bound and the checks of the rows,
+  `.text + .rodata` of the size reference, a constrained solve over `f64` with 8 variables and
+  4 rows on `thumbv7em-none-eabihf`, went from 10,280 to 31,532 bytes.
 
 **The command line.** Exit status `0` is the kernel's `Converged`, and its words say what was
 tested. A projection cut off on the way no longer refuses a solve.

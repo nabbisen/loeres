@@ -6,8 +6,10 @@ mod claims;
 #[cfg(feature = "constant-iteration")]
 mod constant_iteration;
 mod fixed_point;
+mod held_rows;
 mod mismatch;
 mod non_finite;
+mod one_price;
 mod prices;
 mod tolerance;
 
@@ -703,21 +705,21 @@ fn footprint_is_size_of_self() {
     );
 }
 
-/// `(4N + 3M)·size_of::<S>()`: RFC 027 §11.4's buffers, and the gradient and
-/// slacks the test of `converged` needs. There is no header since the workspace
-/// carries no diagnostic (RFC 082).
+/// `(4N + 2M)·size_of::<S>()`: RFC 027 §11.4's buffers, and the gradient the
+/// test of `converged` needs. There is no header since the workspace carries no
+/// diagnostic (RFC 082).
 #[test]
-fn footprint_is_four_n_plus_three_m_scalars() {
+fn footprint_is_four_n_plus_two_m_scalars() {
     assert_eq!(
         core::mem::size_of::<ConstrainedWorkspace<f64, 2, 1>>(),
-        (4 * 2 + 3) * 8
+        (4 * 2 + 2) * 8
     );
     assert_eq!(
         core::mem::size_of::<ConstrainedWorkspace<f64, 3, 3>>(),
-        (4 * 3 + 3 * 3) * 8
+        (4 * 3 + 2 * 3) * 8
     );
-    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 2, 1>>(), 88);
-    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 3, 3>>(), 168);
+    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 2, 1>>(), 80);
+    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 3, 3>>(), 144);
 }
 
 #[test]
