@@ -1,7 +1,6 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6 and 7 are approved. Amendment 8 is
-proposed and awaits the owner.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6, 7 and 8 are approved.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
@@ -14,7 +13,7 @@ insufficient, and the architect proposed Amendment 5, which the owner approved t
 (*"Yes. Approved."*). The owner approved Amendment 6 on 2026-12-30
 (*"Yes. Approved. Verify carefully it matches my fundamental philosophy."*). That check found its
 second part wrong, and the architect proposed Amendment 7, which the owner approved the same day
-(*"Yes. Approved."*).
+(*"Yes. Approved."*). The owner approved Amendment 8 on 2026-12-30 (*"Yes. Approved."*).
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slices S4, S5, S6 and
@@ -242,7 +241,7 @@ confirmed by any rule, the previous one included: the projection is too slow for
 
 ## 0.8 Amendment 8 — a sweep that changes nothing ends the projection (2026-12-30)
 
-**Proposed. It awaits the owner.** Found reviewing what built Amendments 6 and 7.
+**Approved 2026-12-30.** Found reviewing what built Amendments 6 and 7.
 
 **The fault.** Over fixed point a correction smaller than one step is lost. A held row short by a few
 steps, with a larger squared norm, is then never met: every remaining sweep repeats the last, and the

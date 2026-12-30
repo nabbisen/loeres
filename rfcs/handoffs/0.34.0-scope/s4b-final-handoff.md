@@ -1,7 +1,7 @@
 # Handoff — `0.34.0` S4b, the last changes
 
-**Status. Held: it waits for the owner's decision on RFC 081 Amendment 8.** Item 1 is that
-amendment. Items 2 to 4 do not depend on it; take all in one pass.
+**Status. In force.** The owner approved RFC 081 Amendment 8 on 2026-12-30. Item 1 is that
+amendment.
 
 The S4b correction is otherwise accepted as built, with your rounding of the shortfall.
 
