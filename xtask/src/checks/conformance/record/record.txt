@@ -1518,10 +1518,10 @@ constrained/025/cluster/f32 NotConverged IterationCap it=12 viol=00000000 hits=0
 constrained/025/cluster/q32 NotConverged IterationCap it=12 viol=00000000 hits=0 evidence=0 x=00009c5b,ffff2000,ffff394d,ffff4000,fffc8000,fffe6000,fffe8000,0000a301
 constrained/026/device/f64 NotConverged IterationCap it=12 viol=0000000000000000 hits=0 evidence=0 x=bff2000000000000,bff4000000000000,bff6000000000000,bff4801d83896667,c007000000000000,40085598ed9c6085,3fe98fd953d104bf,bfce17ff822b0613
 constrained/026/device/f32 NotConverged IterationCap it=12 viol=00000000 hits=0 evidence=0 x=bf900000,bfa00000,bfb00000,bfa400eb,c0380000,4042acc5,3f4c7ed1,be70c00d
-constrained/026/device/q32 NotConverged IterationCap it=12 viol=00000004 hits=5 evidence=0 x=fffee000,fffec000,fffea000,fffeb802,fffd2000,00030abf,0000cc70,ffffc3d2
+constrained/026/device/q32 NotConverged IterationCap it=12 viol=00000004 hits=1 evidence=0 x=fffee000,fffec000,fffea000,fffeb802,fffd2000,00030abf,0000cc70,ffffc3d2
 constrained/026/cluster/f64 NotConverged IterationCap it=12 viol=0000000000000000 hits=0 evidence=0 x=bff2000000000000,bff4000000000000,bff6000000000000,bff4801d83896667,c007000000000000,40085598ed9c6085,3fe98fd953d104bf,bfce17ff822b0613
 constrained/026/cluster/f32 NotConverged IterationCap it=12 viol=00000000 hits=0 evidence=0 x=bf900000,bfa00000,bfb00000,bfa400eb,c0380000,4042acc5,3f4c7ed1,be70c00d
-constrained/026/cluster/q32 NotConverged IterationCap it=12 viol=00000004 hits=5 evidence=0 x=fffee000,fffec000,fffea000,fffeb802,fffd2000,00030abf,0000cc70,ffffc3d2
+constrained/026/cluster/q32 NotConverged IterationCap it=12 viol=00000004 hits=1 evidence=0 x=fffee000,fffec000,fffea000,fffeb802,fffd2000,00030abf,0000cc70,ffffc3d2
 constrained/027/device/f64 Converged ConvergenceCriterion it=1 viol=0000000000000000 hits=0 evidence=0 x=c00b000000000000
 constrained/027/device/f32 Converged ConvergenceCriterion it=1 viol=00000000 hits=0 evidence=0 x=c0580000
 constrained/027/device/q32 Converged ConvergenceCriterion it=1 viol=00000000 hits=0 evidence=0 x=fffca000
@@ -1572,10 +1572,10 @@ constrained/034/cluster/f32 Converged ConvergenceCriterion it=1 viol=00000000 hi
 constrained/034/cluster/q32 Converged ConvergenceCriterion it=1 viol=00000000 hits=0 evidence=0 x=0001c000,0000e000,00018000,ffff0000,ffff0000,00008000,fffd0000,ffffc000
 constrained/035/device/f64 Converged ConvergenceCriterion it=39 viol=0000000000000000 hits=0 evidence=0 x=bfc0000000000000,c004000000000000,bfb1d234a8a36ced,bff4000000000000,c007000000000000,3fee26da230f7380,c002000000000000,c001967aff56d370
 constrained/035/device/f32 Converged ConvergenceCriterion it=39 viol=00000000 hits=0 evidence=0 x=be000000,c0200000,bd8e91f4,bfa00000,c0380000,3f7136d0,c0100000,c00cb3db
-constrained/035/device/q32 NotConverged NoProgress it=32 viol=00000004 hits=32 evidence=0 x=ffffe000,fffd8000,ffffee2b,fffec000,fffd2000,0000f13b,fffdc000,fffdcd30
+constrained/035/device/q32 NotConverged IterationCap it=60 viol=00000005 hits=0 evidence=0 x=ffffe000,fffd8000,ffffee44,fffec000,fffd2000,0000f13e,fffdc000,fffdcd42
 constrained/035/cluster/f64 Converged ConvergenceCriterion it=39 viol=0000000000000000 hits=0 evidence=0 x=bfc0000000000000,c004000000000000,bfb1d234a8a36ced,bff4000000000000,c007000000000000,3fee26da230f7380,c002000000000000,c001967aff56d370
 constrained/035/cluster/f32 Converged ConvergenceCriterion it=39 viol=00000000 hits=0 evidence=0 x=be000000,c0200000,bd8e91f4,bfa00000,c0380000,3f7136d0,c0100000,c00cb3db
-constrained/035/cluster/q32 NotConverged NoProgress it=32 viol=00000004 hits=32 evidence=0 x=ffffe000,fffd8000,ffffee2b,fffec000,fffd2000,0000f13b,fffdc000,fffdcd30
+constrained/035/cluster/q32 NotConverged IterationCap it=60 viol=00000005 hits=0 evidence=0 x=ffffe000,fffd8000,ffffee44,fffec000,fffd2000,0000f13e,fffdc000,fffdcd42
 constrained/036/device/f64 Converged ConvergenceCriterion it=2 viol=0000000000000000 hits=0 evidence=0 x=400f000000000000
 constrained/036/device/f32 Converged ConvergenceCriterion it=2 viol=00000000 hits=0 evidence=0 x=40780000
 constrained/036/device/q32 Converged ConvergenceCriterion it=2 viol=00000000 hits=0 evidence=0 x=0003e000
@@ -1842,10 +1842,10 @@ constrained/079/cluster/f32 Converged ConvergenceCriterion it=16 viol=38990000 h
 constrained/079/cluster/q32 Converged ConvergenceCriterion it=16 viol=00000007 hits=1 evidence=0 x=ffff6076,0000a000,fffe0000,fffe6000,00000000,fffe4885,0000cdde,fffd2000
 constrained/080/device/f64 Converged ConvergenceCriterion it=28 viol=3f13c0f5e4baa000 hits=0 evidence=0 x=bfc0000000000000,bff2000000000000,c0061bdc4aefd3b8,3fc7a4f1e207d089,c006000000000000,3fe423f4526e843e,bffc000000000000,bfc0b837ae83aca5
 constrained/080/device/f32 Converged ConvergenceCriterion it=28 viol=389e0000 hits=0 evidence=0 x=be000000,bf900000,c030dee3,3e3d278f,c0300000,3f211fa1,bfe00000,be05c1bb
-constrained/080/device/q32 NotConverged NoProgress it=23 viol=0000000d hits=19 evidence=0 x=ffffe000,fffee000,fffd3c87,00002f4c,fffd4000,0000a132,fffe4000,ffffde83
+constrained/080/device/q32 NotConverged NoProgress it=23 viol=0000000d hits=17 evidence=0 x=ffffe000,fffee000,fffd3c87,00002f4c,fffd4000,0000a132,fffe4000,ffffde83
 constrained/080/cluster/f64 Converged ConvergenceCriterion it=28 viol=3f13c0f5e4baa000 hits=0 evidence=0 x=bfc0000000000000,bff2000000000000,c0061bdc4aefd3b8,3fc7a4f1e207d089,c006000000000000,3fe423f4526e843e,bffc000000000000,bfc0b837ae83aca5
 constrained/080/cluster/f32 Converged ConvergenceCriterion it=28 viol=389e0000 hits=0 evidence=0 x=be000000,bf900000,c030dee3,3e3d278f,c0300000,3f211fa1,bfe00000,be05c1bb
-constrained/080/cluster/q32 NotConverged NoProgress it=23 viol=0000000d hits=19 evidence=0 x=ffffe000,fffee000,fffd3c87,00002f4c,fffd4000,0000a132,fffe4000,ffffde83
+constrained/080/cluster/q32 NotConverged NoProgress it=23 viol=0000000d hits=17 evidence=0 x=ffffe000,fffee000,fffd3c87,00002f4c,fffd4000,0000a132,fffe4000,ffffde83
 constrained/081/device/f64 Converged ConvergenceCriterion it=2 viol=0000000000000000 hits=0 evidence=0 x=c002000000000000
 constrained/081/device/f32 Converged ConvergenceCriterion it=2 viol=00000000 hits=0 evidence=0 x=c0100000
 constrained/081/device/q32 Converged ConvergenceCriterion it=2 viol=00000000 hits=0 evidence=0 x=fffdc000
@@ -1896,10 +1896,10 @@ constrained/088/cluster/f32 Converged ConvergenceCriterion it=22 viol=38880000 h
 constrained/088/cluster/q32 NotConverged NoProgress it=21 viol=00000009 hits=13 evidence=0 x=0000ef72,fffec000,ffff2000,00012000,000035b8,fffc2000,fffd6000,fffce000
 constrained/089/device/f64 NotConverged NoProgress it=65 viol=3f601f411d93e000 hits=44 evidence=0 x=c00d000000000000,bff2000000000000,4002413a3d42747c,bfd14fb1c09761ea,bff4000000000000,3fd0000000000000,bff6000000000000,c0038797d917da91
 constrained/089/device/f32 NotConverged NoProgress it=65 viol=3b010000 hits=44 evidence=0 x=c0680000,bf900000,401209d7,be8a7d63,bfa00000,3e800000,bfb00000,c01c3cc4
-constrained/089/device/q32 NotConverged NoProgress it=63 viol=00000088 hits=58 evidence=0 x=fffc6000,fffee000,00024828,ffffbac4,fffec000,00004000,fffea000,fffd8f07
+constrained/089/device/q32 NotConverged NoProgress it=63 viol=00000088 hits=56 evidence=0 x=fffc6000,fffee000,00024828,ffffbac4,fffec000,00004000,fffea000,fffd8f07
 constrained/089/cluster/f64 NotConverged NoProgress it=65 viol=3f601f411d93e000 hits=44 evidence=0 x=c00d000000000000,bff2000000000000,4002413a3d42747c,bfd14fb1c09761ea,bff4000000000000,3fd0000000000000,bff6000000000000,c0038797d917da91
 constrained/089/cluster/f32 NotConverged NoProgress it=65 viol=3b010000 hits=44 evidence=0 x=c0680000,bf900000,401209d7,be8a7d63,bfa00000,3e800000,bfb00000,c01c3cc4
-constrained/089/cluster/q32 NotConverged NoProgress it=63 viol=00000088 hits=58 evidence=0 x=fffc6000,fffee000,00024828,ffffbac4,fffec000,00004000,fffea000,fffd8f07
+constrained/089/cluster/q32 NotConverged NoProgress it=63 viol=00000088 hits=56 evidence=0 x=fffc6000,fffee000,00024828,ffffbac4,fffec000,00004000,fffea000,fffd8f07
 constrained/090/device/f64 NotConverged IterationCap it=1 viol=0000000000000000 hits=0 evidence=0 x=4000180000000000
 constrained/090/device/f32 NotConverged IterationCap it=1 viol=00000000 hits=0 evidence=0 x=4000c000
 constrained/090/device/q32 NotConverged IterationCap it=1 viol=00000000 hits=0 evidence=0 x=00020300
@@ -2052,16 +2052,16 @@ constrained/114/cluster/f32 Converged ConvergenceCriterion it=6 viol=00000000 hi
 constrained/114/cluster/q32 Converged ConvergenceCriterion it=6 viol=00000000 hits=0 evidence=0 x=fffd0000,0000523d,00010283,0000e21b,0001538f
 constrained/115/device/f64 Converged ConvergenceCriterion it=8 viol=0000000000000000 hits=0 evidence=0 x=3fbaa0beaa79ef03,c003000000000000,bfded892c8e90993,3ff0000000000000,bfe4000000000000,bfec000000000000,3fec000000000000,bfd9dfa1cbba82ea
 constrained/115/device/f32 Converged ConvergenceCriterion it=8 viol=00000000 hits=0 evidence=0 x=3dd505fd,c0180000,bef6c49b,3f800000,bf200000,bf600000,3f600000,becefd0f
-constrained/115/device/q32 Converged ConvergenceCriterion it=8 viol=00000002 hits=6 evidence=0 x=00001aa6,fffda000,ffff849a,00010000,ffff6000,ffff2000,0000e000,ffff9882
+constrained/115/device/q32 Converged ConvergenceCriterion it=8 viol=00000002 hits=0 evidence=0 x=00001aa6,fffda000,ffff849a,00010000,ffff6000,ffff2000,0000e000,ffff9882
 constrained/115/cluster/f64 Converged ConvergenceCriterion it=8 viol=0000000000000000 hits=0 evidence=0 x=3fbaa0beaa79ef03,c003000000000000,bfded892c8e90993,3ff0000000000000,bfe4000000000000,bfec000000000000,3fec000000000000,bfd9dfa1cbba82ea
 constrained/115/cluster/f32 Converged ConvergenceCriterion it=8 viol=00000000 hits=0 evidence=0 x=3dd505fd,c0180000,bef6c49b,3f800000,bf200000,bf600000,3f600000,becefd0f
-constrained/115/cluster/q32 Converged ConvergenceCriterion it=8 viol=00000002 hits=6 evidence=0 x=00001aa6,fffda000,ffff849a,00010000,ffff6000,ffff2000,0000e000,ffff9882
+constrained/115/cluster/q32 Converged ConvergenceCriterion it=8 viol=00000002 hits=0 evidence=0 x=00001aa6,fffda000,ffff849a,00010000,ffff6000,ffff2000,0000e000,ffff9882
 constrained/116/device/f64 NotConverged IterationCap it=12 viol=3f188526378c0000 hits=0 evidence=0 x=400133bdaddb0e3b,4008000000000000,3ff7a0f27578d711,bfe0000000000000,bfe8000000000000,3ffb92798002cc1d,3fe0be3153ebf3b4,0000000000000000
 constrained/116/device/f32 NotConverged IterationCap it=12 viol=38c40000 hits=0 evidence=0 x=40099ded,40400000,3fbd0793,bf000000,bf400000,3fdc93cb,3f05f18c,00000000
-constrained/116/device/q32 NotConverged IterationCap it=12 viol=0000000b hits=8 evidence=0 x=00022676,00030000,00017a0e,ffff8000,ffff4000,0001b929,000085f1,00000000
+constrained/116/device/q32 NotConverged IterationCap it=12 viol=0000000b hits=6 evidence=0 x=00022676,00030000,00017a0e,ffff8000,ffff4000,0001b929,000085f1,00000000
 constrained/116/cluster/f64 NotConverged IterationCap it=12 viol=3f188526378c0000 hits=0 evidence=0 x=400133bdaddb0e3b,4008000000000000,3ff7a0f27578d711,bfe0000000000000,bfe8000000000000,3ffb92798002cc1d,3fe0be3153ebf3b4,0000000000000000
 constrained/116/cluster/f32 NotConverged IterationCap it=12 viol=38c40000 hits=0 evidence=0 x=40099ded,40400000,3fbd0793,bf000000,bf400000,3fdc93cb,3f05f18c,00000000
-constrained/116/cluster/q32 NotConverged IterationCap it=12 viol=0000000b hits=8 evidence=0 x=00022676,00030000,00017a0e,ffff8000,ffff4000,0001b929,000085f1,00000000
+constrained/116/cluster/q32 NotConverged IterationCap it=12 viol=0000000b hits=6 evidence=0 x=00022676,00030000,00017a0e,ffff8000,ffff4000,0001b929,000085f1,00000000
 constrained/117/device/f64 Converged ConvergenceCriterion it=24 viol=0000000000000000 hits=0 evidence=0 x=c006f0316737c42e
 constrained/117/device/f32 Converged ConvergenceCriterion it=24 viol=00000000 hits=0 evidence=0 x=c037818b
 constrained/117/device/q32 Converged ConvergenceCriterion it=24 viol=00000000 hits=0 evidence=0 x=fffd21f9
@@ -2166,10 +2166,10 @@ constrained/133/cluster/f32 NotConverged NoProgress it=4 viol=3c233800 hits=3 ev
 constrained/133/cluster/q32 NotConverged NoProgress it=4 viol=00000299 hits=4 evidence=0 x=fffe4000,0000e000,0001a000,0000e000,fffdb2d1,fffcc000,000027fa,fffc6000
 constrained/134/device/f64 NotConverged NoProgress it=41 viol=3f45f608b6966000 hits=26 evidence=0 x=bffa46e3503417a2,bfd08cc46a0a96d3,bfc0000000000000,4009000000000000,c005000000000000,bffcbedcb0d7d5ad,c00b000000000000,bfd4743e453b4484
 constrained/134/device/f32 NotConverged NoProgress it=41 viol=3a2f8000 hits=26 evidence=0 x=bfd2371e,be84662d,be000000,40480000,c0280000,bfe5f6e9,c0580000,bea3a1f7
-constrained/134/device/q32 NotConverged NoProgress it=41 viol=00000032 hits=31 evidence=0 x=fffe5ba2,ffffbde1,ffffe000,00032000,fffd6000,fffe3426,fffca000,ffffae2f
+constrained/134/device/q32 NotConverged NoProgress it=41 viol=00000032 hits=29 evidence=0 x=fffe5ba2,ffffbde1,ffffe000,00032000,fffd6000,fffe3426,fffca000,ffffae2f
 constrained/134/cluster/f64 NotConverged NoProgress it=41 viol=3f45f608b6966000 hits=26 evidence=0 x=bffa46e3503417a2,bfd08cc46a0a96d3,bfc0000000000000,4009000000000000,c005000000000000,bffcbedcb0d7d5ad,c00b000000000000,bfd4743e453b4484
 constrained/134/cluster/f32 NotConverged NoProgress it=41 viol=3a2f8000 hits=26 evidence=0 x=bfd2371e,be84662d,be000000,40480000,c0280000,bfe5f6e9,c0580000,bea3a1f7
-constrained/134/cluster/q32 NotConverged NoProgress it=41 viol=00000032 hits=31 evidence=0 x=fffe5ba2,ffffbde1,ffffe000,00032000,fffd6000,fffe3426,fffca000,ffffae2f
+constrained/134/cluster/q32 NotConverged NoProgress it=41 viol=00000032 hits=29 evidence=0 x=fffe5ba2,ffffbde1,ffffe000,00032000,fffd6000,fffe3426,fffca000,ffffae2f
 constrained/135/device/f64 error=invalid_input x=c012000000000000
 constrained/135/device/f32 error=invalid_input x=c0900000
 constrained/135/device/q32 error=invalid_input x=fffb8000
@@ -2316,10 +2316,10 @@ constrained/158/cluster/f32 Converged ConvergenceCriterion it=3 viol=00000000 hi
 constrained/158/cluster/q32 Converged ConvergenceCriterion it=3 viol=00000000 hits=0 evidence=0 x=fffd4000,fffee000,fffe0000,00030000,0001e000
 constrained/159/device/f64 Converged ConvergenceCriterion it=9 viol=3f1363232ce60000 hits=0 evidence=0 x=bfe4000000000000,c001845ed80e58ba,c001000000000000,3ff57a14b14b47f9,3f9bd3b37c5c0788
 constrained/159/device/f32 Converged ConvergenceCriterion it=9 viol=389a0000 hits=0 evidence=0 x=bf200000,c00c22f6,c0080000,3fabd0a6,3cde9d70
-constrained/159/device/q32 Converged ConvergenceCriterion it=9 viol=00000006 hits=2 evidence=0 x=ffff6000,fffdcf74,fffde000,000157a1,000006f4
+constrained/159/device/q32 Converged ConvergenceCriterion it=9 viol=00000006 hits=0 evidence=0 x=ffff6000,fffdcf74,fffde000,000157a1,000006f4
 constrained/159/cluster/f64 Converged ConvergenceCriterion it=9 viol=3f1363232ce60000 hits=0 evidence=0 x=bfe4000000000000,c001845ed80e58ba,c001000000000000,3ff57a14b14b47f9,3f9bd3b37c5c0788
 constrained/159/cluster/f32 Converged ConvergenceCriterion it=9 viol=389a0000 hits=0 evidence=0 x=bf200000,c00c22f6,c0080000,3fabd0a6,3cde9d70
-constrained/159/cluster/q32 Converged ConvergenceCriterion it=9 viol=00000006 hits=2 evidence=0 x=ffff6000,fffdcf74,fffde000,000157a1,000006f4
+constrained/159/cluster/q32 Converged ConvergenceCriterion it=9 viol=00000006 hits=0 evidence=0 x=ffff6000,fffdcf74,fffde000,000157a1,000006f4
 constrained/160/device/f64 NotConverged IterationCap it=12 viol=0000000000000000 hits=0 evidence=0 x=4011800000000000,3ff6000000000000,c008000000000000,bfd0000000000000,3fd3eb69ebd44130,c00a000000000000,bfaa54dc13fbc65c,bfd8d63331c0722e
 constrained/160/device/f32 NotConverged IterationCap it=12 viol=00000000 hits=0 evidence=0 x=408c0000,3fb00000,c0400000,be800000,3e9f5b50,c0500000,bd52a6e0,bec6b199
 constrained/160/device/q32 NotConverged IterationCap it=12 viol=00000000 hits=5 evidence=0 x=00046000,00016000,fffd0000,ffffc000,00004fb0,fffcc000,fffff2d6,ffff9ca7
@@ -2328,10 +2328,10 @@ constrained/160/cluster/f32 NotConverged IterationCap it=12 viol=00000000 hits=0
 constrained/160/cluster/q32 NotConverged IterationCap it=12 viol=00000000 hits=5 evidence=0 x=00046000,00016000,fffd0000,ffffc000,00004fb0,fffcc000,fffff2d6,ffff9ca7
 constrained/161/device/f64 NotConverged IterationCap it=12 viol=3f1c9f9130bd0000 hits=0 evidence=0 x=4009b600af43666b,3ff4431068aa0b9f,bfd020f7602f1a0f,c006000000000000,4001b16e77210703,3fc0000000000000,bffe000000000000,bf919bd784f4095d
 constrained/161/device/f32 NotConverged IterationCap it=12 viol=38e50000 hits=0 evidence=0 x=404db005,3fa21880,be8107bd,c0300000,400d8b73,3e000000,bff00000,bc8cdefb
-constrained/161/device/q32 NotConverged IterationCap it=12 viol=0000000d hits=9 evidence=0 x=000336d4,0001442f,ffffbf89,fffd4000,00023631,00002000,fffe2000,fffffba5
+constrained/161/device/q32 NotConverged IterationCap it=12 viol=0000000d hits=5 evidence=0 x=000336d4,0001442f,ffffbf89,fffd4000,00023631,00002000,fffe2000,fffffba5
 constrained/161/cluster/f64 NotConverged IterationCap it=12 viol=3f1c9f9130bd0000 hits=0 evidence=0 x=4009b600af43666b,3ff4431068aa0b9f,bfd020f7602f1a0f,c006000000000000,4001b16e77210703,3fc0000000000000,bffe000000000000,bf919bd784f4095d
 constrained/161/cluster/f32 NotConverged IterationCap it=12 viol=38e50000 hits=0 evidence=0 x=404db005,3fa21880,be8107bd,c0300000,400d8b73,3e000000,bff00000,bc8cdefb
-constrained/161/cluster/q32 NotConverged IterationCap it=12 viol=0000000d hits=9 evidence=0 x=000336d4,0001442f,ffffbf89,fffd4000,00023631,00002000,fffe2000,fffffba5
+constrained/161/cluster/q32 NotConverged IterationCap it=12 viol=0000000d hits=5 evidence=0 x=000336d4,0001442f,ffffbf89,fffd4000,00023631,00002000,fffe2000,fffffba5
 constrained/162/device/f64 Converged ConvergenceCriterion it=2 viol=0000000000000000 hits=0 evidence=0 x=c002000000000000
 constrained/162/device/f32 Converged ConvergenceCriterion it=2 viol=00000000 hits=0 evidence=0 x=c0100000
 constrained/162/device/q32 Converged ConvergenceCriterion it=2 viol=00000000 hits=0 evidence=0 x=fffdc000
@@ -2382,10 +2382,10 @@ constrained/169/cluster/f32 error=invalid_input x=40080000,40180000,c0280000,bfd
 constrained/169/cluster/q32 error=invalid_input x=00022000,00026000,fffd6000,fffe6000,fffb8000,ffff2000,ffff4000,0004c000
 constrained/170/device/f64 NotConverged IterationCap it=60 viol=3f151ecfbea20000 hits=0 evidence=0 x=bfe0df15af293c38,c009000000000000,3ff61af64c989a30,3fe5c1f00cf0e56d,3fc28372ffbe1887,c006000000000000,3fe4cb23ca804008,4001740e7cd5d74a
 constrained/170/device/f32 NotConverged IterationCap it=60 viol=38a90000 hits=0 evidence=0 x=bf06f88f,c0480000,3fb0d7c3,3f2e0f70,3e141b97,c0300000,3f265913,400ba06d
-constrained/170/device/q32 NotConverged NoProgress it=41 viol=0000000b hits=30 evidence=0 x=ffff78d9,fffce000,00016164,0000ae3e,00002501,fffd4000,0000a679,00022eb8
+constrained/170/device/q32 NotConverged NoProgress it=41 viol=0000000b hits=19 evidence=0 x=ffff78d9,fffce000,00016164,0000ae3e,00002501,fffd4000,0000a679,00022eb8
 constrained/170/cluster/f64 NotConverged IterationCap it=60 viol=3f151ecfbea20000 hits=0 evidence=0 x=bfe0df15af293c38,c009000000000000,3ff61af64c989a30,3fe5c1f00cf0e56d,3fc28372ffbe1887,c006000000000000,3fe4cb23ca804008,4001740e7cd5d74a
 constrained/170/cluster/f32 NotConverged IterationCap it=60 viol=38a90000 hits=0 evidence=0 x=bf06f88f,c0480000,3fb0d7c3,3f2e0f70,3e141b97,c0300000,3f265913,400ba06d
-constrained/170/cluster/q32 NotConverged NoProgress it=41 viol=0000000b hits=30 evidence=0 x=ffff78d9,fffce000,00016164,0000ae3e,00002501,fffd4000,0000a679,00022eb8
+constrained/170/cluster/q32 NotConverged NoProgress it=41 viol=0000000b hits=19 evidence=0 x=ffff78d9,fffce000,00016164,0000ae3e,00002501,fffd4000,0000a679,00022eb8
 constrained/171/device/f64 Converged ConvergenceCriterion it=13 viol=0000000000000000 hits=0 evidence=0 x=3fd8ca5f293d4ce1
 constrained/171/device/f32 Converged ConvergenceCriterion it=13 viol=00000000 hits=0 evidence=0 x=3ec652fa
 constrained/171/device/q32 Converged ConvergenceCriterion it=13 viol=00000000 hits=0 evidence=0 x=00006329

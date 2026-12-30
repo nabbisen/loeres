@@ -162,9 +162,15 @@ linear variable's balance with a row's price. A row's price is made from the
 projection's multipliers, so it is only as exact as the projection, which
 `projection_tolerance` and `projection_max_sweeps` set; rows close to parallel
 (within about 1%) are slow to project, and such a problem mostly ends without
-converging. Over `f32` and `f64` the violation is computed in rounded
+converging. A long row with most of its variables on their bounds is also slow
+to project, and the more so the longer it is. Over `f32` and `f64` the violation is computed in rounded
 arithmetic, which can hide one that is small beside a row's terms: `x₁ + x₂ <=
 1e9` at `(1e9, 1e-8)` computes as met. Over `Q32` each row is rounded up.
+
+Over fixed point, a correction smaller than one step is lost. On a row with many
+or large coefficients a projection can then leave the row broken by more than a
+fine `projection_tolerance`, and run to its sweep cap. A row it holds can
+likewise be left further short of its limit than that.
 
 **A bound on the objective.** The report's `objective_gap_bound()` is a bound on
 `f(x) − f*`, converged or not, and `max_objective_gap` in the config makes

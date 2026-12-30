@@ -464,9 +464,11 @@ fn runs_every_step(mode: TimingMode) -> bool {
 /// Converged only when, in the same sweep, `maxⱼ|Δxⱼ|`, `maxᵢ|Δλᵢ|` **and** the
 /// terminal constraint violation are all within `projection_tolerance`
 /// (§0.3.3), and every row with `λᵢ > 0` is that near its limit, or as near as
-/// rounding explains (RFC 081 §0.7). The violation pass is evaluated only in a
-/// sweep where the first two already hold, and the rows held only where it
-/// passes. Reports whether the sweep cap bound without that happening,
+/// rounding explains (RFC 081 §0.7). That last is taken as met where the sweep
+/// changed neither `x` nor a multiplier: every later sweep would repeat it
+/// (§0.8). The violation pass is evaluated only in a sweep where the first two
+/// already hold, and the rows held only where it passes and something changed.
+/// Reports whether the sweep cap bound without that happening,
 /// and whether the multipliers were diverging at the end of a capped run
 /// (RFC 034).
 ///
@@ -618,6 +620,9 @@ where
         }
 
         let tolerance = config.projection_tolerance;
+        // A sweep that leaves `x` and every multiplier as it found them would
+        // only repeat: no held row can come closer (RFC 081 §0.8).
+        let stalled = change.is_zero() & lambda_change.is_zero();
         // The multipliers say which rows are held.
         let rows = Rows {
             a,
@@ -631,13 +636,13 @@ where
                 let met = change.lte_tolerance(tolerance)
                     & lambda_change.lte_tolerance(tolerance)
                     & snap.final_violation.lte_tolerance(tolerance)
-                    & held;
+                    & (held | stalled);
                 cap_hit = !met;
             }
         } else if change.lte_tolerance(tolerance)
             && lambda_change.lte_tolerance(tolerance)
             && max_constraint_violation(problem, x)?.lte_tolerance(tolerance)
-            && rows.held_met(x.as_slice(), tolerance, false)?
+            && (stalled || rows.held_met(x.as_slice(), tolerance, false)?)
         {
             cap_hit = false;
             break;

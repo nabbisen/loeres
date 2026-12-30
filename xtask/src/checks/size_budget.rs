@@ -74,7 +74,10 @@ const MEASURED_PREFIXES: &[&str] = &[".text", ".rodata"];
 /// row (RFC 081 §0.6 and §0.7), brought it to 31,532. `Rows::held_met` is 1,674
 /// bytes of the 2,456; the rest is in the test of each variable, the refinement
 /// and `reference_solve`.
-const REFERENCE_BASELINE_BYTES: u64 = 31_532;
+///
+/// Ending a projection at a sweep that changes nothing (RFC 081 §0.8) added 64
+/// bytes: 31,596.
+const REFERENCE_BASELINE_BYTES: u64 = 31_596;
 /// Proposed by the implementer (RFC 040 §2.3 deliberately states no number, so the
 /// architect rules on this one): loose enough to absorb ordinary rustc/LLVM codegen
 /// jitter across a minor toolchain bump, tight enough that a real change to the

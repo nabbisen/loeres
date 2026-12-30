@@ -9,7 +9,9 @@
 //!
 //! It was written again when a projection came to meet the rows it holds
 //! (RFC 081 §0.7): constrained solves whose projection now sweeps on end at
-//! another point, and every box line stayed as it was.
+//! another point, and every box line stayed as it was. And again when a sweep
+//! that changes nothing came to end the projection (§0.8), for fixed-point
+//! constrained lines alone.
 
 mod cases;
 mod cluster;

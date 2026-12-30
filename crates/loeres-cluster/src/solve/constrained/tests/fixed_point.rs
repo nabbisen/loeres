@@ -1,4 +1,4 @@
-//! RFC 077 §4.2 and §4.3: the constrained kernel over `Q32`.
+//! RFC 077 §4.2 and §4.3, and RFC 081 §0.8: the constrained kernel over `Q32`.
 //!
 //! One test per refusing row of the §4.2 table. Each uses data that reaches its
 //! own site and no earlier one, so that removing that check is what fails it.
@@ -474,4 +474,34 @@ fn a_box_step_that_fails_part_way_restores_x() {
     let result = solve_stepped(&problem, 1.0, &mut x, &mut workspace, &config, &ctx);
     assert_eq!(result.err(), Some(SolverError::NumericalDomain));
     assert_eq!((x.get(0), x.get(1)), (Ok(2.0), Ok(3.0)));
+}
+
+/// One step of `Q32<16>`.
+const STEP: f64 = 1.0 / 65_536.0;
+
+/// The projection of `(0, 1 + 4004 steps)` onto the box `[-2, 1]²` and
+/// `4x₀ + 4x₁ ≤ b`. The first sweep takes `λ = 1000` steps, and the box then
+/// leaves the row 16 steps short: more than `projection_tolerance` and than 8
+/// steps of rounding, and less than `‖a‖² = 32` times one step. So the
+/// multiplier's correction is lost, and no later sweep changes anything
+/// (RFC 081 §0.8).
+const STALLED: Setup<2, 1, 4, 2> = Setup {
+    q: [1.0, 0.0, 0.0, 1.0],
+    c: [0.0, -(1.0 + 4004.0 * STEP)],
+    lo: -2.0,
+    hi: 1.0,
+    a: [4.0, 4.0],
+    b: [246_160.0 * STEP],
+    step: 1.0,
+    x0: [0.0, 0.0],
+    sweeps: 50,
+    iterations: 1,
+};
+
+#[test]
+fn a_sweep_that_changes_nothing_ends_the_projection() {
+    let (result, x) = solve::<16, 2, 1, 4, 2>(STALLED);
+    let capped = result.map(|record| record.report().projection_cap_hits());
+    assert_eq!(capped, Ok(0));
+    assert_eq!(x, [-4000.0 * STEP, 1.0]);
 }

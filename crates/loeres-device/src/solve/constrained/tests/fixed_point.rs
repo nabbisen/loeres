@@ -1,4 +1,4 @@
-//! RFC 077 §4.2 and §4.3: the constrained kernel over `Q32`.
+//! RFC 077 §4.2 and §4.3, and RFC 081 §0.8: the constrained kernel over `Q32`.
 //!
 //! One test per refusing row of the §4.2 table. Each uses data that reaches its
 //! own site and no earlier one, so that removing that check is what fails it.
@@ -85,6 +85,13 @@ struct Setup<const N: usize, const M: usize, const NN: usize, const MN: usize> {
 fn solve<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: usize>(
     setup: Setup<N, M, NN, MN>,
 ) -> (Result<ConstrainedReport<Q32<F>>, SolverError>, [f64; N]) {
+    solve_timed(setup, TimingMode::EarlyExitAllowed)
+}
+
+fn solve_timed<const F: u32, const N: usize, const M: usize, const NN: usize, const MN: usize>(
+    setup: Setup<N, M, NN, MN>,
+    timing_mode: TimingMode,
+) -> (Result<ConstrainedReport<Q32<F>>, SolverError>, [f64; N]) {
     let problem = Program::<F, N, M, NN, MN> {
         q: FixedMatrix::from_row_major_array(setup.q.map(q)),
         c: FixedVector::from_array(setup.c.map(q)),
@@ -97,7 +104,7 @@ fn solve<const F: u32, const N: usize, const M: usize, const NN: usize, const MN
     let config = Run {
         max_iterations: setup.iterations,
         tolerance: Q32::from_raw(4),
-        timing_mode: TimingMode::EarlyExitAllowed,
+        timing_mode,
         projection_max_sweeps: setup.sweeps,
         projection_tolerance: Q32::from_raw(4),
     };
@@ -436,4 +443,44 @@ fn an_infeasible_set_is_an_error_once_its_multiplier_leaves_the_range() {
         ..infeasible
     });
     assert_eq!(overflowed.map(|_| ()), Err(SolverError::Overflow));
+}
+
+/// One step of `Q32<16>`.
+const STEP: f64 = 1.0 / 65_536.0;
+
+/// The projection of `(0, 1 + 4004 steps)` onto the box `[-2, 1]²` and
+/// `4x₀ + 4x₁ ≤ b`. The first sweep takes `λ = 1000` steps, and the box then
+/// leaves the row 16 steps short: more than `projection_tolerance` and than 8
+/// steps of rounding, and less than `‖a‖² = 32` times one step. So the
+/// multiplier's correction is lost, and no later sweep changes anything
+/// (RFC 081 §0.8).
+const STALLED: Setup<2, 1, 4, 2> = Setup {
+    q: [1.0, 0.0, 0.0, 1.0],
+    c: [0.0, -(1.0 + 4004.0 * STEP)],
+    lo: -2.0,
+    hi: 1.0,
+    a: [4.0, 4.0],
+    b: [246_160.0 * STEP],
+    step: 1.0,
+    x0: [0.0, 0.0],
+    sweeps: 50,
+    iterations: 1,
+};
+
+#[test]
+fn a_sweep_that_changes_nothing_ends_the_projection() {
+    let modes = [
+        TimingMode::EarlyExitAllowed,
+        #[cfg(feature = "constant-iteration")]
+        TimingMode::ConstantIteration,
+    ];
+    for mode in modes {
+        let (result, x) = solve_timed::<16, 2, 1, 4, 2>(STALLED, mode);
+        assert_eq!(
+            result.map(|report| report.projection_cap_hits()),
+            Ok(0),
+            "{mode:?}"
+        );
+        assert_eq!(x, [-4000.0 * STEP, 1.0], "{mode:?}");
+    }
 }

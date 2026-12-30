@@ -137,6 +137,11 @@ pub struct ConstrainedConfig<S> {
     /// explains. A point reads `Converged` only if its violation is within it
     /// too, and `infeasibility_evidence` is set only if it is not.
     ///
+    /// A sweep that changes neither the iterate nor a multiplier is not asked
+    /// how near the rows with a multiplier are, since every later sweep would
+    /// repeat it. Over fixed point, where a correction smaller than one step is
+    /// lost, such a row can so be left further short than this.
+    ///
     /// It is absolute, in the units of the rows, where `tolerance` is in the
     /// units of the variables: for values near `1e4` or more, raise both. Rows
     /// close to parallel, within about 1%, are slow to project and mostly end

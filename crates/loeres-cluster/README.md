@@ -71,7 +71,9 @@ reserved for a future separately reviewed native/legacy adapter. **Server-only.*
   projection that was cut off does not refuse a point that passes. **It is no
   proof of a minimum:** each variable is judged alone. `projection_tolerance`
   also bounds how far short of its limit a constraint the projection holds may
-  stop; it is absolute, in the units of the row. Over `f32` and `f64` the
+  stop; it is absolute, in the units of the row. Over fixed point, where a
+  correction smaller than one step is lost, such a constraint can be left further
+  short. Over `f32` and `f64` the
   violation is computed in rounded arithmetic, which can hide one that is small
   beside a row's terms; over `Q32` it is rounded up. `NotConverged` with
   `NoProgress` means that no further step could help: the point stays and does

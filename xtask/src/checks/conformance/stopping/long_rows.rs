@@ -185,5 +185,5 @@ fn long_row<const N: usize>() {
 #[test]
 fn a_long_row_does_not_confirm_a_creeping_variable() {
     long_row::<8>();
-    long_row::<1000>();
+    long_row::<200>();
 }

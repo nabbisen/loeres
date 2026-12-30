@@ -236,9 +236,10 @@ one price, for every variable in it, and only while its slack is within
 
 **A projection now meets the rows it holds.** It has converged only when, besides what it met
 before, no row with a multiplier is short of its limit by more than `projection_tolerance`, or
-than rounding explains. **A constrained solve can therefore differ from `0.33.0`:** where the
-projection now sweeps on, the point is another. Box solves compute every iterate as before, bit
-for bit, for as long as both versions run.
+than rounding explains; a sweep that changes neither the point nor a multiplier is not asked
+this, since every later one would repeat it. **A constrained solve can therefore differ from
+`0.33.0`:** where the projection now sweeps on, the point is another. Box solves compute every
+iterate as before, bit for bit, for as long as both versions run.
 
 What changes in where a solve stops and what it says there:
 
@@ -254,7 +255,12 @@ It is still **no bound on the distance to the minimizer**: two nearly cancelling
 beside a point far from the minimum, and along a nearly flat edge of a linear program a passing
 point can be far from the solution. `tolerance` is now in the units of the variables alone.
 `projection_tolerance` is absolute, in the units of the rows: for values near `1e4` or more, raise
-both. Rows close to parallel, within about 1%, mostly end without converging.
+both. Rows close to parallel, within about 1%, mostly end without converging. A long row with most
+of its variables on their bounds is also slow to project, and the more so the longer it is.
+
+**A limit of fixed point, not new in `0.34.0`.** Over fixed point, a correction smaller than one
+step is lost. On a row with many or large coefficients a projection can then leave the row broken
+by more than a fine `projection_tolerance`, and run to its sweep cap.
 
 **Cost.** A quadratic is tested at every step from its diagonal and gradient. A custom objective is
 tested once the step is within `tolerance`, or at the last iteration, and each variable tried costs
@@ -287,7 +293,7 @@ its gradient.
   `ConstrainedWorkspace` `4N + 2M`, where it held `3N + 2M`.
 - Device code is larger. With the test of `converged`, the bound and the checks of the rows,
   `.text + .rodata` of the size reference, a constrained solve over `f64` with 8 variables and
-  4 rows on `thumbv7em-none-eabihf`, went from 10,280 to 31,532 bytes.
+  4 rows on `thumbv7em-none-eabihf`, went from 10,280 to 31,596 bytes.
 
 **The command line.** Exit status `0` is the kernel's `Converged`, and its words say what was
 tested. A projection cut off on the way no longer refuses a solve.

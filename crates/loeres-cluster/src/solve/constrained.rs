@@ -11,7 +11,9 @@
 //! and the projection converges only when the iterate change, the multiplier
 //! change and the terminal constraint violation are all within
 //! `projection_tolerance` in the same sweep (§0.3.3), and every row it holds is
-//! that near its limit, or as near as rounding explains (RFC 081 §0.7).
+//! that near its limit, or as near as rounding explains (RFC 081 §0.7). A sweep
+//! that changes neither the iterate nor a multiplier is not asked that last:
+//! every later one would repeat it (§0.8).
 //!
 //! Consumes [`loeres::QuadraticProgram`] directly through the RFC 002 access
 //! traits, so `A` may be dense or CSR without this module knowing which; every
@@ -357,6 +359,9 @@ where
             snap.final_violation = max_constraint_violation(problem, x, m)?;
         }
 
+        // A sweep that leaves `x` and every multiplier as it found them would
+        // only repeat: no held row can come closer (RFC 081 §0.8).
+        let stalled = change.is_zero() && lambda_change.is_zero();
         // The multipliers say which rows are held.
         let rows = Rows {
             a,
@@ -366,7 +371,7 @@ where
         if change.lte_tolerance(tolerance)
             && lambda_change.lte_tolerance(tolerance)
             && max_constraint_violation(problem, x, m)?.lte_tolerance(tolerance)
-            && rows.held_met(x.as_slice(), tolerance, ctx)?
+            && (stalled || rows.held_met(x.as_slice(), tolerance, ctx)?)
         {
             return Ok(Projection {
                 capped: false,
