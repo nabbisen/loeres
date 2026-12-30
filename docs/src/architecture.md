@@ -35,9 +35,9 @@ set). `Converged` means that the returned point passed a test: the violation as
 computed is within `projection_tolerance`, and no single variable is more than
 `tolerance` from its best value, the others held (RFC 081); it is no proof of a
 minimum. A capped projection is not an error, and does not refuse a point that
-passes. A set infeasible by more than `projection_tolerance` reads `NotConverged`, unless the
-projection's multipliers leave the scalar's range, which is an error. The solve record also carries a heuristic
-`infeasibility_evidence` hint (RFC 034), documented as wrong in both directions. The kernel's limits (RFC 027 §11.6) are in the
+passes. A constrained solve answers `Infeasible` when it holds weights proving that no point
+within the bounds meets every row within `projection_tolerance` (RFC 081 §5); what it cannot
+prove reads `NotConverged`. The kernel's limits (RFC 027 §11.6) are in the
 [device](device-user-guide.md) and [cluster](cluster-user-guide.md) user guides.
 
 The box kernels take the same `loeres::problem` traits, for a quadratic or for

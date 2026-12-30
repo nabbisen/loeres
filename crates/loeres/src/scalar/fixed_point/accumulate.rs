@@ -80,6 +80,12 @@ impl<const FRAC_BITS: u32> AccumulateScalar for Q32<FRAC_BITS> {
     fn rounding_allowance(_magnitude: Self, units: u32) -> Self {
         Self::from_raw(i32::try_from(units).unwrap_or(i32::MAX))
     }
+
+    /// Zero: a raw product and a sum of them are exact in `i128`.
+    #[inline]
+    fn underflow_allowance(_units: u32) -> Self {
+        Self::from_raw(0)
+    }
 }
 
 #[cfg(test)]

@@ -56,9 +56,10 @@ cargo run --manifest-path examples/cluster-counted-work/Cargo.toml
 ## Memory on the device path
 
 The device path reports its workspace size exactly. For `N` variables and `M` constraints the
-workspace is `(4N + 2M)·8` bytes on a 64-bit host. The figure is measured with `size_of`
-and matches that formula at every size in the corpus. For example, `N = 32` and `M = 16` takes
-1280 bytes. This figure is reported by `cargo xtask bench`; the book's checked figures are the
+workspace is `(4N + 3M)·8 + 8` bytes on a 64-bit host: scalars, and one word that says what
+they hold. The figure is measured with `size_of` and matches that formula at every size in the
+corpus. For example, `N = 32` and `M = 16` takes 1416 bytes. This figure is reported by
+`cargo xtask bench`; the book's checked figures are the
 counted-work table above.
 
 ## Effectiveness

@@ -17,7 +17,7 @@ Deterministic, bounded-iteration, panic-averse edge solver entrypoints with call
   a `loeres::QuadraticProgram` with `M >= 1` linear inequalities `Ax <= b` over a
   box, with `loeres::ConstrainedConfig`, `loeres::ConstrainedReport`, and the
   caller-owned `ConstrainedWorkspace<S, N, M>` (footprint
-  `(4N + 2M)·size_of::<S>()`), all behind `owned-arrays`.
+  `(4N + 3M)·size_of::<S>()` and one word), all behind `owned-arrays`.
   A device problem with **no** inequalities uses `solve_box`
   instead; `M >= 1` is a compile-time assertion.
 - `config`: `TimingMode`; the step, caps and tolerances are in
@@ -76,15 +76,13 @@ cut off can still show a violation of `0`.
   cap can bind, or, for a wide box and a small step scale,
   the outer iteration cap can, with **zero** projection cap hits in that case;
   scale the step to the problem's extent to clear it (RFC 039).
-- Infeasibility is not detected as a status. A set with no point that meets
-  every row within `projection_tolerance` is reported as `NotConverged` /
-  `NoProgress` with a positive violation that does not shrink as the sweep cap is
-  raised; one that is empty by less can read `Converged`, and one can end in an
-  error when its multipliers leave the scalar's range, as they can over `Q32`.
-  `infeasibility_evidence()` on the report is only a heuristic hint, wrong in
-  both directions (RFC 034): set on about 3 in 100,000 feasible near-parallel problems
-  and 2 in 10,000 thin slivers (wedges whose projection needs far more sweeps than the
-  cap), and missing most weakly infeasible systems.
+- `Infeasible` is answered only with a proof: weights showing that no point
+  within the bounds meets every row within `projection_tolerance` (RFC 081 §5),
+  given back by `ConstrainedWorkspace::infeasibility_weights()`. An empty set
+  that is not proved empty reads `NotConverged` / `NoProgress`, so that status
+  does not say a point exists; one empty by less than the tolerance can read
+  `Converged`; and one can end in an error when a value leaves the scalar's
+  range first. Bounds far wider than the values hide small contradictions.
 - The projection is inexact by design: it converges linearly at a rate set by
   the angles between constraint normals, and nearly parallel constraints can make
   the inner cap bind routinely: a problem with rows within about 1% of parallel

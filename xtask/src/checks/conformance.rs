@@ -1496,7 +1496,6 @@ fn box_only_difficulty(
                 cap_hits: None,
                 violation: None,
                 deviation: None,
-                infeasibility_evidence: None,
             })
         })
         .collect()
@@ -1987,8 +1986,8 @@ struct FixtureResult {
     /// of zero (Amendment 4, §0.4.1).
     m0_identity: CategoryResult,
     /// RFC 027 S4: the constrained kernels' returned point satisfies its own
-    /// constraints (feasible fixtures), or reports a non-shrinking violation
-    /// with the projection cap hit (infeasible fixtures).
+    /// constraints (feasible fixtures), or violates them by at least what the
+    /// fixture states (infeasible fixtures).
     feasibility_within_tolerance: CategoryResult,
     /// RFC 031 §3.3: reported, never part of `fixture_passed`.
     difficulty: Vec<PathDifficulty>,
@@ -2592,9 +2591,7 @@ residual_abs = "not-applicable"
     fn the_adversarial_suite_parses_validates_and_runs() {
         let fixtures = load_constrained_fixtures("adversarial").unwrap();
         assert_eq!(fixtures.len(), REQUIRED_ADVERSARIAL.len());
-        // The infeasible fixtures re-run at ten times the sweep cap, which is
-        // slow at these caps; `--suite adversarial` runs them.
-        for fixture in fixtures.iter().filter(|f| f.variant == "solve") {
+        for fixture in &fixtures {
             let result = run_constrained(fixture);
             assert!(result.is_ok(), "{}: {result:?}", fixture.fixture_id);
         }
@@ -2706,8 +2703,8 @@ residual_abs = "not-applicable"
     }
 
     /// RFC 031 §3.3: difficulty is reported beside a fixture and is never part of
-    /// its verdict. The smoke infeasible fixture hits its projection cap on every
-    /// outer iteration and still passes; absurd figures do not change a verdict.
+    /// its verdict. The smoke infeasible fixture, proved in its first projection,
+    /// passes; absurd figures do not change a verdict.
     #[test]
     fn difficulty_is_reported_and_never_decides_the_verdict() {
         let fixture = load_constrained_fixtures("smoke")
@@ -2719,9 +2716,9 @@ residual_abs = "not-applicable"
         assert!(result.fixture_passed());
         assert_eq!(result.difficulty.len(), 2, "device and cluster");
         for path in &result.difficulty {
-            assert!(path.cap_hits.is_some_and(|hits| hits > 0), "{path:?}");
+            assert_eq!(path.cap_hits, Some(0), "{path:?}");
             assert!(path.violation.is_some_and(|v| v >= 0.5), "{path:?}");
-            assert!(path.iterations > 0 && path.iteration_cap == 5000);
+            assert!(path.iterations == 0 && path.iteration_cap == 5000);
         }
         for path in &mut result.difficulty {
             path.cap_hits = Some(u32::MAX);

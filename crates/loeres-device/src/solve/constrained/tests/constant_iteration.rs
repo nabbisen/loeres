@@ -159,11 +159,20 @@ where
     solve_failing_at(case, ITERATIONS, sweeps, timing_mode, u32::MAX)
 }
 
+/// The sweeps of one projection of `sweeps` at which the weights are tested
+/// for a proof of `infeasible`: 64, 128 and so on below the last, and the last.
+fn tests_of_weights(sweeps: u32) -> u32 {
+    let powers = core::iter::successors(Some(64_u32), |at| at.checked_mul(2));
+    powers
+        .take_while(|&at| at < sweeps)
+        .fold(1, |count, _| count + 1)
+}
+
 /// The reads of a solve that runs every sweep over `rows` rows: each sweep
 /// reads each row for its sum and again for its update, each projection reads
-/// `A` for the violation at its midpoint and final sweeps and once more at the
-/// final one for the rows it holds, and the solve reads it twice at the
-/// boundary, for finiteness and then for the row norms, once for the violation
+/// `A` for the violation at its final sweep and once more for the rows it holds,
+/// and twice at each test of the weights (the multipliers, then their growth),
+/// and the solve reads it twice at the boundary, for finiteness and then for the row norms, once for the violation
 /// that says whether it stopped, and once for the reported one.
 ///
 /// The test of `converged`, made once, reads `A` 54 times over: twice for the
@@ -174,7 +183,8 @@ where
 /// the slopes and by row for the slacks.
 fn every_sweep(rows: u32, sweeps: u32) -> u32 {
     let matrix = rows * 2;
-    ITERATIONS * (sweeps * 2 * matrix + 3 * matrix) + 4 * matrix + 54 * matrix + 3 * matrix
+    let projection = sweeps * 2 * matrix + 2 * matrix + tests_of_weights(sweeps) * 2 * matrix;
+    ITERATIONS * projection + 4 * matrix + 54 * matrix + 3 * matrix
 }
 
 /// `x ≤ 0` in both coordinates: one sweep finds the projection.
@@ -224,6 +234,19 @@ fn the_reads_do_not_depend_on_how_fast_the_projection_converges() {
             x.as_slice()
         );
     }
+}
+
+/// A proof found, or none to find, costs the same: an empty set is read as often
+/// as a set with a point.
+#[test]
+fn the_reads_do_not_depend_on_whether_the_set_is_empty() {
+    let empty = || Case {
+        b: [-1.0, -1.0],
+        ..rows([1.0, 1.0, -1.0, -1.0])
+    };
+    let (report, reads, _) = solve(empty(), 300, TimingMode::ConstantIteration);
+    assert_eq!(reads, every_sweep(2, 300));
+    assert_eq!(report.map(|r| r.status()), Ok(SolveStatus::Infeasible));
 }
 
 /// The criterion is read at the final sweep. With two sweeps the first

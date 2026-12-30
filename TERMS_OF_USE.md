@@ -73,30 +73,25 @@ constrained (quadratic-program) kernels are:
   traverse the whole distance to the optimum, so a wide feasible region with a
   small step scale exhausts `max_iterations` with **zero** cap hits. The remedy
   for the second is to scale the step to the problem's extent.
-- **Infeasibility is not detected as a status — there is a heuristic hint, and it
-  is wrong in both directions.** A polyhedron with no point that meets every row
-  within `projection_tolerance` is reported as `NotConverged`, with a positive
-  `max_constraint_violation` that does not shrink as the projection cap is
-  raised. **One that is empty by less than that can read `Converged`.** It can
-  also end in an **error**: the projection's multipliers grow at every sweep, and
-  the solve returns an error if a value leaves the scalar's range. Over `Q32`
-  that happens at a large enough cap; over `f32` and `f64` it takes extreme
-  magnitudes.
-  The solve record additionally carries `infeasibility_evidence`, set only at an
-  outer step within `tolerance` whose final projection hit its sweep cap, when the cap is
-  at least 64 sweeps, the largest Hildreth multiplier at the final sweep is at
-  least 1.9 times its midpoint value, and the violation is not shrinking and
-  exceeds `projection_tolerance` (RFC 034). Measured on random problems: it is
-  **set on about 3 in 100,000** feasible near-parallel problems and **2 in
-  10,000** feasible thin slivers, which are wedges whose projection needs far more
-  sweeps than the cap and which nothing computed inside the cap can tell from an
-  infeasible system; and it **misses** most weakly infeasible ones (set for 15% of
-  random infeasible polytopes at a cap of 100 sweeps, 45% at 3000, and about 86%
-  of the strongly infeasible ones at 3000). **Do not use it for control flow.**
-  The batch path carries this too (RFC 042), for an item whose problem had
-  linear inequalities, under the same warning — never for control flow, wrong
-  in both directions.
-  `Converged` on a constrained solve is a test of the returned point: no
+- **`Infeasible` is a proof, and not every empty problem gets one.** A
+  constrained solve answers `Infeasible` only when it holds weights showing that
+  no point within your bounds meets every row within `projection_tolerance`,
+  after allowing for what rounding can have put into the sum (RFC 081 §5). **What
+  it cannot prove reads `NotConverged`**, with a positive
+  `max_constraint_violation`, so `NotConverged` does not say that a point exists.
+  On generated sets of three rows that contradict each other by `1e-4`, proofs
+  were found for all of them over `f64`, 11 in 100 over `f32` and none over
+  `Q32<16>`. Over `Q32<16>` a set empty by a **wide** margin can also go
+  unproved, because the numbers of the proof pass what the type holds; such a
+  solve reads `NotConverged`, or returns `Err` for overflow where the sweep cap
+  lets the weights grow past the type.
+  **A polyhedron empty by less than the tolerance can read `Converged`.** The
+  proof is about points within your bounds: bounds far wider than your values,
+  such as `±1e9` meaning no bound, hide small contradictions, so give real ones.
+  An empty problem can also end in an **error**, when a value leaves the
+  scalar's range before a proof is found. A batch item reports the status, not
+  the weights.
+- **`Converged` on a constrained solve is a test of the returned point:** no
   constraint is broken, **as computed**, by more than `projection_tolerance`,
   and each variable passes the test above. A constraint counts as at its limit
   when it is within `projection_tolerance + tolerance ×` its smallest non-zero

@@ -129,36 +129,37 @@
 //! data. **Refused** is an error in place of a report. The last two columns
 //! compare the solves that did return one with `f64`.
 //!
-//! | `FRAC_BITS` | refused | `Converged` where `f64` is not | `infeasibility_evidence` |
+//! | `FRAC_BITS` | refused | `Converged` where `f64` is not | `Infeasible` over `f64` alone |
 //! |---|---|---|---|
-//! | `1` | 5 | 27 | missed 15 |
-//! | `2` | 1 | 11 | missed 15 |
-//! | `3` | 4 | 11 | missed 15 |
-//! | `4, 5` | 0 | 11 | 1 that `f64` does not report |
-//! | `6` | 0 | 11 | missed 2 |
-//! | `7` | 0 | 11 | agrees |
-//! | `8` | 0 | 11 | missed 1 |
-//! | `9, 10` | 0 | 11 | agrees |
-//! | `11..=13` | 0 | 8 | agrees |
-//! | `14..=17` | 0 | 4 | agrees |
-//! | `18..=20` | 0 | 0 | agrees |
-//! | `21` | 4 | 0 | agrees |
-//! | `22, 23` | 8 | 0 | agrees |
-//! | `24..=27` | 16 | 0 | agrees |
-//! | `28, 29` | 32 | 0 | agrees |
+//! | `1` | 5 | 27 | 16 |
+//! | `2` | 1 | 11 | 16 |
+//! | `3` | 4 | 11 | 0 |
+//! | `4..=8` | 0 | 11 | 0 |
+//! | `9..=11` | 0 | 15 | 0 |
+//! | `12` | 0 | 11 | 0 |
+//! | `13..=15` | 0 | 13 | 0 |
+//! | `16, 17` | 0 | 5 | 0 |
+//! | `18` | 0 | 10 | 0 |
+//! | `19` | 0 | 5 | 0 |
+//! | `20..=23` | 0 | 1 | 0 |
+//! | `24` | 4 | 1 | 0 |
+//! | `25..=27` | 16 | 1 | 0 |
+//! | `28, 29` | 32 | 0 | 0 |
 //! | `30` | 332 | 0 | (nothing returned) |
 //!
 //! - **`Converged` where `f64` is not** follows the tolerance: `4·2^-FRAC_BITS`
 //!   is coarse at few fraction bits, and such a point is that close to every row
 //!   and no closer. These are the slivers, and at `FRAC_BITS = 1`, where the
 //!   tolerance is `2`, the infeasible pairs too.
-//! - **Refusals** at `1..=3` are rows that quantize away. From `21` the
-//!   infeasible pairs' multipliers leave the range. From `28` the data of the
-//!   slivers and the infeasible pairs does not fit (bounds of `±10` against a
-//!   range of `±8`), and at `30` (`±2`) nothing does.
+//! - **Refusals** at `1..=3` are rows that quantize away. From `24` the
+//!   infeasible pairs' multipliers leave the range before a proof is found. From
+//!   `28` the data of the slivers and the infeasible pairs does not fit (bounds
+//!   of `±10` against a range of `±8`), and at `30` (`±2`) nothing does.
 //!
-//! Infeasibility evidence is a heuristic in `f64` as well (RFC 034); it is
-//! never a status.
+//! **A proof must fit the type.** `Infeasible` over `Q32` is proved from the
+//! quantized data (RFC 081 §5): the weights and the sum they make must fit. The
+//! weights grow with every sweep, so a set empty by a wide margin can go
+//! unproved, reading `NotConverged` or returning `Err(SolverError::Overflow)`.
 //!
 //! [`AccumulateScalar`]: crate::scalar::AccumulateScalar
 //! [`FloatScalar`]: crate::scalar::FloatScalar

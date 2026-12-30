@@ -45,6 +45,7 @@ use crate::convexity::{NEEDS_SCRATCH, check_in_full};
 use crate::fault::{bad_size, invalid, non_finite, require_size, scan_slice};
 use crate::model::{ClusterRecord, FiniteEvidence, try_zeros};
 use crate::runtime::ClusterValidationPolicy;
+use crate::solve::proof::{Claim, Due, Held, Schedule};
 use crate::solve::stopping::{Judge, Rows, poll_cancelled};
 use crate::solve::{ClusterExecutionContext, ClusterJob, checked_before_sizing, uniform_step};
 
@@ -77,16 +78,20 @@ fn set_slot<S>(values: &mut [S], index: usize, value: S) -> Result<(), SolverErr
 /// Reusable scratch for the constrained cluster kernel, sized to `(n, m)` and
 /// allocated once at construction; the solve loop never allocates.
 ///
-/// Six buffers, matching the device workspace's `4N + 2M`: `gradient`,
+/// Seven buffers, matching the device workspace's `4N + 3M`: `gradient`,
 /// `outer_previous`, `box_increment` and `trial_gradient` (each `n`), and
-/// `multipliers` and `row_norms_sq` (each `m`). `outer_previous` must
+/// `multipliers`, `row_norms_sq` and `weights` (each `m`). `outer_previous` must
 /// survive unchanged across every sweep of a projection, so that the change of
 /// the step can be measured against it; `gradient`'s role ends once the
 /// candidate is formed, so the projection reuses it as the per-sweep "iterate
 /// before this sweep" snapshot. After the step, the test of `converged` uses
 /// `outer_previous` and `box_increment` as its scratch, and turns the
-/// multipliers into prices. `m` may be zero, in which case the two `m`-length
-/// buffers are empty.
+/// multipliers into prices. `m` may be zero, in which case the three
+/// `m`-length buffers are empty.
+///
+/// After a solve it gives back the proof of an `Infeasible`
+/// ([`infeasibility_weights`](Self::infeasibility_weights)) or the prices of a
+/// `Converged` ([`constraint_prices`](Self::constraint_prices)).
 ///
 /// The first solve that checks `Q`'s symmetry or semidefiniteness allocates `n²`
 /// values more, before its first iteration, and the workspace keeps them. The
@@ -100,6 +105,11 @@ pub struct ConstrainedWorkspace<S> {
     row_norms_sq: Vec<S>,
     trial_gradient: DenseVector<S>,
     convexity: Vec<S>,
+    /// The multipliers at the last test of the weights; once one has proved the
+    /// problem infeasible, the weights of that proof (RFC 081 §5).
+    weights: Vec<S>,
+    /// What the last solve left to be read.
+    held: Held,
 }
 
 impl<S: FiniteScalar + MetricScalar> ConstrainedWorkspace<S> {
@@ -121,7 +131,34 @@ impl<S: FiniteScalar + MetricScalar> ConstrainedWorkspace<S> {
             row_norms_sq: try_zeros(constraints)?,
             trial_gradient: vector()?,
             convexity: Vec::new(),
+            weights: try_zeros(constraints)?,
+            held: Held::Nothing,
         })
+    }
+
+    /// The weights that proved the last solve `Infeasible`, one `λᵢ ≥ 0` a row,
+    /// so that the proof can be checked (RFC 081 §5): with `a = Aᵀλ`,
+    /// `Σⱼ min(aⱼ loⱼ, aⱼ hiⱼ) − Σᵢ λᵢ bᵢ` is above
+    /// `projection_tolerance · Σᵢ λᵢ`. Only their ratios mean anything.
+    ///
+    /// `None` after any other outcome, after an error, and before a solve.
+    #[must_use]
+    pub fn infeasibility_weights(&self) -> Option<&[S]> {
+        matches!(self.held, Held::Proof).then_some(self.weights.as_slice())
+    }
+
+    /// The prices with which the last solve's point was `Converged`, one
+    /// `pᵢ ≥ 0` a row: `∇f(x) + Aᵀp` is what the test judged, and it is zero,
+    /// to the tolerance, in a variable strictly inside its bounds.
+    ///
+    /// **Units:** of the objective per unit of the row. Raising `bᵢ` by a small
+    /// `δ` lowers the minimum by about `pᵢ δ`, where the minimum has one set of
+    /// prices. A row that is not at its limit has price zero.
+    ///
+    /// `None` after any other outcome, after an error, and before a solve.
+    #[must_use]
+    pub fn constraint_prices(&self) -> Option<&[S]> {
+        matches!(self.held, Held::Prices).then_some(self.multipliers.as_slice())
     }
 
     /// The number of variables this workspace was sized for.
@@ -235,7 +272,11 @@ where
 {
     let n = x.len();
     zero_dense(&mut workspace.box_increment);
-    for value in workspace.multipliers.iter_mut() {
+    for value in workspace
+        .multipliers
+        .iter_mut()
+        .chain(workspace.weights.iter_mut())
+    {
         *value = S::zero();
     }
 
@@ -245,14 +286,13 @@ where
     let b = problem.constraint_rhs();
     let tolerance = config.projection_tolerance;
 
-    // RFC 034: two scalar snapshots of `max|λ|`, no copy of the multipliers.
-    let midpoint_sweep = config.projection_max_sweeps / 2;
-    let final_sweep = config.projection_max_sweeps - 1;
-    let mut snap = Snapshots {
-        midpoint_multiplier: S::zero(),
-        midpoint_violation: S::zero(),
-        final_multiplier: S::zero(),
-        final_violation: S::zero(),
+    let mut schedule = Schedule::new(config.projection_max_sweeps);
+    let claim = Claim {
+        a,
+        b,
+        lower: lo,
+        upper: hi,
+        tolerance,
     };
 
     for sweep in 0..config.projection_max_sweeps {
@@ -316,13 +356,6 @@ where
             set_slot(&mut workspace.multipliers, i, new_lambda)?;
         }
 
-        if sweep == midpoint_sweep {
-            snap.midpoint_multiplier = largest_multiplier(&workspace.multipliers);
-        }
-        if sweep == final_sweep {
-            snap.final_multiplier = largest_multiplier(&workspace.multipliers);
-        }
-
         // Box correction: target = x + box_increment(old), exact clamp.
         let mut change = S::zero();
         for j in 0..n {
@@ -350,13 +383,18 @@ where
             change = change.max(projected.sub(workspace.gradient.get(j)?).abs());
         }
 
-        // RFC 034: the terminal violation at the two snapshot sweeps, after the
-        // box step (so it is the violation of the iterate this sweep returns).
-        if sweep == midpoint_sweep {
-            snap.midpoint_violation = max_constraint_violation(problem, x, m)?;
-        }
-        if sweep == final_sweep {
-            snap.final_violation = max_constraint_violation(problem, x, m)?;
+        // Before the test of the sweep: a proof ends the solve (RFC 081 §5).
+        match schedule.due(sweep + 1) {
+            Due::Nothing => {}
+            Due::Remember => workspace.weights.copy_from_slice(&workspace.multipliers),
+            Due::Test => {
+                if claim.test(&workspace.multipliers, &mut workspace.weights)? {
+                    return Ok(Projection {
+                        capped: false,
+                        proved: true,
+                    });
+                }
+            }
         }
 
         // A sweep that leaves `x` and every multiplier as it found them would
@@ -375,130 +413,23 @@ where
         {
             return Ok(Projection {
                 capped: false,
-                infeasibility_evidence: false,
+                proved: false,
             });
         }
     }
     Ok(Projection {
         capped: true,
-        infeasibility_evidence: has_infeasibility_evidence(config.projection_max_sweeps, snap),
+        proved: false,
     })
 }
 
-/// What one Dykstra projection reports (private; RFC 033, RFC 034).
+/// What one Dykstra projection reports (private; RFC 033, RFC 081 §5).
 #[derive(Copy, Clone)]
 struct Projection {
     /// The sweep cap bound before the projection converged (RFC 033).
     capped: bool,
-    /// RFC 034 Amendment 1 conditions 2–4, all measured over a *capped* projection:
-    /// the cap is at least [`MIN_SWEEPS_FOR_DIVERGENCE`]; `max|λ|` at the final
-    /// sweep is at least 1.9 times its value at the midpoint sweep; and the
-    /// terminal violation is not shrinking between those two sweeps. Together they
-    /// say the multipliers are growing without bound while the violation is
-    /// stuck — Farkas duality showing itself — rather than a feasible problem still
-    /// converging. Only meaningful when `capped`.
-    infeasibility_evidence: bool,
-}
-
-/// RFC 034 Amendment 1 condition 2: asymptotic divergence cannot be inferred from
-/// a handful of sweeps, so a cap below this never sets `infeasibility_evidence`.
-const MIN_SWEEPS_FOR_DIVERGENCE: u32 = 64;
-
-/// `max|λ|` over the multipliers.
-fn largest_multiplier<S: MetricScalar>(multipliers: &[S]) -> S {
-    multipliers
-        .iter()
-        .fold(S::zero(), |largest, &value| largest.max(value.abs()))
-}
-
-/// The scalar `n`, by repeated addition — `None` if a step fails to increase
-/// the accumulator. An accumulation of `one()` is strictly increasing in
-/// exact arithmetic, so a step that does not increase it is a clamp: `n` is
-/// not representable in `S` (RFC 043 Amendment 2 item 2). Needs only the
-/// `PartialOrd` every [`MetricScalar`] already carries through
-/// [`OrderedScalar`](loeres::OrderedScalar).
-fn build_monotonic<S: MetricScalar>(n: u32) -> Option<S> {
-    let mut acc = S::zero();
-    for _ in 0..n {
-        let next = acc.add(S::one());
-        if next <= acc {
-            return None;
-        }
-        acc = next;
-    }
-    Some(acc)
-}
-
-/// RFC 034 Amendment 1's two factors, `1.9` and `0.99`, built by dividing
-/// `one()` down rather than by multiplying a large integer up (RFC 043
-/// Amendment 2 item 1): `1.9 = one + (one − one/10)`,
-/// `0.99 = one − (one/10)/10`. Every intermediate stays within `[0, 2]`,
-/// well inside what every documented `FRAC_BITS` represents, unlike the
-/// former `scalar_from(19)`/`scalar_from(99)`, which clamped before any
-/// arithmetic involving them ran. `None` when `10` itself does not survive
-/// [`build_monotonic`] (`Q32<F>` for `F >= 28`) or either division fails —
-/// the same "cannot build, so no evidence" outcome an unrepresentable ratio
-/// produces in [`has_infeasibility_evidence`] itself.
-fn infeasibility_factors<S: MetricScalar + DivisibleScalar>() -> Option<(S, S)> {
-    let ten = build_monotonic::<S>(10)?;
-    let one = S::one();
-    let one_tenth = one.checked_div(ten).ok()?;
-    let nineteen_tenths = one.add(one.sub(one_tenth));
-    let one_hundredth = one_tenth.checked_div(ten).ok()?;
-    let ninety_nine_hundredths = one.sub(one_hundredth);
-    Some((nineteen_tenths, ninety_nine_hundredths))
-}
-
-/// The snapshots one capped projection takes: `max|λ|` and the terminal violation
-/// at the midpoint sweep and at the final sweep.
-#[derive(Copy, Clone)]
-struct Snapshots<S> {
-    midpoint_multiplier: S,
-    midpoint_violation: S,
-    final_multiplier: S,
-    final_violation: S,
-}
-
-/// RFC 034 Amendment 1 conditions 2–4 for a capped projection of `sweeps` sweeps.
-///
-/// **Condition 3, the factor, is 1.9. It was 1.5 in the original RFC 034 and that
-/// was unsound; do not "tidy" it either way.** Linear divergence from zero gives a
-/// ratio approaching 2 from below (`1.96` to `1.999` at caps 100 to 3000), so 2
-/// misses real cases; but a *feasible* projection capped below its convergence time
-/// still has multipliers rising, with ratios measured up to `1.89`, so `1.5` fired
-/// on feasible problems.
-///
-/// **The form is division, not cross-multiplication — also not optional (RFC 043
-/// Amendment 2).** `10·final ≥ 19·midpoint` is sound over `f64`; over any bounded
-/// scalar a saturating `mul` turns `MAX >= MAX` into `true`, the direction that
-/// asserts divergence, and the constants `scalar_from(19)`/`scalar_from(99)` used
-/// to clamp before any multiplication involving them ran, within `Q32`'s own
-/// documented range. Division shrinks where multiplication grows, so
-/// [`infeasibility_factors`] builds both factors that way, and the ratio here goes
-/// through [`DivisibleScalar::checked_div`] rather than a cross-multiply. An `Err`
-/// — `midpoint == 0` (`NumericalDomain`) or an unrepresentable quotient
-/// (`Overflow`) — and a factor build that returns `None` both yield `false`: the
-/// predicate's contract is to *assert* divergence, and "cannot tell" is not an
-/// assertion.
-fn has_infeasibility_evidence<S: MetricScalar + DivisibleScalar>(
-    sweeps: u32,
-    snap: Snapshots<S>,
-) -> bool {
-    if sweeps < MIN_SWEEPS_FOR_DIVERGENCE {
-        return false;
-    }
-    let Some((factor_3, factor_4)) = infeasibility_factors::<S>() else {
-        return false;
-    };
-    let multipliers_diverging = match snap.final_multiplier.checked_div(snap.midpoint_multiplier) {
-        Ok(ratio) => ratio >= factor_3,
-        Err(_) => false,
-    };
-    let violation_not_shrinking = match snap.final_violation.checked_div(snap.midpoint_violation) {
-        Ok(ratio) => ratio >= factor_4,
-        Err(_) => false,
-    };
-    multipliers_diverging && violation_not_shrinking
+    /// Weights have proved the problem infeasible, and are in the workspace.
+    proved: bool,
 }
 
 /// Whether a point that did not pass the test will not be moved by a further
@@ -507,24 +438,6 @@ fn has_infeasibility_evidence<S: MetricScalar + DivisibleScalar>(
 /// still broken or the projection was cut off by its cap.
 fn no_progress(unchanged: bool, small_step: bool, feasible: bool, capped: bool) -> bool {
     unchanged || (small_step && (!feasible || capped))
-}
-
-/// `infeasibility_evidence` for a *stationary* outer step (RFC 034 Amendment 2;
-/// the five conditions are Amendment 1 §0.1.2, unchanged): the final projection
-/// capped; the cap is at least 64 sweeps; `max|λ|` at the final sweep is ≥ 1.9 ×
-/// at the midpoint; the terminal violation is not shrinking between those two
-/// sweeps (`≥ 0.99 ×`); **and** the violation exceeds `projection_tolerance`
-/// (`!feasible`). The last condition is what excludes every feasible problem whose
-/// multipliers are identically zero (a ratio alone reads `0/0` there), and the
-/// fourth what excludes a slow feasible problem whose multipliers are still
-/// rising; dropping any of them is wrong.
-///
-/// **A heuristic observation in both directions, not a claim** (hence a field, not
-/// a status): it misses most weakly infeasible systems, and it is set on about
-/// `3e-5` of random feasible near-(anti)parallel trials and `2e-4` of thin slivers,
-/// feasible wedges whose convergence time exceeds the cap.
-fn infeasibility_evidence_of(feasible: bool, last: Projection) -> bool {
-    !feasible && last.capped && last.infeasibility_evidence
 }
 
 /// `m = 0`: replace `x` by the single exact box projection of the gradient step,
@@ -591,11 +504,9 @@ where
 /// Solve a dynamic box/linear-inequality constrained projected first-order
 /// problem (RFC 027 §11.3).
 ///
-/// `x` is the in/out iterate. Converged and not-converged both return `Ok`;
-/// fail-safe failures return `Err`; cancellation returns
-/// [`SolverError::Cancelled`]. An infeasible polyhedron is not special-cased: it
-/// runs each projection to `projection_max_sweeps` and reports its true
-/// violation with `projection_cap_hits > 0`.
+/// `x` is the in/out iterate. Converged, not converged and infeasible all
+/// return `Ok`; fail-safe failures return `Err`; cancellation returns
+/// [`SolverError::Cancelled`].
 ///
 /// # What `Converged` means
 ///
@@ -605,10 +516,11 @@ where
 /// `r_j = g_j + Σ a_ij λ_i` in place of the gradient `g_j`:
 ///
 /// - `λ_i >= 0` is a price for row `i`, taken from the projection's multipliers
-///   and, where the test fails, refined. A row is in the sum for variable `j`
-///   only while its slack is at most
-///   `projection_tolerance + tolerance * |a_ij|`: a row that close to its
-///   limit counts as at it.
+///   and, where the test fails, refined. It is one price for every variable,
+///   and it is zero unless the row's slack is at most
+///   `projection_tolerance + tolerance * |a_ij|` for every `a_ij` that is not
+///   zero: a row that close to its limit counts as at it.
+///   [`ConstrainedWorkspace::constraint_prices`] gives the prices back.
 /// - A variable with `Q_jj = 0` that has a price also passes where `r_j` is
 ///   zero to the rounding of that balance, 8 units of `|c_j|` and 64 of
 ///   `Σ |a_ij| λ_i`. Rounding excuses nothing else.
@@ -630,6 +542,37 @@ where
 /// last iteration.
 ///
 /// The test polls cancellation between variables and between passes.
+///
+/// # What `Infeasible` means
+///
+/// **No point within the bounds meets every row within
+/// `config.projection_tolerance`**, and the workspace holds the weights that
+/// prove it ([`ConstrainedWorkspace::infeasibility_weights`]). Inside a
+/// projection, at sweeps 64, 128, 256 and so on and at the last, the
+/// multipliers and their growth are tried as weights `λ`: with `a = Aᵀλ`, the
+/// proof is that `Σⱼ min(aⱼ loⱼ, aⱼ hiⱼ) − Σᵢ λᵢ bᵢ` exceeds
+/// `projection_tolerance · Σᵢ λᵢ` and, beyond that, what rounding can have put
+/// into it (RFC 081 §5). A weight or a sum that does not fit proves nothing.
+///
+/// The solve ends at once, as `InfeasibilityProved`. `x` is the last completed
+/// iterate, **not a solution**; `max_constraint_violation` is that of `x`;
+/// there is no `objective_gap_bound`; and `iterations_executed` counts
+/// completed iterations, so it can be zero.
+///
+/// **It is not complete.** What is not proved reads `NotConverged`, with a
+/// positive violation:
+///
+/// - It fails as the contradiction nears the tolerance, or the rounding of the
+///   scalar.
+/// - The allowance for rounding grows with the width of the box, so **bounds far
+///   wider than the values, such as `±1e9` for "no bound", hide small
+///   contradictions**. Give real bounds.
+/// - Over `Q32` the weights and the sums must fit the type's range.
+/// - The multipliers grow at every sweep, and an empty set can also end in
+///   [`SolverError::Overflow`] or [`SolverError::NumericalDomain`]: over `Q32`
+///   at a large enough cap, over `f32` and `f64` only at extreme magnitudes.
+///
+/// A set that is empty by less than the tolerance can read `Converged`.
 ///
 /// # Errors
 /// Structural/validation failures per RFC 016 §3.7, plus
@@ -666,16 +609,7 @@ where
 ///   wide box and a small step scale, the outer iteration cap can, with
 ///   **zero** `projection_cap_hits` in that case; scale the step to the
 ///   problem's extent to clear it (RFC 039).
-/// - Infeasibility is not detected as a status. A set with no point that meets
-///   every row within `projection_tolerance` is reported as `NotConverged`, with
-///   a positive violation that does not shrink as `projection_max_sweeps` is
-///   raised. One that is empty by less than that can read `Converged`. It can
-///   also end in [`SolverError::Overflow`] or [`SolverError::NumericalDomain`]:
-///   the multipliers grow at every sweep and can leave the scalar's range, over
-///   `Q32` at a large enough cap, over `f32` and `f64` only at extreme
-///   magnitudes. The report's `infeasibility_evidence` is a heuristic hint, wrong in
-///   both directions (RFC 034 Amendment 2): see its documentation for the measured
-///   rates and the reason.
+/// - **Not every empty set is proved empty.** See above.
 /// - The projection is inexact by design. Dykstra converges linearly at a rate
 ///   set by the angles between constraint normals; nearly parallel constraints
 ///   can make the inner cap bind routinely.
@@ -710,6 +644,8 @@ where
     P: QuadraticProgram,
     P::Scalar: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
+    // What the last solve left is no longer offered, whatever this one does.
+    workspace.held = Held::Nothing;
     if ctx.is_cancelled() {
         return Err(SolverError::Cancelled);
     }
@@ -858,11 +794,11 @@ where
     // not passed and `x` stays, or a row stays broken, or the projection is cut
     // off (RFC 081 §3).
     let mut stopped_moving = false;
-    // What the final iteration's projection reported (RFC 033: capped; RFC 034:
-    // multipliers diverging). `m = 0` has no inner projection, so it never caps.
+    // What the final iteration's projection reported. `m = 0` has no inner
+    // projection, so it never caps and never proves.
     let mut last_projection = Projection {
         capped: false,
-        infeasibility_evidence: false,
+        proved: false,
     };
     let mut last_failed = 0;
     // The bound at the returned point (RFC 081 §4).
@@ -895,6 +831,17 @@ where
                 x.set(j, workspace.outer_previous.get(j)?)?;
             }
             return Err(error);
+        }
+        if last_projection.proved {
+            // The iteration did not complete: `x` is the last one that did.
+            for j in 0..n {
+                x.set(j, workspace.outer_previous.get(j)?)?;
+            }
+            let violation = max_constraint_violation(problem, x, m)?;
+            workspace.held = Held::Proof;
+            let core = SolveReport::infeasible(executed);
+            let report = ConstrainedReport::new(core, projection_cap_hits, violation);
+            return Ok(ClusterRecord::new(report, checked_scope, finite_evidence));
         }
 
         executed += 1;
@@ -965,7 +912,6 @@ where
     }
 
     let violation = max_constraint_violation(problem, x, m)?;
-    let feasible = violation.lte_tolerance(config.projection_tolerance);
     let core = if converged {
         SolveReport::converged_early(executed)
     } else if stopped_moving {
@@ -973,11 +919,11 @@ where
     } else {
         SolveReport::not_converged_cap(config.max_iterations)
     };
-    // The evidence is observed only where the solve stopped moving.
-    let evidence = stopped_moving && infeasibility_evidence_of(feasible, last_projection);
+    if converged {
+        workspace.held = Held::Prices;
+    }
     let report = ConstrainedReport::new(core, projection_cap_hits, violation)
-        .with_objective_gap_bound(bound)
-        .with_infeasibility_evidence(evidence);
+        .with_objective_gap_bound(bound);
     Ok(ClusterRecord::new(report, checked_scope, finite_evidence))
 }
 

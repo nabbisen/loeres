@@ -23,6 +23,8 @@ mod constrained;
 pub use constrained::{ConstrainedWorkspace, solve_constrained};
 
 #[cfg(feature = "owned-arrays")]
+mod proof;
+#[cfg(feature = "owned-arrays")]
 mod stopping;
 
 #[cfg(all(test, feature = "owned-arrays"))]

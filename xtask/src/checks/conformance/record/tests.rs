@@ -56,5 +56,5 @@ fn the_record_covers_every_kind_of_case() {
     assert!(count("NotConverged IterationCap") > 100);
     assert!(count("error=") > 10);
     assert!(count("hits=0 ") > 100);
-    assert!(count("evidence=1") > 0);
+    assert!(count("Infeasible InfeasibilityProved") > 0);
 }

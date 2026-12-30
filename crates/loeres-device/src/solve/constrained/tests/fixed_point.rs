@@ -419,30 +419,40 @@ fn f1_stays_at_the_optimum_it_starts_at() -> Result<(), SolverError> {
 }
 
 /// `x ≥ 2` over `x ∈ [0, 1]` has no point. The multiplier grows by `1` a
-/// sweep, so a small cap ends in a status and a large one leaves `±128`, which
-/// is an error. The documents say an infeasible set can end either way.
+/// sweep, so over `Q32<24>`, which ends at `±128`, it is proved empty at the
+/// first test, and a solve that goes on all the same leaves the range.
 #[test]
-fn an_infeasible_set_is_an_error_once_its_multiplier_leaves_the_range() {
-    let infeasible = Setup {
+fn an_empty_set_is_proved_before_its_multiplier_leaves_the_range() {
+    let empty = Setup {
         lo: 0.0,
         hi: 1.0,
         a: [-1.0],
         b: [-2.0],
         step: 1.0,
-        sweeps: 50,
+        sweeps: 1_000,
         iterations: 4,
         ..ONE
     };
-    let (capped, _) = solve::<24, 1, 1, 1, 1>(infeasible);
+    let (proved, _) = solve::<24, 1, 1, 1, 1>(empty);
+    assert_eq!(
+        proved.map(|report| report.status()),
+        Ok(SolveStatus::Infeasible)
+    );
+    // A cap below the first test tries the multipliers at its last sweep.
+    let (capped, _) = solve::<24, 1, 1, 1, 1>(Setup {
+        sweeps: 50,
+        ..empty
+    });
     assert_eq!(
         capped.map(|report| report.status()),
-        Ok(SolveStatus::NotConverged)
+        Ok(SolveStatus::Infeasible)
     );
-    let (overflowed, _) = solve::<24, 1, 1, 1, 1>(Setup {
-        sweeps: 1_000,
-        ..infeasible
-    });
-    assert_eq!(overflowed.map(|_| ()), Err(SolverError::Overflow));
+    // An error later in a solve that runs on stays an error.
+    #[cfg(feature = "constant-iteration")]
+    {
+        let (overflowed, _) = solve_timed::<24, 1, 1, 1, 1>(empty, TimingMode::ConstantIteration);
+        assert_eq!(overflowed.map(|_| ()), Err(SolverError::Overflow));
+    }
 }
 
 /// One step of `Q32<16>`.

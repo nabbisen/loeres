@@ -55,7 +55,7 @@ fn not_above_zero<S: Scalar>(wide: S::Wide) -> bool {
 }
 
 /// `acc + |a·b|`.
-fn add_magnitude<S: Scalar>(acc: S::Wide, a: S, b: S) -> S::Wide {
+pub(super) fn add_magnitude<S: Scalar>(acc: S::Wide, a: S, b: S) -> S::Wide {
     if (a >= S::zero()) == (b >= S::zero()) {
         S::wide_add_product(acc, a, b)
     } else {

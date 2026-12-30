@@ -390,6 +390,8 @@ pub struct Refusal {
 /// A completed solve: everything RFC 064 §3.2's output contract requires.
 pub struct Solved {
     pub x: DenseVector<f64>,
+    /// The weights that prove an `Infeasible`, one a constraint.
+    pub infeasibility_weights: Option<Vec<f64>>,
     pub record: ClusterRecord<ConstrainedReport<f64>>,
     pub step_scale: f64,
     pub step_scale_origin: &'static str,
@@ -527,6 +529,7 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
     match solve_constrained(&program, &mut x, &mut workspace, &kernel_config, &context) {
         Ok(record) => Outcome::Solved(Box::new(Solved {
             x,
+            infeasibility_weights: workspace.infeasibility_weights().map(<[f64]>::to_vec),
             record,
             step_scale,
             step_scale_origin,

@@ -17,8 +17,9 @@ reserved for a future separately reviewed native/legacy adapter. **Server-only.*
   `Cancelled` / `Panicked`, preserving the RFC 014 status/error split — a non-converged
   solve that ran to its end is `Finished`, never `Failed`), `ItemReport` (the report a
   direct call returns, `Box` or `Constrained`), `ClusterSolution`, `BatchSolveReport`,
-  and `BatchSummary`, which counts `converged`, `not_converged`, `failed`, `cancelled`
-  and `panicked`.
+  and `BatchSummary`, which counts `converged`, `not_converged`, `infeasible`,
+  `failed`, `cancelled` and `panicked`. A batch item gives the report, not the
+  weights that prove an `Infeasible`.
 - `runtime` — `ClusterSolveConfig` (`default()`, which is sequential, or
   `parallel()` with `parallel-rayon`), `BatchExecutionPolicy`,
   `ClusterValidationPolicy` (consuming the RFC 012 validation
@@ -93,13 +94,10 @@ alone, and along a nearly flat edge a passing point can be far from the
 solution. The projection's sweep cap can bind, or, for a wide box and a small
 step scale, the outer iteration cap can, with **zero** projection cap hits in
 that case; scale the step to the problem's extent to clear it (RFC 039);
-infeasibility is not detected as a status (a set with no point that meets every row within
-`projection_tolerance` is reported as `NotConverged` / `NoProgress` with a positive violation that
-does not shrink as the sweep cap is raised, one empty by less can read `Converged`, and one can end
-in an error when its multipliers leave the scalar's range, as they can over `Q32`) and `infeasibility_evidence`
-on the report is only a heuristic hint, wrong in both directions (RFC 034: set on about
-3 in 100,000 feasible near-parallel problems and 2 in 10,000 thin slivers, and missing
-most weakly infeasible systems); the projection is
+`Infeasible` is answered only with a proof (weights showing that no point within the bounds meets
+every row within `projection_tolerance`, RFC 081 §5): an empty set that is not proved empty reads
+`NotConverged` / `NoProgress`, one empty by less than the tolerance can read `Converged`, and one can
+end in an error when a value leaves the scalar's range first; the projection is
 inexact by design, converging linearly at a rate set by constraint-normal
 angles, so nearly parallel constraints can make the inner cap bind routinely (rows
 within about 1% of parallel mostly end without converging) and

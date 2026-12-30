@@ -97,11 +97,13 @@ fn constrained_fixtures(lines: &mut Vec<String>) -> Result<(), String> {
             for (side, run) in runs {
                 let what = match run.result {
                     Ok(done) => format!(
-                        "{} viol={} hits={} evidence={} x={}",
+                        "{} viol={} hits={}{} x={}",
                         solved(done.report),
                         done.max_constraint_violation.bits(),
                         done.projection_cap_hits,
-                        u8::from(done.infeasibility_evidence),
+                        done.infeasibility_weights
+                            .as_ref()
+                            .map_or_else(String::new, |w| format!(" weights={}", values(w))),
                         values(&done.x)
                     ),
                     Err(error) => failed(error),

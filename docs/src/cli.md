@@ -229,18 +229,29 @@ iterations_executed = 17
 status = 0 (converged): no single variable is more than the tolerance from its best value, the others held; this does not bound the distance to the best point
 ```
 
-`max_constraint_violation` is printed on every run, success included. It is how
+`max_constraint_violation` is printed on every run that returns a point, success included. It is how
 far the answer breaks the constraints you wrote, in each row's own units, as
 computed in `f64`: a violation that is small beside a row's terms can round away.
 With `x₁ + x₂ <= 1e9` at `(1e9, 1e-8)` it prints `0`.
 
-Alongside that line, the door can print one more: a sign, from the kernel's own heuristic, that
-the problem might have no solution. It appears only when that heuristic actually finds something,
-never otherwise — an absent line means no information, not that the problem is feasible. Treat it
-as a hint worth checking by hand, not a verdict: it misses most weakly infeasible systems, and it
-can appear on a feasible problem whose projection would just need more sweeps than
-`[config].projection_max_sweeps` allows. There is no status for infeasibility (§6), and this line
-does not create one.
+**A problem with no answer.** Where the door holds a proof that no point within your bounds meets
+your constraints, it says so, and prints the proof:
+
+```text
+status = 1 (infeasible): no point within your bounds meets the constraints within `[config].projection_tolerance`
+infeasibility_weights = [...]
+```
+
+There is no `x` and no `max_constraint_violation`: there is no point to report. The weights are one
+for each constraint, none negative. Multiply each constraint `a·x <= b` by its weight and add them:
+over every point within your bounds, the left side of the sum stays above the right side by more
+than `projection_tolerance` times the sum of the weights. You can check that with the numbers in your
+file.
+
+**Not every problem with no answer is proved to have none.** One that is not reads status `1` as
+`not accepted` or `not converged`, with a `max_constraint_violation` above zero, and that is not a
+statement that an answer exists. Give real bounds: bounds far wider than your values, such as `±1e9`
+meaning no bound, hide small contradictions.
 
 ## 4. `[config]`, and its defaults
 
@@ -315,7 +326,7 @@ projections were cut off.
 | status | meaning | decided by |
 |---|---|---|
 | `0` | converged: the point passed the test below | the solve |
-| `1` | not converged, or not accepted — a first-class answer, not a failure of the tool | the solve |
+| `1` | not converged, not accepted, or infeasible — a first-class answer, not a failure of the tool | the solve |
 | `2` | usage — the command line itself was wrong, or `FILE` names no file | the argument parser, or this binary for a missing `FILE` |
 | `3` | out of scope | the error's classification |
 | `4` | unrepresentable precision | the error's classification |
@@ -343,7 +354,8 @@ zero for a variable, a constraint's price that balances its slope is accepted to
 the rounding of that balance, and where a linear program is nearly flat that can
 be some way from its optimum.
 
-Status `1` has two labels. `not converged` means `max_iterations` came before
+Status `1` has three labels. `infeasible` means that the constraints are proved to
+have no common point within your bounds (§3). `not converged` means `max_iterations` came before
 the point passed the check of each variable. `not accepted` means the point
 stopped moving without passing it, so raising `max_iterations` changes nothing: a
 constraint it breaks or a projection cut off is named, and where there is
@@ -362,16 +374,10 @@ failed write the same way; a usage error stays `2`.
 
 ## 6. What this door does not do
 
-- It does not add a status for infeasibility, and does not prove it either
-  way. A problem with no point that meets every constraint within
-  `projection_tolerance` is reported as status `1`, with a
-  `max_constraint_violation` that does not shrink as
-  `projection_max_sweeps` is raised; one that is empty by less than that can be
-  status `0`, and one whose numbers are extreme enough to overflow the projection
-  is status `4`. Alongside the status `1` report, this door
-  sometimes prints a heuristic sign of one (§3) — but its absence carries
-  almost no information, while its presence carries some, since it misses
-  most weakly infeasible systems and can still fire on a feasible one.
+- It does not decide every case of infeasibility. It answers `infeasible` only with a proof (§3).
+  A problem with no point that meets every constraint and no proof is reported as status `1`,
+  `not accepted` or `not converged`; one that is empty by less than `projection_tolerance` can be
+  status `0`; and one whose numbers are extreme enough to overflow the projection is status `4`.
 - It prints one format, this one, and that format is specified in this
   chapter and checked by a gate. A machine-readable rendering is **not
   planned**. If you need one, say what you are parsing today — that turns

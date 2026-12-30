@@ -135,7 +135,8 @@ pub struct ConstrainedConfig<S> {
     /// constraint violation are all within it (RFC 027 §0.3.3), and every row
     /// with a multiplier is that near its limit, or as near as rounding
     /// explains. A point reads `Converged` only if its violation is within it
-    /// too, and `infeasibility_evidence` is set only if it is not.
+    /// too, and a solve reads `Infeasible` only with weights that prove no point
+    /// within the bounds breaks every row by no more than it (RFC 081 §5).
     ///
     /// A sweep that changes neither the iterate nor a multiplier is not asked
     /// how near the rows with a multiplier are, since every later sweep would

@@ -86,6 +86,10 @@ macro_rules! impl_float_scalar {
             fn rounding_allowance(magnitude: Self, units: u32) -> Self {
                 units as $t * <$t>::EPSILON * magnitude
             }
+            #[inline]
+            fn underflow_allowance(units: u32) -> Self {
+                units as $t * <$t>::MIN_POSITIVE
+            }
         }
 
         impl OrderedScalar for $t {

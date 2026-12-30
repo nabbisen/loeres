@@ -5,6 +5,7 @@ mod box_correction;
 mod claims;
 mod fixed_point;
 mod held_rows;
+mod infeasible;
 mod mismatch;
 mod non_finite;
 mod one_price;
@@ -336,37 +337,6 @@ fn a_non_contiguous_constraint_matrix_gives_the_same_answer() {
     );
 }
 
-/// An infeasible polyhedron (`x ≤ −1` and `x ≥ 1`) needs no special handling:
-/// it runs to the cap and reports its true violation (RFC 027 §0.3.4).
-#[test]
-fn an_infeasible_polyhedron_hits_the_cap_and_reports_its_true_violation() {
-    let problem = projection(1, &[1.0, -1.0], &[-1.0, -1.0], &[0.0]);
-    let mut x = dv(&[0.0]);
-    let mut ws = ConstrainedWorkspace::new(1, 2).unwrap();
-    let record = solve_stepped(&problem, 0.5, &mut x, &mut ws, &cfg(1e-12, 200), &scan()).unwrap();
-    assert!(record.report().projection_cap_hits() > 0);
-    assert!(record.report().max_constraint_violation() > 0.5);
-}
-
-/// RFC 027 Amendment 5 (§0.5.1): `Converged` means feasible. The capped
-/// projection map has a fixed point even when the polyhedron is empty, so the
-/// outer step stops moving; that is `NotConverged`/`NoProgress`, never
-/// `Converged`, and the violation and cap hits stay reported unchanged. RFC 034
-/// Amendment 2 adds the heuristic `infeasibility_evidence` field beside them; the
-/// status is not `Infeasible` because no such status exists.
-#[test]
-fn an_infeasible_polyhedron_is_not_converged_and_sets_the_evidence_field() {
-    let problem = projection(1, &[1.0, -1.0], &[-1.0, -1.0], &[0.0]);
-    let mut x = dv(&[0.0]);
-    let mut ws = ConstrainedWorkspace::new(1, 2).unwrap();
-    let record = solve_stepped(&problem, 0.5, &mut x, &mut ws, &cfg(1e-12, 200), &scan()).unwrap();
-    assert_eq!(record.report().status(), SolveStatus::NotConverged);
-    assert_eq!(record.report().termination(), TerminationReason::NoProgress);
-    assert!(record.report().infeasibility_evidence());
-    assert!(record.report().projection_cap_hits() > 0);
-    assert!((record.report().max_constraint_violation() - 2.0).abs() < 1e-9);
-}
-
 #[test]
 fn a_feasible_control_still_reports_converged() {
     // x <= 1 and -x <= 1: the same shape, feasible, optimum x = 0.
@@ -384,11 +354,9 @@ fn a_feasible_control_still_reports_converged() {
 }
 
 // ---------------------------------------------------------------------------
-// RFC 034 Amendment 2: `infeasibility_evidence` is a heuristic field, set only
-// when the final projection capped, the cap is at least 64 sweeps, max|λ| at the
-// final sweep is at least 1.9 × at the midpoint, the terminal violation is not
-// shrinking, AND it exceeds `projection_tolerance`. It is wrong in both
-// directions; these tests pin the deterministic cases and measure the rates.
+// Feasible problems that look empty from inside a capped projection (the shapes
+// RFC 034 was measured on), and empty ones. The proof itself is tested in
+// `tests/infeasible.rs`.
 // ---------------------------------------------------------------------------
 
 fn solve_status(
@@ -404,14 +372,10 @@ fn solve_status(
     (record.report().status(), record)
 }
 
-/// The guard for the false-positive shape RFC 034 found: a feasible problem whose
-/// rows are never active, so every multiplier is identically zero. A ratio
-/// `λ(final)/λ(midpoint)` reads `0/0` there. The projection is capped (one sweep
-/// does not meet its test) and the multipliers are trivially
-/// "not decreasing", so the other conditions hold — only the positive-violation
-/// condition keeps the evidence field false.
+/// Rows that never bind, so every multiplier is zero, and a projection cut off
+/// by its cap.
 #[test]
-fn a_feasible_problem_whose_rows_are_never_active_sets_no_evidence() {
+fn a_feasible_problem_whose_rows_are_never_active_is_not_infeasible() {
     // x0 + x1 <= 1e9 and -x0 <= 1e9 never bind; the box [-10, 10] does. The step
     // is small: x0 is held at its bound, so every projection caps, and x1, which
     // has to go from 5 to 0, moves by less than the tolerance.
@@ -427,13 +391,12 @@ fn a_feasible_problem_whose_rows_are_never_active_sets_no_evidence() {
         record.report().core().termination(),
         TerminationReason::NoProgress
     );
-    assert!(!record.report().infeasibility_evidence());
 }
 
-/// The criterion that matters: a nearly-parallel FEASIBLE problem whose projection
-/// caps is `NotConverged` and sets no evidence (RFC 031's family, ε = 0.001).
+/// A nearly-parallel FEASIBLE problem whose projection caps is `NotConverged`,
+/// never `Infeasible` (RFC 031's family, ε = 0.001).
 #[test]
-fn a_nearly_parallel_feasible_projection_that_caps_sets_no_evidence() {
+fn a_nearly_parallel_feasible_projection_that_caps_is_not_infeasible() {
     let eps = 0.001;
     let problem = projection(
         2,
@@ -447,7 +410,6 @@ fn a_nearly_parallel_feasible_projection_that_caps_sets_no_evidence() {
         "the projection must cap"
     );
     assert_eq!(status, SolveStatus::NotConverged);
-    assert!(!record.report().infeasibility_evidence());
 }
 
 fn lcg(seed: u64) -> impl FnMut() -> f64 {
@@ -463,10 +425,9 @@ fn lcg(seed: u64) -> impl FnMut() -> f64 {
 /// A feasible polytope found by the randomized measurement below: three rows
 /// nearly parallel to one another and a fourth nearly antiparallel, so the
 /// feasible region is a thin sliver and Dykstra converges slowly. At a cap of 10000
-/// sweeps the projection is still capped with a positive violation, but the
-/// multipliers have plateaued (final/midpoint ratio about 1.01), so the divergence
-/// condition is what keeps it `NotConverged`. (At caps of 100 to 1000 the same
-/// problem set the original three-condition rule's status; RFC 034 C1.)
+/// sweeps the projection is still capped with a positive violation, while the
+/// multipliers have all but stopped growing. (At caps of 100 to 1000 the first
+/// rule of RFC 034 reported it infeasible; RFC 034 C1.)
 fn thin_sliver() -> Dense {
     projection(
         2,
@@ -494,18 +455,19 @@ fn thin_sliver() -> Dense {
 }
 
 #[test]
-fn a_slow_feasible_projection_whose_multipliers_have_plateaued_sets_no_evidence() {
-    let (status, record) = solve_status(&thin_sliver(), 1.0, 10_000, &[0.0, 0.0]);
-    assert!(
-        record.report().projection_cap_hits() > 0,
-        "the projection must cap"
-    );
-    assert!(
-        record.report().max_constraint_violation() > 1e-10,
-        "still infeasible at the cap"
-    );
-    assert_eq!(status, SolveStatus::NotConverged);
-    assert!(!record.report().infeasibility_evidence());
+fn a_thin_feasible_sliver_cut_off_at_any_cap_is_not_infeasible() {
+    for cap in [64, 100, 300, 1000, 10_000] {
+        let (status, record) = solve_status(&thin_sliver(), 1.0, cap, &[0.0, 0.0]);
+        assert!(
+            record.report().projection_cap_hits() > 0,
+            "the projection must cap"
+        );
+        assert!(
+            record.report().max_constraint_violation() > 1e-10,
+            "still infeasible at the cap"
+        );
+        assert_eq!(status, SolveStatus::NotConverged, "cap {cap}");
+    }
 }
 
 /// `(n, A row-major, b, target)`.
@@ -552,121 +514,51 @@ fn random_feasible(next: &mut impl FnMut() -> f64, thin: bool) -> Option<RandomI
     Some((n, a, b, t))
 }
 
-/// The sweep caps the false-positive tests span: from 10 (below the 64-sweep
-/// precondition) through the boundary to 3000.
+/// The sweep caps the tests below span: from 10, short of the first test of
+/// weights, through it to 10000.
 const FEASIBLE_CAPS: [u32; 9] = [10, 30, 63, 64, 100, 300, 1000, 3000, 10_000];
 
 /// Random FEASIBLE polytopes at every cap in [`FEASIBLE_CAPS`]: `(trials,
 /// Infeasible reports)`, every instance at every cap.
-fn feasible_false_positives(seed: u64, instances: usize, thin: bool) -> (u32, u32) {
+fn feasible_claimed_empty(seed: u64, instances: usize, thin: bool) -> (u32, u32) {
     let mut next = lcg(seed);
-    let (mut runs, mut false_positives) = (0, 0);
+    let (mut runs, mut claimed) = (0, 0);
     for _ in 0..instances {
         let Some((n, a, b, t)) = random_feasible(&mut next, thin) else {
             continue;
         };
         let problem = projection(n, &a, &b, &t);
         for &cap in &FEASIBLE_CAPS {
-            let (_, record) = solve_status(&problem, 1.0, cap, &vec![0.0; n]);
+            let (status, _) = solve_status(&problem, 1.0, cap, &vec![0.0; n]);
             runs += 1;
-            false_positives += u32::from(record.report().infeasibility_evidence());
+            claimed += u32::from(status == SolveStatus::Infeasible);
         }
     }
-    (runs, false_positives)
+    (runs, claimed)
 }
 
-/// Amendment 2 §0.2.6: the false-positive **rate** of `infeasibility_evidence` on
-/// feasible problems is bounded, not zero. **Ordinary near-(anti)parallel shapes**
-/// (40% nearly parallel and 10% nearly antiparallel rows, caps 10 to 10000):
-/// measured `4 / 134,973 ≈ 3e-5` over six seeds; this guard allows `3e-4` (ten
-/// times the measured rate), so it fails on a regression to the original
-/// three-condition rule, which set the evidence on 1–4% of the capped runs.
+/// No feasible problem is `Infeasible`, among the shapes on which RFC 034's
+/// observation was wrong: nearly parallel and antiparallel rows, and thin
+/// slivers of them.
 #[test]
-fn the_evidence_false_positive_rate_on_ordinary_feasible_polytopes_is_below_3e_minus_4() {
-    let (runs, false_positives) = feasible_false_positives(0x9E37_79B9_7F4A_7C15, 2500, false);
-    assert!(runs >= 20_000, "only {runs} trials were usable");
-    assert!(
-        u64::from(false_positives) * 10_000 < u64::from(runs) * 3,
-        "{false_positives} false positives in {runs} trials"
-    );
-}
-
-/// **Thin slivers**: the same rows with a tiny slack on half of the near-(anti)
-/// parallel ones, so the feasible region is a wedge of angle about `1e-3` whose
-/// Dykstra convergence time is `10^6`–`10^7` sweeps. Measured `30 / 134,964 ≈ 2e-4`
-/// over six seeds (25 distinct polytopes, caps 64 to 10000); this guard allows
-/// `1e-3` (five times the measured rate). These are feasible problems the field is
-/// set on because no signal inside the cap separates them from an infeasible one;
-/// see the documentation of `infeasibility_evidence`.
-#[test]
-fn the_evidence_false_positive_rate_on_thin_slivers_is_below_1e_minus_3() {
-    let (runs, false_positives) = feasible_false_positives(0x1234_5678_9ABC_DEF1, 2500, true);
-    assert!(runs >= 20_000, "only {runs} trials were usable");
-    assert!(
-        u64::from(false_positives) * 1000 < u64::from(runs),
-        "{false_positives} false positives in {runs} trials"
-    );
-}
-
-/// Amendment 1 condition 2: a cap below 64 sweeps never sets the evidence, even on
-/// a system that is infeasible by a wide margin (two antipodal rows), while at 64
-/// the same system sets it. The status is `NotConverged` either way.
-#[test]
-fn a_cap_below_sixty_four_sweeps_never_sets_the_evidence() {
-    let problem = projection(1, &[1.0, -1.0], &[-1.0, -1.0], &[0.0]);
-    let (below, below_record) = solve_status(&problem, 0.5, 63, &[0.0]);
-    let (at, at_record) = solve_status(&problem, 0.5, 64, &[0.0]);
-    assert_eq!(below, SolveStatus::NotConverged);
-    assert_eq!(at, SolveStatus::NotConverged);
-    assert!(!below_record.report().infeasibility_evidence());
-    assert!(at_record.report().infeasibility_evidence());
-}
-
-/// The feasible thin sliver the original rule flagged at caps 100 to 1000 (ratio
-/// 1.55 to 1.70, violation shrinking): now no evidence.
-#[test]
-fn the_sliver_the_original_rule_misreported_sets_no_evidence() {
-    for cap in [64, 100, 300, 1000] {
-        let (status, record) = solve_status(&thin_sliver(), 1.0, cap, &[0.0, 0.0]);
-        assert!(record.report().projection_cap_hits() > 0);
-        assert_eq!(status, SolveStatus::NotConverged, "cap {cap}");
-        assert!(!record.report().infeasibility_evidence(), "cap {cap}");
+fn no_feasible_polytope_is_reported_infeasible() {
+    for thin in [false, true] {
+        let (runs, claimed) = feasible_claimed_empty(0x1234_5678_9ABC_DEF1, 2500, thin);
+        assert!(runs >= 20_000, "only {runs} trials were usable");
+        assert_eq!(claimed, 0, "thin {thin}: of {runs} trials");
     }
 }
 
-/// RFC 034 exit criterion 5, measurement: the false-positive count by sweep cap on
-/// feasible polytopes (every instance at every cap), and the detection rate on
-/// infeasible ones (built with a Farkas certificate) by cap and by margin decade —
-/// **printed, not asserted to be anything but sane**, since detection is one-sided.
-/// Asserts that an infeasible polytope is never `Converged` (Amendment 5) and that
-/// the field is set at all; the false-positive rate guards are above.
+/// Empty polytopes built with a Farkas certificate, by a margin from `1e-4` to
+/// `1`: never `Converged`, and every one proved within 100,000 sweeps, the
+/// default cap. Most are within a few hundred; where rows are close to parallel
+/// the projection takes thousands to show it.
 #[test]
-fn infeasibility_detection_is_measured_by_sweep_cap() {
+fn empty_polytopes_are_proved_infeasible() {
+    const CAPS: [u32; 5] = [100, 300, 1000, 3000, 100_000];
     let mut next = lcg(0x1234_5678_9ABC_DEF1);
-    let mut thin_instances = 0;
-    let mut capped = [0u32; FEASIBLE_CAPS.len()];
-    let mut thin_false_positives = [0u32; FEASIBLE_CAPS.len()];
-    for _ in 0..2500 {
-        let Some((n, a, b, t)) = random_feasible(&mut next, true) else {
-            continue;
-        };
-        thin_instances += 1;
-        let problem = projection(n, &a, &b, &t);
-        for (k, &cap) in FEASIBLE_CAPS.iter().enumerate() {
-            let (_, record) = solve_status(&problem, 1.0, cap, &vec![0.0; n]);
-            capped[k] += u32::from(record.report().projection_cap_hits() > 0);
-            thin_false_positives[k] += u32::from(record.report().infeasibility_evidence());
-        }
-    }
-    let (ordinary_trials, ordinary_false_positives) =
-        feasible_false_positives(0x1234_5678_9ABC_DEF1, 2500, false);
-
-    const DETECTION_CAPS: [u32; 4] = [100, 300, 1000, 3000];
-    let mut infeasible_runs = 0;
-    let mut detected = [0u32; DETECTION_CAPS.len()];
-    // (runs, detected per cap) per decade of the infeasibility margin.
-    let mut by_margin = [(0u32, [0u32; DETECTION_CAPS.len()]); 4];
-    let mut converged = 0;
+    let mut runs = 0;
+    let mut proved = [0u32; CAPS.len()];
     for _ in 0..600 {
         let n = 2 + (next() * 2.0) as usize;
         let k = 2 + (next() * 2.0) as usize;
@@ -692,158 +584,30 @@ fn infeasibility_detection_is_measured_by_sweep_cap() {
         let a: Vec<f64> = rows.iter().flatten().copied().collect();
         let t: Vec<f64> = (0..n).map(|_| next() * 4.0 - 2.0).collect();
         let problem = projection(n, &a, &rhs, &t);
-        infeasible_runs += 1;
-        let decade = ((-margin.log10()) as usize).min(3);
-        by_margin[decade].0 += 1;
-        for (slot, &cap) in DETECTION_CAPS.iter().enumerate() {
-            let (status, record) = solve_status(&problem, 1.0, cap, &vec![0.0; n]);
-            let found = u32::from(record.report().infeasibility_evidence());
-            detected[slot] += found;
-            by_margin[decade].1[slot] += found;
-            converged += u32::from(status == SolveStatus::Converged);
+        runs += 1;
+        for (slot, &cap) in CAPS.iter().enumerate() {
+            let (status, _) = solve_status(&problem, 1.0, cap, &vec![0.0; n]);
+            assert_ne!(status, SolveStatus::Converged, "cap {cap}");
+            proved[slot] += u32::from(status == SolveStatus::Infeasible);
         }
     }
-
     println!(
-        "RFC034 MEASURED (cluster) feasible, ordinary near-(anti)parallel shapes: {ordinary_false_positives} set the evidence field in {ordinary_trials} instance-cap trials (caps {FEASIBLE_CAPS:?})"
+        "RFC 081 §5 (cluster): of {runs} empty polytopes, proved at caps {CAPS:?}: {proved:?}"
     );
-    println!(
-        "RFC034 MEASURED (cluster) feasible thin slivers: {thin_instances} instances, each at every cap"
-    );
-    for (k, cap) in FEASIBLE_CAPS.iter().enumerate() {
-        println!(
-            "RFC034 MEASURED (cluster) feasible thin slivers, cap {cap}: capped {}, set the evidence field {}",
-            capped[k], thin_false_positives[k]
-        );
-    }
-    for (slot, cap) in DETECTION_CAPS.iter().enumerate() {
-        println!(
-            "RFC034 MEASURED (cluster) infeasible, cap {cap}: {} of {infeasible_runs} detected ({:.1}%)",
-            detected[slot],
-            100.0 * f64::from(detected[slot]) / f64::from(infeasible_runs)
-        );
-    }
-    for (decade, (runs, found)) in by_margin.iter().enumerate() {
-        println!(
-            "RFC034 MEASURED (cluster) infeasible, margin 1e-{decade}..1e-{}: {runs} runs, detected at caps {DETECTION_CAPS:?}: {found:?}",
-            decade + 1
-        );
-    }
-    assert_eq!(
-        converged, 0,
-        "an infeasible polytope was reported Converged"
-    );
-    assert!(detected.iter().any(|&d| d > 0), "the rule never fired");
+    assert_eq!(proved[CAPS.len() - 1], runs);
 }
 
-// ---------------------------------------------------------------------------
-// RFC 034 Amendment 1: the decision logic in isolation, at each condition's
-// boundary. These are unit tests of the pure functions the kernels call, so a
-// mutation of any single condition is caught here whatever the geometry.
-// ---------------------------------------------------------------------------
-
-mod amendment_1 {
-    use super::super::{
-        Projection, Snapshots, has_infeasibility_evidence, infeasibility_evidence_of, no_progress,
-    };
-
-    fn snap(
-        mid_multiplier: f64,
-        final_multiplier: f64,
-        mid_violation: f64,
-        final_violation: f64,
-    ) -> Snapshots<f64> {
-        Snapshots {
-            midpoint_multiplier: mid_multiplier,
-            midpoint_violation: mid_violation,
-            final_multiplier,
-            final_violation,
-        }
-    }
-
-    #[test]
-    fn the_cap_must_be_at_least_sixty_four_sweeps() {
-        let diverging = snap(10.0, 20.0, 1.0, 1.0);
-        assert!(!has_infeasibility_evidence(63, diverging));
-        assert!(has_infeasibility_evidence(64, diverging));
-    }
-
-    /// The factor is 1.9, not the superseded 1.5 and not 2: a final multiplier of
-    /// 1.89 times the midpoint is not divergence, 1.9 times is, and exactly 2 is.
-    #[test]
-    fn the_multiplier_factor_is_one_point_nine() {
-        assert!(!has_infeasibility_evidence(
-            100,
-            snap(100.0, 189.0, 1.0, 1.0)
-        ));
-        assert!(!has_infeasibility_evidence(
-            100,
-            snap(100.0, 150.0, 1.0, 1.0)
-        ));
-        assert!(has_infeasibility_evidence(
-            100,
-            snap(100.0, 190.0, 1.0, 1.0)
-        ));
-        assert!(has_infeasibility_evidence(
-            100,
-            snap(100.0, 200.0, 1.0, 1.0)
-        ));
-    }
-
-    /// The violation must not be shrinking: 0.99 times the midpoint violation or
-    /// more passes, 0.98 does not, and a growing violation passes.
-    #[test]
-    fn the_violation_must_not_be_shrinking() {
-        assert!(has_infeasibility_evidence(100, snap(10.0, 20.0, 1.0, 0.99)));
-        assert!(!has_infeasibility_evidence(
-            100,
-            snap(10.0, 20.0, 1.0, 0.98)
-        ));
-        assert!(has_infeasibility_evidence(100, snap(10.0, 20.0, 1.0, 1.5)));
-    }
-
-    /// Multipliers identically zero (no row ever active): under the old
-    /// cross-multiplied form `0 ≥ 1.9 × 0` held, so this read as "evidence" at
-    /// the condition level and relied on the outer `!feasible` gate (tested
-    /// generically in `the_field_needs_every_condition`, elsewhere in this
-    /// module) to rescue a feasible problem from the field. The division form
-    /// (RFC 043 Amendment 2) needs no rescue for this case: `final/midpoint` is `0/0`, a
-    /// `NumericalDomain` error from `checked_div`, and an `Err` yields `false`
-    /// directly — no multipliers means no divergence evidence, not "evidence
-    /// pending a feasibility check".
-    #[test]
-    fn zero_multipliers_report_no_evidence_via_the_zero_denominator_guard() {
-        assert!(!has_infeasibility_evidence(100, snap(0.0, 0.0, 0.0, 0.0)));
-    }
-
-    #[test]
-    fn the_field_needs_every_condition() {
-        let p = |capped, infeasibility_evidence| Projection {
-            capped,
-            infeasibility_evidence,
-        };
-        // the projection did not cap: no field, however the multipliers looked
-        assert!(!infeasibility_evidence_of(false, p(false, true)));
-        // capped, no divergence evidence: no field
-        assert!(!infeasibility_evidence_of(false, p(true, false)));
-        // feasible: no field
-        assert!(!infeasibility_evidence_of(true, p(true, true)));
-        // infeasible, capped, evidence: the field
-        assert!(infeasibility_evidence_of(false, p(true, true)));
-    }
-
-    /// `NoProgress` is a statement about the point and never about the
-    /// evidence: `x` unchanged, or a small step with a row broken or the
-    /// projection capped.
-    #[test]
-    fn a_point_stops_moving_when_it_stays_or_a_small_step_cannot_help() {
-        assert!(no_progress(true, true, true, false));
-        assert!(!no_progress(false, true, true, false));
-        assert!(no_progress(false, true, false, false));
-        assert!(no_progress(false, true, true, true));
-        // A step longer than the tolerance goes on, whatever else.
-        assert!(!no_progress(false, false, false, true));
-    }
+/// `NoProgress` is a statement about the point and never about a proof: `x`
+/// unchanged, or a small step with a row broken or the projection capped.
+#[test]
+fn a_point_stops_moving_when_it_stays_or_a_small_step_cannot_help() {
+    use super::no_progress;
+    assert!(no_progress(true, true, true, false));
+    assert!(!no_progress(false, true, true, false));
+    assert!(no_progress(false, true, false, false));
+    assert!(no_progress(false, true, true, true));
+    // A step longer than the tolerance goes on, whatever else.
+    assert!(!no_progress(false, false, false, true));
 }
 
 // ---------------------------------------------------------------------------

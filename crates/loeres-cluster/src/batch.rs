@@ -3,7 +3,8 @@
 //! One ill-conditioned model must never fail the whole batch: every item
 //! carries its own structured outcome. The status/error split is preserved —
 //! a bounded-terminus non-convergence is a *finished* item carrying
-//! [`SolveStatus::NotConverged`](loeres::SolveStatus), never `Failed`. `Failed`
+//! [`SolveStatus::NotConverged`](loeres::SolveStatus), and a proof of
+//! infeasibility one carrying `Infeasible`, never `Failed`. `Failed`
 //! is reserved for fail-safe [`SolverError`] conditions; `Panicked` is an
 //! executor-caught worker panic (RFC 008 §4.4); `Cancelled` is cooperative
 //! cancellation or timeout (§3.6).
@@ -86,7 +87,7 @@ impl<S> AsCoreReport for ItemReport<S> {
 /// `panic = "unwind"` (none is produced under `panic = "abort"`).
 #[derive(Clone, Debug)]
 pub enum BatchItemOutcome<S> {
-    /// The solve ran to its end, converged or not.
+    /// The solve ran to its end: converged, not converged, or infeasible.
     ///
     /// `#[non_exhaustive]`: match with a trailing `..`, and build one with
     /// [`finished`](BatchItemOutcome::finished), so that a later field breaks
@@ -95,7 +96,7 @@ pub enum BatchItemOutcome<S> {
     Finished {
         /// The produced solution.
         solution: ClusterSolution<S>,
-        /// What the solve reported (may be `NotConverged`).
+        /// What the solve reported (may be `NotConverged` or `Infeasible`).
         report: ItemReport<S>,
     },
     /// A fail-safe solver error prevented a solution.
@@ -135,6 +136,12 @@ pub struct BatchSummary {
     pub converged: usize,
     /// `Finished` items whose report is `NotConverged`.
     pub not_converged: usize,
+    /// `Finished` items whose report is `Infeasible`; they are not counted in
+    /// `not_converged`. An item gives the report and not the weights of the
+    /// proof: for those, solve it with
+    /// [`solve_constrained`](crate::solve_constrained) and a workspace of your
+    /// own.
+    pub infeasible: usize,
     /// `Failed` items.
     pub failed: usize,
     /// `Cancelled` items.
@@ -147,7 +154,12 @@ impl BatchSummary {
     /// Total number of items summarized.
     #[must_use]
     pub const fn total(&self) -> usize {
-        self.converged + self.not_converged + self.failed + self.cancelled + self.panicked
+        self.converged
+            + self.not_converged
+            + self.infeasible
+            + self.failed
+            + self.cancelled
+            + self.panicked
     }
 }
 
@@ -176,13 +188,12 @@ impl<S> BatchSolveReport<S> {
         let mut summary = BatchSummary::default();
         for outcome in &outcomes {
             match outcome {
-                BatchItemOutcome::Finished { report, .. } => {
-                    if report.status().is_converged() {
-                        summary.converged += 1;
-                    } else {
-                        summary.not_converged += 1;
-                    }
-                }
+                BatchItemOutcome::Finished { report, .. } => match report.status() {
+                    SolveStatus::Converged => summary.converged += 1,
+                    SolveStatus::Infeasible => summary.infeasible += 1,
+                    // `SolveStatus` is `#[non_exhaustive]`.
+                    _ => summary.not_converged += 1,
+                },
                 BatchItemOutcome::Failed { .. } => summary.failed += 1,
                 BatchItemOutcome::Cancelled => summary.cancelled += 1,
                 BatchItemOutcome::Panicked => summary.panicked += 1,

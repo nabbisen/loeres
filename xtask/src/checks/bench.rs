@@ -316,7 +316,7 @@ pub struct DevicePoint {
     pub measured: Measured,
     /// `WorkspaceFootprint::footprint_bytes()`: `size_of` of the workspace struct, `[measured]`.
     pub footprint_bytes: usize,
-    /// `(4N + 2M)·size_of::<f64>()`, RFC 027's documented formula, `[derived]`.
+    /// `(4N + 3M)·size_of::<f64>()` and one word, the documented formula, `[derived]`.
     pub documented_bytes: usize,
 }
 
@@ -342,11 +342,10 @@ fn run_device<const N: usize, const M: usize, const NN: usize, const MN: usize>(
             termination: format!("{:?}", report.core().termination()),
             cap_hits: report.projection_cap_hits(),
             violation: report.max_constraint_violation(),
-            infeasibility_evidence: report.infeasibility_evidence(),
         },
         footprint_bytes:
             <device::ConstrainedWorkspace<f64, N, M> as WorkspaceFootprint>::footprint_bytes(),
-        documented_bytes: (4 * N + 2 * M) * core::mem::size_of::<f64>(),
+        documented_bytes: (4 * N + 3 * M + 1) * core::mem::size_of::<f64>(),
     })
 }
 
@@ -374,9 +373,6 @@ pub struct Measured {
     pub cap_hits: u32,
     /// `max_constraint_violation` at the returned iterate.
     pub violation: f64,
-    /// The heuristic `infeasibility_evidence` observation (RFC 034). Printed as the
-    /// record gives it; it is not a status and is not interpreted here.
-    pub infeasibility_evidence: bool,
 }
 
 /// Figures computed from the algorithm, not read from a record. Every field is
@@ -515,7 +511,6 @@ pub fn measure_with_iterate(family: Family) -> Result<(Measured, Vec<f64>), Stri
             termination: format!("{:?}", report.termination()),
             cap_hits: report.projection_cap_hits(),
             violation: report.max_constraint_violation(),
-            infeasibility_evidence: report.infeasibility_evidence(),
         },
         iterate,
     ))
@@ -552,6 +547,7 @@ fn render_status(status: SolveStatus) -> String {
     match status {
         SolveStatus::Converged => "converged".to_owned(),
         SolveStatus::NotConverged => "not converged".to_owned(),
+        SolveStatus::Infeasible => "infeasible".to_owned(),
         // `SolveStatus` is `#[non_exhaustive]` downstream: name a future variant.
         _ => "unrecognized".to_owned(),
     }
@@ -605,7 +601,7 @@ pub fn legend() -> String {
         "    proj ops ≤  = projection_max_sweeps · m · n per outer iteration: an upper bound,",
         "                  because the actual sweep count is not in the record.",
         "    footprint   = size_of of the device workspace struct (WorkspaceFootprint), measured.",
-        "    documented  = (4N + 2M)·8, the documented formula, derived. Equal or not is a finding.",
+        "    documented  = (4N + 3M)·8 + 8, the documented formula, derived. Equal or not is a finding.",
         "Counted work is reproducible for the host target only (RFC 037 §4.3).",
         "No wall time is reported (RFC 037 §4.4: throughput is S4, advisory, with its host).",
     ]
@@ -887,7 +883,6 @@ mod tests {
             termination: "ConvergenceCriterion".to_owned(),
             cap_hits: 0,
             violation: 0.0,
-            infeasibility_evidence: false,
         }
     }
 

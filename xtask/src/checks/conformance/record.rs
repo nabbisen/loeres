@@ -11,7 +11,10 @@
 //! (RFC 081 §0.7): constrained solves whose projection now sweeps on end at
 //! another point, and every box line stayed as it was. And again when a sweep
 //! that changes nothing came to end the projection (§0.8), for fixed-point
-//! constrained lines alone.
+//! constrained lines alone. And again when a solve came to answer
+//! `Infeasible` (§5): every constrained line lost the field `evidence`, a
+//! solve so proved ends elsewhere and records its weights, and no line of any
+//! other solve changed in any other way.
 
 mod cases;
 mod cluster;
@@ -22,6 +25,8 @@ mod scalar;
 use loeres::{SolveReport, SolverError, error_code_to_str};
 
 use scalar::RecordScalar;
+
+use crate::checks::exact_phi::System;
 
 /// The recorded lines.
 const RECORD: &str = include_str!("record/record.txt");
@@ -35,8 +40,10 @@ struct Outcome<S> {
 
 struct Finished<S> {
     report: SolveReport,
-    /// The violation, the cap-hit count and the infeasibility flag.
-    constraints: Option<(S, u32, bool)>,
+    /// The violation and the cap-hit count.
+    constraints: Option<(S, u32)>,
+    /// The weights of an `Infeasible`.
+    weights: Option<Vec<S>>,
 }
 
 fn line<S: RecordScalar>(name: &str, outcome: &Outcome<S>) -> String {
@@ -49,12 +56,12 @@ fn line<S: RecordScalar>(name: &str, outcome: &Outcome<S>) -> String {
                 report.termination(),
                 report.iterations_executed()
             );
-            if let Some((violation, cap_hits, evidence)) = done.constraints {
-                head.push_str(&format!(
-                    " viol={} hits={cap_hits} evidence={}",
-                    violation.bits(),
-                    u8::from(evidence)
-                ));
+            if let Some((violation, cap_hits)) = done.constraints {
+                head.push_str(&format!(" viol={} hits={cap_hits}", violation.bits()));
+            }
+            if let Some(weights) = &done.weights {
+                let weights: Vec<String> = weights.iter().map(|value| value.bits()).collect();
+                head.push_str(&format!(" weights={}", weights.join(",")));
             }
             head
         }
@@ -62,6 +69,35 @@ fn line<S: RecordScalar>(name: &str, outcome: &Outcome<S>) -> String {
     };
     let x: Vec<String> = outcome.x.iter().map(|value| value.bits()).collect();
     format!("{name} {head} x={}", x.join(","))
+}
+
+/// The weights of an `Infeasible` of a generated problem, checked exactly
+/// against the problem as `S` holds it.
+fn check_proof<S: RecordScalar>(
+    name: &str,
+    problem: &cases::Problem,
+    weights: Option<&[S]>,
+) -> Result<(), String> {
+    let Some(weights) = weights else {
+        return Ok(());
+    };
+    let held =
+        |units: &[i32]| -> Vec<f64> { units.iter().map(|&u| S::from_units(u).value()).collect() };
+    let (a, b) = (held(&problem.rows.concat()), held(&problem.b));
+    let (lower, upper) = (held(&problem.lower), held(&problem.upper));
+    let system = System {
+        a: &a,
+        b: &b,
+        lower: &lower,
+        upper: &upper,
+    };
+    let weights: Vec<f64> = weights.iter().map(|w| w.value()).collect();
+    let tolerance = S::from_units(problem.projection_tolerance).value();
+    if system.proved_by(&weights, tolerance) {
+        Ok(())
+    } else {
+        Err(format!("{name}: the weights {weights:?} prove nothing"))
+    }
 }
 
 /// Every case, in a fixed order.

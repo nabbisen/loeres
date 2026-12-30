@@ -209,6 +209,7 @@ fn checked_before_sizing(
 }
 
 mod constrained;
+mod proof;
 mod stopping;
 pub use constrained::{ConstrainedJob, ConstrainedWorkspace, solve_constrained};
 mod projected_first_order;

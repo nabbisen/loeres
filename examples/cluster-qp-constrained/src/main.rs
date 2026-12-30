@@ -7,11 +7,12 @@
 //!   `QuadraticProgram` — over dynamic dense storage,
 //! - solving it through the typed cluster entrypoint and reading the **terminal
 //!   constraint violation beside the status**, for a slack, an active and an
-//!   infeasible polyhedron, together with the heuristic `infeasibility_evidence`
-//!   hint (wrong in both directions; never use it for control flow),
+//!   infeasible polyhedron, and for the last the weights that prove it has no
+//!   point (RFC 081 §5),
 //! - a batch giving that same report (RFC 082): a finished item holds an
 //!   `ItemReport`, and for a constrained job it is the `ConstrainedReport` a
-//!   direct call returns, cap hits, violation and heuristic hint included.
+//!   direct call returns, cap hits and violation included. The weights of a
+//!   proof are in the workspace, so only a direct call gives them.
 //!
 //! The problem is `minimize ½ xᵀQx + cᵀx` over `0 ≤ x ≤ 10` and `Ax ≤ b`, with
 //! `Q = [[2, 0.5], [0.5, 1]]` and `c = (−4, −2)`. `Q` must be symmetric positive
@@ -19,10 +20,9 @@
 //!
 //! What this example does **not** show: an LP (`Q = 0`), which this kernel takes
 //! without a convergence guarantee (RFC 039) — a different case from the one
-//! here, not demonstrated by it; infeasibility *detection* as a status (an
-//! infeasible polyhedron is only reported as a non-converged status, with the
-//! heuristic hint beside it); or any numeric rate claim. See RFC 027 §11.6,
-//! RFC 034 and RFC 039.
+//! here, not demonstrated by it; an empty polyhedron too nearly feasible to be
+//! proved empty, which reads `not converged`; or any numeric rate claim. See
+//! RFC 027 §11.6, RFC 039 and RFC 081 §5.
 
 use loeres::{
     BoxBounds, ConstrainedConfig, HasInequalities, LinearInequalities, QuadraticObjective,
@@ -106,9 +106,8 @@ fn main() -> Result<(), ClusterError> {
     }
 
     // The batch seam erases a constrained solve to `BatchItemOutcome`, which
-    // carries the terminal violation, the cap-hit count and the heuristic hint
-    // alongside the report (RFC 042) — the same detail the typed entrypoint
-    // above gives directly.
+    // carries the terminal violation and the cap-hit count alongside the report
+    // (RFC 042) — the same report the typed entrypoint above returns.
     println!("\nbatch seam — the same detail, erased:\n");
     let mut labels = Vec::new();
     let mut jobs: Vec<Box<dyn ClusterJob<f64>>> = Vec::new();
@@ -174,14 +173,17 @@ fn solve_typed(program: &Program) -> String {
     match solve_constrained(program, &mut x, &mut workspace, &config(), &context) {
         Ok(record) => {
             let report = record.report();
+            let proof = match workspace.infeasibility_weights() {
+                Some(weights) => format!("; proved by weights {weights:?}"),
+                None => String::new(),
+            };
             format!(
-                "{} in {} iteration(s); x = {}; violation = {:.3e}; projection cap hits = {}; infeasibility evidence (heuristic) = {}",
+                "{} in {} iteration(s); x = {}; violation = {:.3e}; projection cap hits = {}{proof}",
                 verdict(report.status(), report.termination()),
                 report.iterations_executed(),
                 render(&x),
                 report.max_constraint_violation(),
                 report.projection_cap_hits(),
-                report.infeasibility_evidence(),
             )
         }
         Err(e) => format!("failed: {e}"),
@@ -190,12 +192,14 @@ fn solve_typed(program: &Program) -> String {
 
 /// `Converged` requires a violation within `projection_tolerance` (Amendment 5), a
 /// last step within `tolerance`, and a final projection that did not hit its cap
-/// (RFC 033); it is no proof of a minimum. A non-converged constrained solve with
-/// `NoProgress` is an infeasible polyhedron or a capped projection, not merely an
-/// unfinished one.
+/// (RFC 033); it is no proof of a minimum. `Infeasible` is a proof that no point
+/// within the bounds meets the rows. `NotConverged` with `NoProgress` is a point
+/// that stopped moving without passing: an empty polyhedron that was not proved
+/// empty reads so too.
 fn verdict(status: SolveStatus, termination: TerminationReason) -> String {
     match (status, termination) {
         (SolveStatus::Converged, _) => "converged".to_owned(),
+        (SolveStatus::Infeasible, _) => "infeasible".to_owned(),
         (SolveStatus::NotConverged, TerminationReason::NoProgress) => {
             "not converged (no progress: not feasible, or the projection was cut off)".to_owned()
         }
@@ -217,10 +221,9 @@ fn describe(outcome: &BatchItemOutcome<f64>) -> String {
             // A constrained job reports `Constrained`, over no rows too.
             let detail = match report {
                 ItemReport::Constrained(report) => format!(
-                    "violation = {:.3e}; projection cap hits = {}; infeasibility evidence (heuristic) = {}",
+                    "violation = {:.3e}; projection cap hits = {}",
                     report.max_constraint_violation(),
                     report.projection_cap_hits(),
-                    report.infeasibility_evidence(),
                 ),
                 _ => "not a constrained report".to_owned(),
             };

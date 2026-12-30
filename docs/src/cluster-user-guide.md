@@ -78,9 +78,12 @@ cancellation, at the last completed iterate or the initial guess.
 
 `Finished` does not mean converged. An item that hit its iteration cap is
 `Finished` with a `NotConverged` report and a usable last iterate; what to do
-about it is the caller's decision, not an error path's. `BatchSummary` counts
-`converged` and `not_converged` separately for exactly this reason — a dashboard
-that sums them into "succeeded" throws away the distinction.
+about it is the caller's decision, not an error path's. An item proved
+infeasible is `Finished` with an `Infeasible` report, and its iterate is no
+solution. `BatchSummary` counts `converged`, `not_converged` and `infeasible`
+separately for exactly this reason — a dashboard that sums them into "succeeded"
+throws away the distinction. A batch item gives the report and not the weights
+of the proof; solve it with `solve_constrained` and your own workspace for those.
 
 `report` is an `ItemReport`, `Box` or `Constrained`, holding the same report a
 direct call returns. It answers `status()`, `iterations_executed()` and
@@ -193,19 +196,22 @@ The example shows three cases:
 
 <!-- example-output: cluster-qp-constrained -->
 ```text
-slack halfspace:     converged in 58 iteration(s); x = [1.714286, 1.142857]; violation = 0.000e0; projection cap hits = 0; infeasibility evidence (heuristic) = false
-active halfspace:    converged in 42 iteration(s); x = [1.500000, 0.500000]; violation = 0.000e0; projection cap hits = 0; infeasibility evidence (heuristic) = false
-infeasible:          not converged (no progress: not feasible, or the projection was cut off) in 46 iteration(s); x = [0.000000, 2.000000]; violation = 1.000e0; projection cap hits = 46; infeasibility evidence (heuristic) = true
+slack halfspace:     converged in 58 iteration(s); x = [1.714286, 1.142857]; violation = 0.000e0; projection cap hits = 0
+active halfspace:    converged in 42 iteration(s); x = [1.500000, 0.500000]; violation = 0.000e0; projection cap hits = 0
+infeasible:          infeasible in 0 iteration(s); x = [0.000000, 0.000000]; violation = 1.000e0; projection cap hits = 0; proved by weights [65.6]
 ```
 
 The first two agree with the closed forms, `Q⁻¹(4, 2) = (12/7, 8/7)` and the KKT
-point `(1.5, 0.5)`; the third violates `x0 <= -1` against `x0 >= 0` by exactly 1.
+point `(1.5, 0.5)`. The third asks for `x0 <= -1` where `x0 >= 0`: it is proved to
+have no point before an iteration completes, so its `x` is the start, not a
+solution.
 
 **A batch item says what a direct call says** (RFC 082). A `ConstrainedJob`
 finishes with `ItemReport::Constrained`, holding the `ConstrainedReport` that
-`solve_constrained` returns: `projection_cap_hits()`,
-`max_constraint_violation()` and `infeasibility_evidence()` included. A problem
-over no rows is `Constrained` too, with a violation of zero. The `m = 0` case (no inequalities)
+`solve_constrained` returns: `projection_cap_hits()` and
+`max_constraint_violation()` included. The weights of a proof are held by the
+workspace, which a batch job does not give back: solve such a problem directly to
+read them. A problem over no rows is `Constrained` too, with a violation of zero. The `m = 0` case (no inequalities)
 is accepted and performs the single exact box projection with no Dykstra sweep —
 the RFC 016 step, operation for operation. Results match RFC 016 up to the sign of
 zero **when the two oracles coincide** (`Q = I`, `c = −t`); for a general `Q` the
@@ -213,35 +219,49 @@ oracles differ in floating point and the agreement is within tolerance, not exac
 (RFC 027 §0.2.5). It additionally rejects a step at or above `2/L`
 (RFC 032), which RFC 016 would run.
 
-**Reading `infeasibility_evidence` (RFC 034) — a heuristic, wrong in both
-directions.** The report's `infeasibility_evidence()` is `true` only at an outer
-step within `tolerance` whose final projection hit `projection_max_sweeps`, when that cap is at
-least 64 sweeps, the largest Hildreth multiplier at the final sweep is at least 1.9
-times its value at the midpoint sweep, and the terminal violation is not shrinking
-(at least 0.99 of its midpoint value) and exceeds `projection_tolerance`. The status
-is untouched: a set infeasible by more than `projection_tolerance` is
-`NotConverged` either way,
-and there is deliberately **no** `Infeasible` status, because a status is a claim and
-this is an observation. Do not use it for control flow. Measured, on random problems
-(`Q = I`, step 1; the tests in `loeres-cluster` reproduce these):
+**`Infeasible`, with a proof** (RFC 081 §5). A constrained solve answers
+`SolveStatus::Infeasible`, with `TerminationReason::InfeasibilityProved`, when it
+holds weights proving that no point within your bounds meets every row within
+`projection_tolerance`. For weights `λ ≥ 0` and `a = Aᵀλ`,
+`φ = Σⱼ min(aⱼ loⱼ, aⱼ hiⱼ) − λᵀb` is at most `projection_tolerance · Σλ`
+wherever such a point exists, and the kernel claims only when `φ` is above that
+by more than rounding can have put into it. The weights come from the projection,
+tried at sweeps 64, 128, 256 and so on, and at its last. Box solves are never
+infeasible.
 
-| Question | Measured |
-|---|---|
-| set on a **feasible** near-parallel / near-antiparallel problem | about **3 in 100,000** trials (4 of 134,973, caps 10 to 10,000) |
-| set on a **feasible thin sliver** (a wedge of half-angle about `1e-3`) | about **2 in 10,000** trials (30 of 134,964) |
-| set on an **infeasible** polytope, by sweep cap 100 / 300 / 1000 / 3000 | **15% / 25% / 38% / 45%** of 600 |
-| … the strongly infeasible ones (margin 0.1 to 1) at a cap of 3000 | about **86%** |
-| … the weakly infeasible ones (margin 1e-3 to 1e-4) at a cap of 3000 | about **21%** |
+- The solve ends at once. `x` is the last completed iterate, **not a solution**.
+- `workspace.infeasibility_weights()` then gives the proof, one weight a row, so
+  that you can check it yourself.
+- After `Converged`, `workspace.constraint_prices()` gives each row's price: how
+  fast the objective falls as that row's limit is raised, in the objective's units
+  per unit of the row. Both return `None` after any other outcome, and before a
+  solve.
 
-**Why it cannot be better than this.** A feasible wedge whose projection needs
-`10^6` to `10^7` sweeps is, at a cap of `10^4`, the limiting case of a system that
-never converges: its multipliers are still rising roughly linearly and its violation
-has barely started to shrink, exactly like an infeasible one. No signal computed
-inside the cap separates them, so the rate above is a floor for any rule of this
-kind, not a tuning error. A Farkas-certificate check was tried and removed none of
-the false positives. Detection is not one-sided: it misses most weakly infeasible
-systems **and** it is set on some feasible problems whose convergence time exceeds
-the cap. The batch path carries the hint too (RFC 042), under the same warning.
+**What is not proved reads `not converged`.**
+A problem is proved when it is clearly empty, and goes unproved as the
+contradiction nears the tolerance. On generated sets in four variables within
+`±1`, three rows contradicting each other by a margin:
+
+| Margin of the contradiction | `f64` | `f32` | `Q32<16>` |
+|---|---|---|---|
+| `1e-1` (100 sets) | 100 | 100 | 100 |
+| `1e-4` (100 sets) | 100 | 11 | 0 |
+| `1e-8` (60 sets) | 15 | 0 | 0 |
+
+The tolerance was `1e-10` over the floating types and one raw unit over
+`Q32<16>`, and the sweep cap up to 16,384. Most proofs came at sweep 64 or 128;
+the slowest took 8,192.
+
+- **Give the bounds your problem has.** The proof is about points within them.
+  Over `f64`, with bounds of `±1e9` standing for no bound, sets contradicting by
+  `1e-1` were all still proved; by `1e-4`, 2 of 30 in four variables and none of
+  10 in twenty.
+- **Over `Q32<16>`, a wide margin can also go unproved.** The weights grow with
+  every sweep and the proof's numbers must fit the type, which ends at 32,768.
+  The row `−1.125·x ≤ −39.7` with `x` within `±2.5` is proved with
+  `projection_max_sweeps` up to 16 and not from 31. Such a solve reads
+  `not converged`, or returns an overflow error where the cap lets the weights
+  grow past the type.
 
 **Limits of this kernel** (RFC 027 §11.6):
 
@@ -258,15 +278,11 @@ the cap. The batch path carries the hint too (RFC 042), under the same warning.
   not. The iteration count in that case is about
   `extent / (step_scale · |c|)`; the remedy is to scale the step to the
   problem's extent, not to raise `max_iterations` indefinitely.
-- Infeasibility is not detected as a status. A set with no point that meets every
-  row within `projection_tolerance` is reported as `NotConverged` / `NoProgress`
-  with a positive violation that does not shrink as `projection_max_sweeps` is
-  raised. One that is empty by less can read `Converged`. It can also end in an
-  error: the projection's multipliers grow at every sweep, and the solve returns
-  an error if a value leaves the scalar's range. Over `Q32` that happens at a
-  large enough cap; over `f32` and `f64` it takes extreme magnitudes. The `infeasibility_evidence`
-  hint is heuristic and wrong in both directions; see **Reading
-  `infeasibility_evidence`** above.
+- **Not every empty set is proved empty.** One that is not reads `NotConverged`
+  with a positive violation, so that status does not say that a point exists. One
+  that is empty by less than `projection_tolerance` can read `Converged`. An
+  empty set can also end in an error, when a value leaves the scalar's range
+  before a proof is found.
 - The projection is inexact by design. Its rate is set by the angles between
   constraint normals, nearly parallel constraints can make the inner cap bind
   routinely, and `projection_max_sweeps`, 100,000 unless changed, must suit

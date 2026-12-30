@@ -40,6 +40,10 @@ pub enum SolveStatus {
     /// The solver terminated without meeting the convergence criterion. Bounded,
     /// expected progress information — never an error.
     NotConverged,
+    /// No point within the bounds meets every row within
+    /// `projection_tolerance`, and the workspace holds the weights that prove it
+    /// (RFC 081 §5). Only a constrained solve reports it: a box is never empty.
+    Infeasible,
 }
 
 impl SolveStatus {
@@ -63,6 +67,9 @@ pub enum TerminationReason {
     IterationCap,
     /// Stopped early because the solver detected no usable progress.
     NoProgress,
+    /// The projection's weights proved the problem infeasible. Under
+    /// `ConstantIteration` the solve ran its full length all the same.
+    InfeasibilityProved,
 }
 
 /// How many steps ran, and why the loop stopped. Any `(u32, TerminationReason)`
@@ -108,7 +115,8 @@ impl IterationReport {
 /// Fields are private; construct only through the named constructors, which
 /// admit exactly the valid `(SolveStatus, TerminationReason)` combinations
 /// (RFC 014 §3.3). `Converged + NoProgress` and `NotConverged +
-/// ConvergenceCriterion` are unconstructable by design.
+/// ConvergenceCriterion` are unconstructable by design, and `Infeasible` and
+/// `InfeasibilityProved` come only together.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub struct SolveReport {
@@ -157,6 +165,20 @@ impl SolveReport {
         Self {
             status: SolveStatus::NotConverged,
             iteration: IterationReport::new(iterations_executed, TerminationReason::NoProgress),
+        }
+    }
+
+    /// Proved infeasible (RFC 081 §5). `iterations_executed` counts the
+    /// completed iterations, so it can be zero.
+    #[inline]
+    #[must_use]
+    pub const fn infeasible(iterations_executed: u32) -> Self {
+        Self {
+            status: SolveStatus::Infeasible,
+            iteration: IterationReport::new(
+                iterations_executed,
+                TerminationReason::InfeasibilityProved,
+            ),
         }
     }
 

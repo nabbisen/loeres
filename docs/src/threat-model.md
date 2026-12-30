@@ -81,12 +81,12 @@ precondition beyond the diagonal. A violation degrades the result, it does not
 corrupt memory. That check takes `n²` values and `O(n³)` operations, each batch
 job its own, and does not poll cancellation: it is not started above 4,096
 variables, and a service that accepts a problem's size from a request must still
-bound it. A set infeasible
-by more than `projection_tolerance` is reported as `NotConverged`, not rejected,
-or ends in an error if the projection's multipliers leave the scalar's range,
-and one empty by less can read `Converged`; the
-record's `infeasibility_evidence` is a heuristic hint, wrong in both directions,
-and must not gate a security decision.
+bound it. A set with no
+point is reported `Infeasible` where the kernel holds a proof, and otherwise as
+`NotConverged` or an error; one empty by less than `projection_tolerance` can
+read `Converged`. `NotConverged` therefore does not say that a point exists, and
+a security decision must not take it to. The proof is about the rows and bounds
+the solve was given: who can write those can make it say what they like.
 
 These controls do not establish broad LP/SOCP support, high-throughput or
 large-N capacity, memory-pressure behavior, denial-of-service resistance, or

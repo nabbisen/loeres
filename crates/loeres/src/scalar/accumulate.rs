@@ -65,4 +65,14 @@ pub trait AccumulateScalar: BaseScalar {
     ///
     /// The result must not be understated by more than its own rounding.
     fn rounding_allowance(magnitude: Self, units: u32) -> Self;
+
+    /// What `units` products can have lost by falling below the range in which
+    /// the type keeps its full precision (RFC 081 §5): over a binary
+    /// floating-point type, `units` times the smallest positive normal number.
+    ///
+    /// **Zero says that products and sums are exact in [`Wide`](Self::Wide)**,
+    /// so that only [`narrow`](Self::narrow) rounds, by no more than one unit,
+    /// `rounding_allowance(one, 1)`. A type whose sums round must not return
+    /// zero: a claim made from its sums would then allow nothing for them.
+    fn underflow_allowance(units: u32) -> Self;
 }

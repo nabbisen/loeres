@@ -222,3 +222,23 @@ fn a_float_that_overflowed_is_still_within() {
     let wide = f32::wide_add_product(0.0_f32.widen(), f32::MAX, 2.0);
     assert_eq!(f32::narrow(wide), Narrowed::Within(f32::INFINITY));
 }
+
+/// RFC 081 §5: what a product can lose below full precision. For a float it is
+/// the smallest positive normal number a product; where sums are exact, zero.
+#[test]
+fn the_underflow_allowance_is_zero_only_where_sums_are_exact() {
+    assert_eq!(f64::underflow_allowance(3), 3.0 * f64::MIN_POSITIVE);
+    assert_eq!(f32::underflow_allowance(3), 3.0 * f32::MIN_POSITIVE);
+    assert_eq!(f64::underflow_allowance(0), 0.0);
+    // A product below the smallest positive number is lost whole.
+    let lost = f64::narrow(f64::wide_add_product(0.0, 1e-200, 1e-200));
+    assert_eq!(lost, Narrowed::Within(0.0));
+}
+
+#[test]
+#[cfg(feature = "fixed-point-hooks")]
+fn q32_sums_are_exact_and_lose_nothing_to_underflow() {
+    use crate::scalar::Q32;
+    let lost = <Q32<16>>::underflow_allowance(u32::MAX);
+    assert_eq!(lost, Q32::from_raw(0));
+}

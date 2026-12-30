@@ -11,7 +11,7 @@ use loeres_device::solve as device;
 
 use super::cases::Problem;
 use super::scalar::RecordScalar;
-use super::{Finished, Outcome, line};
+use super::{Finished, Outcome, check_proof, line};
 
 struct BoxQp<S, const N: usize, const NN: usize> {
     q: FixedMatrix<S, N, N, NN>,
@@ -72,6 +72,7 @@ fn solve_box<S: RecordScalar, const N: usize, const NN: usize>(
         device::solve_box(&qp, &mut x, &mut workspace, &config, timing).map(|report| Finished {
             report: report.core(),
             constraints: None,
+            weights: None,
         });
     Ok(line(
         &format!("{name}/device/{}", S::NAME),
@@ -167,9 +168,10 @@ fn solve_constrained<
         constraints: Some((
             report.max_constraint_violation(),
             report.projection_cap_hits(),
-            report.infeasibility_evidence(),
         )),
+        weights: workspace.infeasibility_weights().map(<[S]>::to_vec),
     });
+    check_proof(name, problem, workspace.infeasibility_weights())?;
     Ok(line(
         &format!("{name}/device/{}", S::NAME),
         &Outcome {

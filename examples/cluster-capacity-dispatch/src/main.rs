@@ -134,6 +134,7 @@ fn dispatch(demand: f64) -> Result<(), SolverError> {
     let report = record.report();
     let verdict = match (report.status(), report.termination()) {
         (SolveStatus::Converged, _) => "converged".to_owned(),
+        (SolveStatus::Infeasible, _) => "infeasible: the demand cannot be met".to_owned(),
         (SolveStatus::NotConverged, TerminationReason::NoProgress) => {
             "not converged (no progress)".to_owned()
         }

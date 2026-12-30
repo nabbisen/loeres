@@ -272,6 +272,48 @@ Where moving a variable by `tolerance` does not change the computed slope, its c
 be seen. With rows, a test that fails at a point that has
 stopped moves the prices 16 times over, about 50 reads of `A`.
 
+### `infeasible`, with a proof
+
+**Breaking.** A constrained solve now answers `SolveStatus::Infeasible`, with
+`TerminationReason::InfeasibilityProved`: no point within your bounds meets every row within
+`projection_tolerance` (RFC 081 §5). It answers so only when it holds weights that prove it, and
+what it cannot prove still reads `NotConverged`. Box solves are never infeasible.
+
+- **What to change.** A problem with no point read `NotConverged` and now reads `Infeasible`. Code
+  that takes every status but `Converged` for a solve that ran out of iterations must be read
+  again. A `match` outside the crate already needs a `_` arm, so the compiler does not point at it.
+- **Breaking:** the heuristic `infeasibility_evidence` of RFC 034 is removed, with no deprecated
+  alias: `ConstrainedReport::infeasibility_evidence` and `with_infeasibility_evidence`.
+- **Breaking:** `BatchSummary` gains `infeasible`, so a struct literal of it no longer compiles. An
+  infeasible item is counted there and not in `not_converged`. The telemetry gains
+  `OutcomeKind::Infeasible`, label `infeasible`.
+- A solve ends where the proof is found: `x` is the last completed iterate, which is not a
+  solution, `iterations_executed()` counts the iterations completed, and
+  `objective_gap_bound()` is `None`. Under `ConstantIteration` nothing ends early: every sweep and
+  iteration runs, the first proof is kept, and the status and weights are those of the early exit.
+- New on both constrained workspaces: `infeasibility_weights()`, the proof after `Infeasible`, one
+  weight a row; and `constraint_prices()` after `Converged`, the objective's fall per unit a row's
+  limit is raised. Each is `None` after any other outcome. A batch item gives its report, not its
+  weights: solve the problem directly to read them.
+- **Breaking:** a scalar type of your own implements `AccumulateScalar::underflow_allowance`: what
+  `units` products can have lost below full precision. **Zero says that products and sums are exact
+  in `Wide`**; a type whose sums round must not return zero.
+
+**The command line.** Exit status stays `1`. The line is `status = 1 (infeasible): no point within
+your bounds meets the constraints within [config].projection_tolerance`, followed by
+`infeasibility_weights = [...]`. No `x` and no `max_constraint_violation` are printed, and the line
+of evidence is gone.
+
+**What is not proved**, measured on generated sets (the user guides have the table):
+
+- Three rows contradicting each other by `1e-4`, within `±1`: all proved over `f64`, 11 in 100
+  over `f32`, none over `Q32<16>`. By `1e-1`, all proved over each.
+- Bounds far wider than the values hide small contradictions: at `±1e9`, by `1e-4`, 2 of 30 in
+  four variables and none of 10 in twenty.
+- **Over `Q32<16>`, a set empty by a wide margin can go unproved**, because the proof's numbers
+  pass what the type holds. Where the removed heuristic marked such a solve, it now reads only
+  `NotConverged`.
+
 ### A bound on the objective
 
 Both reports gain `objective_gap_bound()`, a bound on `f(x) − f*`, converged or not (RFC 081 §4).
@@ -293,10 +335,10 @@ its gradient.
   test that of a custom objective:** forward this method too.
 - New: `QuadraticObjective::quadratic_term_sizes_into`, a provided method.
 - Device workspaces are larger: a `BoxWorkspace` holds `3N` values, where it held `N`, and a
-  `ConstrainedWorkspace` `4N + 2M`, where it held `3N + 2M`.
-- Device code is larger. With the test of `converged`, the bound and the checks of the rows,
-  `.text + .rodata` of the size reference, a constrained solve over `f64` with 8 variables and
-  4 rows on `thumbv7em-none-eabihf`, went from 10,280 to 31,596 bytes.
+  `ConstrainedWorkspace` `4N + 3M` and one word, where it held `3N + 2M`.
+- Device code is larger. With the test of `converged`, the bound, the checks of the rows and the
+  proof of `infeasible`, `.text + .rodata` of the size reference, a constrained solve over `f64`
+  with 8 variables and 4 rows on `thumbv7em-none-eabihf`, went from 10,280 to 35,310 bytes.
 
 **The command line.** Exit status `0` is the kernel's `Converged`, and its words say what was
 tested. A projection cut off on the way no longer refuses a solve.

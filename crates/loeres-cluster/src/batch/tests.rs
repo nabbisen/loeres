@@ -46,6 +46,19 @@ fn from_outcomes_tallies_each_category() {
 }
 
 #[test]
+fn an_infeasible_item_is_counted_on_its_own() {
+    let infeasible = BatchItemOutcome::finished(
+        dense(&[1.0, 2.0]),
+        ItemReport::Box(BoxReport::new(SolveReport::infeasible(0))),
+    );
+    let report = BatchSolveReport::from_outcomes(vec![solved(false), infeasible]);
+    assert_eq!(report.summary.infeasible, 1);
+    assert_eq!(report.summary.not_converged, 1);
+    assert_eq!(report.summary.converged, 0);
+    assert_eq!(report.summary.total(), 2);
+}
+
+#[test]
 fn outcomes_preserve_submission_order() {
     let outcomes = vec![solved(true), BatchItemOutcome::Cancelled, solved(false)];
     let report = BatchSolveReport::from_outcomes(outcomes);

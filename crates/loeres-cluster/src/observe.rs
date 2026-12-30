@@ -8,7 +8,7 @@
 use std::panic::{self, AssertUnwindSafe};
 use std::time::Duration;
 
-use loeres::{SolveReport, SolverError};
+use loeres::{SolveReport, SolveStatus, SolverError};
 
 use crate::batch::{BatchItemOutcome, BatchSolveReport};
 use crate::runtime::{ClusterCancellationToken, ClusterError, ClusterSolveConfig};
@@ -208,6 +208,8 @@ pub enum OutcomeKind {
     Converged,
     /// A finished solve with non-converged status.
     NotConverged,
+    /// A finished solve that proved its problem infeasible.
+    Infeasible,
     /// Caller/model input contract failed.
     InvalidInput,
     /// Numerical solve failure.
@@ -229,6 +231,7 @@ impl OutcomeKind {
         match self {
             Self::Converged => "converged",
             Self::NotConverged => "not_converged",
+            Self::Infeasible => "infeasible",
             Self::InvalidInput => "invalid_input",
             Self::NumericalFailure => "numerical_failure",
             Self::Cancelled => "cancelled",
@@ -341,13 +344,12 @@ pub const fn outcome_kind_from_solver_error(error: SolverError) -> OutcomeKind {
 #[must_use]
 pub fn outcome_kind_from_item<S>(item: &BatchItemOutcome<S>) -> OutcomeKind {
     match item {
-        BatchItemOutcome::Finished { report, .. } => {
-            if report.status().is_converged() {
-                OutcomeKind::Converged
-            } else {
-                OutcomeKind::NotConverged
-            }
-        }
+        BatchItemOutcome::Finished { report, .. } => match report.status() {
+            SolveStatus::Converged => OutcomeKind::Converged,
+            SolveStatus::Infeasible => OutcomeKind::Infeasible,
+            // `SolveStatus` is `#[non_exhaustive]`.
+            _ => OutcomeKind::NotConverged,
+        },
         BatchItemOutcome::Failed { error } => outcome_kind_from_solver_error(*error),
         BatchItemOutcome::Cancelled => OutcomeKind::Cancelled,
         BatchItemOutcome::Panicked => OutcomeKind::Panicked,

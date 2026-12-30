@@ -172,17 +172,6 @@ impl Fields {
         })
     }
 
-    fn as_bool(&self, key: &str, raw: &str) -> bool {
-        match raw.trim() {
-            "true" => true,
-            "false" => false,
-            other => panic!(
-                "{}: [{}] key `{key}` = `{other}` is not `true` or `false`",
-                self.path, self.section
-            ),
-        }
-    }
-
     fn as_string(&self, key: &str, raw: &str) -> String {
         let text = raw.trim();
         if text.len() >= 2 && text.starts_with('"') && text.ends_with('"') {
@@ -275,11 +264,6 @@ impl Fields {
     fn optional_f64(&mut self, key: &str) -> Option<f64> {
         let raw = self.optional(key)?;
         Some(self.as_f64(key, &raw))
-    }
-
-    fn optional_bool(&mut self, key: &str) -> Option<bool> {
-        let raw = self.optional(key)?;
-        Some(self.as_bool(key, &raw))
     }
 
     fn optional_vec_f64(&mut self, key: &str) -> Option<Vec<f64>> {
@@ -650,7 +634,6 @@ mod owned_arrays {
         error: String,
         violation_max: Option<f64>,
         violation_min: Option<f64>,
-        infeasibility_evidence: Option<bool>,
         solution_abs: f64,
         solution_rel: f64,
     }
@@ -714,7 +697,6 @@ mod owned_arrays {
         let error = expected.require_string("error");
         let violation_max = expected.optional_f64("violation_max");
         let violation_min = expected.optional_f64("violation_min");
-        let infeasibility_evidence = expected.optional_bool("infeasibility_evidence");
         expected.finish();
 
         let mut tolerance_section = take_section(&path_display, &mut sections, "tolerance");
@@ -751,7 +733,6 @@ mod owned_arrays {
             error,
             violation_max,
             violation_min,
-            infeasibility_evidence,
             solution_abs,
             solution_rel,
         }
@@ -826,6 +807,32 @@ mod owned_arrays {
         }
     }
 
+    /// `φ` less the tolerance term, in `f64`: the fixtures' numbers are small
+    /// integers, so its sign is not in doubt. `xtask` checks the same exactly.
+    fn proof_excess(
+        a: &[f64],
+        b: &[f64],
+        lower: &[f64],
+        upper: &[f64],
+        weights: &[f64],
+        tolerance: f64,
+    ) -> f64 {
+        let n = lower.len();
+        let mut phi = 0.0;
+        for j in 0..n {
+            let column: f64 = weights
+                .iter()
+                .enumerate()
+                .map(|(i, w)| a[i * n + j] * w)
+                .sum();
+            phi += column * if column >= 0.0 { lower[j] } else { upper[j] };
+        }
+        for (w, b) in weights.iter().zip(b) {
+            phi -= w * (b + tolerance);
+        }
+        phi
+    }
+
     #[derive(Debug)]
     struct Solved {
         status: SolveStatus,
@@ -834,7 +841,7 @@ mod owned_arrays {
         n: usize,
         projection_cap_hits: u32,
         max_constraint_violation: f64,
-        infeasibility_evidence: bool,
+        infeasibility_weights: Option<Vec<f64>>,
     }
 
     fn run_shape<const N: usize, const M: usize, const NN: usize, const MN: usize>(
@@ -872,7 +879,7 @@ mod owned_arrays {
             n: N,
             projection_cap_hits: report.projection_cap_hits(),
             max_constraint_violation: report.max_constraint_violation(),
-            infeasibility_evidence: report.infeasibility_evidence(),
+            infeasibility_weights: workspace.infeasibility_weights().map(<[f64]>::to_vec),
         })
     }
 
@@ -935,32 +942,46 @@ mod owned_arrays {
             let expected_status = match fixture.status.as_str() {
                 "converged" => SolveStatus::Converged,
                 "not-converged" => SolveStatus::NotConverged,
+                "infeasible" => SolveStatus::Infeasible,
                 other => panic!("{}: unknown expected status `{other}`", fixture.fixture_id),
             };
             let expected_termination = match fixture.termination.as_str() {
                 "convergence-criterion" => loeres::TerminationReason::ConvergenceCriterion,
                 "iteration-cap" => loeres::TerminationReason::IterationCap,
                 "no-progress" => loeres::TerminationReason::NoProgress,
+                "infeasibility-proved" => loeres::TerminationReason::InfeasibilityProved,
                 other => panic!(
                     "{}: unknown expected termination `{other}`",
                     fixture.fixture_id
                 ),
             };
-            if solved.status != expected_status
-                || solved.termination != expected_termination
-                || fixture
-                    .infeasibility_evidence
-                    .is_some_and(|expected| expected != solved.infeasibility_evidence)
-            {
+            if solved.status != expected_status || solved.termination != expected_termination {
                 failures.push(format!(
-                    "{}: ({:?}, {:?}, infeasibility_evidence {}), expected ({expected_status:?}, {expected_termination:?}, infeasibility_evidence {:?})",
-                    fixture.fixture_id,
-                    solved.status,
-                    solved.termination,
-                    solved.infeasibility_evidence,
-                    fixture.infeasibility_evidence
+                    "{}: ({:?}, {:?}), expected ({expected_status:?}, {expected_termination:?})",
+                    fixture.fixture_id, solved.status, solved.termination
                 ));
                 continue;
+            }
+            if expected_status == SolveStatus::Infeasible {
+                let proved = solved
+                    .infeasibility_weights
+                    .as_ref()
+                    .is_some_and(|weights| {
+                        proof_excess(
+                            &fixture.constraint_matrix,
+                            &fixture.constraint_rhs,
+                            &fixture.lower,
+                            &fixture.upper,
+                            weights,
+                            fixture.projection_tolerance,
+                        ) > 0.0
+                    });
+                if !proved {
+                    failures.push(format!(
+                        "{}: the weights {:?} prove nothing",
+                        fixture.fixture_id, solved.infeasibility_weights
+                    ));
+                }
             }
 
             if !fixture.solution.is_empty() {
@@ -994,38 +1015,11 @@ mod owned_arrays {
                 }
             }
             if let Some(min) = fixture.violation_min {
-                let longer = sweeps.saturating_mul(10);
-                match run_device(&fixture, longer) {
-                    Ok(long) => {
-                        if solved.projection_cap_hits == 0 || long.projection_cap_hits == 0 {
-                            failures.push(format!(
-                                "{}: an infeasible polyhedron must hit the projection cap (short {}, long {})",
-                                fixture.fixture_id, solved.projection_cap_hits, long.projection_cap_hits
-                            ));
-                        }
-                        if solved.max_constraint_violation < min
-                            || long.max_constraint_violation < min
-                        {
-                            failures.push(format!(
-                                "{}: violation {} / {} is below the required {min}",
-                                fixture.fixture_id,
-                                solved.max_constraint_violation,
-                                long.max_constraint_violation
-                            ));
-                        }
-                        if long.max_constraint_violation < solved.max_constraint_violation - 1e-9 {
-                            failures.push(format!(
-                                "{}: violation shrank from {} to {} with ten times the sweeps",
-                                fixture.fixture_id,
-                                solved.max_constraint_violation,
-                                long.max_constraint_violation
-                            ));
-                        }
-                    }
-                    Err(error) => failures.push(format!(
-                        "{}: the ten-times-sweeps rerun failed with {error:?}",
-                        fixture.fixture_id
-                    )),
+                if solved.max_constraint_violation < min {
+                    failures.push(format!(
+                        "{}: violation {} is below the required {min}",
+                        fixture.fixture_id, solved.max_constraint_violation
+                    ));
                 }
             }
         }

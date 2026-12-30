@@ -1234,10 +1234,9 @@ fn c1_report_renders_an_in_band_value_plainly_not_in_scientific_notation() {
     // default of `1e-10` renders identically under the old `{:e}`-always
     // rule and the new magnitude rule (sites 5-6) -- review 186 proved both
     // facts by reverting those four sites and watching the whole suite
-    // stay green. This file is infeasible by construction
-    // (`x0 + x1 <= -1` and `-x0 - x1 <= -1` on a `[0,1]^2` box has no
-    // solution, the same shape as `.git-exclude/door-probe/files/
-    // g-infeasible.toml`, review 186 §2.3's first suggested repair) and
+    // stay green. This file has no point (`x0 + x1 <= -1` and
+    // `-x0 - x1 <= -1`, review 186 §2.3's first suggested repair), and is
+    // not proved to have none: its bounds are wide and its sweeps few. It
     // sets `tolerance`/`projection_tolerance` to `0.001`, a value `{:e}`
     // would print as `1e-3` and the magnitude rule prints as `0.001` --
     // chosen so sites 2, 4, 5 and 6 are distinguishable in one run, not
@@ -1247,16 +1246,17 @@ fn c1_report_renders_an_in_band_value_plainly_not_in_scientific_notation() {
         "c1-in-band-config-value",
         r#"
         [problem]
-        lower = [0.0, 0.0]
-        upper = [1.0, 1.0]
+        lower = [-1000000.0, -1000000.0]
+        upper = [1000000.0, 1000000.0]
         quadratic = [2.0, 0.0, 0.0, 2.0]
-        linear = [-1.0, -1.0]
+        linear = [-2.0, -2.0]
         constraint_matrix = [1.0, 1.0, -1.0, -1.0]
         constraint_rhs = [-1.0, -1.0]
 
         [config]
         tolerance = 0.001
         projection_tolerance = 0.001
+        projection_max_sweeps = 20
     "#,
     );
     let out = output(&[path.to_str().unwrap()]);
@@ -1325,16 +1325,11 @@ fn c1_report_renders_an_out_of_band_step_scale_in_scientific_notation() {
 }
 
 #[test]
-fn rfc034_amendment2_an_infeasible_system_prints_evidence_of_infeasibility() {
-    // `0.32.0` slice 2: the kernel already computes RFC 034 Amendment 2's
-    // five-condition discriminant and publishes it as
-    // `ConstrainedReport::infeasibility_evidence`; this door used to
-    // hold the field and print nothing from it. `x0 + x1 <= -1` and
-    // `-x0 - x1 <= -1` on a `[0,1]^2` box has no feasible point, the exact
-    // shape the implementation handoff measured through a real build
-    // (`.git-exclude/door-probe/files/g-infeasible.toml`).
+fn an_infeasible_file_prints_the_proof_and_no_solution() {
+    // `x0 + x1 <= -1` and `-x0 - x1 <= -1` on a `[0,1]^2` box has no feasible
+    // point (RFC 081 §5, §9).
     let path = write_problem(
-        "rfc034-amendment2-infeasible",
+        "rfc081-infeasible",
         r#"
         [problem]
         lower = [0.0, 0.0]
@@ -1347,34 +1342,41 @@ fn rfc034_amendment2_an_infeasible_system_prints_evidence_of_infeasibility() {
     );
     let out = output(&[path.to_str().unwrap()]);
     std::fs::remove_file(&path).ok();
-    // No status moves: `SolveStatus` has no `Infeasible` variant (RFC 034
-    // Amendment 2), and this slice does not add one -- still `1`.
     assert_eq!(out.status.code(), Some(1));
     let stdout = String::from_utf8_lossy(&out.stdout);
+    let lines: Vec<&str> = stdout.lines().collect();
+    let status = "status = 1 (infeasible): no point within your bounds meets the constraints \
+                  within `[config].projection_tolerance`";
+    let at = lines
+        .iter()
+        .position(|line| *line == status)
+        .expect("{stdout}");
+    let weights = lines[at + 1]
+        .strip_prefix("infeasibility_weights = [")
+        .and_then(|rest| rest.strip_suffix(']'))
+        .unwrap_or_else(|| panic!("{stdout}"));
+    let weights: Vec<f64> = weights
+        .split(", ")
+        .map(|weight| weight.parse().unwrap())
+        .collect();
+    assert_eq!(weights.len(), 2);
+    // `a = (w0 - w1)(1, 1)`, `b = (-1, -1)`: `φ` is above the tolerance term.
+    let column = weights[0] - weights[1];
+    let phi = 2.0 * column.min(0.0) + weights[0] + weights[1];
+    assert!(phi > 1e-10 * (weights[0] + weights[1]), "{stdout}");
+    assert!(stdout.contains("iterations_executed = 0\n"), "{stdout}");
+    assert!(stdout.contains("projection_tolerance = "), "{stdout}");
     assert!(
-        stdout.contains(
-            "evidence of infeasibility: a heuristic sign, not a proof, that this problem may \
-             have no feasible point"
-        ),
+        !lines.iter().any(|line| line.starts_with("x = ")),
         "{stdout}"
     );
-    // The wording constraint, checked rather than trusted: "infeasibility"
-    // does not contain "infeasible" as a substring (they diverge at the
-    // ninth character), so this also fails if a future edit ever prints
-    // the bare word as a claim about the problem.
-    assert!(!stdout.contains("infeasible"), "{stdout}");
+    assert!(!stdout.contains("max_constraint_violation"), "{stdout}");
 }
 
 #[test]
-fn rfc034_amendment2_an_ordinary_not_converged_run_prints_no_infeasibility_line() {
-    // The flag is one-directional: unset means nothing, not "feasible",
-    // and the line must not appear at all -- never as "no evidence of
-    // infeasibility," which would be read as a claim the flag cannot
-    // support. This run exhausts `max_iterations` on a feasible,
-    // unconstrained problem, so the discriminant's own preconditions
-    // (RFC 034 §0.1.2) are never met.
+fn a_run_that_runs_out_of_iterations_says_nothing_of_infeasibility() {
     let path = write_problem(
-        "rfc034-amendment2-not-converged-not-infeasible",
+        "rfc081-not-converged-not-infeasible",
         r#"
         [problem]
         lower = [0.0]
@@ -1396,9 +1398,9 @@ fn rfc034_amendment2_an_ordinary_not_converged_run_prints_no_infeasibility_line(
 }
 
 #[test]
-fn rfc034_amendment2_a_solved_run_prints_no_infeasibility_line() {
+fn a_solved_run_says_nothing_of_infeasibility() {
     let path = write_problem(
-        "rfc034-amendment2-solved-not-infeasible",
+        "rfc081-solved-not-infeasible",
         r#"
         [problem]
         lower = [-10.0]
@@ -1584,20 +1586,24 @@ fn a_point_that_stopped_without_passing_says_so() {
     );
 }
 
-/// RFC 079 §3.3 (U2): an infeasible problem stops after one iteration, so
-/// `max_iterations` is not what to raise and is not mentioned.
+/// RFC 079 §3.3 (U2): a problem with no point, not proved to have none (wide
+/// bounds, few sweeps), stops moving, so `max_iterations` is not what to raise
+/// and is not mentioned.
 #[test]
 fn rfc_079_a_point_that_stopped_and_failed_a_check_is_not_accepted() {
     let (code, line) = status_line(
         "rfc079-infeasible",
         r#"
         [problem]
-        lower = [0.0]
-        upper = [1.0]
+        lower = [-1000000.0]
+        upper = [1000000.0]
         quadratic_diag = [1.0]
         center = [0.5]
-        constraint_matrix = [1.0]
-        constraint_rhs = [-1.0]
+        constraint_matrix = [1.0, -1.0]
+        constraint_rhs = [0.0, -1.0]
+
+        [config]
+        projection_max_sweeps = 20
     "#,
     );
     assert_eq!(code, Some(1));

@@ -9,6 +9,7 @@ pub mod differential;
 pub mod doc_build;
 pub mod doc_currency;
 pub mod exact;
+pub mod exact_phi;
 pub mod examples;
 pub mod feature_matrix;
 pub mod fixed_point;

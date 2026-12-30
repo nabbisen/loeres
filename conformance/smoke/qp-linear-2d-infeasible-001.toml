@@ -10,23 +10,11 @@ validation_state = "validate-all-inputs"
 conformance_groups = ["device-reference-smoke", "cluster-reference-smoke"]
 variant = "infeasible"
 
-# x0 <= -1 and x0 >= 1 cannot both hold. RFC 027 section 0.3.4: no special
-# handling; each projection runs to its cap and reports the true violation, which
-# must not shrink when the cap is raised tenfold. Do not reshape this polyhedron
-# to avoid exactly-cancelling geometry.
-#
-# Amendment 5 (RFC 027 section 0.5): `Converged` means feasible. The outer loop
-# settles on a fixed point of the capped projection map after 42 outer iterations,
-# every one of which hit its projection cap, with a violation of exactly 2,
-# identically on the device and cluster kernels. That stationary-but-infeasible
-# iterate is never Converged (RFC 027 Amendment 5 reported it NotConverged /
-# NoProgress); that is unchanged. RFC 034 Amendment 2: the kernels additionally set
-# the heuristic field `infeasibility_evidence` (the final projection capped, its
-# multipliers grew at least 1.9x between the midpoint and the final sweep, the violation
-# is not shrinking and exceeds projection_tolerance). It is an observation, not a
-# status: it can miss infeasible systems and can be set on slow feasible ones.
-# `projection_cap_hits` and `max_constraint_violation` remain the way to learn how
-# infeasible the answer is (RFC 027 section 11.3).
+# x0 <= -1 and x0 >= 1 cannot both hold. RFC 081 section 5: the first projection's
+# multipliers prove it, and the solve ends `Infeasible` before any iteration
+# completes, so `x` is the start, whose violation is 1. The runner checks the
+# weights in exact arithmetic. Do not reshape this polyhedron to avoid
+# exactly-cancelling geometry (RFC 027 section 0.3.4).
 
 [config]
 max_iterations = 5000
@@ -45,9 +33,8 @@ constraint_matrix = [1.0, 0.0, -1.0, 0.0, 0.0, 1.0]
 constraint_rhs = [-1.0, -1.0, 5.0]
 
 [expected]
-status = "not-converged"
-termination = "no-progress"
-infeasibility_evidence = true
+status = "infeasible"
+termination = "infeasibility-proved"
 solution = []
 error = "none"
 violation_min = 0.5

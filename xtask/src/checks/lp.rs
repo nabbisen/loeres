@@ -207,6 +207,7 @@ fn render_status(status: SolveStatus) -> String {
     match status {
         SolveStatus::Converged => "converged".to_owned(),
         SolveStatus::NotConverged => "not converged".to_owned(),
+        SolveStatus::Infeasible => "infeasible".to_owned(),
         _ => "unrecognized".to_owned(),
     }
 }

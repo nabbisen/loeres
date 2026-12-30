@@ -99,6 +99,12 @@ fn batch_item_mapping_preserves_status_error_split() {
         outcome_kind_from_item(&solved(9, false)),
         OutcomeKind::NotConverged
     );
+    let infeasible = BatchItemOutcome::finished(
+        dense(&[0.0]),
+        ItemReport::Box(BoxReport::new(SolveReport::infeasible(0))),
+    );
+    assert_eq!(outcome_kind_from_item(&infeasible), OutcomeKind::Infeasible);
+    assert_eq!(OutcomeKind::Infeasible.as_label(), "infeasible");
     assert_eq!(
         outcome_kind_from_item::<f64>(&BatchItemOutcome::Failed {
             error: SolverError::SingularMatrix,

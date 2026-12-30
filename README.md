@@ -4,7 +4,7 @@ Loeres is a Rust workspace of optimization kernels for constrained quadratic pro
 
 - **Two paths, one contract.** A cluster path with dynamic sizes, heap, threads and batching; a device path that is `no_std`, has no `alloc`, bounds its iteration and takes caller-owned workspaces.
 - **Box and linear-inequality QPs.** Projected first-order solves over a box, and over a box with `Ax ≤ b` (RFC 027).
-- **Honest status.** Non-convergence is a status returned in `Ok`; rejected input is an error. Infeasibility is not a status: a heuristic `infeasibility_evidence` field is reported beside it.
+- **Honest status.** Non-convergence is a status returned in `Ok`; rejected input is an error. A constrained solve answers `infeasible` only with weights that prove it, and what it cannot prove reads `not converged`.
 - **Checked, not asserted.** A conformance corpus and a randomized differential test against exact answers gate `cargo xtask check`.
 
 ## Command-Line Door
@@ -84,7 +84,8 @@ cargo xtask examples     # builds and runs each example, checks its dependency i
 A solve returns `Ok` with a status even when it did not converge. Read the status first, then the figures:
 
 - `Converged` means the returned point passed a test: the constraint violation as computed is within `projection_tolerance`, and no single variable is more than `tolerance` from its best value, the others held (RFC 081). It does **not** mean the point is a minimum: see [Terms of Engineering Use](TERMS_OF_USE.md).
-- `NotConverged` is a result to handle, not an exception. Check the termination reason and the constraint violation before acting on the iterate.
+- `Infeasible`, of a constrained solve, means that no point within your bounds meets every row within `projection_tolerance`, and the workspace holds weights that prove it (RFC 081). The iterate is not a solution.
+- `NotConverged` is a result to handle, not an exception. Check the termination reason and the constraint violation before acting on the iterate. It does **not** say that a point meeting the constraints exists.
 
 ## Examples
 

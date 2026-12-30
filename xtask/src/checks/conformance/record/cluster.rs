@@ -14,7 +14,7 @@ use loeres_cluster::{
 
 use super::cases::Problem;
 use super::scalar::RecordScalar;
-use super::{Finished, Outcome, line};
+use super::{Finished, Outcome, check_proof, line};
 
 fn scalars<S: RecordScalar>(values: &[i32]) -> Vec<S> {
     values.iter().map(|value| S::from_units(*value)).collect()
@@ -86,6 +86,7 @@ fn solve_box<S: RecordScalar>(name: &str, problem: &Problem) -> Result<String, S
             Finished {
                 report: record.report().core(),
                 constraints: None,
+                weights: None,
             }
         });
     Ok(line(
@@ -164,10 +165,11 @@ fn solve_constrained<S: RecordScalar>(name: &str, problem: &Problem) -> Result<S
             constraints: Some((
                 record.report().max_constraint_violation(),
                 record.report().projection_cap_hits(),
-                record.report().infeasibility_evidence(),
             )),
+            weights: workspace.infeasibility_weights().map(<[S]>::to_vec),
         },
     );
+    check_proof(name, problem, workspace.infeasibility_weights())?;
     Ok(line(
         &format!("{name}/cluster/{}", S::NAME),
         &Outcome {

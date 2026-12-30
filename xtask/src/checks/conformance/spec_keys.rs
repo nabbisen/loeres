@@ -70,7 +70,6 @@ const CONSTRAINED_SPEC: &[&str] = &[
     "expected",
     "expected.error",
     "expected.infeasibility_certificate",
-    "expected.infeasibility_evidence",
     "expected.solution",
     "expected.status",
     "expected.termination",

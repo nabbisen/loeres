@@ -188,18 +188,20 @@ fn a_constrained_job_over_no_rows_reports_a_constrained_report() {
 // The next two hold `ConstrainedReport`'s account of its cap-hit count against
 // its termination.
 
-/// `x <= 0` and `x >= 1`: no point meets both. The iterate stops moving on a
-/// projection that was cut off.
+/// `x <= 0` and `x >= 1`: no point meets both, and the first projection proves
+/// it. That projection completed no iteration and is not counted.
 #[test]
-fn a_stopped_iterate_that_is_not_converged_had_a_projection_cut_off() {
-    let (item, _, _) = both(|| program(&[1.0, -1.0], &[0.0, -1.0]));
+fn an_item_proved_infeasible_counts_no_cut_off_projection() {
+    let (item, direct, _) = both(|| program(&[1.0, -1.0], &[0.0, -1.0]));
     let (_, report) = finished(&item);
+    assert_eq!(report, &direct);
     let ItemReport::Constrained(report) = report else {
         panic!("expected a constrained report");
     };
-    assert_eq!(report.status(), SolveStatus::NotConverged);
-    assert_eq!(report.termination(), TerminationReason::NoProgress);
-    assert!(report.projection_cap_hits() > 0);
+    assert_eq!(report.status(), SolveStatus::Infeasible);
+    assert_eq!(report.termination(), TerminationReason::InfeasibilityProved);
+    assert_eq!(report.iterations_executed(), 0);
+    assert_eq!(report.projection_cap_hits(), 0);
 }
 
 /// One sweep cuts the projection off, and one iteration runs the outer cap out:

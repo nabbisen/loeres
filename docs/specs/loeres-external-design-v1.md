@@ -792,13 +792,11 @@ the `loeres::problem` contract: any type implementing `QuadraticObjective`,
 `DenseVector`, or a CSR `SparseMatrix` for `A` — is a `QuadraticProgram`, and
 `loeres-cluster` solves it with `solve_constrained_projected_first_order_dyn`
 (and the `ClusterConstrainedJob` batch adapter, which carries the status together with the
-terminal violation, the projection cap-hit count and the heuristic infeasibility hint —
-RFC 042).
+terminal violation and the projection cap-hit count — RFC 042).
 A `ModelBuilder`-style construction API for it is **deferred**; the shipped
 example, `examples/cluster-qp-constrained/`, implements the traits directly. LP
-is expressible (`Q = 0`) but not solved, infeasibility is not detected as a status
-(post-`0.21.3` trees add only a heuristic `infeasibility_evidence` record field, RFC 034, wrong
-in both directions), and the projection is inexact by design (RFC 027 §11.6).
+is expressible (`Q = 0`) but not solved, infeasibility is a status only where it is proved
+(from `0.34.0`, RFC 081 §5), and the projection is inexact by design (RFC 027 §11.6).
 
 ### 3.3 Cluster Storage Binding
 

@@ -77,7 +77,11 @@ const MEASURED_PREFIXES: &[&str] = &[".text", ".rodata"];
 ///
 /// Ending a projection at a sweep that changes nothing (RFC 081 §0.8) added 64
 /// bytes: 31,596.
-const REFERENCE_BASELINE_BYTES: u64 = 31_596;
+///
+/// The proof of `infeasible` (RFC 081 §5) added 3,714 bytes, 2,488 of them the
+/// test of weights: 35,310. Inlined at both of its calls that test is two
+/// copies and the figure is 38,466, so it is compiled once.
+const REFERENCE_BASELINE_BYTES: u64 = 35_310;
 /// Proposed by the implementer (RFC 040 §2.3 deliberately states no number, so the
 /// architect rules on this one): loose enough to absorb ordinary rustc/LLVM codegen
 /// jitter across a minor toolchain bump, tight enough that a real change to the

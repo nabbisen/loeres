@@ -29,7 +29,7 @@ fn at_a_solved_linear_program_the_price_cancels_the_free_slope() -> Result<(), S
         let mut workspace = workspace_2x1();
         workspace.row_norms_sq = FixedVector::from_array([2.0]);
         let config = ConstrainedConfig::new(Step::Uniform(step), 1e-12, 1e-12);
-        dykstra_project(&problem, &mut x, &mut workspace, &config, false)?;
+        dykstra_project(&problem, &mut x, &mut workspace, &config, false, false)?;
 
         let judge = Judge {
             objective: &problem,

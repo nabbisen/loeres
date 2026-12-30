@@ -7,6 +7,7 @@ mod claims;
 mod constant_iteration;
 mod fixed_point;
 mod held_rows;
+mod infeasible;
 mod mismatch;
 mod non_finite;
 mod one_price;
@@ -562,14 +563,10 @@ fn non_finite_initial_iterate_is_non_finite_input() {
 }
 
 // ---------------------------------------------------------------------------
-// Infeasibility: never a `SolverError` (RFC 027 §11.6). Under RFC 027
-// Amendment 3 (§0.3.4) an infeasible polyhedron needs no special handling: it
-// runs to `projection_max_sweeps` and reports its true violation with
-// `projection_cap_hits > 0`. An earlier version of this kernel instead settled
-// this exact case at a stable, falsely-`Converged` point; that was the
-// two-set/one-pass defect corrected by §0.3.1–§0.3.3, not a property of the
-// geometry, and this test must not be reshaped to avoid exactly-cancelling
-// constraints.
+// Infeasibility: never a `SolverError` (RFC 027 §11.6, RFC 081 §5). The proof
+// itself is tested in `tests/infeasible.rs`. The exactly-cancelling rows here
+// are deliberate: an earlier two-set version of this kernel settled them at a
+// falsely `Converged` point.
 // ---------------------------------------------------------------------------
 
 struct Qp1x2 {
@@ -628,34 +625,6 @@ fn solve_1x2(problem: &Qp1x2, config: &Run<f64>) -> Result<ConstrainedReport<f64
 }
 
 #[test]
-fn an_infeasible_polyhedron_hits_the_cap_and_reports_its_true_violation() {
-    // x <= -1 and x >= 1 (via -x <= -1) cannot both hold: infeasible.
-    let report = solve_1x2(&qp_1x2([-1.0, -1.0]), &box_only_config(200, 1e-12))
-        .expect("infeasibility is a status, not an error");
-
-    assert!(report.projection_cap_hits() > 0);
-    assert!(report.max_constraint_violation() > 0.0);
-    assert!((report.max_constraint_violation() - 2.0).abs() < 1e-9);
-}
-
-// RFC 027 Amendment 5 (§0.5.1): `Converged` means feasible. The capped
-// projection map has a fixed point even when the polyhedron is empty, so the
-// outer step stops moving; that is `NotConverged`/`NoProgress`, never `Converged`,
-// and the violation and cap hits stay reported unchanged. RFC 034 Amendment 2 adds
-// the heuristic `infeasibility_evidence` field beside them; there is no
-// `Infeasible` status.
-#[test]
-fn an_infeasible_polyhedron_is_not_converged_and_sets_the_evidence_field() {
-    let report = solve_1x2(&qp_1x2([-1.0, -1.0]), &box_only_config(200, 1e-12)).unwrap();
-
-    assert_eq!(report.status(), SolveStatus::NotConverged);
-    assert!(report.infeasibility_evidence());
-    assert_eq!(report.core().termination(), TerminationReason::NoProgress);
-    assert!(report.projection_cap_hits() > 0);
-    assert!((report.max_constraint_violation() - 2.0).abs() < 1e-9);
-}
-
-#[test]
 fn a_feasible_control_still_reports_converged() {
     // x <= 1 and -x <= 1: the same shape, feasible, optimum x = 0.
     let report = solve_1x2(&qp_1x2([1.0, 1.0]), &box_only_config(200, 1e-12)).unwrap();
@@ -667,30 +636,6 @@ fn a_feasible_control_still_reports_converged() {
     );
     assert_eq!(report.projection_cap_hits(), 0);
     assert_eq!(report.max_constraint_violation(), 0.0);
-}
-
-/// The `ConstantIteration` return is a separate path from the early exit
-/// (§0.5.1 governs both): it must not report `converged_at_cap` for an
-/// infeasible polyhedron either.
-#[test]
-#[cfg(feature = "constant-iteration")]
-fn constant_iteration_does_not_report_converged_on_an_infeasible_polyhedron() {
-    let cfg = Run {
-        timing_mode: TimingMode::ConstantIteration,
-        ..box_only_config(50, 1e-12)
-    };
-    let report = solve_1x2(&qp_1x2([-1.0, -1.0]), &cfg).unwrap();
-    assert_eq!(report.iterations_executed(), 50);
-    assert_eq!(report.status(), SolveStatus::NotConverged);
-    assert_eq!(report.core().termination(), TerminationReason::NoProgress);
-    assert!(report.infeasibility_evidence());
-
-    let control = solve_1x2(&qp_1x2([1.0, 1.0]), &cfg).unwrap();
-    assert_eq!(control.status(), SolveStatus::Converged);
-    assert_eq!(
-        control.core().termination(),
-        TerminationReason::IterationCap
-    );
 }
 
 // ---------------------------------------------------------------------------
@@ -705,21 +650,23 @@ fn footprint_is_size_of_self() {
     );
 }
 
-/// `(4N + 2M)·size_of::<S>()`: RFC 027 §11.4's buffers, and the gradient the
-/// test of `converged` needs. There is no header since the workspace carries no
-/// diagnostic (RFC 082).
+/// `(4N + 3M)·size_of::<S>()`: RFC 027 §11.4's buffers, the gradient the test
+/// of `converged` needs, and the weights of the test of `infeasible`. Beside
+/// them, one byte that says what the last solve left, padded to the scalar.
 #[test]
-fn footprint_is_four_n_plus_two_m_scalars() {
+fn footprint_is_four_n_plus_three_m_scalars_and_one_word() {
     assert_eq!(
         core::mem::size_of::<ConstrainedWorkspace<f64, 2, 1>>(),
-        (4 * 2 + 2) * 8
+        (4 * 2 + 3) * 8 + 8
     );
     assert_eq!(
         core::mem::size_of::<ConstrainedWorkspace<f64, 3, 3>>(),
-        (4 * 3 + 2 * 3) * 8
+        (4 * 3 + 3 * 3) * 8 + 8
     );
-    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 2, 1>>(), 80);
-    assert_eq!(core::mem::size_of::<ConstrainedWorkspace<f64, 3, 3>>(), 144);
+    assert_eq!(
+        core::mem::size_of::<ConstrainedWorkspace<f32, 3, 3>>(),
+        (4 * 3 + 3 * 3) * 4 + 4
+    );
 }
 
 #[test]
@@ -1012,16 +959,14 @@ fn constant_iteration_applies_the_rule_to_the_final_projection() {
 }
 
 // ---------------------------------------------------------------------------
-// RFC 034: `Infeasible` only when the final projection capped, its multipliers
-// diverged AND the terminal violation exceeds `projection_tolerance`.
+// Feasible problems that look empty from inside a capped projection (the shapes
+// RFC 034 was measured on). None is ever `Infeasible`.
 // ---------------------------------------------------------------------------
 
-/// The false-positive shape RFC 034 found: a feasible problem whose rows never
-/// bind, so every multiplier is identically zero. The solve stalls with its
-/// projection capped; only the positive-violation condition keeps the evidence
-/// field false.
+/// Rows that never bind, so every multiplier is zero, and a projection cut off
+/// by its cap.
 #[test]
-fn a_feasible_problem_whose_rows_are_never_active_sets_no_evidence() {
+fn a_feasible_problem_whose_rows_are_never_active_is_not_infeasible() {
     let problem = projection_program([1.0, 1.0, -1.0, 0.0], [1e9, 1e9], [50.0, 0.0]);
     let mut x = FixedVector::from_array([10.0, 5.0]);
     let mut ws = workspace_2x2();
@@ -1030,13 +975,13 @@ fn a_feasible_problem_whose_rows_are_never_active_sets_no_evidence() {
     assert_eq!(report.max_constraint_violation(), 0.0);
     assert_eq!(report.status(), SolveStatus::NotConverged);
     assert_eq!(report.core().termination(), TerminationReason::NoProgress);
-    assert!(!report.infeasibility_evidence());
+    assert_eq!(ws.infeasibility_weights(), None);
 }
 
 /// RFC 031's nearly-parallel FEASIBLE family (ε = 0.001): the projection caps and
 /// the kernel reports `NotConverged`, never `Infeasible`.
 #[test]
-fn a_nearly_parallel_feasible_projection_that_caps_sets_no_evidence() {
+fn a_nearly_parallel_feasible_projection_that_caps_is_not_infeasible() {
     let eps = 0.001;
     let problem = projection_program([1.0, 0.0, 1.0, eps], [1.0, 1.0 + eps], [3.0, 1.0 + eps]);
     let mut x = FixedVector::from_array([0.0, 0.0]);
@@ -1045,32 +990,14 @@ fn a_nearly_parallel_feasible_projection_that_caps_sets_no_evidence() {
         solve_stepped(&problem, 1.0, &mut x, &mut ws, &config_2x2(1e-10, 100_000)).unwrap();
     assert!(report.projection_cap_hits() > 0);
     assert_eq!(report.status(), SolveStatus::NotConverged);
-    assert!(!report.infeasibility_evidence());
-}
-
-/// Amendment 1 condition 2: a cap below 64 sweeps never sets the evidence, even on
-/// a system that is infeasible by a wide margin, while at 64 it does. The status
-/// is `NotConverged` either way.
-#[test]
-fn a_cap_below_sixty_four_sweeps_never_sets_the_evidence() {
-    let solve_at = |sweeps: u32| {
-        let cfg = Run {
-            projection_max_sweeps: sweeps,
-            ..box_only_config(200, 1e-12)
-        };
-        solve_1x2(&qp_1x2([-1.0, -1.0]), &cfg).unwrap()
-    };
-    assert_eq!(solve_at(63).status(), SolveStatus::NotConverged);
-    assert_eq!(solve_at(64).status(), SolveStatus::NotConverged);
-    assert!(!solve_at(63).infeasibility_evidence());
-    assert!(solve_at(64).infeasibility_evidence());
+    assert_eq!(ws.infeasibility_weights(), None);
 }
 
 /// A feasible wedge of half-angle `1e-3` (rows `(1,0)` and `(1,ε)`) whose projection
 /// is cut off at caps from 64 to 1000 with a positive violation: multipliers
 /// rising, violation not yet zero, and still `NotConverged`.
 #[test]
-fn a_feasible_wedge_cut_off_early_sets_no_evidence() {
+fn a_feasible_wedge_cut_off_early_is_not_infeasible() {
     let eps = 0.001;
     for sweeps in [64, 100, 300, 1000] {
         let problem = projection_program([1.0, 0.0, 1.0, eps], [1.0, 1.0 + eps], [3.0, 1.0 + eps]);
@@ -1080,118 +1007,21 @@ fn a_feasible_wedge_cut_off_early_sets_no_evidence() {
             solve_stepped(&problem, 1.0, &mut x, &mut ws, &config_2x2(1e-10, sweeps)).unwrap();
         assert!(report.projection_cap_hits() > 0, "cap {sweeps}");
         assert_eq!(report.status(), SolveStatus::NotConverged, "cap {sweeps}");
-        assert!(!report.infeasibility_evidence(), "cap {sweeps}");
+        assert_eq!(ws.infeasibility_weights(), None, "cap {sweeps}");
     }
 }
 
-// ---------------------------------------------------------------------------
-// RFC 034 Amendment 1: the decision logic in isolation, at each condition's
-// boundary. These are unit tests of the pure functions the kernels call, so a
-// mutation of any single condition is caught here whatever the geometry.
-// ---------------------------------------------------------------------------
-
-mod amendment_1 {
-    use super::super::{
-        Projection, Snapshots, has_infeasibility_evidence, infeasibility_evidence_of, no_progress,
-    };
-
-    fn snap(
-        mid_multiplier: f64,
-        final_multiplier: f64,
-        mid_violation: f64,
-        final_violation: f64,
-    ) -> Snapshots<f64> {
-        Snapshots {
-            midpoint_multiplier: mid_multiplier,
-            midpoint_violation: mid_violation,
-            final_multiplier,
-            final_violation,
-        }
-    }
-
-    #[test]
-    fn the_cap_must_be_at_least_sixty_four_sweeps() {
-        let diverging = snap(10.0, 20.0, 1.0, 1.0);
-        assert!(!has_infeasibility_evidence(63, diverging));
-        assert!(has_infeasibility_evidence(64, diverging));
-    }
-
-    /// The factor is 1.9, not the superseded 1.5 and not 2: a final multiplier of
-    /// 1.89 times the midpoint is not divergence, 1.9 times is, and exactly 2 is.
-    #[test]
-    fn the_multiplier_factor_is_one_point_nine() {
-        assert!(!has_infeasibility_evidence(
-            100,
-            snap(100.0, 189.0, 1.0, 1.0)
-        ));
-        assert!(!has_infeasibility_evidence(
-            100,
-            snap(100.0, 150.0, 1.0, 1.0)
-        ));
-        assert!(has_infeasibility_evidence(
-            100,
-            snap(100.0, 190.0, 1.0, 1.0)
-        ));
-        assert!(has_infeasibility_evidence(
-            100,
-            snap(100.0, 200.0, 1.0, 1.0)
-        ));
-    }
-
-    /// The violation must not be shrinking: 0.99 times the midpoint violation or
-    /// more passes, 0.98 does not, and a growing violation passes.
-    #[test]
-    fn the_violation_must_not_be_shrinking() {
-        assert!(has_infeasibility_evidence(100, snap(10.0, 20.0, 1.0, 0.99)));
-        assert!(!has_infeasibility_evidence(
-            100,
-            snap(10.0, 20.0, 1.0, 0.98)
-        ));
-        assert!(has_infeasibility_evidence(100, snap(10.0, 20.0, 1.0, 1.5)));
-    }
-
-    /// Multipliers identically zero (no row ever active): under the old
-    /// cross-multiplied form `0 ≥ 1.9 × 0` held, so this read as "evidence" at
-    /// the condition level and relied on the outer `!feasible` gate (tested
-    /// generically in `the_field_needs_every_condition`, elsewhere in this
-    /// module) to rescue a feasible problem from the field. The division form
-    /// (RFC 043 Amendment 2) needs no rescue for this case: `final/midpoint` is `0/0`, a
-    /// `NumericalDomain` error from `checked_div`, and an `Err` yields `false`
-    /// directly — no multipliers means no divergence evidence, not "evidence
-    /// pending a feasibility check".
-    #[test]
-    fn zero_multipliers_report_no_evidence_via_the_zero_denominator_guard() {
-        assert!(!has_infeasibility_evidence(100, snap(0.0, 0.0, 0.0, 0.0)));
-    }
-
-    #[test]
-    fn the_field_needs_every_condition() {
-        let p = |capped, infeasibility_evidence| Projection {
-            capped,
-            infeasibility_evidence,
-        };
-        // the projection did not cap: no field, however the multipliers looked
-        assert!(!infeasibility_evidence_of(false, p(false, true)));
-        // capped, no divergence evidence: no field
-        assert!(!infeasibility_evidence_of(false, p(true, false)));
-        // feasible: no field
-        assert!(!infeasibility_evidence_of(true, p(true, true)));
-        // infeasible, capped, evidence: the field
-        assert!(infeasibility_evidence_of(false, p(true, true)));
-    }
-
-    /// `NoProgress` is a statement about the point and never about the
-    /// evidence: `x` unchanged, or a small step with a row broken or the
-    /// projection capped.
-    #[test]
-    fn a_point_stops_moving_when_it_stays_or_a_small_step_cannot_help() {
-        assert!(no_progress(true, true, true, false));
-        assert!(!no_progress(false, true, true, false));
-        assert!(no_progress(false, true, false, false));
-        assert!(no_progress(false, true, true, true));
-        // A step longer than the tolerance goes on, whatever else.
-        assert!(!no_progress(false, false, false, true));
-    }
+/// `NoProgress` is a statement about the point and never about a proof: `x`
+/// unchanged, or a small step with a row broken or the projection capped.
+#[test]
+fn a_point_stops_moving_when_it_stays_or_a_small_step_cannot_help() {
+    use super::no_progress;
+    assert!(no_progress(true, true, true, false));
+    assert!(!no_progress(false, true, true, false));
+    assert!(no_progress(false, true, false, false));
+    assert!(no_progress(false, true, true, true));
+    // A step longer than the tolerance goes on, whatever else.
+    assert!(!no_progress(false, false, false, true));
 }
 
 // ---------------------------------------------------------------------------

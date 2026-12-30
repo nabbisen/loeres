@@ -25,10 +25,15 @@ fn a_constrained_report_carries_its_fields() {
     );
     assert_eq!(report.projection_cap_hits(), 2);
     assert_eq!(report.max_constraint_violation(), 0.25);
-    assert!(!report.infeasibility_evidence());
-    assert!(
-        report
-            .with_infeasibility_evidence(true)
-            .infeasibility_evidence()
-    );
+    assert_eq!(report.objective_gap_bound(), None);
+}
+
+#[test]
+fn an_infeasible_report_says_so_in_both_parts() {
+    let core = SolveReport::infeasible(0);
+    let report = ConstrainedReport::new(core, 0, 1.0_f64);
+    assert_eq!(report.status(), SolveStatus::Infeasible);
+    assert_eq!(report.termination(), TerminationReason::InfeasibilityProved);
+    assert_eq!(report.iterations_executed(), 0);
+    assert!(!report.status().is_converged());
 }

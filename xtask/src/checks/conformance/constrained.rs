@@ -37,6 +37,7 @@ use super::{
     CategoryResult, ClusterDiagonalProblem, ExecutionMode, Fixture, FixtureContract,
     within_tolerance,
 };
+use crate::checks::exact_phi::System;
 
 // ---------------------------------------------------------------------------
 // 1. m = 0 identity against RFC 016, across every existing fixture
@@ -366,7 +367,8 @@ pub(super) struct ConstrainedExpected {
     /// most this much.
     #[serde(default)]
     pub(super) violation_max: Option<f64>,
-    /// Infeasible fixtures: the returned point must violate by at least this.
+    /// Infeasible fixtures: any point within the bounds violates by at least
+    /// this, the returned one included.
     #[serde(default)]
     pub(super) violation_min: Option<f64>,
     /// Infeasible fixtures: a Farkas certificate `λ >= 0` with `Σ λᵢ aᵢ = 0` and
@@ -375,13 +377,6 @@ pub(super) struct ConstrainedExpected {
     /// by `-Σ λᵢ bᵢ / Σ λᵢ`. The runner ignores it; the reference test checks it.
     #[serde(default)]
     pub(super) infeasibility_certificate: Option<Vec<f64>>,
-    /// RFC 034 Amendment 2: what the kernels' `infeasibility_evidence` field must
-    /// read on every path. Absent means unasserted. It is a heuristic observation
-    /// (wrong in both directions), so a fixture states it only where the geometry
-    /// makes the answer unambiguous: exactly-cancelling infeasible systems (`true`)
-    /// and the nearly-parallel feasible family (`false`).
-    #[serde(default)]
-    pub(super) infeasibility_evidence: Option<bool>,
 }
 
 /// The largest dimension or constraint count outside the smoke suite.
@@ -666,8 +661,8 @@ pub(super) struct PathSolved {
     pub(super) max_constraint_violation: f64,
     /// Cluster only: whether the record says finiteness was trusted.
     finite_trusted: Option<bool>,
-    /// RFC 034 Amendment 2: the kernels' heuristic infeasibility observation.
-    pub(super) infeasibility_evidence: bool,
+    /// The weights the workspace gives after `Infeasible` (RFC 081 §5).
+    pub(super) infeasibility_weights: Option<Vec<f64>>,
 }
 
 // --- device -----------------------------------------------------------------
@@ -750,21 +745,21 @@ fn run_device_shape<const N: usize, const M: usize, const NN: usize, const MN: u
     let mut x = FixedVector::from_array(to_array::<N>(&p.initial)?);
     let mut workspace = device::ConstrainedWorkspace::<f64, N, M>::filled(0.0);
     let config = kernel_config(f, projection_max_sweeps);
+    let outcome = device::solve_constrained(
+        &problem,
+        &mut x,
+        &mut workspace,
+        &config,
+        TimingMode::EarlyExitAllowed,
+    );
     Ok(PathRun {
-        result: device::solve_constrained(
-            &problem,
-            &mut x,
-            &mut workspace,
-            &config,
-            TimingMode::EarlyExitAllowed,
-        )
-        .map(|report| PathSolved {
+        result: outcome.map(|report| PathSolved {
             report: report.core(),
             x: x.as_slice().to_vec(),
             projection_cap_hits: report.projection_cap_hits(),
             max_constraint_violation: report.max_constraint_violation(),
             finite_trusted: None,
-            infeasibility_evidence: report.infeasibility_evidence(),
+            infeasibility_weights: workspace.infeasibility_weights().map(<[f64]>::to_vec),
         }),
     })
 }
@@ -865,7 +860,7 @@ pub(super) fn run_cluster(f: &ConstrainedFixture, sweeps: u32) -> Result<PathRun
         }
         Ok(PathSolved {
             report: record.report().core(),
-            infeasibility_evidence: record.report().infeasibility_evidence(),
+            infeasibility_weights: workspace.infeasibility_weights().map(<[f64]>::to_vec),
             x: coords,
             projection_cap_hits: record.report().projection_cap_hits(),
             max_constraint_violation: record.report().max_constraint_violation(),
@@ -898,7 +893,6 @@ fn difficulty_of(f: &ConstrainedFixture, paths: &[(&'static str, PathRun)]) -> V
                 iterations: solved.report.iterations_executed(),
                 iteration_cap: f.config.max_iterations,
                 cap_hits: Some(solved.projection_cap_hits),
-                infeasibility_evidence: Some(solved.infeasibility_evidence),
                 violation: Some(solved.max_constraint_violation),
                 deviation: (!f.expected.solution.is_empty()).then(|| {
                     solved
@@ -937,7 +931,7 @@ pub(super) fn run_constrained_fixture(f: &ConstrainedFixture) -> Result<Constrai
     if !f.expected.solution.is_empty() {
         result.solution_within_tolerance = compare_solution(f, &paths);
     }
-    result.feasibility_within_tolerance = compare_feasibility(f, &paths, sweeps)?;
+    result.feasibility_within_tolerance = compare_feasibility(f, &paths)?;
     Ok(result)
 }
 
@@ -951,35 +945,51 @@ fn compare_status(f: &ConstrainedFixture, paths: &[(&'static str, PathRun)]) -> 
     let status = match f.expected.status.as_str() {
         "converged" => SolveStatus::Converged,
         "not-converged" => SolveStatus::NotConverged,
+        "infeasible" => SolveStatus::Infeasible,
         other => return CategoryResult::Fail(format!("unknown expected status `{other}`")),
     };
     let termination = match f.expected.termination.as_str() {
         "convergence-criterion" => TerminationReason::ConvergenceCriterion,
         "iteration-cap" => TerminationReason::IterationCap,
         "no-progress" => TerminationReason::NoProgress,
+        "infeasibility-proved" => TerminationReason::InfeasibilityProved,
         other => return CategoryResult::Fail(format!("unknown expected termination `{other}`")),
     };
     for (name, run) in paths {
         match solved(name, run) {
-            Ok(s)
-                if s.report.status() == status
-                    && s.report.termination() == termination
-                    && f.expected
-                        .infeasibility_evidence
-                        .is_none_or(|expected| expected == s.infeasibility_evidence) => {}
+            Ok(s) if s.report.status() == status && s.report.termination() == termination => {
+                if status == SolveStatus::Infeasible && !proof_holds(f, s) {
+                    return CategoryResult::Fail(format!(
+                        "{name}: the weights {:?} do not prove the fixture infeasible",
+                        s.infeasibility_weights
+                    ));
+                }
+            }
             Ok(s) => {
                 return CategoryResult::Fail(format!(
-                    "{name} reported ({:?}, {:?}, infeasibility_evidence {}), expected ({status:?}, {termination:?}, infeasibility_evidence {:?})",
+                    "{name} reported ({:?}, {:?}), expected ({status:?}, {termination:?})",
                     s.report.status(),
                     s.report.termination(),
-                    s.infeasibility_evidence,
-                    f.expected.infeasibility_evidence
                 ));
             }
             Err(e) => return CategoryResult::Fail(e),
         }
     }
     CategoryResult::Pass
+}
+
+/// Whether the weights of an `Infeasible` prove it, in exact arithmetic.
+fn proof_holds(f: &ConstrainedFixture, solved: &PathSolved) -> bool {
+    let system = System {
+        a: &f.problem.constraint_matrix,
+        b: &f.problem.constraint_rhs,
+        lower: &f.problem.lower,
+        upper: &f.problem.upper,
+    };
+    solved
+        .infeasibility_weights
+        .as_ref()
+        .is_some_and(|weights| system.proved_by(weights, f.config.projection_tolerance))
 }
 
 fn compare_solution(f: &ConstrainedFixture, paths: &[(&'static str, PathRun)]) -> CategoryResult {
@@ -1042,16 +1052,12 @@ fn compare_failure(f: &ConstrainedFixture, paths: &[(&'static str, PathRun)]) ->
 /// * Feasible fixtures (`violation_max`): the returned point violates its own
 ///   constraints by at most that much, no projection hit its cap, and — for a
 ///   trusted fixture — the record says finiteness was trusted.
-/// * Infeasible fixtures (`violation_min`): the projection hits its cap
-///   (`projection_cap_hits > 0`, RFC 027 §0.3.4) and the violation is **not
-///   shrinking**: rerunning at ten times the sweep cap must not reduce it, and
-///   it must stay at least `violation_min`. A polyhedron with no feasible point
-///   cannot have a shrinking violation; one that did would be converging on a
-///   point it should not be able to reach.
+/// * Infeasible fixtures (`violation_min`): the returned point, which is no
+///   solution, violates by at least that much, as every point within the bounds
+///   does. That it is proved infeasible is the status category's.
 fn compare_feasibility(
     f: &ConstrainedFixture,
     paths: &[(&'static str, PathRun)],
-    sweeps: u32,
 ) -> Result<CategoryResult, String> {
     if let Some(max) = f.expected.violation_max {
         for (name, run) in paths {
@@ -1079,31 +1085,12 @@ fn compare_feasibility(
         }
     }
     if let Some(min) = f.expected.violation_min {
-        let longer = sweeps.saturating_mul(10);
         for (name, run) in paths {
-            let short = solved(name, run)?;
-            let long_run = if *name == "device" {
-                run_device(f, longer)?
-            } else {
-                run_cluster(f, longer)?
-            };
-            let long = solved(name, &long_run)?;
-            if short.projection_cap_hits == 0 || long.projection_cap_hits == 0 {
+            let s = solved(name, run)?;
+            if s.max_constraint_violation < min {
                 return Ok(CategoryResult::Fail(format!(
-                    "{name}: an infeasible polyhedron must hit the projection cap (short {}, long {})",
-                    short.projection_cap_hits, long.projection_cap_hits
-                )));
-            }
-            if short.max_constraint_violation < min || long.max_constraint_violation < min {
-                return Ok(CategoryResult::Fail(format!(
-                    "{name}: violation {} / {} is below the required {min}",
-                    short.max_constraint_violation, long.max_constraint_violation
-                )));
-            }
-            if long.max_constraint_violation < short.max_constraint_violation - 1e-9 {
-                return Ok(CategoryResult::Fail(format!(
-                    "{name}: violation shrank from {} to {} with ten times the sweeps",
-                    short.max_constraint_violation, long.max_constraint_violation
+                    "{name}: violation {} is below the required {min}",
+                    s.max_constraint_violation
                 )));
             }
         }
@@ -1194,7 +1181,6 @@ mod tests {
                 violation_max: None,
                 violation_min: None,
                 infeasibility_certificate: None,
-                infeasibility_evidence: None,
             },
             tolerance: ConstrainedTolerance {
                 solution_abs: 1e-6,

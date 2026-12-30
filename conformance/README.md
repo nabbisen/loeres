@@ -59,12 +59,12 @@ constrained cluster kernel, against closed-form optima (each derived and
 KKT-checked in the fixture's own comment). Every closed form is a Euclidean
 projection, so the effective quadratic term must be the identity matrix.
 `variant = "infeasible"`
-fixtures assert `NotConverged` with `NoProgress` (`Converged` needs the violation
-within tolerance, RFC 027 Amendment 5, and an uncapped final projection, RFC 033),
-`projection_cap_hits > 0` and a violation that does **not shrink** when the sweep
-cap is raised tenfold; they must not be reshaped to avoid
-exactly-cancelling geometry (RFC 027 section 0.3.4). A `trusted-by-caller` fixture
-is cluster-only and also checks that the record says finiteness was trusted.
+fixtures assert `Infeasible` with `InfeasibilityProved` (RFC 081 §5), a violation
+of at least `violation_min` at the returned point, and that the weights the
+workspace gives back prove the fixture infeasible **in exact arithmetic**; they
+must not be reshaped to avoid exactly-cancelling geometry (RFC 027 section
+0.3.4). A `trusted-by-caller` fixture is cluster-only and also checks that the
+record says finiteness was trusted.
 
 ### The objective, in either of two mutually exclusive forms (RFC 058 S1)
 
@@ -104,12 +104,6 @@ so there is nothing to check. 61 of the 62 real fixtures in this corpus are
 `Checked` (RFC 058 §4.5 item 5, as Amendment 6 restates it: every
 diagonal-sourced fixture `NotApplicable`, every general-form fixture
 `Checked`, and the general-form set has exactly one member).
-
-An optional `[expected] infeasibility_evidence` asserts the kernels' heuristic hint
-(RFC 034 Amendment 2) on every path. A fixture states it only where the geometry makes the
-answer unambiguous: `true` for the exactly-cancelling infeasible systems, `false` for the
-nearly-parallel and barely-feasible families; absent means unasserted. It is a hint, wrong in
-both directions, never a status. The runner reports on how many constrained paths it was set.
 
 A new `m0_identity` category runs every schema-1/2 solve fixture through the
 constrained cluster kernel with `m = 0` and the fixtures' own oracle, and requires

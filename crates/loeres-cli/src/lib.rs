@@ -24,7 +24,8 @@ use std::process::ExitCode;
 
 use loeres::ConstrainedReport;
 use loeres::{
-    TerminationReason, VectorAccess, VectorView, error_code_to_str, refusal_vocabulary_case,
+    SolveStatus, TerminationReason, VectorAccess, VectorView, error_code_to_str,
+    refusal_vocabulary_case,
 };
 use loeres_backend_std::DenseVector;
 
@@ -217,8 +218,8 @@ fn refusal_line(refusal: &Refusal) -> String {
 /// what is printed, only where the values live before they are.
 ///
 /// Three of the eleven fields are not plain `key = value` pairs (RFC 073
-/// §6.2), and are not flattened to strings here: `infeasibility_evidence`
-/// is a sentence or nothing, not a pre-formatted line; `status` keeps its
+/// §6.2), and are not flattened to strings here: `infeasibility_weights`
+/// is a list or nothing, and says which lines follow; `status` keeps its
 /// code, label and causes apart instead of joining them early; `step_scale`
 /// and `initial` each keep their provenance clause as a separate value
 /// sharing the field, not baked into one string.
@@ -232,7 +233,9 @@ struct Report {
     initial: Vec<f64>,
     initial_is_default: bool,
     max_constraint_violation: f64,
-    infeasibility_evidence: bool,
+    /// Present exactly when the run proved the file infeasible: then there is
+    /// no solution to print (RFC 081 §9).
+    infeasibility_weights: Option<Vec<f64>>,
     x: DenseVector<f64>,
     iterations_executed: u32,
     status: Status,
@@ -257,6 +260,8 @@ enum StatusLabel {
     Converged,
     /// The iteration cap came before the point passed it.
     NotConverged { max_iterations: u32 },
+    /// The kernel proved that no point meets the constraints (RFC 081 §5).
+    Infeasible,
     /// The point stopped moving without passing it.
     NotAccepted {
         iterations: u32,
@@ -270,6 +275,7 @@ impl StatusLabel {
         match self {
             StatusLabel::Converged => "converged",
             StatusLabel::NotConverged { .. } => "not converged",
+            StatusLabel::Infeasible => "infeasible",
             StatusLabel::NotAccepted { .. } => "not accepted",
         }
     }
@@ -281,6 +287,9 @@ impl Status {
         match self.label {
             StatusLabel::Converged => "no single variable is more than the tolerance from its \
                  best value, the others held; this does not bound the distance to the best point"
+                .to_owned(),
+            StatusLabel::Infeasible => "no point within your bounds meets the constraints within \
+                 `[config].projection_tolerance`"
                 .to_owned(),
             StatusLabel::NotConverged { max_iterations } => {
                 let mut parts = vec![format!(
@@ -351,6 +360,12 @@ impl Report {
                 label: StatusLabel::Converged,
                 failed_checks: Vec::new(),
             }
+        } else if report.status() == SolveStatus::Infeasible {
+            Status {
+                code: solve::EXIT_NOT_CONVERGED,
+                label: StatusLabel::Infeasible,
+                failed_checks: Vec::new(),
+            }
         } else {
             // The kernel stops early only once a further step cannot help.
             let label = if report.termination() == TerminationReason::IterationCap {
@@ -379,7 +394,7 @@ impl Report {
             initial: problem.initial.clone(),
             initial_is_default: problem.initial_is_default,
             max_constraint_violation: report.max_constraint_violation(),
-            infeasibility_evidence: report.infeasibility_evidence(),
+            infeasibility_weights: solved.infeasibility_weights,
             x: solved.x,
             iterations_executed,
             status,
@@ -395,25 +410,16 @@ fn print_solved<W: Write>(
 ) -> io::Result<i32> {
     let report = Report::new(problem, config, solved);
     print_settings(&report, out)?;
-    writeln!(
-        out,
-        "max_constraint_violation = {}",
-        render_f64_by_magnitude(report.max_constraint_violation)
-    )?;
-    // RFC 034 Amendment 2 / `0.32.0` slice 2: `infeasibility_evidence` is a
-    // heuristic, wrong in both directions (`ConstrainedReport`'s own
-    // doc comment), never a proof and never a status -- `SolveStatus` has
-    // no `Infeasible` variant, by design, and this does not add one. Set
-    // means evidence; unset means nothing, so the line is printed only
-    // when set, never as its own negation.
-    if report.infeasibility_evidence {
+    // An infeasible file has no solution to describe: no violation, no `x`
+    // (RFC 081 §9).
+    if report.infeasibility_weights.is_none() {
         writeln!(
             out,
-            "evidence of infeasibility: a heuristic sign, not a proof, that this problem may \
-             have no feasible point"
+            "max_constraint_violation = {}",
+            render_f64_by_magnitude(report.max_constraint_violation)
         )?;
+        writeln!(out, "x = {}", render(&report.x))?;
     }
-    writeln!(out, "x = {}", render(&report.x))?;
     writeln!(out, "iterations_executed = {}", report.iterations_executed)?;
     writeln!(
         out,
@@ -422,6 +428,13 @@ fn print_solved<W: Write>(
         report.status.label.as_str(),
         report.status.explanation()
     )?;
+    if let Some(weights) = &report.infeasibility_weights {
+        writeln!(
+            out,
+            "infeasibility_weights = {}",
+            render(&VectorView::from_slice(weights))
+        )?;
+    }
     Ok(report.status.code)
 }
 

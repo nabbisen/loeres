@@ -7,13 +7,11 @@
 //! **Not a gate, and not a reported command.** `#[cfg(test)]`-only, the same
 //! shape as `fixed_point.rs`.
 //!
-//! **A is accepted as a measurement; its original conclusion is not.** The
-//! first committed version of this harness held `FRAC_BITS = 20` fixed, which
-//! review 096 §0.1 had already shown is inside the regime where the
-//! cross-multiplied predicate's defect provably cannot fire (zero
-//! disagreement below snapshot magnitude `20.48`). A null result there
-//! confirms the safe regime is safe; it does not test reachability. A1 is
-//! this module re-run with that one constant swept — nothing else changes.
+//! **Written for a heuristic that is gone.** RFC 043 swept `FRAC_BITS` to find
+//! where the arithmetic of RFC 034's `infeasibility_evidence` failed. RFC 081
+//! §5 replaced that observation with `Infeasible` and its proof, so where the
+//! study compared the flag it now compares whether a solve was proved
+//! infeasible. The classes, the claims check and the reference are as before.
 //!
 //! **The `converged_but_wrong` classifier below is a threshold, not an
 //! absence of one.** `relative > 50.0 && q_deviation > 1e-4` is a pass
@@ -29,17 +27,6 @@
 //! (`exact.rs:37`), for `n ≤ 8`, with `Q` a caller-guaranteed symmetric
 //! positive definite matrix. This corpus keeps `Q` tridiagonal and
 //! diagonally dominant, which is always SPD.
-//!
-//! **What is measured here, and what is not.** `ConstrainedReport`, returned by
-//! the device and inside the cluster's `ClusterRecord`, does not expose the Dykstra
-//! multipliers or `max|λ|` directly — the workspace field is private.
-//! `report.max_constraint_violation()` **is** public, and is reported below
-//! as a **scale proxy**: the predicate's condition-4 operands are the
-//! *inner* Dykstra sweeps' midpoint and final violations, not this *outer*
-//! terminal value, but the terminal violation bounds the scale the inner
-//! snapshots live at, and condition 4's tighter threshold (`100×`, i.e.
-//! `max/100`) makes that bound informative. It is not the operand itself,
-//! and this module does not claim it is.
 //!
 //! **`Err(SolverError::Overflow)` is an outcome class, not a panic.** A value
 //! that does not fit `Q32<F>` is refused, whether it is a problem datum being
@@ -68,11 +55,11 @@
 //! correctly rejected by the kernel as `InvalidInput`, not silently treated
 //! as exact.
 //!
-//! **Primary kernel: cluster (dynamic).** The predicate and its helpers are
-//! duplicated character-for-character between the device and cluster
-//! kernels; this module measures the cluster copy on the full corpus and
-//! separately confirms the **device** kernel compiles and runs over `Q32` at
-//! all (handoff §0.2), on one fixed instance rather than the full corpus.
+//! **Primary kernel: cluster (dynamic).** The device and cluster kernels hold
+//! copies of one rule; this module measures the cluster copy on the full
+//! corpus and separately confirms the **device** kernel compiles and runs over
+//! `Q32` at all (handoff §0.2), on one fixed instance rather than the full
+//! corpus.
 
 #![cfg(test)]
 
@@ -307,12 +294,10 @@ fn build_cluster_program<S: BaseScalar>(
     })
 }
 
-/// One solve's outcome: status, `infeasibility_evidence`, `projection_cap_hits`,
-/// the terminal violation (a scale proxy — see the module doc), and the
+/// One solve's outcome: status, `projection_cap_hits`, the violation, and the
 /// returned iterate (as `f64`, via `to_f64`).
 struct Outcome {
     status: SolveStatus,
-    infeasibility_evidence: bool,
     projection_cap_hits: u32,
     max_constraint_violation: f64,
     iterate: Vec<f64>,
@@ -349,7 +334,6 @@ where
     let report = record.report();
     Ok(Outcome {
         status: report.status(),
-        infeasibility_evidence: report.infeasibility_evidence(),
         projection_cap_hits: report.projection_cap_hits(),
         max_constraint_violation: to_f64(report.max_constraint_violation()),
         iterate,
@@ -361,14 +345,6 @@ fn max_abs_diff(a: &[f64], b: &[f64]) -> f64 {
         .zip(b)
         .map(|(x, y)| (x - y).abs())
         .fold(0.0, f64::max)
-}
-
-/// The scalar `n`, by repeated addition — byte-for-byte the same formula the
-/// kernel's own private `scalar_from` documents and uses
-/// (`constrained.rs`'s own doc comment on that helper), reproduced here
-/// because it is private to the kernel crates.
-fn scalar_from<S: MetricScalar>(n: u32) -> S {
-    (0..n).fold(S::zero(), |sum, _| sum.add(S::one()))
 }
 
 fn min_max_mean(values: &[f64]) -> (f64, f64, f64) {
@@ -419,8 +395,9 @@ struct BatchStats {
     q32_cap_hits: usize,
     f64_cap_hits: usize,
     converged_mismatches: usize,
-    evidence_q32_only: Vec<usize>,
-    evidence_f64_only: Vec<usize>,
+    /// The cases `Q32` alone, and `f64` alone, proved infeasible.
+    proved_q32_only: Vec<usize>,
+    proved_f64_only: Vec<usize>,
     /// `(case index, Q32's deviation from exact, f64's deviation from exact,
     /// Q32's deviation in quantization steps)`.
     converged_but_wrong: Vec<(usize, f64, f64, f64)>,
@@ -444,7 +421,7 @@ struct Classes {
     disagrees: usize,
     /// Why, for the `disagrees` cases; one case may count under several.
     status_differs: usize,
-    evidence_differs: usize,
+    proof_differs: usize,
     wrong_answer: usize,
 }
 
@@ -454,7 +431,7 @@ impl core::ops::AddAssign for Classes {
         self.refused += other.refused;
         self.disagrees += other.disagrees;
         self.status_differs += other.status_differs;
-        self.evidence_differs += other.evidence_differs;
+        self.proof_differs += other.proof_differs;
         self.wrong_answer += other.wrong_answer;
     }
 }
@@ -529,7 +506,7 @@ fn measure_cases_at<const F: u32>(
 
         // One line per solve, so that two runs can be compared case by case.
         let described = |result: &Result<Outcome, SolverError>| match result {
-            Ok(o) => format!("{:?} evidence={}", o.status, o.infeasibility_evidence),
+            Ok(o) => format!("{:?}", o.status),
             Err(e) => format!("Err({e:?})"),
         };
         eprintln!(
@@ -596,12 +573,11 @@ fn measure_cases_at<const F: u32>(
             }
         }
 
-        match (
-            q_outcome.infeasibility_evidence,
-            f_outcome.infeasibility_evidence,
-        ) {
-            (true, false) => s.evidence_q32_only.push(i),
-            (false, true) => s.evidence_f64_only.push(i),
+        let q_proved = q_outcome.status == SolveStatus::Infeasible;
+        let f_proved = f_outcome.status == SolveStatus::Infeasible;
+        match (q_proved, f_proved) {
+            (true, false) => s.proved_q32_only.push(i),
+            (false, true) => s.proved_f64_only.push(i),
             _ => {}
         }
 
@@ -632,11 +608,11 @@ fn measure_cases_at<const F: u32>(
         }
 
         let status_differs = q_conv != f_conv;
-        let evidence_differs = q_outcome.infeasibility_evidence != f_outcome.infeasibility_evidence;
+        let proof_differs = q_proved != f_proved;
         s.classes.status_differs += usize::from(status_differs);
-        s.classes.evidence_differs += usize::from(evidence_differs);
+        s.classes.proof_differs += usize::from(proof_differs);
         s.classes.wrong_answer += usize::from(wrong);
-        if status_differs || evidence_differs || wrong {
+        if status_differs || proof_differs || wrong {
             s.classes.disagrees += 1;
         } else {
             s.classes.agrees += 1;
@@ -656,15 +632,6 @@ fn the_claims_check_fails_a_point_past_the_tolerance() {
     assert_claims_hold::<16>(&instance, &inside, Q32::from_raw(4), 0);
     let past = [1.0 + 5.0 * step, 0.0, 0.0, 0.0];
     assert_claims_hold::<16>(&instance, &past, Q32::from_raw(4), 0);
-}
-
-/// `(scalar_from(19)/scalar_from(10), scalar_from(99)/scalar_from(100))` at
-/// `Q32<F>`, reproducing RFC 043 Amendment 2's structural finding
-/// independently rather than copying its table.
-fn effective_factors<const F: u32>() -> (f64, f64) {
-    let factor_3 = scalar_from::<Q32<F>>(19).to_f64() / scalar_from::<Q32<F>>(10).to_f64();
-    let factor_4 = scalar_from::<Q32<F>>(99).to_f64() / scalar_from::<Q32<F>>(100).to_f64();
-    (factor_3, factor_4)
 }
 
 fn report_batch(label: &str, frac_bits: u32, stats: &BatchStats) {
@@ -697,11 +664,11 @@ fn report_batch(label: &str, frac_bits: u32, stats: &BatchStats) {
         stats.converged_mismatches
     );
     eprintln!(
-        "    infeasibility_evidence: Q32-only {} {:?}, f64-only {} {:?}  [measured]",
-        stats.evidence_q32_only.len(),
-        stats.evidence_q32_only,
-        stats.evidence_f64_only.len(),
-        stats.evidence_f64_only
+        "    proved infeasible: Q32-only {} {:?}, f64-only {} {:?}  [measured]",
+        stats.proved_q32_only.len(),
+        stats.proved_q32_only,
+        stats.proved_f64_only.len(),
+        stats.proved_f64_only
     );
     let (q_min, q_max, q_mean) = min_max_mean(&stats.q32_violations);
     let (f_min, f_max, f_mean) = min_max_mean(&stats.f64_violations);
@@ -757,10 +724,6 @@ fn a1_frac_bits_sweep_over_the_existing_corpus_and_adversarial_batch() {
     eprintln!(
         "RFC 043 A1+A2 — FRAC_BITS swept 1..=30 over the random corpus and the adversarial batch:"
     );
-    eprintln!(
-        "  FRAC_BITS | effective factor (19/10, want 1.9) | effective factor (99/100, want 0.99)"
-    );
-
     // Each arm below is one FRAC_BITS value. Rust const generics need the
     // value at compile time, so this is thirty explicit calls rather than a
     // runtime loop — the same shape bench.rs's device_instances! macro
@@ -770,8 +733,6 @@ fn a1_frac_bits_sweep_over_the_existing_corpus_and_adversarial_batch() {
 
     macro_rules! sweep_one {
         ($frac_bits:literal) => {{
-            let (factor_3, factor_4) = effective_factors::<$frac_bits>();
-            eprintln!("  {:>9} | {factor_3:.4} | {factor_4:.4}", $frac_bits);
             let tolerance = Q32::<$frac_bits>::from_raw(4);
             let mut classes = Classes::default();
             let mut worst = 0.0_f64;
@@ -825,13 +786,13 @@ fn a1_frac_bits_sweep_over_the_existing_corpus_and_adversarial_batch() {
 
     eprintln!("RFC 077 §8.5 — every case at every FRAC_BITS, classed against f64:");
     eprintln!(
-        "  FRAC_BITS | agrees | refused | disagrees (status, evidence, wrong answer) | worst \
+        "  FRAC_BITS | agrees | refused | disagrees (status, proof, wrong answer) | worst \
          violation of a Converged point, un-quantized data"
     );
     for (frac_bits, c, worst) in rows {
         eprintln!(
             "  CLASSES {frac_bits:>2} | {:>3} | {:>3} | {:>3} ({}, {}, {}) | {worst:.3e}  [measured]",
-            c.agrees, c.refused, c.disagrees, c.status_differs, c.evidence_differs, c.wrong_answer
+            c.agrees, c.refused, c.disagrees, c.status_differs, c.proof_differs, c.wrong_answer
         );
     }
 }
@@ -841,22 +802,11 @@ fn a1_frac_bits_sweep_over_the_existing_corpus_and_adversarial_batch() {
 /// figure that changed across the sweep might be precision-driven or
 /// tolerance-driven, and the sweep alone cannot say which.
 ///
-/// **This item's original target no longer exists to reproduce.** Amendment
-/// 3's claim — "the `FRAC_BITS = 24` evidence disagreement persists
-/// index-for-index" under a fixed tolerance — was about the pre-S2,
-/// cross-multiplied predicate. S2 (this same revision) replaces that
-/// predicate, and on the genuinely-infeasible batch the disagreement A1
-/// found is gone under *either* tolerance regime (both `evidence_q32_only`
-/// columns are empty at every precision below). Asserting "persists
-/// index-for-index" on two empty sets would be vacuous, not a reproduction,
-/// so this does not assert that. What the fixed-vs-coupled comparison still
-/// isolates, unaffected by S2 (which touches only `has_infeasibility_evidence`,
-/// not the convergence/cap-hit logic), is the **feasible thin-sliver**
-/// batch's converged-status mismatches, which A1 reported as varying with
-/// `FRAC_BITS` under the coupled regime (`11/16` below 12, `8/16` at
-/// 12–14, `4/16` at 15–17, `0/16` at 18–27 — see the full sweep above; at
-/// 28–30 this batch's box does not fit and every case is refused).
-/// Reproduced here under a **fixed** `1e-3` tolerance instead.
+/// What the fixed-against-coupled comparison isolates is the **feasible
+/// thin-sliver** batch's converged-status mismatches, which A1 reported as
+/// varying with `FRAC_BITS` under the coupled regime. They are reproduced here
+/// under a **fixed** `1e-3` tolerance, with what each regime proves of the
+/// infeasible batch beside them.
 #[test]
 fn a2_tolerance_coupling_is_isolated_from_frac_bits() {
     let adversarial_feasible = adversarial_feasible_cases();
@@ -865,7 +815,7 @@ fn a2_tolerance_coupling_is_isolated_from_frac_bits() {
 
     eprintln!("RFC 043 A2 item 2 — isolating FRAC_BITS from Q32's tolerance:");
     eprintln!(
-        "  FRAC_BITS | feasible-sliver converged-status mismatches (refused): coupled (from_raw(4)) vs fixed (1e-3) | infeasible-batch evidence Q32-only: coupled vs fixed"
+        "  FRAC_BITS | feasible-sliver converged-status mismatches (refused): coupled (from_raw(4)) vs fixed (1e-3) | infeasible-batch proved by Q32 alone: coupled vs fixed"
     );
 
     macro_rules! compare_one {
@@ -897,8 +847,8 @@ fn a2_tolerance_coupling_is_isolated_from_frac_bits() {
                 coupled_feasible.classes.refused,
                 fixed_feasible.converged_mismatches,
                 fixed_feasible.classes.refused,
-                coupled_infeasible.evidence_q32_only,
-                fixed_infeasible.evidence_q32_only,
+                coupled_infeasible.proved_q32_only,
+                fixed_infeasible.proved_q32_only,
             );
         }};
     }
@@ -912,15 +862,9 @@ fn a2_tolerance_coupling_is_isolated_from_frac_bits() {
     compare_one!(30);
 }
 
-/// RFC 043 S6 item 2: group the missed-evidence figures A1/A2 already
-/// collect by the four sweep caps, at the `FRAC_BITS` band where the onset
-/// happens (`19..=22`, Amendment 4). **No new measurement** — the same
-/// 16-case genuinely-infeasible batch, split by its own `cap` field (one of
-/// 4 angles × 4 caps) instead of pooled across all 16. If the onset tracks
-/// the cap rather than firing uniformly across every cap at once, that is
-/// evidence `max|λ|` scales with sweep count and the step is the cap
-/// distribution, not a single operand crossing a fixed bound (Amendment 4's
-/// own open question).
+/// RFC 043 S6 item 2: the cases `f64` proves infeasible and `Q32` does not,
+/// by sweep cap, at `FRAC_BITS` 18 to 24. The same 16-case infeasible batch,
+/// split by its own `cap` field (one of 4 angles × 4 caps).
 /// `i32::MAX / 2^FRAC_BITS`'s order of magnitude: the largest real value
 /// `Q32<FRAC_BITS>` represents, rounded to the enclosing power of two
 /// (`i32::MAX ≈ 2^31`, so this is `2^(31 - FRAC_BITS)`).
@@ -929,14 +873,12 @@ fn representable(frac_bits: u32) -> i64 {
 }
 
 #[test]
-fn s6_missed_evidence_onset_grouped_by_sweep_cap() {
+fn s6_missed_proofs_grouped_by_sweep_cap() {
     let cases = adversarial_infeasible_cases();
     let step_scale = 0.4;
     const RANGE: [u32; 7] = [18, 19, 20, 21, 22, 23, 24];
 
-    eprintln!(
-        "RFC 043 S6 item 2 / G1 item 3 — missed evidence (f64-only count), grouped by sweep cap, FRAC_BITS 18..=24:"
-    );
+    eprintln!("RFC 043 S6 item 2 — proved by f64 alone, grouped by sweep cap, FRAC_BITS 18..=24:");
     eprintln!(
         "  FRAC_BITS | cap 65 | cap 100 | cap 300 | cap 1000  (missed+refused, out of 4, one per angle)"
     );
@@ -957,7 +899,7 @@ fn s6_missed_evidence_onset_grouped_by_sweep_cap() {
                     })
                     .collect();
                 let stats = measure_cases_at::<$frac_bits>(&group, step_scale, tolerance);
-                counts[$row][cap_idx] = stats.evidence_f64_only.len();
+                counts[$row][cap_idx] = stats.proved_f64_only.len();
                 refused[$row][cap_idx] = stats.classes.refused;
             }
             let cell = |cap: usize| format!("{}+{}", counts[$row][cap], refused[$row][cap]);
@@ -1073,105 +1015,4 @@ fn the_device_constrained_kernel_compiles_and_runs_over_q32() {
         report.projection_cap_hits(),
         report.max_constraint_violation().to_f64(),
     );
-}
-
-/// RFC 043 §2's own measurement, moved into tracked code. Reproduces
-/// **only** the cross-multiplied comparisons `has_infeasibility_evidence`
-/// currently uses — conditions 3 and 4 of RFC 034 Amendment 1,
-/// `10·final ≥ 19·midpoint` and `100·final ≥ 99·midpoint` — through the
-/// public `Q32`/`f64` arithmetic, at `FRAC_BITS = 20`, on independently
-/// drawn snapshot quadruples. This is the predicate's defect in isolation at
-/// one precision, not a real solve and not the structural (cross-precision)
-/// finding — that is `a1_frac_bits_sweep...` above.
-struct Factors<S> {
-    ten: S,
-    nineteen: S,
-    hundred: S,
-    ninety_nine: S,
-}
-
-/// One snapshot quadruple: `max|λ|` and the terminal violation at the
-/// midpoint and final sweep.
-struct Quad<S> {
-    midpoint_multiplier: S,
-    midpoint_violation: S,
-    final_multiplier: S,
-    final_violation: S,
-}
-
-fn cross_multiplied_conditions<S: MetricScalar>(factors: &Factors<S>, snap: &Quad<S>) -> bool {
-    let multipliers_diverging =
-        factors.ten.mul(snap.final_multiplier) >= factors.nineteen.mul(snap.midpoint_multiplier);
-    let violation_not_shrinking = factors.hundred.mul(snap.final_violation)
-        >= factors.ninety_nine.mul(snap.midpoint_violation);
-    multipliers_diverging && violation_not_shrinking
-}
-
-#[test]
-fn the_cross_multiplied_predicate_manufactures_evidence_under_q32_but_never_hides_it_at_frac_bits_20()
- {
-    type Q = Q32<20>;
-    let scales = [10.0_f64, 25.0, 120.0, 1_000.0, 2_000.0];
-    const DRAWS: usize = 200_000;
-
-    let q_factors = Factors {
-        ten: Q::from_f64(10.0).expect("in range"),
-        nineteen: Q::from_f64(19.0).expect("in range"),
-        hundred: Q::from_f64(100.0).expect("in range"),
-        ninety_nine: Q::from_f64(99.0).expect("in range"),
-    };
-    let f_factors = Factors {
-        ten: 10.0,
-        nineteen: 19.0,
-        hundred: 100.0,
-        ninety_nine: 99.0,
-    };
-
-    eprintln!(
-        "cross-multiplied predicate, Q32<20> vs f64, {DRAWS} independently drawn snapshot quadruples per scale:"
-    );
-    eprintln!(
-        "  max magnitude | Q32 evidence where f64 has none | f64 evidence where Q32 has none"
-    );
-    for &scale in &scales {
-        let mut next = lcg(0x5CA1E_u64.wrapping_add(scale.to_bits()));
-        let mut q32_only = 0usize;
-        let mut f64_only = 0usize;
-        for _ in 0..DRAWS {
-            // Snapshot magnitudes (multipliers and violations are both
-            // non-negative by construction in the real kernel) drawn
-            // uniformly in [0, scale].
-            let f_quad = Quad {
-                midpoint_multiplier: next() * scale,
-                midpoint_violation: next() * scale,
-                final_multiplier: next() * scale,
-                final_violation: next() * scale,
-            };
-            let q_quad = Quad {
-                midpoint_multiplier: Q::from_f64(f_quad.midpoint_multiplier).expect("in range"),
-                midpoint_violation: Q::from_f64(f_quad.midpoint_violation).expect("in range"),
-                final_multiplier: Q::from_f64(f_quad.final_multiplier).expect("in range"),
-                final_violation: Q::from_f64(f_quad.final_violation).expect("in range"),
-            };
-
-            let f_result = cross_multiplied_conditions(&f_factors, &f_quad);
-            let q_result = cross_multiplied_conditions(&q_factors, &q_quad);
-            match (q_result, f_result) {
-                (true, false) => q32_only += 1,
-                (false, true) => f64_only += 1,
-                _ => {}
-            }
-        }
-        eprintln!("  {scale:>13} | {q32_only:>32} | {f64_only:>32}");
-        // At FRAC_BITS = 20 the factors themselves are intact (Amendment 2's
-        // table), so this specific precision's defect is one-directional.
-        // That is NOT a general claim across every FRAC_BITS — see the
-        // sweep above, which finds the opposite at 24.
-        assert_eq!(
-            f64_only, 0,
-            "scale {scale}: at FRAC_BITS=20 the cross-multiplied form hid real evidence Q32 \
-             should have seen, which review 096 did not find and which would need its own \
-             investigation"
-        );
-    }
 }

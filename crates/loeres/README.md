@@ -35,11 +35,10 @@ without that precondition. The kernels that consume it (`loeres-device`,
 `loeres-cluster`) report `Converged` when the returned point passes a test: the
 violation as computed is within `projection_tolerance`, and no single variable is
 more than `tolerance` from its best value, the others held; **that is no proof of
-a minimum**. Infeasibility is not detected as a status (a set infeasible
-by more than `projection_tolerance` is reported as `NotConverged`, or ends in an
-error if the projection's multipliers leave the scalar's range; the kernels'
-records carry only a heuristic `infeasibility_evidence` hint, wrong in both
-directions, RFC 034); the projection is inexact by design and no numeric
+a minimum**. A constrained solve answers `Infeasible` only when it holds a proof that no
+point within the bounds meets every row within `projection_tolerance` (RFC 081
+§5); what it cannot prove reads `NotConverged`, or ends in an error if a value
+leaves the scalar's range; the projection is inexact by design and no numeric
 convergence rate is claimed (RFC 027 §11.6, RFC 032).
 
 ## Features

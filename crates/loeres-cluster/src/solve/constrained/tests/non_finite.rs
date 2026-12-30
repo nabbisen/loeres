@@ -87,8 +87,8 @@ fn a_residual_that_is_not_finite_takes_no_zero_multiplier() {
 #[test]
 fn a_violation_that_is_not_finite_is_refused() {
     let (result, x) = solve(&MOVED_A, &MOVED_B, &MOVED_X, (1, 1));
-    assert_eq!(
-        (result, x),
-        (Err(SolverError::NumericalDomain), MOVED_X.to_vec())
-    );
+    // The iteration completed before its violation was read, so `x` is its
+    // iterate (RFC 078 §3.5).
+    let moved = vec![-1.0e308, -1.0e308, 1.5e308, 1.5e308];
+    assert_eq!((result, x), (Err(SolverError::NumericalDomain), moved));
 }
