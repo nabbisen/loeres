@@ -1,6 +1,6 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4 and 5 are approved. Amendment 6 is
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5 and 6 are approved. Amendment 7 is
 proposed and awaits the owner.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
@@ -11,7 +11,9 @@ to verify it against their philosophy, the architect proposed Amendment 2, which
 the same day (*"Yes. Approved."*), and Amendments 3 and 4 on 2026-12-29. With Amendment 4 the owner
 asked that it be verified against their philosophy and not taken in haste. That check found it
 insufficient, and the architect proposed Amendment 5, which the owner approved the same day
-(*"Yes. Approved."*).
+(*"Yes. Approved."*). The owner approved Amendment 6 on 2026-12-30
+(*"Yes. Approved. Verify carefully it matches my fundamental philosophy."*). That check found its
+second part wrong, and the architect proposed Amendment 7.
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slices S4, S5, S6 and
@@ -168,7 +170,8 @@ wrong point here, and large `f32` problems are where one would.
 
 ## 0.6 Amendment 6 — one price for a row, and defaults that pass the test (2026-12-30)
 
-**Proposed. It awaits the owner.** Found reviewing S4b, which built §3 as amended.
+**Approved 2026-12-30.** Found reviewing S4b, which built §3 as amended. Amendment 7 proposes to
+withdraw its second part, the tool's defaults.
 
 **One price for a row.** It replaces the rule of Amendment 4, item 2: **row `i` has one price, used
 for every variable, and it is non-zero only when the row's slack is at most
@@ -190,6 +193,51 @@ unchanged.
 40 constrained problems of each size converge 39, 31, 29 and 27 times (4, 10, 30 and 60 variables);
 at the new pair 40, 40, 39 and 39. **The cost:** a default answer is good to about `1e-8` in each
 variable, with or without constraints.
+
+## 0.7 Amendment 7 — the projection meets the rows it holds (2026-12-30)
+
+**Proposed. It awaits the owner.** Asked to verify Amendment 6, the architect measured constraints
+it had not: small coefficients beside ordinary ones, large values, nearly parallel rows.
+
+**The fault.** The projection stops when `x` and its multipliers move by no more than
+`projection_tolerance` and no row is broken by more. A row it is holding may still be short of its
+limit by many times that. Point 2 of §3 then does not price the row, and the solve cannot confirm a
+right point. Amendment 6's defaults hid this only for coefficients of one size: with a quarter of the
+coefficients at `1e-6`, at 60 variables and 20 rows, 13 of 20 problems converged.
+
+**The rule.** It replaces the second part of Amendment 6. **The tool's defaults stay `1e-10` and
+`1e-10`.** A projection has converged only when, besides what it meets today, **no row with a
+non-zero multiplier is short of its limit, `bᵢ − aᵢᵀx`, by more than `projection_tolerance`, or by
+more than rounding explains: 8 units of `|bᵢ| + Σⱼ |aᵢⱼ xⱼ|`.** Under `ConstantIteration` every row
+is read, whatever its multiplier, and only the report of a capped projection can change.
+
+**Measured** at the tool's defaults of `1e-10` (the last two columns with one price for a row):
+
+| confirmed, of those tried | previous rule | one price alone | with this |
+|---|---|---|---|
+| 60 variables, 20 rows | 20 of 20 | 13 | 20 |
+| the same, small coefficients (`1e-6`) | 20 of 20 | 13 | 20 |
+| 30 variables, 5 pairs of rows 10% from parallel | 10 of 10 | 0 | 10 |
+| 200 variables, 100 rows | 3 of 3 | 1 | 3 |
+| the corpus | — | 1,672 | 1,708 |
+
+(The corpus confirms 1,684 as S4b is built.) On the ordinary and small-coefficient problems the
+confirmed points are within `2e-10` of the minimum, where the previous rule's are within `5e-10`; on
+the nearly parallel rows within `5e-10`, against `1e-8`. Solves are as fast as the previous rule's:
+at 200 variables 0.3 s, against 20 s with one price alone. Every `converged` of the corpus is within its family's distance, but
+for the one nearly flat program of fixed point already named, now at both steps. Equalities written
+as two opposite rows are unaffected.
+
+**The cost.** A constrained solve no longer repeats `0.33.0`'s iterates bit for bit, which §12 asked:
+where the projection now sweeps on, the point is another. 140 of the 2,622 recorded solves change,
+all with rows; they use loose tolerances, and their points move by at most `0.0014`. One fixed-point
+case is no longer confirmed and one floating case now is. Box solves do not change.
+
+**What remains; this amendment changes neither.** At large values `1e-10` is finer than the
+arithmetic resolves on a row. There S4b's test confirms less than the previous rule: at 30
+variables, 8 of 10 against 10 with values near `1e4`, none against 2 near `1e5`. Coarser tolerances
+that suit the values confirm all of them. Pairs of rows 1% from parallel, or closer, are mostly not
+confirmed by any rule, the previous one included: the projection is too slow for them.
 
 ## 1. Summary
 

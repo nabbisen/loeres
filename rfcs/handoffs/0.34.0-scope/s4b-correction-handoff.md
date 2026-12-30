@@ -1,7 +1,7 @@
 # Handoff — `0.34.0` S4b correction
 
-**Status. Held: it waits for the owner's decision on RFC 081 Amendment 6.** Items 1 and 2 are that
-amendment. Items 3 to 5 do not depend on it, but take them in one pass once it is decided.
+**Status. Held: it waits for the owner's decision on RFC 081 Amendment 7.** Amendment 6 is approved,
+but its change of the tool's defaults is withdrawn by Amendment 7: **do not change the defaults.**
 
 S4b is otherwise accepted as built, including the nine choices its request listed.
 
@@ -12,15 +12,28 @@ In both `solve/stopping.rs`, a row's price is non-zero only when its slack is at
 for every such variable, in the test, in the refinement and in the bound. Zero coefficients do not
 count. A row with no non-zero coefficient has no price.
 
-Re-record `record.txt`, with the same check as before that every iterate is unchanged to the bit.
-
 **Tests.** The two-variable case of §0.6, on both sides: not `converged`. The cases of Amendment 4
-stay refused. The corpus passes; report the new counts.
+stay refused.
 
-## 2. The tool's defaults (RFC 081 §0.6)
+## 2. The projection meets the rows it holds (RFC 081 §0.7)
 
-`tolerance = 1e-8`, `projection_tolerance = 1e-11`. Also the example problem, the CLI README,
-`docs/src/cli.md` (the files, the defaults table and both refusal messages) and whatever pins them.
+In `dykstra_project`, both sides, convergence also requires: for every row with `λᵢ > 0`, its
+shortfall `bᵢ − aᵢᵀx` (accumulated wide, narrowed up) is at most `projection_tolerance`, or at most
+`S::rounding_allowance(|bᵢ| + Σⱼ |aᵢⱼ xⱼ|, 8)`.
+
+- Under `ConstantIteration`, read every row whatever its multiplier and combine with `&`: reads must
+  not depend on the data. The read counts in `constrained/tests/constant_iteration.rs` change.
+- On the cluster, poll for cancellation as the violation pass does.
+
+**Tests.** On both sides, at `tolerance = projection_tolerance = 1e-10`: a problem with coefficients
+of `1e-6` beside ones near 1, and one with a pair of rows 10% from parallel, both `converged`; an
+equality written as two rows, `converged`.
+
+**Re-record `record.txt`.** Every box line must be unchanged to the bit. List the constrained changes
+by kind. I measured 140 of 2,622 with items 1 and 2 in.
+
+**Corpus.** The nearly flat `Q32` program is now `converged` at both steps; name both. I measured
+1,708 confirmed.
 
 ## 3. The tool's words
 
@@ -31,9 +44,8 @@ stay refused. The corpus passes; report the new counts.
 - **Not accepted, with no failed check:** `the point stopped moving after N iteration(s) without
   passing the check of each variable; `[config].tolerance` may be finer than the arithmetic
   resolves`, then `, and `[config].step_scale` may be too small` where the step is from the file.
-- With constraints, add to both: `; a smaller `[config].projection_tolerance` often helps`.
-
-The failed-check texts do not change.
+- **The violated-constraint check:** its note becomes `(raise `[config].projection_tolerance` if it
+  is finer than your values can be computed to; no setting helps if the constraints admit no point)`.
 
 ## 4. `ConstantIteration` (device, constrained)
 
@@ -42,17 +54,20 @@ failed. In this mode, compute it whatever either says.
 
 ## 5. Documents
 
-- Guides and `docs/src/cli.md` where they explain `converged`: a row counts as at its limit when it
-  is within `projection_tolerance + tolerance × its smallest non-zero coefficient` of it. Set
-  `projection_tolerance` well below `tolerance` (the tool's defaults differ by a thousand), but not
-  below what the arithmetic resolves on your rows' values.
+- Guides and `docs/src/cli.md`:
+  - a row counts as at its limit when it is within `projection_tolerance + tolerance × its smallest
+    non-zero coefficient` of it;
+  - `projection_tolerance` bounds how far a constraint may be broken, and how far short of its limit
+    one the projection holds may stop;
+  - it is absolute, in the units of the row: for values near `1e4` or more, raise it and `tolerance`;
+  - rows close to parallel (within about 1%) are slow to project and mostly end without converging.
 - `docs/src/cluster-user-guide.md`: "checked against once the outer step is within `tolerance`" is
   no longer so.
 - `docs/src/effectiveness.md`: reword "which the solver no longer requires"; say what is no longer
   required, and by what.
-- CHANGELOG: "Over `Q32`, rounding excuses only…" holds for every type. Add the new rule, the new
-  defaults, and the device code size: `.text + .rodata` of the size reference from 10,280 to 29,076
-  bytes (9,090 to 18,440 at `opt-level = "s"`).
+- CHANGELOG: "Over `Q32`, rounding excuses only…" holds for every type. Add the new price rule; that
+  constrained results can differ from `0.33.0`; and the device code size, `.text + .rodata` of the
+  size reference from 10,280 to its new figure.
 
 ## Not in this handoff
 
