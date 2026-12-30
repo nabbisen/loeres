@@ -1,6 +1,7 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4 and 5 are approved.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4 and 5 are approved. Amendment 6 is
+proposed and awaits the owner.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
@@ -164,6 +165,31 @@ On `f64` no family changed.
 **Not verified.** No kernel is changed yet. Linear programs with many rows whose large prices cancel
 were not tried. A test on the computed slope cannot see an error in that computation: none passed a
 wrong point here, and large `f32` problems are where one would.
+
+## 0.6 Amendment 6 — one price for a row, and defaults that pass the test (2026-12-30)
+
+**Proposed. It awaits the owner.** Found reviewing S4b, which built §3 as amended.
+
+**One price for a row.** It replaces the rule of Amendment 4, item 2: **row `i` has one price, used
+for every variable, and it is non-zero only when the row's slack is at most
+`projection_tolerance + tolerance · minⱼ |aᵢⱼ|`, over the coefficients that are not zero.**
+
+Counting a price for some variables and not others lets the test pass on prices that disagree. With
+`x₀ + 0.3x₁ ≤ 0.65005`, `0.1x₀ + x₁ ≤ 0.55`, `c = (-1, -0.2)`, a box of `[-1, 2]`, a start of
+`(0.5, 0.5)`, a tolerance of `1e-4` and a step of `1e-6`, a solve is `converged` at `(0.50, 0.50)`,
+where the minimum is `(0.95, -1)`. No single variable can move there, so §3's sentence holds, but no
+non-negative prices balance both variables.
+
+Measured: that case is refused; the corpus confirms 1,672 points where it confirmed 1,684, all 12
+within their family's distance, all linear programs; the widest bound beside `converged` there falls
+from `0.59` to `0.003`; strictly convex problems with rows, up to 60 variables and 20 rows, are
+unchanged.
+
+**The tool's defaults (adds to §9).** `tolerance = 1e-8` and `projection_tolerance = 1e-11`, both
+`1e-10` before. Point 2 of §3 needs a row met far more closely than `tolerance`. At equal defaults,
+40 constrained problems of each size converge 39, 31, 29 and 27 times (4, 10, 30 and 60 variables);
+at the new pair 40, 40, 39 and 39. **The cost:** a default answer is good to about `1e-8` in each
+variable, with or without constraints.
 
 ## 1. Summary
 
