@@ -1,6 +1,7 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6 and 7 are approved.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6 and 7 are approved. Amendment 8 is
+proposed and awaits the owner.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
@@ -238,6 +239,30 @@ arithmetic resolves on a row. There S4b's test confirms less than the previous r
 variables, 8 of 10 against 10 with values near `1e4`, none against 2 near `1e5`. Coarser tolerances
 that suit the values confirm all of them. Pairs of rows 1% from parallel, or closer, are mostly not
 confirmed by any rule, the previous one included: the projection is too slow for them.
+
+## 0.8 Amendment 8 — a sweep that changes nothing ends the projection (2026-12-30)
+
+**Proposed. It awaits the owner.** Found reviewing what built Amendments 6 and 7.
+
+**The fault.** Over fixed point a correction smaller than one step is lost. A held row short by a few
+steps, with a larger squared norm, is then never met: every remaining sweep repeats the last, and the
+projection runs to its cap. In a recorded case all 32 projections did, where all had finished.
+
+**The rule.** Besides §0.7: **a sweep that leaves `x` and every multiplier exactly as it found them
+ends the projection as converged, if its other conditions hold.** Under `ConstantIteration` this is
+read at the final sweep.
+
+**Measured.** That case has again the status, the iteration count and the lack of capped projections
+it had before §0.7; its point differs by a few steps, and breaks a row by 5 steps, within the 8
+allowed. No floating-point result changes, and the corpus still confirms 1,708.
+
+**What remains, since `0.33.0`.** A row *broken* by a few steps stalls the same way, and such a
+projection runs to its cap. Changing that changes fixed-point iterates, and is not part of this.
+
+**A cost of §0.7 found in building it.** On a row of 1,000 coefficients with all but one variable on
+a bound, a solve takes about 46 times the passes over the row, and 31 s against 0.7 s (the
+implementer's figures); before, it
+stopped `0.1` short of the answer and said so, and now it reaches it. The caps still bound the time.
 
 ## 1. Summary
 
