@@ -1,6 +1,7 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6, 7 and 8 are approved.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6, 7 and 8 are approved. Amendment 9 is
+proposed and awaits the owner.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
@@ -255,6 +256,12 @@ read at the final sweep.
 it had before §0.7; its point differs by a few steps, and breaks a row by 5 steps, within the 8
 allowed. No floating-point result changes, and the corpus still confirms 1,708.
 
+**Floating point stalls too** (measured 2026-12-30, on what built this; "no floating-point result
+changes" above is of the record and the corpus). A correction small beside a large multiplier is lost,
+where a gradient step lands far beyond a row. Of 3,200 one-row solves built for it, a few in a hundred
+of the capped ones now end early, with the same `converged` verdicts and, the sweeps changing nothing,
+the same points.
+
 **What remains, since `0.33.0`.** A row *broken* by a few steps stalls the same way, and such a
 projection runs to its cap. Changing that changes fixed-point iterates, and is not part of this.
 
@@ -262,6 +269,40 @@ projection runs to its cap. Changing that changes fixed-point iterates, and is n
 a bound, a solve takes about 46 times the passes over the row, and 31 s against 0.7 s (the
 implementer's figures); before, it
 stopped `0.1` short of the answer and said so, and now it reaches it. The caps still bound the time.
+
+## 0.9 Amendment 9 — `infeasible` must clear the tolerance (2026-12-30)
+
+**Proposed. It awaits the owner.** Found testing §5 before its handoff.
+
+**The fault.** §5 proves that no point in the box meets every row **exactly**. `converged` (§3) accepts
+a point that breaks a row by up to `projection_tolerance`. So both can be true of one problem, and
+which a solve says depends on how long its projection happened to run. With `x ≤ 0.5` and
+`−x ≤ −0.5 − 1e-6`, and a `projection_tolerance` of `1e-4`, the model of the kernel converges at
+sweep 2 and returns. In `ConstantIteration` it runs every sweep, and by the end has proved that no
+point exists. The same problem, the same settings, two verdicts.
+
+**The rule.** It adds one term to §5's test: **the kernel claims `infeasible` only when `φ` exceeds
+`projection_tolerance · Σᵢ λᵢ` and, beyond that, what rounding can have put into `φ`.** A point in
+the box that breaks no row by more than `projection_tolerance` makes `φ` at most that term. So
+`infeasible` now means: **no point within your bounds meets every row within
+`projection_tolerance`.** It and `converged` cannot both be true of one problem, beyond the rounding
+of the row sums that §3 already states.
+
+**The words.** §9's line becomes `status = 1 (infeasible): no point within your bounds meets the
+constraints within [config].projection_tolerance`.
+
+**Measured**, on the families of §5 at a tolerance of `1e-10`, in `f64`:
+
+| family | proved, as approved | proved, with the term |
+|---|---|---|
+| random | 53 of 53 | 53 of 53 |
+| contradiction by `1e-1` / `1e-4` | 100 / 100 of 100 | 100 / 100 of 100 |
+| contradiction by `1e-8` | 17 of 60 | 17 of 60 |
+| nearly opposite rows, by `1e-2` | 60 of 60 | 60 of 60 |
+| feasible: any | 0 | 0 |
+
+**Cost.** None found at the default tolerance. A user who raises `projection_tolerance` no longer
+hears `infeasible` for a contradiction smaller than it: they have said that such a point will do.
 
 ## 1. Summary
 
