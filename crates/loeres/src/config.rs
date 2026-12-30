@@ -139,8 +139,13 @@ pub struct ConstrainedConfig<S> {
     ///
     /// A sweep that changes neither the iterate nor a multiplier is not asked
     /// how near the rows with a multiplier are, since every later sweep would
-    /// repeat it. Over fixed point, where a correction smaller than one step is
-    /// lost, such a row can so be left further short than this.
+    /// repeat it.
+    ///
+    /// A correction too small to change a value is lost: over fixed point one
+    /// smaller than a step, over floating point one small beside a large
+    /// multiplier. A row the projection holds can then be left further short of
+    /// its limit than `projection_tolerance`. A broken row can likewise stay
+    /// broken by more than it, and the projection run to its cap.
     ///
     /// It is absolute, in the units of the rows, where `tolerance` is in the
     /// units of the variables: for values near `1e4` or more, raise both. Rows

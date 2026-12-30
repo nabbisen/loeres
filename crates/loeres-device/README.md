@@ -54,10 +54,12 @@ projection that was cut off does not refuse a point that passes. **It is no proo
 of a minimum:** each variable is judged alone, so variables that nearly cancel
 can pass beside a point far from it. `projection_tolerance` also bounds how far
 short of its limit a constraint the projection holds may stop; it is absolute, in
-the units of the row. Over fixed point, where a correction smaller than one step
-is lost, such a constraint can be left further short. Over `f32` and `f64` the violation is computed in rounded
-arithmetic, which can hide one that is small beside a row's terms; over `Q32` it
-is rounded up. `NotConverged` with
+the units of the row. A correction too small to change a value is lost: over
+fixed point one smaller than a step, over floating point one small beside a large
+multiplier. A row the projection holds can then be left further short of its
+limit than `projection_tolerance`. Over `f32` and `f64` the violation is
+computed in rounded arithmetic, which can hide one that is small beside a row's
+terms; over `Q32` it is rounded up. `NotConverged` with
 `TerminationReason::NoProgress` on a constrained solve means that no further step
 could help: the point stays and does not pass, a constraint stays broken, or the
 projection is cut off. The report also carries

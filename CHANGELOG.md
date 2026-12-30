@@ -258,9 +258,12 @@ point can be far from the solution. `tolerance` is now in the units of the varia
 both. Rows close to parallel, within about 1%, mostly end without converging. A long row with most
 of its variables on their bounds is also slow to project, and the more so the longer it is.
 
-**A limit of fixed point, not new in `0.34.0`.** Over fixed point, a correction smaller than one
-step is lost. On a row with many or large coefficients a projection can then leave the row broken
-by more than a fine `projection_tolerance`, and run to its sweep cap.
+**A limit of the arithmetic, not new in `0.34.0`.** A correction too small to change a value is
+lost: over fixed point one smaller than a step, over floating point one small beside a large
+multiplier. A row the projection holds can then be left further short of its limit than
+`projection_tolerance`. A broken row can likewise stay broken by more than a fine
+`projection_tolerance`, and the projection run to its sweep cap; over fixed point, on a row with
+many or large coefficients.
 
 **Cost.** A quadratic is tested at every step from its diagonal and gradient. A custom objective is
 tested once the step is within `tolerance`, or at the last iteration, and each variable tried costs

@@ -162,10 +162,12 @@ counts every capped projection.
 - Over `f32` and `f64` the violation is computed in rounded arithmetic, which can
   hide one that is small beside a row's terms: `x₁ + x₂ <= 1e9` at
   `(1e9, 1e-8)` computes as met. Over `Q32` each row is rounded up.
-- Over fixed point, a correction smaller than one step is lost. On a row with
-  many or large coefficients a projection can then leave the row broken by more
-  than a fine `projection_tolerance`, and run to its sweep cap. A row it holds
-  can likewise be left further short of its limit than that.
+- A correction too small to change a value is lost: over fixed point one smaller
+  than a step, over floating point one small beside a large multiplier. A row the
+  projection holds can then be left further short of its limit than
+  `projection_tolerance`. A broken row can likewise stay broken by more than a
+  fine `projection_tolerance`, and the projection run to its sweep cap; over
+  fixed point, on a row with many or large coefficients.
 
 **A bound on the objective.** The report's `objective_gap_bound()` is a bound on
 `f(x) − f*`, converged or not, and `max_objective_gap` in the config makes
