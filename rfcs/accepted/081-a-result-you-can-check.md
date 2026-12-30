@@ -1,7 +1,6 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5 and 6 are approved. Amendment 7 is
-proposed and awaits the owner.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6 and 7 are approved.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
@@ -13,7 +12,8 @@ asked that it be verified against their philosophy and not taken in haste. That 
 insufficient, and the architect proposed Amendment 5, which the owner approved the same day
 (*"Yes. Approved."*). The owner approved Amendment 6 on 2026-12-30
 (*"Yes. Approved. Verify carefully it matches my fundamental philosophy."*). That check found its
-second part wrong, and the architect proposed Amendment 7.
+second part wrong, and the architect proposed Amendment 7, which the owner approved the same day
+(*"Yes. Approved."*).
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slices S4, S5, S6 and
@@ -170,8 +170,8 @@ wrong point here, and large `f32` problems are where one would.
 
 ## 0.6 Amendment 6 — one price for a row, and defaults that pass the test (2026-12-30)
 
-**Approved 2026-12-30.** Found reviewing S4b, which built §3 as amended. Amendment 7 proposes to
-withdraw its second part, the tool's defaults.
+**Approved 2026-12-30.** Found reviewing S4b, which built §3 as amended. Amendment 7 withdraws
+its second part, the tool's defaults.
 
 **One price for a row.** It replaces the rule of Amendment 4, item 2: **row `i` has one price, used
 for every variable, and it is non-zero only when the row's slack is at most
@@ -196,7 +196,7 @@ variable, with or without constraints.
 
 ## 0.7 Amendment 7 — the projection meets the rows it holds (2026-12-30)
 
-**Proposed. It awaits the owner.** Asked to verify Amendment 6, the architect measured constraints
+**Approved 2026-12-30.** Asked to verify Amendment 6, the architect measured constraints
 it had not: small coefficients beside ordinary ones, large values, nearly parallel rows.
 
 **The fault.** The projection stops when `x` and its multipliers move by no more than

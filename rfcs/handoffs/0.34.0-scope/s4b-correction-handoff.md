@@ -1,7 +1,7 @@
 # Handoff — `0.34.0` S4b correction
 
-**Status. Held: it waits for the owner's decision on RFC 081 Amendment 7.** Amendment 6 is approved,
-but its change of the tool's defaults is withdrawn by Amendment 7: **do not change the defaults.**
+**Status. In force.** The owner approved RFC 081 Amendment 7 on 2026-12-30. It withdraws Amendment 6's
+change of the tool's defaults: **do not change the defaults.**
 
 S4b is otherwise accepted as built, including the nine choices its request listed.
 
@@ -20,6 +20,10 @@ stay refused.
 In `dykstra_project`, both sides, convergence also requires: for every row with `λᵢ > 0`, its
 shortfall `bᵢ − aᵢᵀx` (accumulated wide, narrowed up) is at most `projection_tolerance`, or at most
 `S::rounding_allowance(|bᵢ| + Σⱼ |aᵢⱼ xⱼ|, 8)`.
+
+- A shortfall the scalar cannot hold is a row not met, never an error.
+- A magnitude that is not finite, or does not fit, gives **no** allowance. An infinite one must not
+  accept every shortfall.
 
 - Under `ConstantIteration`, read every row whatever its multiplier and combine with `&`: reads must
   not depend on the data. The read counts in `constrained/tests/constant_iteration.rs` change.
