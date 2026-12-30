@@ -1,7 +1,6 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6, 7 and 8 are approved. Amendment 9 is
-proposed and awaits the owner.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6, 7, 8 and 9 are approved.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
@@ -14,7 +13,9 @@ insufficient, and the architect proposed Amendment 5, which the owner approved t
 (*"Yes. Approved."*). The owner approved Amendment 6 on 2026-12-30
 (*"Yes. Approved. Verify carefully it matches my fundamental philosophy."*). That check found its
 second part wrong, and the architect proposed Amendment 7, which the owner approved the same day
-(*"Yes. Approved."*). The owner approved Amendment 8 on 2026-12-30 (*"Yes. Approved."*).
+(*"Yes. Approved."*). The owner approved Amendment 8 on 2026-12-30 (*"Yes. Approved."*), and
+Amendment 9 the same day (*"Yes. Approved."*), asking why the design had been revised so often and
+that it be considered carefully.
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slices S4, S5, S6 and
@@ -272,7 +273,7 @@ stopped `0.1` short of the answer and said so, and now it reaches it. The caps s
 
 ## 0.9 Amendment 9 — `infeasible` must clear the tolerance (2026-12-30)
 
-**Proposed. It awaits the owner.** Found testing §5 before its handoff.
+**Approved 2026-12-30.** Found testing §5 before its handoff.
 
 **The fault.** §5 proves that no point in the box meets every row **exactly**. `converged` (§3) accepts
 a point that breaks a row by up to `projection_tolerance`. So both can be true of one problem, and

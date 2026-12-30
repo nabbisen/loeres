@@ -1,7 +1,7 @@
 # Implementation handoff — `0.34.0` slice S5: `infeasible` with a proof
 
 **Architect, 2026-12-30.** RFC 081 §5, §8, §9 and Amendment 9 (§0.9).
-**Status. Held: it waits for the owner's decision on Amendment 9.** Nothing in it starts before that.
+**Status. In force.** The owner approved RFC 081 Amendment 9 on 2026-12-30.
 
 A constrained solve answers `infeasible` when it holds weights that prove it. The heuristic
 `infeasibility_evidence` goes. Box solves cannot be infeasible and do not change.
@@ -102,6 +102,11 @@ settings lines and `iterations_executed` stay. The exit status is `1`. Remove th
   box at a corner; random. No `Infeasible` on any, checked against exact arithmetic.
 - **The allowance is needed:** with the rounding term removed, the corpus fails; with it, it passes.
 - **The underflow case** of §1, on the test of the weights itself.
+- **Wide bounds.** The rounding term grows with the bounds, so detection falls as they widen. In the
+  model, contradictions by `1e-1` were all proved at `±1e9`; by `1e-4`, all at `±1e3`, fewer at `±1e6`
+  (`n = 20`: 3 of 10), none at `±1e9`. Report yours. §1's terms, tried as written against exact
+  arithmetic on 60,000 feasible systems in the three types, claimed none; without the rounding term,
+  255.
 - **Detection.** Contradictions by `1e-1` and `1e-4`, and nearly opposite rows: report how many are
   proved, at which sweep, per type. RFC 081 §5 has the model's figures; explain a difference.
 - **Amendment 9:** `x ≤ 0.5` with `−x ≤ −0.5 − 1e-6` at a `projection_tolerance` of `1e-4` is not
@@ -117,8 +122,9 @@ settings lines and `iterations_executed` stay. The exit status is `1`. Remove th
 The CHANGELOG (breaking: the two variants, the removed field, the batch count, the tool's lines),
 `TERMS_OF_USE.md`, the two guides, the crate READMEs, `cli.md`, the examples that match on status,
 and the rustdoc. State the limits of §5 as measured by you: the proof is about points within the
-bounds; it finds what is clearly empty and fails as the contradiction nears the tolerance; what is not
-proved reads `not converged`.
+bounds; it finds what is clearly empty and fails as the contradiction nears the tolerance; **bounds far
+wider than the values, such as `±1e9` standing for no bound, hide small contradictions**, so give real
+bounds; what is not proved reads `not converged`.
 
 ## Report
 
