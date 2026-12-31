@@ -195,8 +195,10 @@ tried at sweeps 64, 128, 256 and so on, and at its last. Box solves are never
 infeasible.
 
 - The solve ends at once. `x` is the last completed iterate, **not a solution**.
-  Under `ConstantIteration` nothing ends early: every sweep and iteration runs,
-  the first proof is kept, and the status is the same.
+  Under `ConstantIteration` nothing ends early: every sweep and iteration runs.
+  A solve that the early exit proves gets the same status, weights and `x`, and
+  nothing met after the proof is an error. Where the early exit gives up with no
+  proof, reporting `NotConverged`, this mode runs on and may still find one.
 - `workspace.infeasibility_weights()` then gives the proof, one weight a row, so
   that you can check it yourself.
 - After `Converged`, `workspace.constraint_prices()` gives each row's price: how

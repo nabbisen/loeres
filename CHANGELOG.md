@@ -290,7 +290,9 @@ what it cannot prove still reads `NotConverged`. Box solves are never infeasible
 - A solve ends where the proof is found: `x` is the last completed iterate, which is not a
   solution, `iterations_executed()` counts the iterations completed, and
   `objective_gap_bound()` is `None`. Under `ConstantIteration` nothing ends early: every sweep and
-  iteration runs, the first proof is kept, and the status and weights are those of the early exit.
+  iteration runs. A solve that the early exit proves gets the same status, weights and `x`, and
+  nothing met after the proof is an error. Where the early exit gives up with no proof, that mode
+  runs on and may still find one.
 - New on both constrained workspaces: `infeasibility_weights()`, the proof after `Infeasible`, one
   weight a row; and `constraint_prices()` after `Converged`, the objective's fall per unit a row's
   limit is raised. Each is `None` after any other outcome. A batch item gives its report, not its
@@ -339,7 +341,7 @@ its gradient.
   `ConstrainedWorkspace` `4N + 3M` and one word, where it held `3N + 2M`.
 - Device code is larger. With the test of `converged`, the bound, the checks of the rows and the
   proof of `infeasible`, `.text + .rodata` of the size reference, a constrained solve over `f64`
-  with 8 variables and 4 rows on `thumbv7em-none-eabihf`, went from 10,280 to 35,302 bytes.
+  with 8 variables and 4 rows on `thumbv7em-none-eabihf`, went from 10,280 to 35,446 bytes.
 
 **The command line.** Exit status `0` is the kernel's `Converged`, and its words say what was
 tested. A projection cut off on the way no longer refuses a solve.

@@ -27,7 +27,8 @@ Deterministic, bounded-iteration, panic-averse edge solver entrypoints with call
   kernel, the sweep count of a projection depends on the data, and every sweep
   visits every row and coordinate. Every solve therefore runs
   `max_iterations × projection_max_sweeps` sweeps: size both for the time you
-  have. An error still returns at once.
+  have. An error still returns at once, except that nothing met after a proof
+  of infeasibility is one.
 - `workspace`: `DeviceWorkspace` (overwritten on entry and reused). Both
   workspaces are built by `filled(value)`, a `const fn`, so one can live in a
   `static`, and both report their size through `WorkspaceFootprint`.

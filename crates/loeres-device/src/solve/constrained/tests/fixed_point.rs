@@ -470,11 +470,16 @@ fn an_empty_set_is_proved_before_its_multiplier_leaves_the_range() {
         capped.map(|report| report.status()),
         Ok(SolveStatus::Infeasible)
     );
-    // An error later in a solve that runs on stays an error.
+    // Constant iteration runs on past the range, and the proof stands.
     #[cfg(feature = "constant-iteration")]
     {
-        let (overflowed, _) = solve_timed::<24, 1, 1, 1, 1>(empty, TimingMode::ConstantIteration);
-        assert_eq!(overflowed.map(|_| ()), Err(SolverError::Overflow));
+        let (early, x) = solve::<24, 1, 1, 1, 1>(empty);
+        let (constant, at) = solve_timed::<24, 1, 1, 1, 1>(empty, TimingMode::ConstantIteration);
+        assert_eq!(
+            constant.map(|report| report.status()),
+            early.map(|report| report.status())
+        );
+        assert_eq!(at, x);
     }
 }
 

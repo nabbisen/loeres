@@ -82,7 +82,11 @@ const MEASURED_PREFIXES: &[&str] = &[".text", ".rodata"];
 /// test of weights: 35,310. Inlined at both of its calls that test is two
 /// copies and the figure is 38,466, so it is compiled once. Comparing exact
 /// sums in the wide type left the floating code 8 bytes shorter: 35,302.
-const REFERENCE_BASELINE_BYTES: u64 = 35_302;
+///
+/// Answering a proof the same way in both timing modes added 144 bytes: 35,446.
+/// The violation pass, which now reads every row before it refuses one, grew by
+/// 128 of them.
+const REFERENCE_BASELINE_BYTES: u64 = 35_446;
 /// Proposed by the implementer (RFC 040 §2.3 deliberately states no number, so the
 /// architect rules on this one): loose enough to absorb ordinary rustc/LLVM codegen
 /// jitter across a minor toolchain bump, tight enough that a real change to the

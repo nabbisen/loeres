@@ -271,15 +271,10 @@ mod both_modes {
     struct Tally {
         /// Proved by the early exit.
         proved: u32,
-        /// Of those, an error under `ConstantIteration`.
-        then_an_error: u32,
-        /// Proved only under `ConstantIteration`.
-        only_constant: u32,
     }
 
-    /// Where the early exit proves, `ConstantIteration` answers the same with
-    /// the same weights, or ends in an error it met afterwards. No feasible
-    /// problem is proved empty by it.
+    /// Where the early exit proves, `ConstantIteration` answers the same, with
+    /// the same weights and `x`. No feasible problem is proved empty by it.
     fn compare<S>(of: impl Fn(f64) -> S, least: S) -> Tally
     where
         S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar + core::fmt::Debug,
@@ -326,7 +321,8 @@ mod both_modes {
                 };
                 let report = solve_stepped(&problem, of(0.5), &mut x, &mut ws, &run);
                 let weights = ws.infeasibility_weights().map(|w| [w[0], w[1]]);
-                (report.map(|report| report.status()), weights)
+                let x = [x.as_slice()[0], x.as_slice()[1]];
+                (report.map(|report| report.status()), weights, x)
             };
             let early = solve(TimingMode::EarlyExitAllowed);
             let constant = solve(TimingMode::ConstantIteration);
@@ -336,13 +332,7 @@ mod both_modes {
                 assert!(!proved(&early.0) && !proved(&constant.0), "case {case}");
             } else if proved(&early.0) {
                 tally.proved += 1;
-                if constant.0.is_err() {
-                    tally.then_an_error += 1;
-                } else {
-                    assert_eq!(constant, early, "case {case} cap {cap}");
-                }
-            } else {
-                tally.only_constant += u32::from(proved(&constant.0));
+                assert_eq!(constant, early, "case {case} cap {cap}");
             }
         }
         tally
@@ -358,6 +348,5 @@ mod both_modes {
             loeres::scalar::Q32::<16>::from_raw(1),
         );
         assert!(double.proved > 100 && single.proved > 100 && fixed.proved > 100);
-        assert_eq!((double.then_an_error, single.then_an_error), (0, 0));
     }
 }

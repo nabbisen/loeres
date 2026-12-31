@@ -63,6 +63,15 @@ fn within<S>(narrowed: Narrowed<S>) -> Result<S, SolverError> {
     }
 }
 
+/// [`within`], and finite: a floating `narrow` is always `Within`.
+#[inline]
+fn finite_within<S: FiniteScalar>(narrowed: Narrowed<S>) -> Result<S, SolverError> {
+    match within(narrowed) {
+        Ok(value) if !value.is_finite() => Err(SolverError::Overflow),
+        value => value,
+    }
+}
+
 /// Scratch workspace for the constrained projected first-order kernel.
 ///
 /// `M ≥ 1` is const-asserted (RFC 027 §0.2.4): a device problem with no
@@ -336,12 +345,13 @@ where
 
 /// What one Dykstra projection reports (private; RFC 033, RFC 081 §5).
 #[derive(Copy, Clone)]
-struct Projection {
+struct Projection<S> {
     /// The sweep cap bound before the projection converged (RFC 033).
     capped: bool,
-    /// Weights have proved the problem infeasible, in this projection or in one
-    /// before it.
-    proved: bool,
+    /// Set once weights have proved the problem infeasible, in this projection
+    /// or in one before it: the violation of the `x` then returned, the last
+    /// iterate completed before the proof.
+    proof: Option<S>,
 }
 
 /// Whether a point that did not pass the test will not be moved by a further
@@ -380,7 +390,12 @@ fn runs_every_step(mode: TimingMode) -> bool {
 /// growth since the previous test are tried as a proof that no point meets the
 /// rows (RFC 081 §5, [`Claim`]). Under `EarlyExitAllowed` the first proof ends
 /// the projection; under `ConstantIteration` nothing ends, and the first proof
-/// is kept. With `proved`, one was found in an earlier projection.
+/// is kept. `proof` is that of an earlier projection, and what returns is that
+/// of the first.
+///
+/// Once one is found, what this computes is no part of the answer: nothing that
+/// fails from then on is an error ([`unless_proved`]), and every read is still
+/// made.
 ///
 /// Converged only when, in the same sweep, `maxⱼ|Δxⱼ|`, `maxᵢ|Δλᵢ|` **and** the
 /// terminal constraint violation are all within `projection_tolerance`
@@ -409,14 +424,16 @@ fn dykstra_project<P, S, const N: usize, const M: usize>(
     workspace: &mut ConstrainedWorkspace<S, N, M>,
     config: &ConstrainedConfig<S>,
     every_sweep: bool,
-    mut proved: bool,
-) -> Result<Projection, SolverError>
+    mut proof: Option<S>,
+) -> Result<Projection<S>, SolverError>
 where
     P: QuadraticProgram<Scalar = S>,
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     zero_in_place(&mut workspace.box_increment);
     zero_in_place(&mut workspace.multipliers);
+    // Held from an earlier projection, or from a sweep of this one.
+    let mut proved = proof.is_some();
     // Nothing is remembered yet, unless a proof is being kept.
     for kept in workspace.weights.as_mut_slice() {
         *kept = if proved { *kept } else { S::zero() };
@@ -447,11 +464,12 @@ where
         for i in 0..M {
             let mut dot = S::zero().widen();
             for j in 0..N {
-                dot = S::wide_add_product(dot, a.get(i, j)?, x.get(j)?);
+                let aij = unless_proved(proved, a.get(i, j), S::zero())?;
+                dot = S::wide_add_product(dot, aij, x.get(j)?);
             }
             let bi = slot(b, i)?;
             if !bi.is_finite() {
-                return Err(SolverError::NumericalDomain);
+                unless_proved(proved, Err(SolverError::NumericalDomain), ())?;
             }
             let old_lambda = workspace.multipliers.get(i)?;
             let residual = match S::narrow(S::wide_sub(dot, bi)) {
@@ -466,41 +484,27 @@ where
                     }
                     None
                 }
-                Narrowed::Below | Narrowed::Above => return Err(SolverError::Overflow),
+                Narrowed::Below | Narrowed::Above => {
+                    unless_proved(proved, Err(SolverError::Overflow), None)?
+                }
             };
             let norm_sq = workspace.row_norms_sq.get(i)?;
-            // RFC 027 §11.2: `x − aᵢ·max(0,(aᵢᵀx − bᵢ)/‖aᵢ‖²)` — the shift is
-            // `+residual / norm_sq` (∂g/∂λᵢ = residual; the stationary shift
-            // solves `residual − Δλᵢ·‖aᵢ‖² = 0`), not `−residual`.
             let new_lambda = match residual {
                 None => S::zero(),
-                Some(residual) => match residual.checked_div(norm_sq) {
-                    Ok(step) => match S::narrow(S::wide_add(old_lambda.widen(), step)) {
-                        Narrowed::Within(sum) => sum.max(S::zero()),
-                        Narrowed::Below => S::zero(),
-                        Narrowed::Above => return Err(SolverError::Overflow),
-                    },
-                    // The quotient is below the range, so `λ + step` is negative and
-                    // the row takes no multiplier. Only of a finite residual: a
-                    // sum that reached `-inf` may stand for a positive value
-                    // (RFC 077 Amendment 1).
-                    Err(SolverError::Overflow) if residual.is_finite() && residual < S::zero() => {
-                        S::zero()
-                    }
-                    Err(error) => return Err(error),
-                },
+                Some(residual) => unless_proved(
+                    proved,
+                    raised_multiplier(old_lambda, residual, norm_sq),
+                    S::zero(),
+                )?,
             };
             // Both multipliers are non-negative, so their difference fits.
             let diff = new_lambda.sub(old_lambda);
             lambda_change = lambda_change.max(diff.abs());
             for j in 0..N {
-                let aij = a.get(i, j)?;
+                let aij = unless_proved(proved, a.get(i, j), S::zero())?;
                 let xj = x.get(j)?;
-                let adjusted = within(S::narrow(S::wide_sub_product(xj.widen(), diff, aij)))?;
-                if !adjusted.is_finite() {
-                    return Err(SolverError::Overflow);
-                }
-                x.set(j, adjusted)?;
+                let adjusted = finite_within(S::narrow(S::wide_sub_product(xj.widen(), diff, aij)));
+                x.set(j, unless_proved(proved, adjusted, S::zero())?)?;
             }
             workspace.multipliers.set(i, new_lambda)?;
         }
@@ -511,16 +515,15 @@ where
             let loj = slot(lo, j)?;
             let hij = slot(hi, j)?;
             let old_box_increment = workspace.box_increment.get(j)?;
-            let target_j = within(S::narrow(S::wide_add(x.get(j)?.widen(), old_box_increment)))?;
+            let target_j = within(S::narrow(S::wide_add(x.get(j)?.widen(), old_box_increment)));
+            let target_j = unless_proved(proved, target_j, S::zero())?;
             let projected_j = target_j.clamp(loj, hij);
-            let new_box_increment = within(S::narrow(S::wide_sub(target_j.widen(), projected_j)))?;
             // Floating `narrow` is always `Within`. A stored infinity would hold
             // the coordinate at its bound for the rest of the projection; an
             // infinite target gives one too (RFC 077 §4.2).
-            if !new_box_increment.is_finite() {
-                return Err(SolverError::Overflow);
-            }
-            workspace.box_increment.set(j, new_box_increment)?;
+            let increment = finite_within(S::narrow(S::wide_sub(target_j.widen(), projected_j)));
+            let increment = unless_proved(proved, increment, S::zero())?;
+            workspace.box_increment.set(j, increment)?;
             x.set(j, projected_j)?;
 
             let previous_iterate_j = workspace.gradient.get(j)?;
@@ -537,11 +540,20 @@ where
             }
             Due::Test => {
                 let kept = workspace.weights.as_mut_slice();
-                proved = claim.test(multipliers, kept, proved)?;
+                let proves = unless_proved(proved, claim.test(multipliers, kept, proved), proved)?;
+                if proves && !proved {
+                    // The answer is settled here, while an error is still one:
+                    // `x` is to be the last completed iterate.
+                    proof = Some(max_constraint_violation(
+                        problem,
+                        &workspace.outer_previous,
+                    )?);
+                    proved = true;
+                }
                 if proved && !every_sweep {
                     return Ok(Projection {
                         capped: false,
-                        proved,
+                        proof,
                     });
                 }
             }
@@ -560,8 +572,11 @@ where
         if every_sweep {
             // `&`, not `&&`: the work must not depend on what each part finds.
             if sweep == final_sweep {
-                let held = rows.held_met(x.as_slice(), tolerance, true)?;
-                let feasible = max_constraint_violation(problem, x)?.lte_tolerance(tolerance);
+                let held = rows.held_met(x.as_slice(), tolerance, true);
+                let held = unless_proved(proved, held, false)?;
+                let feasible = max_constraint_violation(problem, x)
+                    .map(|violation| violation.lte_tolerance(tolerance));
+                let feasible = unless_proved(proved, feasible, false)?;
                 let met = change.lte_tolerance(tolerance)
                     & lambda_change.lte_tolerance(tolerance)
                     & feasible
@@ -580,8 +595,47 @@ where
 
     Ok(Projection {
         capped: cap_hit,
-        proved,
+        proof,
     })
+}
+
+/// `step`, or `instead` where it failed and a proof is already held.
+///
+/// From then on a solve under `ConstantIteration` runs only to take its time:
+/// nothing it computes is part of the answer, so nothing that fails is an error
+/// (RFC 081 §5), and it goes on to what comes next.
+#[inline]
+fn unless_proved<T>(
+    proved: bool,
+    step: Result<T, SolverError>,
+    instead: T,
+) -> Result<T, SolverError> {
+    match step {
+        Err(_) if proved => Ok(instead),
+        step => step,
+    }
+}
+
+/// The multiplier of a row after its step, `max(0, λ + residual / ‖a‖²)`.
+fn raised_multiplier<S>(old: S, residual: S, norm_sq: S) -> Result<S, SolverError>
+where
+    S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
+{
+    // RFC 027 §11.2: `x − aᵢ·max(0,(aᵢᵀx − bᵢ)/‖aᵢ‖²)` — the shift is
+    // `+residual / norm_sq` (∂g/∂λᵢ = residual; the stationary shift solves
+    // `residual − Δλᵢ·‖aᵢ‖² = 0`), not `−residual`.
+    match residual.checked_div(norm_sq) {
+        Ok(step) => match S::narrow(S::wide_add(old.widen(), step)) {
+            Narrowed::Within(sum) => Ok(sum.max(S::zero())),
+            Narrowed::Below => Ok(S::zero()),
+            Narrowed::Above => Err(SolverError::Overflow),
+        },
+        // The quotient is below the range, so `λ + step` is negative and the row
+        // takes no multiplier. Only of a finite residual: a sum that reached
+        // `-inf` may stand for a positive value (RFC 077 Amendment 1).
+        Err(SolverError::Overflow) if residual.is_finite() && residual < S::zero() => Ok(S::zero()),
+        Err(error) => Err(error),
+    }
 }
 
 /// `max(0, maxᵢ(aᵢᵀx − bᵢ))` at `x` — the terminal constraint violation
@@ -608,25 +662,32 @@ where
     let m = problem.shape()?.constraints;
     let a = problem.constraint_matrix();
     let b = problem.constraint_rhs();
+    // A row that does not fit is refused once every row is read, so that the
+    // reads do not depend on it: after a proof it is not an error.
     let mut worst = S::zero();
+    // Over a floating type a row can only be not finite; over fixed point, only
+    // not fit.
+    let (mut not_finite, mut too_large) = (false, false);
     for i in 0..m {
         let mut dot = S::zero().widen();
         for j in 0..N {
             dot = S::wide_add_product(dot, a.get(i, j)?, x.get(j)?);
         }
         match S::narrow_up(S::wide_sub(dot, slot(b, i)?)) {
-            Narrowed::Within(violation) => {
-                if !violation.is_finite() {
-                    return Err(SolverError::NumericalDomain);
-                }
-                worst = worst.max(violation);
-            }
+            Narrowed::Within(violation) if violation.is_finite() => worst = worst.max(violation),
+            Narrowed::Within(_) => not_finite = true,
             // Satisfied by more than the range holds.
             Narrowed::Below => {}
-            Narrowed::Above => return Err(SolverError::Overflow),
+            Narrowed::Above => too_large = true,
         }
     }
-    Ok(worst.max(S::zero()))
+    if not_finite {
+        Err(SolverError::NumericalDomain)
+    } else if too_large {
+        Err(SolverError::Overflow)
+    } else {
+        Ok(worst.max(S::zero()))
+    }
 }
 
 /// Replace `x` by the candidate `x − step_scale·∇f(x)`, coordinate by
@@ -751,6 +812,13 @@ where
 /// data, and every sweep visits every row and coordinate. It is not a
 /// constant-time claim, and an error still returns at once.
 ///
+/// **A solve that `EarlyExitAllowed` reports `Infeasible` gets the same status,
+/// weights and `x` here.** What runs after the proof is no part of the answer,
+/// so nothing it meets is an error: not a value that leaves the range, and not a
+/// matrix or an objective that fails. Where one of those two does fail, the rest
+/// of the computation it failed in is left out. The converse does not hold:
+/// where early exit gives up with no proof, this mode runs on, and may find one.
+///
 /// **The cost:** every solve in that mode runs
 /// `max_iterations × projection_max_sweeps` sweeps. The longest possible run is
 /// the same as before `0.33.0`; every run is now that long. Results may differ
@@ -841,7 +909,7 @@ where
     // iteration: `capped` must describe the returned iterate.
     let mut last_projection = Projection {
         capped: false,
-        proved: false,
+        proof: None,
     };
     let mut projection_cap_hits: u32 = 0;
     let mut executed: u32 = 0;
@@ -851,9 +919,10 @@ where
     problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
     while executed < max_iterations {
         copy_in_place(&mut workspace.outer_previous, x);
-        let proved = last_projection.proved;
-        let projection = form_candidate(x, &workspace.gradient, step).and_then(|()| {
-            dykstra_project(problem, x, workspace, config, constant_iteration, proved)
+        let proof = last_projection.proof;
+        let candidate = form_candidate(x, &workspace.gradient, step);
+        let projection = unless_proved(proof.is_some(), candidate, ()).and_then(|()| {
+            dykstra_project(problem, x, workspace, config, constant_iteration, proof)
         });
         last_projection = match projection {
             Ok(projection) => projection,
@@ -862,10 +931,15 @@ where
                 return Err(error);
             }
         };
-        if last_projection.proved && !constant_iteration {
-            // The iteration did not complete: `x` is the last one that did.
+        let proved = last_projection.proof.is_some();
+        if proved {
+            // The iteration does not count for `x`, which stays the last one
+            // completed before the proof. Constant iteration runs on from
+            // there, and drops what it finds.
             copy_in_place(x, &workspace.outer_previous);
-            return infeasible(problem, x, workspace, executed, projection_cap_hits);
+            if !constant_iteration {
+                break;
+            }
         }
         if last_projection.capped {
             projection_cap_hits += 1;
@@ -878,7 +952,8 @@ where
             change = change.max(delta);
         }
         // The gradient at the new point, for the test and the next step.
-        problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
+        let gradient = problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice());
+        unless_proved(proved, gradient, ())?;
         let last = executed == max_iterations;
         // Constant iteration makes the test once, at the end.
         if constant_iteration && !last {
@@ -914,8 +989,13 @@ where
                 first_prices: workspace.weights.as_mut_slice(),
             },
             &mut last_failed,
-            last_projection.proved,
-        )?;
+            proved,
+        );
+        let failed = Verdict {
+            passed: false,
+            by_projection_prices: false,
+        };
+        let verdict = unless_proved(proved, verdict, failed)?;
         // An assignment, not a set-once flag: when the loop ends `converged` is
         // about the returned point (RFC 029 §5.1).
         converged = verdict.passed;
@@ -925,7 +1005,7 @@ where
         let mut found = None;
         if let Some(most) = config.max_objective_gap {
             if converged || constant_iteration {
-                let gap = judge.bound(&rows, sizes)?;
+                let gap = unless_proved(proved, judge.bound(&rows, sizes), None)?;
                 converged &= gap.is_some_and(|gap| gap <= most);
                 found = Some(gap);
             }
@@ -934,7 +1014,8 @@ where
         // Under constant iteration the pass over the rows is made whatever the
         // step and the test say.
         if constant_iteration || (!converged && small_step) {
-            let violation = max_constraint_violation(problem, x)?;
+            let violation = max_constraint_violation(problem, x);
+            let violation = unless_proved(proved, violation, S::zero())?;
             stopped_moving = !converged
                 && small_step
                 && no_progress(
@@ -947,13 +1028,13 @@ where
         if returns_early || stopped_moving || last {
             bound = match found {
                 Some(gap) => gap,
-                None => judge.bound(&rows, sizes)?,
+                None => unless_proved(proved, judge.bound(&rows, sizes), None)?,
             };
         }
         if constant_iteration {
             // The refinement is made whatever the first test finds, so the
             // prices that passed are put back.
-            let hold = last_projection.proved || !verdict.by_projection_prices;
+            let hold = proved || !verdict.by_projection_prices;
             let prices = workspace.multipliers.as_mut_slice();
             copy_unless(workspace.weights.as_slice(), prices, hold);
         }
@@ -969,8 +1050,11 @@ where
         }
     }
 
-    if last_projection.proved {
-        return infeasible(problem, x, workspace, max_iterations, projection_cap_hits);
+    if let Some(violation) = last_projection.proof {
+        // `executed`: those completed before the proof under early exit, else all.
+        workspace.held = Held::Proof;
+        let core = SolveReport::infeasible(executed);
+        return Ok(ConstrainedReport::new(core, projection_cap_hits, violation));
     }
     let violation = max_constraint_violation(problem, x)?;
     if converged {
@@ -987,24 +1071,6 @@ where
         ConstrainedReport::new(core, projection_cap_hits, violation)
             .with_objective_gap_bound(bound),
     )
-}
-
-/// The report of a solve proved infeasible, the proof being in the workspace.
-fn infeasible<P, S, const N: usize, const M: usize>(
-    problem: &P,
-    x: &FixedVector<S, N>,
-    workspace: &mut ConstrainedWorkspace<S, N, M>,
-    executed: u32,
-    projection_cap_hits: u32,
-) -> Result<ConstrainedReport<S>, SolverError>
-where
-    P: QuadraticProgram<Scalar = S>,
-    S: FiniteScalar + MetricScalar + AccumulateScalar,
-{
-    let violation = max_constraint_violation(problem, x)?;
-    workspace.held = Held::Proof;
-    let core = SolveReport::infeasible(executed);
-    Ok(ConstrainedReport::new(core, projection_cap_hits, violation))
 }
 
 /// What the test of `converged` found.

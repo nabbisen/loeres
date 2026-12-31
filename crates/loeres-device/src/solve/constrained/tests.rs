@@ -9,6 +9,8 @@ mod fixed_point;
 mod held_rows;
 mod infeasible;
 mod mismatch;
+#[cfg(feature = "constant-iteration")]
+mod modes;
 mod non_finite;
 mod one_price;
 mod prices;

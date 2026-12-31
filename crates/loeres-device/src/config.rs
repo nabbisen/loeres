@@ -21,7 +21,8 @@ pub enum TimingMode {
     /// `constant-iteration`): exactly `max_iterations` iterations and, in the
     /// constrained kernel, exactly `projection_max_sweeps` sweeps in each
     /// (RFC 078 §3.4). Every solve takes as long as the longest one could.
-    /// Not a constant-time claim; an error still returns at once.
+    /// Not a constant-time claim. An error still returns at once, except that
+    /// nothing met after a proof of infeasibility is one.
     ///
     /// The caps [`loeres::ConstrainedConfig::new`] sets are bounds on a solve
     /// that exits early, not a plan for this mode: with them, every solve runs
