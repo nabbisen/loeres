@@ -1,6 +1,7 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6, 7, 8 and 9 are approved.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6, 7, 8 and 9 are approved. Amendment 10 is
+proposed and awaits the owner.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
@@ -304,6 +305,61 @@ constraints within [config].projection_tolerance`.
 
 **Cost.** None found at the default tolerance. A user who raises `projection_tolerance` no longer
 hears `infeasible` for a contradiction smaller than it: they have said that such a point will do.
+
+## 0.10 Amendment 10 — a step per variable, tried on the kernel before its handoff (2027-01-01)
+
+**Proposed 2027-01-01.** Found testing §6 before S6's handoff, on a prototype in the cluster kernel
+(`../handoffs/0.34.0-scope/rfc081-verification.md`).
+
+**What holds.** Where every variable has curvature and the variables are in different units, §6
+does what it says: over `f64`, with units 100 or 10,000 apart and two or eight rows, one step for
+all solved 0 to 6 of 20 and a step per variable 20 of 20. In no study was a `converged` wrong.
+
+**Four faults.**
+
+1. A variable with no curvature takes the width of its box over `|cⱼ|`. In a constrained problem
+   that step is so much larger than the others that the projection barely moves anything else: with a
+   slack in a box of width `1e4`, 0 of 20, in every number type, where one step solves 20.
+2. §6 changes the projection and not its stopping test, which still compares the change of a
+   multiplier, a price, with a tolerance in the units of variables and rows.
+3. A step that the number type cannot hold is not ruled on.
+4. As the tool's default it would lose problems that are solved today. A slack given a little
+   curvature (`1e-8` to `1e-2`) counts as curved and takes a very large step: 0 of 20 where one step
+   solves 20. Two further rules each repaired some of these cases and not the rest.
+
+**The rules.**
+
+1. A variable with `Qⱼⱼ = 0` takes the smallest of: the width of its box over `|cⱼ|`, where
+   `cⱼ ≠ 0`; and, for each row `i` it is in that also holds a variable with curvature,
+   `Σₖ aᵢₖ² dₖ / aᵢⱼ²`, summed over the variables with curvature. Where there is none, or the
+   smallest is not a positive finite number, it takes 1. "The width squared over the largest
+   objective scale" is gone.
+2. With a step per variable, the projection's test of its multipliers reads
+   `|Δλᵢ| · Σⱼ aᵢⱼ² dⱼ`, how far the change moves the row, in place of `|Δλᵢ|`.
+3. Every step and every weighted row norm is computed before the first iteration. A curved
+   variable's step, or the weighted norm of a row that is not zero, which comes out zero or not
+   finite in the number type, refuses the solve: `InvalidInput`, `step: not available for this
+   problem` (`Fault::Unavailable`).
+4. **The tool keeps one step for all.** Without `step_scale` it solves as before. Only where that
+   solve ends not converged does it solve again with a step per variable, and it reports the second
+   only where it converged or proved `infeasible`; the step line then reads `step = per variable
+   (computed from the problem; one step for all did not converge)`. With `step_scale` given, and for
+   a file with no curvature at all, nothing changes. So a problem that gets an answer today gets the
+   same answer. This replaces "In the tool it is what runs when `step_scale` is not given" (§6) and
+   §9's line for the step.
+
+**Stated limits**, in the documentation of `Step::PerVariable`:
+
+- It is for variables written in different units.
+- With constraints, a variable with a little curvature, beside variables with much more, can keep it
+  from converging: give it none, or use `Step::Uniform`.
+- Over `Q32<16>` it helps where units differ and can do much worse than one step elsewhere: on
+  problems that minimise a largest value, 0 of 20 against 19 or 20.
+- It is not a method for linear programs.
+- None of these weakens `converged`, which is the same test with either step.
+
+**Acceptance**, beside §12: every problem in the tool's tests that is answered today without
+`step_scale` gives the same output, and the first example of §1 is solved by the second solve.
 
 ## 1. Summary
 
