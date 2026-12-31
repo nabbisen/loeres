@@ -95,3 +95,7 @@ inside the release plan is still to be decided.
 **D17**, born in the S5 reviews (RFC 081 §5): over fixed point, a clearly empty set can return an
 overflow error where `infeasible` is wanted. Not in this release; its row in
 `../../deferral-register.md` carries the trigger.
+
+**Carried to the next device handoff** (S5's last review, one sentence, before the cut): the rustdoc
+of the device `solve_constrained` says results under `ConstantIteration` may differ from early exit;
+it should also say the mode can end in an error where early exit converged.
