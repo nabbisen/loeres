@@ -89,3 +89,9 @@ inside the release plan is still to be decided.
 - A slice before each cut that reads the release for what it promises.
 - From `../0.33.0-scope/scope-and-decision-points.md` §3: an RFC index row's prose is unchecked,
   and the publication date is ungated in both documents that state it.
+
+## Amendment, 2026-12-31
+
+**D17**, born in the S5 reviews (RFC 081 §5): over fixed point, a clearly empty set can return an
+overflow error where `infeasible` is wanted. Not in this release; its row in
+`../../deferral-register.md` carries the trigger.
