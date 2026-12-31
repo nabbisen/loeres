@@ -81,10 +81,11 @@ constrained (quadratic-program) kernels are:
   `max_constraint_violation`, so `NotConverged` does not say that a point exists.
   On generated sets of three rows that contradict each other by `1e-4`, proofs
   were found for all of them over `f64`, 11 in 100 over `f32` and none over
-  `Q32<16>`. Over `Q32<16>` a set empty by a **wide** margin can also go
-  unproved, because the numbers of the proof pass what the type holds; such a
-  solve reads `NotConverged`, or returns `Err` for overflow where the sweep cap
-  lets the weights grow past the type.
+  `Q32<16>`. Over `Q32<16>` a set empty by a **very wide** margin can return
+  `Err` for overflow instead: the multipliers, and the box's correction that
+  grows with them, can leave the type's range before the first test, at sweep
+  64. A `projection_max_sweeps` below 64 tries the weights at its last sweep,
+  and can prove such a set.
   **A polyhedron empty by less than the tolerance can read `Converged`.** The
   proof is about points within your bounds: bounds far wider than your values,
   such as `±1e9` meaning no bound, hide small contradictions, so give real ones.

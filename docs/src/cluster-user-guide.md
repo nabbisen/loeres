@@ -198,13 +198,12 @@ The example shows three cases:
 ```text
 slack halfspace:     converged in 58 iteration(s); x = [1.714286, 1.142857]; violation = 0.000e0; projection cap hits = 0
 active halfspace:    converged in 42 iteration(s); x = [1.500000, 0.500000]; violation = 0.000e0; projection cap hits = 0
-infeasible:          infeasible in 0 iteration(s); x = [0.000000, 0.000000]; violation = 1.000e0; projection cap hits = 0; proved by weights [65.6]
+infeasible:          infeasible in 0 iteration(s); projection cap hits = 0; proved by weights [65.6]
 ```
 
 The first two agree with the closed forms, `Q⁻¹(4, 2) = (12/7, 8/7)` and the KKT
 point `(1.5, 0.5)`. The third asks for `x0 <= -1` where `x0 >= 0`: it is proved to
-have no point before an iteration completes, so its `x` is the start, not a
-solution.
+have no point before an iteration completes, so there is no solution to print.
 
 **A batch item says what a direct call says** (RFC 082). A `ConstrainedJob`
 finishes with `ItemReport::Constrained`, holding the `ConstrainedReport` that
@@ -256,12 +255,17 @@ the slowest took 8,192.
   Over `f64`, with bounds of `±1e9` standing for no bound, sets contradicting by
   `1e-1` were all still proved; by `1e-4`, 2 of 30 in four variables and none of
   10 in twenty.
-- **Over `Q32<16>`, a wide margin can also go unproved.** The weights grow with
-  every sweep and the proof's numbers must fit the type, which ends at 32,768.
-  The row `−1.125·x ≤ −39.7` with `x` within `±2.5` is proved with
-  `projection_max_sweeps` up to 16 and not from 31. Such a solve reads
-  `not converged`, or returns an overflow error where the cap lets the weights
-  grow past the type.
+- **Over `Q32<16>`, a very wide margin can end in an error.** The multipliers,
+  and the box's correction that grows with them, can leave the type's range,
+  which ends at 32,768, before the first test, at sweep 64. The solve then
+  returns an overflow error. Three rows contradicting each other by `10` or by
+  `100`, in four variables within `±1`, were proved in all of 100 sets; by
+  `1,000`, in 87, and the other 13 overflowed.
+- **A sweep cap below 64 tries the weights at its last sweep**, and
+  `projection_max_sweeps = 16` proved those 13. The row `−1.125·x ≤ −600` with
+  `x` within `±2.5` is proved with a cap up to 61 and overflows from 62;
+  `−1.125·x ≤ −39.7` is proved at every cap. A low cap also limits what a
+  feasible problem gets.
 
 **Limits of this kernel** (RFC 027 §11.6):
 

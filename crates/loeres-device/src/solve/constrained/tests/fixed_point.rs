@@ -346,21 +346,44 @@ fn a_box_increment_that_does_not_fit_is_refused() {
     assert_eq!((error, x), (Some(SolverError::Overflow), [50.0]));
 }
 
-/// `7x ≤ -60` against `x ≥ 10`. The one sweep's residual is `60`; the box then
-/// returns `x = 10`, violating the row by `130`. One outer iteration, so that no
-/// later residual meets the same number first.
+/// `7x₀ + 7x₁ ≤ 10` over `[0, 20]²`, met at the origin, from `(−20, 20)`: the
+/// start meets the row, so the one sweep takes no multiplier, and the box then
+/// returns `(0, 20)`, violating it by `130`. The set is not empty, so nothing is
+/// proved. One outer iteration, so that no later residual meets the same number
+/// first.
 #[test]
 fn a_violation_that_does_not_fit_is_refused() {
-    let (error, _) = error_of(Setup {
-        a: [7.0],
-        b: [-60.0],
-        lo: 10.0,
+    let (error, _) = error_of(Setup::<2, 1, 4, 2> {
+        q: [0.0; 4],
+        c: [0.0; 2],
+        lo: 0.0,
         hi: 20.0,
+        a: [7.0, 7.0],
+        b: [10.0],
+        step: 1.0,
+        x0: [-20.0, 20.0],
         sweeps: 1,
         iterations: 1,
-        ..ONE
     });
     assert_eq!(error, Some(SolverError::Overflow));
+}
+
+/// `−1.125x ≤ −39.6953125` over `[−2.375, 2.5]` is empty by about `37`, and `φ`
+/// is past the `32,768` that `Q32<16>` holds at the first test.
+#[test]
+fn a_clearly_empty_set_is_proved_where_phi_leaves_the_type() {
+    let (result, _) = solve::<16, 1, 1, 1, 1>(Setup {
+        lo: -2.375,
+        hi: 2.5,
+        a: [-1.125],
+        b: [-39.695_312_5],
+        sweeps: 100_000,
+        ..ONE
+    });
+    assert_eq!(
+        result.map(|report| report.status()),
+        Ok(SolveStatus::Infeasible)
+    );
 }
 
 /// `Q32<30>` ends just below `2`. `α·L` is `2.25`, then `2 − 2⁻³⁰`: only the

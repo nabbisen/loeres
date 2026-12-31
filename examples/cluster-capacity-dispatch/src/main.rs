@@ -26,14 +26,16 @@
 //!
 //! Three demands are run. For `D = 10` and `D = 16` demand can be met, and the
 //! result is the cheapest dispatch. For `D = 20` it cannot: capacity totals 18, so
-//! at least two units of demand go unmet whatever the dispatch. The solve then
-//! reports `not converged`, and the example does **not** present its setpoints as
-//! an optimum. What it reports for that case is the shortfall, which no dispatch
-//! can avoid.
+//! at least two units of demand go unmet whatever the dispatch. The solve reports
+//! `infeasible`, with a proof that no dispatch within capacity meets the demand
+//! (RFC 081 §5). The point it returns is then **not a solution**, and the example
+//! reads nothing from it: it prints no setpoints and takes the excess of demand
+//! over capacity from the data.
 //!
-//! For each case the output prints the status, the setpoint and utilisation of
-//! every unit, and the delivered total against the demand. A dispatcher acts on
-//! the setpoints and the shortfall, not on the status word alone.
+//! For each case the output prints the status and, where there is a dispatch, the
+//! setpoint and utilisation of every unit and the delivered total against the
+//! demand. A dispatcher acts on the status first, and on the setpoints only where
+//! the status gives them a meaning.
 
 use loeres::{
     BoxBounds, ConstrainedConfig, HasInequalities, LinearInequalities, QuadraticObjective,
@@ -115,7 +117,8 @@ fn main() -> Result<(), SolverError> {
 }
 
 /// Solves one demand and acts on the result: prints the setpoints and the
-/// delivered total, and the shortfall when demand cannot be met.
+/// delivered total, or, where demand cannot be met, by how much it exceeds the
+/// capacity.
 fn dispatch(demand: f64) -> Result<(), SolverError> {
     let program = Dispatch::new(demand);
     let shape = program.shape()?;
@@ -134,7 +137,7 @@ fn dispatch(demand: f64) -> Result<(), SolverError> {
     let report = record.report();
     let verdict = match (report.status(), report.termination()) {
         (SolveStatus::Converged, _) => "converged".to_owned(),
-        (SolveStatus::Infeasible, _) => "infeasible: the demand cannot be met".to_owned(),
+        (SolveStatus::Infeasible, _) => "infeasible".to_owned(),
         (SolveStatus::NotConverged, TerminationReason::NoProgress) => {
             "not converged (no progress)".to_owned()
         }
@@ -146,6 +149,17 @@ fn dispatch(demand: f64) -> Result<(), SolverError> {
         "demand {demand:.1}: {verdict} in {} iteration(s)",
         report.iterations_executed()
     );
+
+    if report.status() == SolveStatus::Infeasible {
+        // `x` is not a solution, so nothing is read from it.
+        let capacity: f64 = CAPACITY.iter().sum();
+        println!(
+            "  no dispatch within capacity meets it: demand exceeds capacity {capacity:.3} by {:.3} units",
+            demand - capacity
+        );
+        println!();
+        return Ok(());
+    }
 
     let mut delivered = 0.0;
     for (unit, &cap) in CAPACITY.iter().enumerate() {
@@ -160,13 +174,10 @@ fn dispatch(demand: f64) -> Result<(), SolverError> {
     println!("  delivered {delivered:.3} of demanded {demand:.3}");
     // A tolerance, not `<`: the iterate can sit a round-off below the floor.
     if demand - delivered > 1e-6 {
-        // Only a demand above the total capacity proves the shortfall unavoidable.
-        let cause = if demand > CAPACITY.iter().sum() {
-            "no dispatch within capacity can avoid it"
-        } else {
-            "the solve did not reach the demand"
-        };
-        println!("  shortfall {:.3} units: {cause}", demand - delivered);
+        println!(
+            "  shortfall {:.3} units: the solve did not reach the demand",
+            demand - delivered
+        );
     }
     println!();
     Ok(())

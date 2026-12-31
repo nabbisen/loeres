@@ -80,8 +80,9 @@ const MEASURED_PREFIXES: &[&str] = &[".text", ".rodata"];
 ///
 /// The proof of `infeasible` (RFC 081 §5) added 3,714 bytes, 2,488 of them the
 /// test of weights: 35,310. Inlined at both of its calls that test is two
-/// copies and the figure is 38,466, so it is compiled once.
-const REFERENCE_BASELINE_BYTES: u64 = 35_310;
+/// copies and the figure is 38,466, so it is compiled once. Comparing exact
+/// sums in the wide type left the floating code 8 bytes shorter: 35,302.
+const REFERENCE_BASELINE_BYTES: u64 = 35_302;
 /// Proposed by the implementer (RFC 040 §2.3 deliberately states no number, so the
 /// architect rules on this one): loose enough to absorb ordinary rustc/LLVM codegen
 /// jitter across a minor toolchain bump, tight enough that a real change to the

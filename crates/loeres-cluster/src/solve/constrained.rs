@@ -567,10 +567,12 @@ where
 /// - The allowance for rounding grows with the width of the box, so **bounds far
 ///   wider than the values, such as `±1e9` for "no bound", hide small
 ///   contradictions**. Give real bounds.
-/// - Over `Q32` the weights and the sums must fit the type's range.
 /// - The multipliers grow at every sweep, and an empty set can also end in
-///   [`SolverError::Overflow`] or [`SolverError::NumericalDomain`]: over `Q32`
-///   at a large enough cap, over `f32` and `f64` only at extreme magnitudes.
+///   [`SolverError::Overflow`] or [`SolverError::NumericalDomain`]. Over `Q32`
+///   a set empty by a very wide margin can leave the type's range before the
+///   first test, at sweep 64; a `projection_max_sweeps` below that tries the
+///   weights at its last sweep. Over `f32` and `f64`, only at extreme
+///   magnitudes.
 ///
 /// A set that is empty by less than the tolerance can read `Converged`.
 ///

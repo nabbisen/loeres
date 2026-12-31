@@ -11,8 +11,8 @@
 mod solve;
 
 use super::System;
-use loeres::SolveStatus;
 use loeres::scalar::Q32;
+use loeres::{SolveStatus, SolverError};
 use solve::{Answer, Number, Settings, on_cluster, on_device};
 
 /// A seeded generator, so that every run sees the same problems.
@@ -384,6 +384,45 @@ fn what_is_empty_is_found_and_proved() {
     assert_eq!(single[0].proved, single[0].of);
     let fixed = detection::<Q32<16>>();
     assert!(fixed[0].proved * 10 >= fixed[0].of * 9);
+}
+
+/// Wide margins over `Q32<16>`, at the default sweep cap, where the limit is
+/// range: a set is proved at the first test, or something that grows with the
+/// sweeps leaves the range before it. A cap below the first test then proves it.
+#[test]
+fn over_q32_a_wide_margin_is_proved_or_overflows() {
+    const OF: usize = 100;
+    for (margin, at_least) in [(10.0, OF), (100.0, OF), (1000.0, 80)] {
+        let mut draws = Draws(0xE3B7);
+        let (mut proved, mut overflowed) = (0, 0);
+        for number in 0..OF {
+            let what = format!("q32 margin {margin} {number}");
+            let case = empty(Empty::Contradiction(margin), 4, 1.0, &mut draws);
+            let given = given::<Q32<16>>(&case);
+            let run = |sweeps| {
+                let settings = Settings {
+                    projection_tolerance: Q32::<16>::study_tolerance(),
+                    sweeps,
+                    iterations: 1,
+                };
+                let answer = on_cluster(&case, &settings);
+                assert_eq!(on_device(&case, &settings), answer, "{what} at {sweeps}");
+                (answer, settings)
+            };
+            let (answer, settings) = run(100_000);
+            if answer == Err(SolverError::Overflow) {
+                overflowed += 1;
+                let (lower, settings) = run(16);
+                assert!(claimed(&lower, &given, &settings, &what), "{what}: cap 16");
+            } else {
+                assert!(claimed(&answer, &given, &settings, &what), "{what}");
+                proved += 1;
+            }
+        }
+        println!("  q32 contradiction {margin:<8} proved {proved:>3}, overflow {overflowed:>3}");
+        assert_eq!(proved + overflowed, OF, "margin {margin}");
+        assert!(proved >= at_least, "margin {margin}: {proved}");
+    }
 }
 
 /// The proof is of the bounds: as they widen past the problem's values, small

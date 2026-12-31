@@ -6,9 +6,10 @@
 //!   `BoxBounds` and `LinearInequalities`, which together give a
 //!   `QuadraticProgram` — over dynamic dense storage,
 //! - solving it through the typed cluster entrypoint and reading the **terminal
-//!   constraint violation beside the status**, for a slack, an active and an
-//!   infeasible polyhedron, and for the last the weights that prove it has no
-//!   point (RFC 081 §5),
+//!   constraint violation beside the status**, for a slack and an active
+//!   polyhedron, and for an infeasible one the weights that prove it has no
+//!   point (RFC 081 §5); its `x` is not a solution, so neither it nor its
+//!   violation is printed,
 //! - a batch giving that same report (RFC 082): a finished item holds an
 //!   `ItemReport`, and for a constrained job it is the `ConstrainedReport` a
 //!   direct call returns, cap hits and violation included. The weights of a
@@ -178,11 +179,10 @@ fn solve_typed(program: &Program) -> String {
                 None => String::new(),
             };
             format!(
-                "{} in {} iteration(s); x = {}; violation = {:.3e}; projection cap hits = {}{proof}",
+                "{} in {} iteration(s); {}projection cap hits = {}{proof}",
                 verdict(report.status(), report.termination()),
                 report.iterations_executed(),
-                render(&x),
-                report.max_constraint_violation(),
+                point(report.status(), &render(&x), report.max_constraint_violation()),
                 report.projection_cap_hits(),
             )
         }
@@ -190,12 +190,13 @@ fn solve_typed(program: &Program) -> String {
     }
 }
 
-/// `Converged` requires a violation within `projection_tolerance` (Amendment 5), a
-/// last step within `tolerance`, and a final projection that did not hit its cap
-/// (RFC 033); it is no proof of a minimum. `Infeasible` is a proof that no point
-/// within the bounds meets the rows. `NotConverged` with `NoProgress` is a point
-/// that stopped moving without passing: an empty polyhedron that was not proved
-/// empty reads so too.
+/// `Converged` is a test of the returned point (RFC 081 §3): every variable is
+/// within `tolerance` of its best value, the others held, the rows at their limit
+/// priced into the test, and every row is met within `projection_tolerance`. It
+/// is no bound on the distance to the minimum. `Infeasible` is a proof that no
+/// point within the bounds meets the rows. `NotConverged` with `NoProgress` is a
+/// point that stopped moving without passing: an empty polyhedron that was not
+/// proved empty reads so too.
 fn verdict(status: SolveStatus, termination: TerminationReason) -> String {
     match (status, termination) {
         (SolveStatus::Converged, _) => "converged".to_owned(),
@@ -221,14 +222,14 @@ fn describe(outcome: &BatchItemOutcome<f64>) -> String {
             // A constrained job reports `Constrained`, over no rows too.
             let detail = match report {
                 ItemReport::Constrained(report) => format!(
-                    "violation = {:.3e}; projection cap hits = {}",
-                    report.max_constraint_violation(),
+                    "{}projection cap hits = {}",
+                    point(report.status(), &solution, report.max_constraint_violation()),
                     report.projection_cap_hits(),
                 ),
                 _ => "not a constrained report".to_owned(),
             };
             format!(
-                "{} in {} iteration(s); x = {solution}; {detail}",
+                "{} in {} iteration(s); {detail}",
                 verdict(report.status(), report.termination()),
                 report.iterations_executed(),
             )
@@ -236,6 +237,15 @@ fn describe(outcome: &BatchItemOutcome<f64>) -> String {
         BatchItemOutcome::Failed { error } => format!("failed: {error}"),
         BatchItemOutcome::Cancelled => "cancelled".to_owned(),
         BatchItemOutcome::Panicked => "worker panic contained at the item boundary".to_owned(),
+    }
+}
+
+/// The point and its violation, for a status that gives them a meaning. After
+/// `Infeasible`, `x` is not a solution.
+fn point(status: SolveStatus, x: &str, violation: f64) -> String {
+    match status {
+        SolveStatus::Infeasible => String::new(),
+        _ => format!("x = {x}; violation = {violation:.3e}; "),
     }
 }
 

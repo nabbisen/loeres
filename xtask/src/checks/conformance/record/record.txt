@@ -1752,10 +1752,10 @@ constrained/064/cluster/f32 NotConverged NoProgress it=2 viol=00000000 hits=1 x=
 constrained/064/cluster/q32 NotConverged NoProgress it=2 viol=00000000 hits=1 x=fffce000,ffffc000
 constrained/065/device/f64 Infeasible InfeasibilityProved it=0 viol=40474b0000000000 hits=0 weights=40bd200d13b13b1a,0000000000000000 x=4002000000000000,c015000000000000
 constrained/065/device/f32 Infeasible InfeasibilityProved it=0 viol=423a5800 hits=0 weights=45e90071,00000000 x=40100000,c0a80000
-constrained/065/device/q32 NotConverged NoProgress it=2 viol=002f5200 hits=2 x=fffce000,fffd0000
+constrained/065/device/q32 Infeasible InfeasibilityProved it=0 viol=002e9600 hits=0 weights=1d200ce8,00000000 x=00024000,fffac000
 constrained/065/cluster/f64 Infeasible InfeasibilityProved it=0 viol=40474b0000000000 hits=0 weights=40bd200d13b13b1a,0000000000000000 x=4002000000000000,c015000000000000
 constrained/065/cluster/f32 Infeasible InfeasibilityProved it=0 viol=423a5800 hits=0 weights=45e90071,00000000 x=40100000,c0a80000
-constrained/065/cluster/q32 NotConverged NoProgress it=2 viol=002f5200 hits=2 x=fffce000,fffd0000
+constrained/065/cluster/q32 Infeasible InfeasibilityProved it=0 viol=002e9600 hits=0 weights=1d200ce8,00000000 x=00024000,fffac000
 constrained/066/device/f64 Converged ConvergenceCriterion it=6 viol=0000000000000000 hits=0 x=bff2000000000000,c001000000000000,bfd304cf24e2a000
 constrained/066/device/f32 Converged ConvergenceCriterion it=6 viol=00000000 hits=0 x=bf900000,c0080000,be98267a
 constrained/066/device/q32 Converged ConvergenceCriterion it=6 viol=00000000 hits=0 x=fffee000,fffde000,ffffb3ed
@@ -2280,10 +2280,10 @@ constrained/152/cluster/f32 error=invalid_input x=40a40000,40b80000,40680000,403
 constrained/152/cluster/q32 error=invalid_input x=00052000,0005c000,0003a000,0002c000,fffd8000,fffa4000,00028000,fffc2000
 constrained/153/device/f64 Infeasible InfeasibilityProved it=0 viol=4045650000000000 hits=0 weights=409d30bf9add3c18 x=c006000000000000
 constrained/153/device/f32 Infeasible InfeasibilityProved it=0 viol=422b2800 hits=0 weights=44e985fa x=c0300000
-constrained/153/device/q32 NotConverged NoProgress it=2 viol=0024e200 hits=2 x=00028000
+constrained/153/device/q32 Infeasible InfeasibilityProved it=0 viol=002aca00 hits=0 weights=074c2fc7 x=fffd4000
 constrained/153/cluster/f64 Infeasible InfeasibilityProved it=0 viol=4045650000000000 hits=0 weights=409d30bf9add3c18 x=c006000000000000
 constrained/153/cluster/f32 Infeasible InfeasibilityProved it=0 viol=422b2800 hits=0 weights=44e985fa x=c0300000
-constrained/153/cluster/q32 NotConverged NoProgress it=2 viol=0024e200 hits=2 x=00028000
+constrained/153/cluster/q32 Infeasible InfeasibilityProved it=0 viol=002aca00 hits=0 weights=074c2fc7 x=fffd4000
 constrained/154/device/f64 Converged ConvergenceCriterion it=2 viol=0000000000000000 hits=0 x=bfe4000000000000,bfe1fffd0fcf9d06
 constrained/154/device/f32 Converged ConvergenceCriterion it=2 viol=00000000 hits=0 x=bf200000,bf0fffe8
 constrained/154/device/q32 Converged ConvergenceCriterion it=2 viol=00000000 hits=0 x=ffff6000,ffff7001
@@ -2346,10 +2346,10 @@ constrained/163/cluster/f32 Converged ConvergenceCriterion it=1 viol=00000000 hi
 constrained/163/cluster/q32 Converged ConvergenceCriterion it=1 viol=00000000 hits=0 x=fffd0000,00026000
 constrained/164/device/f64 Infeasible InfeasibilityProved it=0 viol=4043ec0000000000 hits=0 weights=4089cdfba7f6bba2,408dd4d23da30406 x=3ff4000000000000,4008000000000000
 constrained/164/device/f32 Infeasible InfeasibilityProved it=0 viol=421f6000 hits=0 weights=444e6fe2,446ea695 x=3fa00000,40400000
-constrained/164/device/q32 Infeasible InfeasibilityProved it=0 viol=0027d800 hits=0 weights=019d89c0,01dd5340 x=00014000,00030000
+constrained/164/device/q32 Infeasible InfeasibilityProved it=0 viol=0027d800 hits=0 weights=0339bf44,03ba9a01 x=00014000,00030000
 constrained/164/cluster/f64 Infeasible InfeasibilityProved it=0 viol=4043ec0000000000 hits=0 weights=4089cdfba7f6bba2,408dd4d23da30406 x=3ff4000000000000,4008000000000000
 constrained/164/cluster/f32 Infeasible InfeasibilityProved it=0 viol=421f6000 hits=0 weights=444e6fe2,446ea695 x=3fa00000,40400000
-constrained/164/cluster/q32 Infeasible InfeasibilityProved it=0 viol=0027d800 hits=0 weights=019d89c0,01dd5340 x=00014000,00030000
+constrained/164/cluster/q32 Infeasible InfeasibilityProved it=0 viol=0027d800 hits=0 weights=0339bf44,03ba9a01 x=00014000,00030000
 constrained/165/device/f64 Converged ConvergenceCriterion it=11 viol=0000000000000000 hits=0 x=3fe4000000000000,bfef41c977b9c911,3ff7df81c29ae4fc
 constrained/165/device/f32 Converged ConvergenceCriterion it=11 viol=00000000 hits=0 x=3f200000,bf7a0e4c,3fbefc0e
 constrained/165/device/q32 Converged ConvergenceCriterion it=11 viol=00000000 hits=0 x=0000a000,ffff05f3,00017df8
@@ -2412,10 +2412,10 @@ constrained/174/cluster/f32 Converged ConvergenceCriterion it=2 viol=00000000 hi
 constrained/174/cluster/q32 Converged ConvergenceCriterion it=2 viol=00000000 hits=0 x=fffd0000,fffd2000,fffecf80
 constrained/175/device/f64 Infeasible InfeasibilityProved it=0 viol=4046520000000000 hits=0 weights=40887fc797dd49c4,4067cd8635bd5ce0,0000000000000000,0000000000000000 x=0000000000000000,400c000000000000,3fe8000000000000
 constrained/175/device/f32 Infeasible InfeasibilityProved it=0 viol=42329000 hits=0 weights=4443fe3c,433e6c33,00000000,00000000 x=00000000,40600000,3f400000
-constrained/175/device/q32 NotConverged NoProgress it=2 viol=002d0000 hits=2 x=fffe4000,fffe0000,ffff6000
+constrained/175/device/q32 Infeasible InfeasibilityProved it=0 viol=002ca400 hits=0 weights=030ff8ec,00be6c23,00000000,00000000 x=00000000,00038000,0000c000
 constrained/175/cluster/f64 Infeasible InfeasibilityProved it=0 viol=4046520000000000 hits=0 weights=40887fc797dd49c4,4067cd8635bd5ce0,0000000000000000,0000000000000000 x=0000000000000000,400c000000000000,3fe8000000000000
 constrained/175/cluster/f32 Infeasible InfeasibilityProved it=0 viol=42329000 hits=0 weights=4443fe3c,433e6c33,00000000,00000000 x=00000000,40600000,3f400000
-constrained/175/cluster/q32 NotConverged NoProgress it=2 viol=002d0000 hits=2 x=fffe4000,fffe0000,ffff6000
+constrained/175/cluster/q32 Infeasible InfeasibilityProved it=0 viol=002ca400 hits=0 weights=030ff8ec,00be6c23,00000000,00000000 x=00000000,00038000,0000c000
 constrained/176/device/f64 Converged ConvergenceCriterion it=152 viol=3f2d51e52fe50000 hits=12 x=3ffa940a1d96dcc5,bfc133b33fff95b3,c00884086f705ad4,c005000000000000,4003db4a30ba2354
 constrained/176/device/f32 Converged ConvergenceCriterion it=152 viol=396a8000 hits=12 x=3fd4a04d,be099d94,c0442042,c0280000,401eda51
 constrained/176/device/q32 NotConverged IterationCap it=400 viol=00000017 hits=12 x=0001a945,ffffddad,fffcef8b,fffd6000,00027b70

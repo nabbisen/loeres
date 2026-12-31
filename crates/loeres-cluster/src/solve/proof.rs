@@ -13,10 +13,13 @@
 //!
 //! The device kernel has the same test over its own storage.
 //!
-//! **Anything that does not fit or is not finite claims nothing. It is never an
-//! error.** Only an error of a matrix access is returned.
+//! **A weight or an `aⱼ` that does not fit, or anything that is not finite,
+//! claims nothing. It is never an error.** Only an error of a matrix access is
+//! returned. Over a floating type `φ` and the margin must fit too. Where sums
+//! are exact, neither need: the margin is taken off `φ` in the wide accumulator,
+//! and the sign of what is left is read.
 
-use loeres::{BaseScalar, MatrixAccess, OrderedScalar, SolverError};
+use loeres::{BaseScalar, MatrixAccess, Narrowed, OrderedScalar, SolverError};
 
 use super::stopping::{Scalar, add_magnitude, value};
 
@@ -132,7 +135,8 @@ where
             phi = S::wide_add_product(phi, column, if column >= zero { lo } else { hi });
             let farthest = if lo.abs() >= hi.abs() { lo } else { hi };
             if exact {
-                margin = add_magnitude(margin, step, farthest);
+                // Exact sums: the margin comes off `φ` as it goes.
+                phi = sub_magnitude(phi, step, farthest);
             } else {
                 let size = value(S::narrow_up(size));
                 sound &= size.is_some();
@@ -144,8 +148,10 @@ where
             let (w, b) = (weight(i)?, element(self.b, i)?);
             sound &= w.is_finite() && w >= zero;
             phi = S::wide_sub_product(phi, w, b);
-            margin = S::wide_add_product(margin, self.tolerance, w);
-            if !exact {
+            if exact {
+                phi = S::wide_sub_product(phi, self.tolerance, w);
+            } else {
+                margin = S::wide_add_product(margin, self.tolerance, w);
                 summed = add_magnitude(summed, w, b);
             }
         }
@@ -158,11 +164,20 @@ where
             margin = S::wide_add(margin, rounding);
             margin = S::wide_add_product(margin, S::underflow_allowance(products), widest);
         }
-        let fits = value(S::narrow(phi)).is_some();
-        let exceeds = value(S::narrow_up(margin)).is_some_and(|margin| {
-            value(S::narrow_up(S::wide_sub(phi, margin))).is_some_and(|excess| excess > zero)
-        });
-        Ok(sound && fits && exceeds)
+        let exceeds = if exact {
+            // `φ` less its margin, whether or not either fits.
+            match S::narrow_up(phi) {
+                Narrowed::Above => true,
+                excess => value(excess).is_some_and(|excess| excess > zero),
+            }
+        } else {
+            value(S::narrow(phi)).is_some()
+                && value(S::narrow_up(margin)).is_some_and(|margin| {
+                    value(S::narrow_up(S::wide_sub(phi, margin)))
+                        .is_some_and(|excess| excess > zero)
+                })
+        };
+        Ok(sound && exceeds)
     }
 
     /// Try the multipliers, and their growth since `kept` was written, which is
@@ -176,6 +191,15 @@ where
             *slot = if by_growth { growth(now, *slot) } else { now };
         }
         Ok(by_itself || by_growth)
+    }
+}
+
+/// `acc − |a·b|`.
+fn sub_magnitude<S: Scalar>(acc: S::Wide, a: S, b: S) -> S::Wide {
+    if (a >= S::zero()) == (b >= S::zero()) {
+        S::wide_sub_product(acc, a, b)
+    } else {
+        S::wide_add_product(acc, a, b)
     }
 }
 

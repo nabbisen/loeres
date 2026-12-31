@@ -89,17 +89,55 @@ fn a_weight_that_is_no_weight_claims_nothing() {
     assert!(!proves(&a, &b, &lower, &upper, &huge, 0.0));
 }
 
+/// `Q32<28>` holds values from `−8` to just below `8`.
+fn q28(value: f64) -> Q32<28> {
+    Q32::<28>::from_f64(value).unwrap()
+}
+
+/// `x ≤ −4` and `x ≥ 4` on `±7`: with equal weights `λ`, `a = 0` and `φ = 8λ`.
+/// Sums over `Q32` are exact, so neither `φ` nor the margin need fit.
 #[test]
-fn what_does_not_fit_a_fixed_point_type_claims_nothing() {
-    // `Q32<28>` holds values below 8.
-    let of = |v: f64| Q32::<28>::from_f64(v).unwrap();
-    let a = [of(1.0), of(-1.0)];
-    let b = [of(-4.0), of(-4.0)];
-    let (lower, upper) = ([of(-7.0)], [of(7.0)]);
-    let zero = of(0.0);
-    // `φ = 8 λ`.
-    assert!(proves(&a, &b, &lower, &upper, &[of(0.5), of(0.5)], zero));
-    assert!(!proves(&a, &b, &lower, &upper, &[of(1.0), of(1.0)], zero));
+fn a_phi_beyond_the_type_proves() {
+    let a = [q28(1.0), q28(-1.0)];
+    let b = [q28(-4.0), q28(-4.0)];
+    let (lower, upper) = ([q28(-7.0)], [q28(7.0)]);
+    let weights = |w: f64| [q28(w), q28(w)];
+    let claimed =
+        |w: f64, tolerance: f64| proves(&a, &b, &lower, &upper, &weights(w), q28(tolerance));
+    // `φ = 4` fits, `8` and `40` do not.
+    assert!(claimed(0.5, 0.0));
+    assert!(claimed(1.0, 0.0));
+    assert!(claimed(5.0, 0.0));
+    // The margin, `tolerance · 2λ`, is taken off where neither fits: `40 − 39`,
+    // then `40 − 40` and `40 − 70`.
+    assert!(claimed(5.0, 3.9));
+    assert!(!claimed(5.0, 4.0));
+    assert!(!claimed(5.0, 7.0));
+}
+
+/// The same rows met by every `x` in `±4`: `φ = −8λ`, below the type.
+#[test]
+fn a_phi_below_the_type_claims_nothing() {
+    let a = [q28(1.0), q28(-1.0)];
+    let b = [q28(4.0), q28(4.0)];
+    let (lower, upper) = ([q28(-7.0)], [q28(7.0)]);
+    let weights = [q28(5.0), q28(5.0)];
+    assert!(!proves(&a, &b, &lower, &upper, &weights, q28(0.0)));
+}
+
+/// `4x ≤ −4` twice on `[0, 1]` has no point, and `aⱼ = 8` does not fit at
+/// weights of `1`.
+#[test]
+fn a_column_that_does_not_fit_claims_nothing() {
+    let a = [q28(4.0), q28(4.0)];
+    let b = [q28(-4.0), q28(-4.0)];
+    let (lower, upper) = ([q28(0.0)], [q28(1.0)]);
+    let claimed = |w: f64| {
+        let weights = [q28(w), q28(w)];
+        proves(&a, &b, &lower, &upper, &weights, q28(0.0))
+    };
+    assert!(claimed(0.5));
+    assert!(!claimed(1.0));
 }
 
 #[test]
@@ -241,4 +279,133 @@ fn the_growth_of_the_multipliers_is_tried_and_the_first_proof_kept() {
     let mut kept = [0.0; 3];
     assert!(!claim.test(&none, &mut kept, false).unwrap());
     assert_eq!(kept, none);
+}
+
+/// Raw values of every size, the ends of the type among them.
+struct Raw(u64);
+
+impl Raw {
+    fn next(&mut self) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        self.0 >> 24
+    }
+
+    /// Of at most `bits` bits, and either sign.
+    fn signed(&mut self, bits: u64) -> i32 {
+        match self.next() % 16 {
+            0 => i32::MIN,
+            1 => i32::MAX,
+            _ => {
+                let span = 1_i64 << bits;
+                let drawn = (self.next() % (2 * span as u64)) as i64 - span;
+                drawn.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+            }
+        }
+    }
+}
+
+/// `proves`, and what exact integers say it should answer, over one system of
+/// `Q32<F>`. A third of the systems are built around a point, so that they are
+/// feasible.
+fn against_integers<const F: u32>(seed: u64, runs: u32) -> [u32; 3] {
+    let mut draw = Raw(seed);
+    // Claimed; feasible by construction; claimed with a `φ` beyond the type.
+    let mut counts = [0_u32; 3];
+    let q = Q32::<F>::from_raw;
+    for run in 0..runs {
+        let n = 1 + (draw.next() % 3) as usize;
+        let m = 1 + (draw.next() % 3) as usize;
+        let (a_bits, w_bits, bound_bits) = (draw.next() % 32, draw.next() % 32, draw.next() % 32);
+        let a: std::vec::Vec<i32> = (0..m * n).map(|_| draw.signed(a_bits)).collect();
+        let weights: std::vec::Vec<i32> = (0..m)
+            .map(|_| draw.signed(w_bits).saturating_abs())
+            .collect();
+        let tolerance = (draw.next() % 4) as i32;
+        let (mut lower, mut upper) = (vec![0; n], vec![0; n]);
+        for j in 0..n {
+            let (u, v) = (draw.signed(bound_bits), draw.signed(bound_bits));
+            (lower[j], upper[j]) = (u.min(v), u.max(v));
+        }
+        let mut b: std::vec::Vec<i32> = (0..m).map(|_| draw.signed(bound_bits)).collect();
+        // A point at corners of the box, and each row met there as closely as
+        // the type allows, where the right-hand side is in range.
+        let mut feasible = run % 3 == 0;
+        if feasible {
+            let point: std::vec::Vec<i32> = (0..n)
+                .map(|j| [lower[j], upper[j]][(draw.next() % 2) as usize])
+                .collect();
+            for i in 0..m {
+                let at: i128 = (0..n)
+                    .map(|j| i128::from(a[i * n + j]) * i128::from(point[j]))
+                    .sum();
+                let above = (at + (1_i128 << F) - 1) >> F;
+                match i32::try_from(above) {
+                    Ok(value) => b[i] = value,
+                    Err(_) if above < 0 => b[i] = i32::MIN,
+                    Err(_) => feasible = false,
+                }
+            }
+        }
+
+        // At the scale of a raw product, everything is a whole number.
+        let mut fits = true;
+        let mut phi = 0_i128;
+        for j in 0..n {
+            let sum: i128 = (0..m)
+                .map(|i| i128::from(a[i * n + j]) * i128::from(weights[i]))
+                .sum();
+            let column = i32::try_from((sum + (1_i128 << (F - 1))) >> F);
+            fits &= column.is_ok();
+            let column = column.unwrap_or(0);
+            let least = if column >= 0 { lower[j] } else { upper[j] };
+            phi += i128::from(column) * i128::from(least);
+            // One step of the column, over the bound farthest from zero.
+            phi -= i128::from(lower[j]).abs().max(i128::from(upper[j]).abs());
+        }
+        for i in 0..m {
+            phi -= i128::from(weights[i]) * (i128::from(b[i]) + i128::from(tolerance));
+        }
+        let expected = fits && phi > 0;
+
+        let of = |values: &[i32]| {
+            values
+                .iter()
+                .map(|&v| q(v))
+                .collect::<std::vec::Vec<Q32<F>>>()
+        };
+        let got = proves(
+            &of(&a),
+            &of(&b),
+            &of(&lower),
+            &of(&upper),
+            &of(&weights),
+            q(tolerance),
+        );
+        assert_eq!(got, expected, "F={F} run {run}: {a:?} {b:?} {weights:?}");
+        assert!(!(feasible && got), "F={F} run {run}: a feasible system");
+        counts[0] += u32::from(got);
+        counts[1] += u32::from(feasible);
+        counts[2] += u32::from(got && (phi >> F) > i128::from(i32::MAX));
+    }
+    counts
+}
+
+/// Random systems over the whole of a fixed-point type: what is claimed is what
+/// exact integers claim, `φ` in the type or far beyond it.
+#[test]
+fn over_fixed_point_a_claim_is_what_exact_integers_claim() {
+    for counts in [
+        against_integers::<1>(1, 40_000),
+        against_integers::<16>(2, 40_000),
+        against_integers::<28>(3, 40_000),
+        against_integers::<30>(4, 40_000),
+    ] {
+        assert!(
+            counts.iter().all(|&count| count > 100),
+            "claimed, feasible, beyond the type: {counts:?}"
+        );
+    }
 }

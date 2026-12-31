@@ -61,7 +61,8 @@ convergence guarantee. A converged result need not be optimal: it says no single
 variable is more than `tolerance` from its best value, the others held, and
 variables that nearly cancel pass that far from the optimum. The projection's sweep cap can bind, or, for a wide box and a small step scale, the
 outer iteration cap can, with zero projection cap hits in that case; the remedy
-is to scale the step to the problem's extent (RFC 039). Infeasibility is not
-detected as a status (the solve record carries only a heuristic hint, wrong in
-both directions). The gateway is mock-only, validation caching is process-local,
-and conformance is a bounded smoke corpus.
+is to scale the step to the problem's extent (RFC 039). A constrained solve
+answers `Infeasible` only when it holds a proof that no point within the bounds
+meets the rows within `projection_tolerance`; what it cannot prove reads
+`NotConverged` (RFC 081 §5). The gateway is mock-only, validation caching is
+process-local, and conformance is a bounded smoke corpus.

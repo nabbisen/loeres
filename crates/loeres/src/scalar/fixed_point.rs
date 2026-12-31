@@ -156,10 +156,13 @@
 //!   `28` the data of the slivers and the infeasible pairs does not fit (bounds
 //!   of `±10` against a range of `±8`), and at `30` (`±2`) nothing does.
 //!
-//! **A proof must fit the type.** `Infeasible` over `Q32` is proved from the
-//! quantized data (RFC 081 §5): the weights and the sum they make must fit. The
-//! weights grow with every sweep, so a set empty by a wide margin can go
-//! unproved, reading `NotConverged` or returning `Err(SolverError::Overflow)`.
+//! **The range of a proof.** `Infeasible` over `Q32` is proved from the
+//! quantized data (RFC 081 §5). The weights and `Aᵀλ` must fit; the sum made of
+//! them is compared in the wide accumulator and need not. The multipliers, and
+//! the box's correction that grows with them, can still leave the range before
+//! the first test, at sweep 64: a set empty by a very wide margin then returns
+//! `Err(SolverError::Overflow)`. A `projection_max_sweeps` below 64 tries the
+//! weights at its last sweep, and can prove such a set.
 //!
 //! [`AccumulateScalar`]: crate::scalar::AccumulateScalar
 //! [`FloatScalar`]: crate::scalar::FloatScalar

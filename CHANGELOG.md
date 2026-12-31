@@ -310,9 +310,10 @@ of evidence is gone.
   over `f32`, none over `Q32<16>`. By `1e-1`, all proved over each.
 - Bounds far wider than the values hide small contradictions: at `±1e9`, by `1e-4`, 2 of 30 in
   four variables and none of 10 in twenty.
-- **Over `Q32<16>`, a set empty by a wide margin can go unproved**, because the proof's numbers
-  pass what the type holds. Where the removed heuristic marked such a solve, it now reads only
-  `NotConverged`.
+- **Over `Q32<16>`, a set empty by a very wide margin can return an overflow error** instead: the
+  multipliers, and the box's correction that grows with them, can leave the type's range before the
+  first test, at sweep 64. By `10` and by `100` all 100 generated sets were proved; by `1,000`, 87,
+  and `projection_max_sweeps = 16` proved the other 13.
 
 ### A bound on the objective
 
@@ -338,7 +339,7 @@ its gradient.
   `ConstrainedWorkspace` `4N + 3M` and one word, where it held `3N + 2M`.
 - Device code is larger. With the test of `converged`, the bound, the checks of the rows and the
   proof of `infeasible`, `.text + .rodata` of the size reference, a constrained solve over `f64`
-  with 8 variables and 4 rows on `thumbv7em-none-eabihf`, went from 10,280 to 35,310 bytes.
+  with 8 variables and 4 rows on `thumbv7em-none-eabihf`, went from 10,280 to 35,302 bytes.
 
 **The command line.** Exit status `0` is the kernel's `Converged`, and its words say what was
 tested. A projection cut off on the way no longer refuses a solve.
