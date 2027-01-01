@@ -17,7 +17,7 @@ Deterministic, bounded-iteration, panic-averse edge solver entrypoints with call
   a `loeres::QuadraticProgram` with `M >= 1` linear inequalities `Ax <= b` over a
   box, with `loeres::ConstrainedConfig`, `loeres::ConstrainedReport`, and the
   caller-owned `ConstrainedWorkspace<S, N, M>` (footprint
-  `(4N + 3M)·size_of::<S>()` and one word), all behind `owned-arrays`.
+  `(5N + 3M)·size_of::<S>()` and one word), all behind `owned-arrays`.
   A device problem with **no** inequalities uses `solve_box`
   instead; `M >= 1` is a compile-time assertion.
 - `config`: `TimingMode`; the step, caps and tolerances are in
@@ -97,6 +97,9 @@ cut off can still show a violation of `0`.
   convergence claim is made. The band between is accepted.
   `suggested_step_scale()` returns `1/U`: not tuned to the problem, never applied for you.
   No numeric convergence rate is claimed.
+- `Step::PerVariable` computes a step for each variable instead, for variables written in different
+  units (RFC 081). It is not better in general: its rustdoc in `loeres` states the limits, and over
+  fixed point asks for a `projection_tolerance` that fits the step.
 - **`Q` symmetric positive semidefinite is your promise on a device.** A
   negative diagonal entry, however small, is refused and nothing more is checked: a `Q` that is
   not can be solved to a result that is no minimum. The cluster solves check it.

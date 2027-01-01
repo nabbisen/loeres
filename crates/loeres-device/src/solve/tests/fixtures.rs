@@ -3,8 +3,8 @@
 use crate::config::TimingMode;
 use crate::solve::{BoxWorkspace, solve_box};
 use loeres::{
-    AccumulateScalar, BoxBounds, BoxConfig, BoxReport, Fault, FiniteScalar, Input, InputFault,
-    MetricScalar, NoInequalities, Objective, SolverError, Step,
+    AccumulateScalar, BoxBounds, BoxConfig, BoxReport, DivisibleScalar, Fault, FiniteScalar, Input,
+    InputFault, MetricScalar, NoInequalities, Objective, SolverError, Step,
 };
 use loeres_backend_static::array::FixedVector;
 
@@ -141,7 +141,7 @@ pub(super) fn solve_stepped<P, S, const N: usize>(
 ) -> Result<BoxReport<S>, SolverError>
 where
     P: Stepped<Scalar = S, Inequalities = NoInequalities>,
-    S: FiniteScalar + MetricScalar + AccumulateScalar,
+    S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     let mut config = BoxConfig::new(Step::Uniform(problem.step()), run.tolerance);
     config.max_iterations = run.max_iterations;

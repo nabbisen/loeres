@@ -31,7 +31,9 @@ over `f32` and `f64`), and on a device it is the caller's promise
 `λ_max(Q)` from above (Gershgorin) and below (the largest diagonal entry), up to
 rounding over `f32` and `f64`; a step below `2/U` converges when the projection is
 exact, which over linear inequalities it is not. Both bounds are meaningless
-without that precondition. The kernels that consume it (`loeres-device`,
+without that precondition. A solve takes its step from the config: one number, or
+`Step::PerVariable`, which computes a step for each variable, for variables written in different
+units (RFC 081 §6). The kernels that consume it (`loeres-device`,
 `loeres-cluster`) report `Converged` when the returned point passes a test: the
 violation as computed is within `projection_tolerance`, and no single variable is
 more than `tolerance` from its best value, the others held; **that is no proof of

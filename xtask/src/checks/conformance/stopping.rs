@@ -12,7 +12,7 @@
 use loeres::scalar::Q32;
 use loeres::{
     AccumulateScalar, BoxBounds, Dim2, DimensionKind, DivisibleScalar, FiniteScalar, MatrixAccess,
-    MetricScalar, NoInequalities, QuadraticObjective, SolveStatus, SolverError,
+    MetricScalar, NoInequalities, QuadraticObjective, SolveStatus, SolverError, Step,
 };
 
 use crate::checks::exact::{DenseQp, exact_lp_optimum, exact_optimum};
@@ -21,6 +21,8 @@ mod boxes;
 mod large;
 mod long_rows;
 mod rows;
+mod steps;
+mod table;
 
 const N: usize = 4;
 
@@ -258,11 +260,40 @@ impl<S: Number> BoxBounds for Boxed<S> {
     }
 }
 
+/// The step a family is solved with.
+#[derive(Clone, Copy, PartialEq)]
+enum Pace {
+    /// One for all: [`step`], divided by this.
+    Over(f64),
+    /// [`Step::PerVariable`] (RFC 081 §6).
+    Each,
+}
+
+impl Pace {
+    /// Every corpus is run with each of these.
+    const ALL: [Pace; 3] = [Pace::Over(1.0), Pace::Over(100.0), Pace::Each];
+
+    fn of<S: Number>(self, qp: &DenseQp) -> Step<S> {
+        match self {
+            Pace::Over(divisor) => Step::Uniform(S::of(step(qp) / divisor)),
+            Pace::Each => Step::PerVariable,
+        }
+    }
+
+    fn name(self) -> String {
+        match self {
+            Pace::Over(divisor) => format!("/{divisor}"),
+            Pace::Each => "each".to_owned(),
+        }
+    }
+}
+
 const ITERATIONS: u32 = 1000;
 
 /// What a solve left behind.
 struct Solved {
     converged: bool,
+    infeasible: bool,
     x: Vec<f64>,
     bound: Option<f64>,
 }
@@ -271,6 +302,7 @@ impl Solved {
     fn of<S: Number>(status: SolveStatus, x: &[S], bound: Option<S>) -> Self {
         Solved {
             converged: status == SolveStatus::Converged,
+            infeasible: status == SolveStatus::Infeasible,
             x: x.iter().map(|v| v.value()).collect(),
             bound: bound.map(S::value),
         }
@@ -345,6 +377,8 @@ impl Tally {
             self.not += 1;
             return None;
         };
+        // Every problem of the corpus has a point.
+        assert!(!solved.infeasible, "{what}: infeasible");
         if let Some(bound) = solved.bound {
             stored.holds(&solved.x, bound, what);
         }

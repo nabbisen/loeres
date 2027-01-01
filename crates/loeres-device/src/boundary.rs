@@ -7,10 +7,12 @@
 
 use loeres::{Extent, Fault, FiniteScalar, Input, InputFault, OrderedScalar, SolverError, Step};
 
-/// The step a kernel takes. A variant it does not know is refused, not guessed.
-pub(crate) fn uniform_step<S: Copy>(step: Step<S>) -> Result<S, SolverError> {
+/// The one step a kernel takes, or `None` where each variable has its own. A
+/// variant it does not know is refused, not guessed.
+pub(crate) fn uniform_step<S: Copy>(step: Step<S>) -> Result<Option<S>, SolverError> {
     match step {
-        Step::Uniform(value) => Ok(value),
+        Step::Uniform(value) => Ok(Some(value)),
+        Step::PerVariable => Ok(None),
         _ => Err(SolverError::InternalInvariantViolation),
     }
 }

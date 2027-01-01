@@ -21,6 +21,32 @@ pub enum Step<S> {
     /// [`suggested_step_scale`](crate::QuadraticObjective::suggested_step_scale)
     /// offers one; nothing calls it on the caller's behalf.
     Uniform(S),
+    /// A step for each variable, computed from the problem before the first
+    /// iteration, and with rows a projection weighted by the same steps
+    /// (RFC 081 §6). The objective gives the steps
+    /// ([`Objective::per_variable_steps_into`](crate::Objective::per_variable_steps_into));
+    /// every quadratic does.
+    ///
+    /// **It is for variables written in different units**, where one step for
+    /// all has to suit the stiffest and hardly moves the rest. It is not better
+    /// in general, and `converged` is the same test with either step.
+    ///
+    /// # Limits
+    ///
+    /// - A variable without curvature takes a step from the width of its box,
+    ///   its cost and the rows it is in.
+    /// - With constraints, a variable with a little curvature, beside variables
+    ///   with much more, can keep the solve from converging: give it none, or
+    ///   use [`Uniform`](Step::Uniform).
+    /// - Over `Q32<16>` it helps where units differ and can do much worse than
+    ///   one step elsewhere: on problems that minimise a largest value, none of
+    ///   20 solved against 19 or 20.
+    /// - Over fixed point a row is met only to about `Σⱼ aᵢⱼ² dⱼ` steps of the
+    ///   type, so give a `projection_tolerance` at least that large.
+    /// - Over fixed point, where many variables are weakly coupled, the step is
+    ///   smaller than the rule gives: safe, and slower.
+    /// - It is not a method for linear programs.
+    PerVariable,
 }
 
 /// The default `max_iterations` of [`BoxConfig`] and [`ConstrainedConfig`].
@@ -239,7 +265,10 @@ fn tolerance<S: FiniteScalar + OrderedScalar>(input: Input, value: S) -> Result<
 }
 
 fn step<S: FiniteScalar + OrderedScalar>(step: Step<S>) -> Result<(), SolverError> {
-    let Step::Uniform(value) = step;
+    // A step per variable has no value to check here.
+    let Step::Uniform(value) = step else {
+        return Ok(());
+    };
     if !value.is_finite() {
         return Err(not_finite(Input::Step));
     }

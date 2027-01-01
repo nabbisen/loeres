@@ -345,7 +345,7 @@ fn run_device<const N: usize, const M: usize, const NN: usize, const MN: usize>(
         },
         footprint_bytes:
             <device::ConstrainedWorkspace<f64, N, M> as WorkspaceFootprint>::footprint_bytes(),
-        documented_bytes: (4 * N + 3 * M + 1) * core::mem::size_of::<f64>(),
+        documented_bytes: (5 * N + 3 * M + 1) * core::mem::size_of::<f64>(),
     })
 }
 

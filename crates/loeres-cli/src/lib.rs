@@ -224,8 +224,7 @@ fn refusal_line(refusal: &Refusal) -> String {
 /// and `initial` each keep their provenance clause as a separate value
 /// sharing the field, not baked into one string.
 struct Report {
-    step_scale: f64,
-    step_scale_origin: &'static str,
+    step: solve::StepTaken,
     max_iterations: u32,
     tolerance: f64,
     projection_max_sweeps: u32,
@@ -375,7 +374,11 @@ impl Report {
             } else {
                 StatusLabel::NotAccepted {
                     iterations: iterations_executed,
-                    step_from_file: solved.step_scale_origin == solve::STEP_SCALE_FROM_FILE,
+                    step_from_file: matches!(
+                        solved.step,
+                        solve::StepTaken::Uniform { origin, .. }
+                            if origin == solve::STEP_SCALE_FROM_FILE
+                    ),
                 }
             };
             Status {
@@ -385,8 +388,7 @@ impl Report {
             }
         };
         Report {
-            step_scale: solved.step_scale,
-            step_scale_origin: solved.step_scale_origin,
+            step: solved.step,
             max_iterations: config.max_iterations,
             tolerance: config.tolerance,
             projection_max_sweeps: config.projection_max_sweeps,
@@ -439,12 +441,14 @@ fn print_solved<W: Write>(
 }
 
 fn print_settings<W: Write>(report: &Report, out: &mut W) -> io::Result<()> {
-    writeln!(
-        out,
-        "step_scale = {} ({})",
-        render_f64_by_magnitude(report.step_scale),
-        report.step_scale_origin
-    )?;
+    match report.step {
+        solve::StepTaken::Uniform { scale, origin } => writeln!(
+            out,
+            "step_scale = {} ({origin})",
+            render_f64_by_magnitude(scale)
+        )?,
+        solve::StepTaken::PerVariable => writeln!(out, "{}", solve::STEP_PER_VARIABLE)?,
+    }
     writeln!(out, "max_iterations = {}", report.max_iterations)?;
     writeln!(
         out,

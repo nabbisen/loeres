@@ -59,6 +59,10 @@ projection_tolerance = 1e-10
 
 `loeres --help` prints the same statement and file, and the exit statuses.
 
+Without `step_scale`, a file that does not converge with one step is solved a second time, with a
+step for each variable, which is what variables written in different units need. A run can then take
+as long as two solves at the file's limits.
+
 The file is two TOML tables, `[problem]` and an optional `[config]`, and
 nothing else at the top level. The full grammar, the `[config]` defaults
 and the six exit statuses are documented in the book's

@@ -252,3 +252,96 @@ fn a_job_written_outside_the_crate_is_counted() {
     assert_eq!(batch.summary.not_converged, 2);
     assert_eq!(batch.summary.total(), 3);
 }
+
+/// `Q = diag(1e6, 1e-6)`, `c = (−5e5, −5e-6)` over `0 <= x <= 10`, with the row
+/// `x₁ <= 4` (RFC 081 §1). One step for all does not move `x₁` far enough.
+struct Unequal {
+    q: DenseMatrix<f64>,
+    a: DenseMatrix<f64>,
+}
+
+fn unequal() -> Unequal {
+    let q = DenseMatrix::from_row_major_vec(2, 2, vec![1e6, 0.0, 0.0, 1e-6]).unwrap();
+    let a = DenseMatrix::from_row_major_vec(1, 2, vec![0.0, 1.0]).unwrap();
+    Unequal { q, a }
+}
+
+/// The same without the row.
+struct UnequalBox(Unequal);
+
+impl QuadraticObjective for Unequal {
+    type Hessian = DenseMatrix<f64>;
+    fn hessian(&self) -> &Self::Hessian {
+        &self.q
+    }
+    fn linear_term(&self) -> &[f64] {
+        &[-5e5, -5e-6]
+    }
+}
+
+impl BoxBounds for Unequal {
+    type Inequalities = HasInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        &[0.0, 0.0]
+    }
+    fn upper_bounds(&self) -> &[f64] {
+        &[10.0, 10.0]
+    }
+}
+
+impl LinearInequalities for Unequal {
+    type Constraints = DenseMatrix<f64>;
+    fn constraint_matrix(&self) -> &Self::Constraints {
+        &self.a
+    }
+    fn constraint_rhs(&self) -> &[f64] {
+        &[4.0]
+    }
+}
+
+impl QuadraticObjective for UnequalBox {
+    type Hessian = DenseMatrix<f64>;
+    fn hessian(&self) -> &Self::Hessian {
+        &self.0.q
+    }
+    fn linear_term(&self) -> &[f64] {
+        self.0.linear_term()
+    }
+}
+
+impl BoxBounds for UnequalBox {
+    type Inequalities = NoInequalities;
+    fn lower_bounds(&self) -> &[f64] {
+        &[0.0, 0.0]
+    }
+    fn upper_bounds(&self) -> &[f64] {
+        &[10.0, 10.0]
+    }
+}
+
+#[test]
+fn jobs_in_a_batch_take_a_step_per_variable() {
+    let zeros = || DenseVector::from_vec(vec![0.0, 0.0]).unwrap();
+    let mut box_config = BoxConfig::new(Step::PerVariable, 1e-10);
+    box_config.max_iterations = 100;
+    let mut config = ConstrainedConfig::new(Step::PerVariable, 1e-10, 1e-10);
+    config.max_iterations = 100;
+    let jobs: Vec<Box<dyn ClusterJob<f64>>> = vec![
+        Box::new(BoxJob::new(UnequalBox(unequal()), zeros(), box_config)),
+        Box::new(ConstrainedJob::new(unequal(), zeros(), config)),
+    ];
+    let batch = solve_batch(
+        jobs,
+        ClusterSolveConfig::default(),
+        ClusterCancellationToken::new(),
+    )
+    .unwrap();
+
+    assert_eq!(batch.summary.converged, 2);
+    for (item, expected) in batch.outcomes.iter().zip([[0.5, 5.0], [0.5, 4.0]]) {
+        let (x, _) = finished(item);
+        for (x, expected) in x.iter().zip(expected) {
+            assert!((x - expected).abs() < 1e-3, "{x} for {expected}");
+        }
+    }
+}

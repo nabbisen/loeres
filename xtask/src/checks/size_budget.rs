@@ -86,7 +86,13 @@ const MEASURED_PREFIXES: &[&str] = &[".text", ".rodata"];
 /// Answering a proof the same way in both timing modes added 144 bytes: 35,446.
 /// The violation pass, which now reads every row before it refuses one, grew by
 /// 128 of them.
-const REFERENCE_BASELINE_BYTES: u64 = 35_446;
+///
+/// A step per variable (RFC 081 §6) added 392 bytes: 35,838. The fixture takes
+/// one step for all, a constant, so the compiler drops the rest of the new code.
+/// With `Step::PerVariable` written in its place the figure is 40,930, and with
+/// the choice made from the run's input 42,738: a caller who can take either
+/// pays that.
+const REFERENCE_BASELINE_BYTES: u64 = 35_838;
 /// Proposed by the implementer (RFC 040 §2.3 deliberately states no number, so the
 /// architect rules on this one): loose enough to absorb ordinary rustc/LLVM codegen
 /// jitter across a minor toolchain bump, tight enough that a real change to the

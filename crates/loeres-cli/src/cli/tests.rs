@@ -50,6 +50,10 @@ fn every_claim_this_project_authors_appears_in_help() {
         help.contains(EXAMPLE_PROBLEM),
         "the example problem is missing from --help"
     );
+    assert!(
+        help.contains(SECOND_SOLVE),
+        "the second solve is missing from --help"
+    );
 }
 
 #[test]

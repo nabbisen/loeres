@@ -10,8 +10,9 @@
 
 use loeres::validation::ValidationScope;
 use loeres::{
-    AccumulateScalar, BaseScalar, BoxBounds, BoxConfig, BoxOnly, BoxReport, Extent, Fault,
-    FiniteScalar, Input, InputFault, MatrixView, MetricScalar, Narrowed, SolveReport, SolverError,
+    AccumulateScalar, BaseScalar, BoxBounds, BoxConfig, BoxOnly, BoxReport, DivisibleScalar,
+    Extent, Fault, FiniteScalar, Input, InputFault, MatrixView, MetricScalar, Narrowed,
+    SolveReport, SolverError,
 };
 use loeres_backend_std::DenseVector;
 
@@ -20,6 +21,7 @@ use crate::convexity::{NEEDS_SCRATCH, check_in_full};
 use crate::fault::{bad_size, invalid, require_size, scan_slice};
 use crate::model::{BoxWorkspace, ClusterRecord, FiniteEvidence};
 use crate::runtime::ClusterValidationPolicy;
+use crate::solve::steps::{Stride, per_variable};
 use crate::solve::stopping::{Judge, Rows};
 use crate::solve::{ClusterExecutionContext, ClusterJob, checked_before_sizing, uniform_step};
 use crate::validation_cache::{
@@ -63,7 +65,7 @@ fn projected_step_dyn<S>(
     grad: &[S],
     lo: &[S],
     hi: &[S],
-    alpha: S,
+    stride: Stride<'_, S>,
     n: usize,
 ) -> Result<S, SolverError>
 where
@@ -73,12 +75,12 @@ where
         return Err(SolverError::InternalInvariantViolation);
     }
 
-    for (((&xi, &gi), &loi), &hii) in x.iter().zip(grad).zip(lo).zip(hi) {
-        project_one(xi, gi, loi, hii, alpha)?;
+    for (j, (((&xi, &gi), &loi), &hii)) in x.iter().zip(grad).zip(lo).zip(hi).enumerate() {
+        project_one(xi, gi, loi, hii, stride.at(j)?)?;
     }
     let mut max_change = S::zero();
-    for (((xi, &gi), &loi), &hii) in x.iter_mut().zip(grad).zip(lo).zip(hi) {
-        let projected = project_one(*xi, gi, loi, hii, alpha)?;
+    for (j, (((xi, &gi), &loi), &hii)) in x.iter_mut().zip(grad).zip(lo).zip(hi).enumerate() {
+        let projected = project_one(*xi, gi, loi, hii, stride.at(j)?)?;
         let change = projected.sub(*xi).abs();
         *xi = projected;
         max_change = max_change.max(change);
@@ -159,7 +161,7 @@ fn solve_box_inner<P>(
 where
     P: BoxBounds,
     P::Inequalities: BoxOnly,
-    P::Scalar: FiniteScalar + MetricScalar + AccumulateScalar,
+    P::Scalar: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     // D7: cheap cancellation exit before any scan.
     if ctx.is_cancelled() {
@@ -168,7 +170,7 @@ where
 
     // D6: numeric config.
     config.validate()?;
-    let alpha = uniform_step(config.step)?;
+    let uniform = uniform_step(config.step)?;
     workspace.reset_for_entry();
 
     // (a) Structural checks — always run, never skippable (F3/F6).
@@ -260,6 +262,10 @@ where
     // A box solve has no rows, and so no prices.
     let none: [P::Scalar; 0] = [];
     let no_rows = MatrixView::from_row_major(&none, 0, n)?;
+    // After every refusal a solve with one step makes (RFC 081 §6).
+    if uniform.is_none() {
+        per_variable(problem, &no_rows, &mut [], workspace.steps_mut())?;
+    }
     let tolerance = config.tolerance;
     // `x` stays where it is, and the test has not passed there.
     let mut stopped_moving = false;
@@ -275,12 +281,16 @@ where
         if executed == 0 {
             problem.gradient_into(x.as_slice(), workspace.gradient_mut().as_mut_slice())?;
         }
+        let stride = match uniform {
+            Some(step) => Stride::Uniform(step),
+            None => Stride::PerVariable(workspace.steps()),
+        };
         let change = projected_step_dyn(
             x.as_mut_slice(),
             workspace.gradient().as_slice(),
             problem.lower_bounds(),
             problem.upper_bounds(),
-            alpha,
+            stride,
             n,
         )?;
         executed += 1;
@@ -349,7 +359,9 @@ where
 /// Solve a dynamic box/bound-constrained projected first-order problem.
 ///
 /// `x` is the in/out iterate; `workspace` supplies reusable scratch. It takes
-/// steps `x <- clamp(x - alpha * grad f(x), lo, hi)` until the point passes the
+/// steps `x <- clamp(x - alpha * grad f(x), lo, hi)`, `alpha` being the one step
+/// of [`Step::Uniform`](loeres::Step) or, under
+/// [`Step::PerVariable`](loeres::Step), each variable's own, until the point passes the
 /// test below, stays where it is, or the iterations run out.
 ///
 /// # What `Converged` means
@@ -398,7 +410,9 @@ where
 /// without scratch, for a quadratic that `c` and `Q` are finite and that no
 /// diagonal entry of `Q` is negative; `lo <= hi`; that `Q` is symmetric and
 /// positive semidefinite, which only the cluster solves check; and last
-/// [`BoxBounds::validate`](loeres::BoxBounds::validate).
+/// [`BoxBounds::validate`](loeres::BoxBounds::validate). The steps of
+/// `PerVariable` are made after all of these; a step the type cannot hold is
+/// [`SolverError::InvalidInput`], as is an objective that gives none.
 ///
 /// Where the context trusts finite values, or holds cached evidence for them,
 /// `c` and `Q` are not scanned: a value of either that is not finite is then
@@ -434,7 +448,7 @@ pub fn solve_box<P>(
 where
     P: BoxBounds,
     P::Inequalities: BoxOnly,
-    P::Scalar: FiniteScalar + MetricScalar + AccumulateScalar,
+    P::Scalar: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     solve_box_inner(problem, x, workspace, config, ctx, ModelFiniteCache::NONE)
 }
@@ -503,7 +517,7 @@ impl<P, S> ClusterJob<S> for BoxJob<P, S>
 where
     P: BoxBounds<Scalar = S> + Send + Sync + 'static,
     P::Inequalities: BoxOnly,
-    S: FiniteScalar + MetricScalar + AccumulateScalar + Send + Sync + 'static,
+    S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar + Send + Sync + 'static,
 {
     fn run_boxed(&self, ctx: &ClusterExecutionContext) -> BatchItemOutcome<S> {
         // What the solve checks first, before this sizes anything from the

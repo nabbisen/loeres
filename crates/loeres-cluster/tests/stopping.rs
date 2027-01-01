@@ -36,7 +36,10 @@ fn solve<P>(
 ) -> (SolveStatus, u32, Vec<P::Scalar>)
 where
     P: BoxBounds<Inequalities = NoInequalities>,
-    P::Scalar: loeres::FiniteScalar + loeres::MetricScalar + loeres::AccumulateScalar,
+    P::Scalar: loeres::FiniteScalar
+        + loeres::MetricScalar
+        + loeres::DivisibleScalar
+        + loeres::AccumulateScalar,
 {
     let n = problem.variables();
     let mut x = vector(vec![P::Scalar::zero(); n]);

@@ -91,9 +91,13 @@ pub(super) struct Settings<S> {
 /// A solve's status, and the weights the workspace gives back.
 pub(super) type Answer = Result<(SolveStatus, Option<Vec<f64>>), SolverError>;
 
-fn config<S: Number>(settings: &Settings<S>) -> ConstrainedConfig<S> {
+fn config<S: Number>(settings: &Settings<S>, each: bool) -> ConstrainedConfig<S> {
     let mut config = ConstrainedConfig::new(
-        Step::Uniform(S::one()),
+        if each {
+            Step::PerVariable
+        } else {
+            Step::Uniform(S::one())
+        },
         settings.projection_tolerance,
         settings.projection_tolerance,
     );
@@ -174,7 +178,9 @@ impl<S: Number, const N: usize, const M: usize, const NN: usize, const MN: usize
     }
 }
 
-/// `Q = I`, `c = −z`, the bounds and the rows, as values of `S`.
+/// `Q = I`, `c = −z`, the bounds and the rows, as values of `S`. With a step per
+/// variable `Q` is diagonal, the curvatures 64 times apart, and `c = −Qz`: the
+/// point projected is the same, in another measure of distance.
 struct Values<S> {
     q: Vec<S>,
     c: Vec<S>,
@@ -187,16 +193,25 @@ struct Values<S> {
 fn values<S: Number>(case: &Case) -> Values<S> {
     let n = case.target.len();
     let all = |values: &[f64]| values.iter().map(|&v| S::of(v)).collect::<Vec<S>>();
-    let identity = (0..n * n).map(|at| {
+    let curvature = |j: usize| {
+        if case.each {
+            [0.25, 1.0, 4.0, 16.0][j % 4]
+        } else {
+            1.0
+        }
+    };
+    let diagonal = (0..n * n).map(|at| {
         if at % (n + 1) == 0 {
-            S::one()
+            S::of(curvature(at / (n + 1)))
         } else {
             S::zero()
         }
     });
     Values {
-        q: identity.collect(),
-        c: case.target.iter().map(|&z| S::of(-z)).collect(),
+        q: diagonal.collect(),
+        c: (0..n)
+            .map(|j| S::of(-curvature(j) * case.target[j]))
+            .collect(),
         lower: vec![S::of(-case.bound); n],
         upper: vec![S::of(case.bound); n],
         a: all(&case.rows.concat()),
@@ -226,7 +241,7 @@ pub(super) fn on_cluster<S: Number>(case: &Case, settings: &Settings<S>) -> Answ
         &problem,
         &mut x,
         &mut workspace,
-        &config(settings),
+        &config(settings, case.each),
         &context,
     )?;
     Ok((
@@ -262,7 +277,7 @@ fn device_run<S: Number, const N: usize, const M: usize, const NN: usize, const 
         &problem,
         &mut x,
         &mut workspace,
-        &config(settings),
+        &config(settings, case.each),
         TimingMode::EarlyExitAllowed,
     )?;
     Ok((

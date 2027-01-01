@@ -44,6 +44,8 @@ const fn fault_words(fault: Fault) -> &'static str {
         Fault::StepTooLarge => {
             "too large, the solve can diverge (at or above 2 divided by the largest diagonal entry)"
         }
+        Fault::Unavailable => "not available for this objective",
+        Fault::NotRepresentable => "cannot be represented in this number type",
         Fault::NotSquare => "not a square matrix",
         Fault::TooLarge => "too large to hold",
         Fault::OverElementLimit => "over the element limit",

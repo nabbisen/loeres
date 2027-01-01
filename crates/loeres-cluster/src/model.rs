@@ -43,6 +43,8 @@ pub struct BoxWorkspace<S> {
     gradient: DenseVector<S>,
     trial: DenseVector<S>,
     trial_gradient: DenseVector<S>,
+    /// The step of each variable, written under `Step::PerVariable` only.
+    steps: Vec<S>,
     convexity: Vec<S>,
 }
 
@@ -63,6 +65,7 @@ impl<S: FiniteScalar + MetricScalar> BoxWorkspace<S> {
             gradient,
             trial,
             trial_gradient,
+            steps: try_zeros(variables)?,
             convexity: Vec::new(),
         })
     }
@@ -85,6 +88,15 @@ impl<S: FiniteScalar + MetricScalar> BoxWorkspace<S> {
     /// Crate-internal mutable scratch access for the kernel oracle call.
     pub(crate) fn gradient_mut(&mut self) -> &mut DenseVector<S> {
         &mut self.gradient
+    }
+
+    /// The steps of [`Step::PerVariable`](loeres::Step), of length `n`.
+    pub(crate) fn steps(&self) -> &[S] {
+        &self.steps
+    }
+
+    pub(crate) fn steps_mut(&mut self) -> &mut [S] {
+        &mut self.steps
     }
 
     /// Scratch for the convexity check: empty until a solve needs it.

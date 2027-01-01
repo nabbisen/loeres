@@ -32,7 +32,10 @@ fn solve<P, S, const N: usize>(
 ) -> Result<Outcome<S, N>, SolverError>
 where
     P: Stepped<Scalar = S, Inequalities = NoInequalities>,
-    S: loeres::FiniteScalar + loeres::MetricScalar + loeres::AccumulateScalar,
+    S: loeres::FiniteScalar
+        + loeres::MetricScalar
+        + loeres::DivisibleScalar
+        + loeres::AccumulateScalar,
 {
     let mut x = FixedVector::from_array(start);
     let mut scratch = BoxWorkspace::filled(S::zero());

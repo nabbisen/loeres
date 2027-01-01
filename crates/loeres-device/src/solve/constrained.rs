@@ -22,13 +22,14 @@ use loeres::validation::ValidationScope;
 use loeres::{
     AccumulateScalar, ConstrainedConfig, ConstrainedReport, DivisibleScalar, Extent, Fault,
     FiniteScalar, Input, InputFault, MatrixAccess, MetricScalar, Narrowed, QuadraticProgram,
-    SolveReport, SolverError, VectorAccess, VectorAccessMut,
+    SolveReport, SolverError, Step, VectorAccess, VectorAccessMut,
 };
 use loeres_backend_static::array::FixedVector;
 use loeres_backend_static::workspace::WorkspaceFootprint;
 
 use super::proof::{Claim, Due, Held, Schedule, copy_unless};
-use super::stopping::{Judge, Rows};
+use super::steps::{Stride, per_variable, weighted};
+use super::stopping::{Judge, Rows, value};
 use crate::boundary::{require_ordered, require_size, scan_slice, uniform_step};
 use crate::config::TimingMode;
 use crate::workspace::DeviceWorkspace;
@@ -78,9 +79,9 @@ fn finite_within<S: FiniteScalar>(narrowed: Narrowed<S>) -> Result<S, SolverErro
 /// inequalities is `BoxWorkspace` and the RFC 006 entrypoint,
 /// never an `M = 0` instantiation of this type.
 ///
-/// Footprint is `(4N + 3M)·size_of::<S>() + header`: four `N`-length buffers —
-/// `gradient`, `outer_previous`, the box increment and `trial_gradient` — and
-/// three `M`-length ones. `outer_previous` must survive unchanged across every
+/// Footprint is `(5N + 3M)·size_of::<S>() + header`: five `N`-length buffers —
+/// `gradient`, `outer_previous`, the box increment, `trial_gradient` and the
+/// steps of [`Step::PerVariable`] — and three `M`-length ones. `outer_previous` must survive unchanged across every
 /// sweep of a projection, so that the change of the step can be measured
 /// against it; `gradient`'s role ends once the candidate is formed, so
 /// `dykstra_project` reuses it as the per-sweep "iterate before this sweep"
@@ -108,8 +109,11 @@ pub struct ConstrainedWorkspace<S, const N: usize, const M: usize> {
     /// Dykstra (§0.3.2). They do not persist between outer iterations, each of
     /// which projects a fresh candidate.
     multipliers: FixedVector<S, M>,
-    /// Precomputed, boundary-validated `‖aᵢ‖²`, computed once per solve.
+    /// Precomputed, boundary-validated `‖aᵢ‖²`, computed once per solve; under
+    /// `Step::PerVariable`, `Σⱼ (aᵢⱼ dⱼ) aᵢⱼ` in its place.
     row_norms_sq: FixedVector<S, M>,
+    /// The step of each variable, written under `Step::PerVariable` only.
+    steps: FixedVector<S, N>,
     /// The gradient at a point the test of `converged` moves one variable to.
     trial_gradient: FixedVector<S, N>,
     /// The multipliers at the last test of the weights; once one has proved the
@@ -120,7 +124,7 @@ pub struct ConstrainedWorkspace<S, const N: usize, const M: usize> {
 }
 
 impl<S: Copy, const N: usize, const M: usize> ConstrainedWorkspace<S, N, M> {
-    /// A workspace whose seven buffers hold `value` throughout.
+    /// A workspace whose eight buffers hold `value` throughout.
     ///
     /// The value does not matter: every buffer is overwritten before it is read
     /// (overwrite-on-use, RFC 005 §7). `const`, so a workspace can live in a
@@ -140,6 +144,7 @@ impl<S: Copy, const N: usize, const M: usize> ConstrainedWorkspace<S, N, M> {
             box_increment: FixedVector::from_array([value; N]),
             multipliers: FixedVector::from_array([value; M]),
             row_norms_sq: FixedVector::from_array([value; M]),
+            steps: FixedVector::from_array([value; N]),
             trial_gradient: FixedVector::from_array([value; N]),
             weights: FixedVector::from_array([value; M]),
             held: Held::Nothing,
@@ -215,7 +220,8 @@ fn copy_in_place<S: Copy, const K: usize>(dst: &mut FixedVector<S, K>, src: &Fix
 /// bounds, `A`, `b` and `x` finite; no diagonal entry of `Q` negative; the
 /// step-size test; `lo ≤ hi`; no row of `A` all zero, each norm representable;
 /// the problem's own check. Writes the precomputed `‖aᵢ‖²` into
-/// `workspace.row_norms_sq` and returns the step.
+/// `workspace.row_norms_sq` and returns the one step, or `None` with
+/// `workspace.steps` and the weighted row norms written.
 ///
 /// `Q` symmetry/positive-semidefiniteness is a caller precondition on a device,
 /// never checked here (RFC 027 §11.5, RFC 081 §7). The loop consumes the
@@ -227,13 +233,13 @@ fn validate_boundary<P, S, const N: usize, const M: usize>(
     x: &FixedVector<S, N>,
     config: &ConstrainedConfig<S>,
     workspace: &mut ConstrainedWorkspace<S, N, M>,
-) -> Result<S, SolverError>
+) -> Result<Option<S>, SolverError>
 where
     P: QuadraticProgram<Scalar = S>,
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     config.validate()?;
-    let step = uniform_step(config.step)?;
+    let uniform = uniform_step(config.step)?;
 
     let shape = problem.shape()?;
     require_size(Input::Start, Extent::Length, shape.variables, N)?;
@@ -268,7 +274,10 @@ where
 
     // After the scans: an entry of `Q` that is not finite is not a step too
     // large.
-    reject_step_over_two_over_l(problem, step, N)?;
+    // A step per variable is made from the curvature itself.
+    if let Some(step) = uniform {
+        reject_step_over_two_over_l(problem, step, N)?;
+    }
     require_ordered(lo, hi)?;
 
     for i in 0..M {
@@ -302,7 +311,13 @@ where
     }
 
     problem.validate()?;
-    Ok(step)
+    // After every refusal a solve with one step makes, so that none changes
+    // its place (RFC 081 §6).
+    if uniform.is_none() {
+        let norms = workspace.row_norms_sq.as_mut_slice();
+        per_variable(problem, a, norms, workspace.steps.as_mut_slice())?;
+    }
+    Ok(uniform)
 }
 
 /// RFC 032: reject `step_scale ≥ 2/L`, where `L = maxᵢ Qᵢᵢ ≤ λ_max(Q)`.
@@ -430,6 +445,7 @@ where
     P: QuadraticProgram<Scalar = S>,
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
+    let per_variable = matches!(config.step, Step::PerVariable);
     zero_in_place(&mut workspace.box_increment);
     zero_in_place(&mut workspace.multipliers);
     // Held from an earlier projection, or from a sweep of this one.
@@ -460,7 +476,10 @@ where
         copy_in_place(&mut workspace.gradient, x);
 
         // --- one cyclic Hildreth pass over the halfspaces ---
-        let mut lambda_change = S::zero();
+        // Whether any multiplier changed at all, and whether every change is
+        // within the tolerance, by what it moves the row's value.
+        let mut lambda_moved = S::zero();
+        let mut multipliers_settled = true;
         for i in 0..M {
             let mut dot = S::zero().widen();
             for j in 0..N {
@@ -499,11 +518,29 @@ where
             };
             // Both multipliers are non-negative, so their difference fits.
             let diff = new_lambda.sub(old_lambda);
-            lambda_change = lambda_change.max(diff.abs());
+            let moved = diff.abs();
+            lambda_moved = lambda_moved.max(moved);
+            // With a step per variable, `norm_sq` is what a unit of the
+            // multiplier moves the row's value by (RFC 081 §0.10).
+            let measured = if per_variable {
+                let by = S::wide_add_product(S::zero().widen(), moved, norm_sq);
+                value(S::narrow_up(by))
+            } else {
+                Some(moved)
+            };
+            multipliers_settled &= measured
+                .is_some_and(|measured| measured.lte_tolerance(config.projection_tolerance));
             for j in 0..N {
                 let aij = unless_proved(proved, a.get(i, j), S::zero())?;
                 let xj = x.get(j)?;
-                let adjusted = finite_within(S::narrow(S::wide_sub_product(xj.widen(), diff, aij)));
+                let along = if per_variable {
+                    let along = weighted(aij, workspace.steps.get(j)?).ok_or(SolverError::Overflow);
+                    unless_proved(proved, along, S::zero())?
+                } else {
+                    aij
+                };
+                let adjusted =
+                    finite_within(S::narrow(S::wide_sub_product(xj.widen(), diff, along)));
                 x.set(j, unless_proved(proved, adjusted, S::zero())?)?;
             }
             workspace.multipliers.set(i, new_lambda)?;
@@ -562,7 +599,7 @@ where
         let tolerance = config.projection_tolerance;
         // A sweep that leaves `x` and every multiplier as it found them would
         // only repeat: no held row can come closer (RFC 081 §0.8).
-        let stalled = change.is_zero() & lambda_change.is_zero();
+        let stalled = change.is_zero() & lambda_moved.is_zero();
         // The multipliers say which rows are held.
         let rows = Rows {
             a,
@@ -578,13 +615,13 @@ where
                     .map(|violation| violation.lte_tolerance(tolerance));
                 let feasible = unless_proved(proved, feasible, false)?;
                 let met = change.lte_tolerance(tolerance)
-                    & lambda_change.lte_tolerance(tolerance)
+                    & multipliers_settled
                     & feasible
                     & (held | stalled);
                 cap_hit = !met;
             }
         } else if change.lte_tolerance(tolerance)
-            && lambda_change.lte_tolerance(tolerance)
+            && multipliers_settled
             && max_constraint_violation(problem, x)?.lte_tolerance(tolerance)
             && (stalled || rows.held_met(x.as_slice(), tolerance, false)?)
         {
@@ -690,13 +727,13 @@ where
     }
 }
 
-/// Replace `x` by the candidate `x − step_scale·∇f(x)`, coordinate by
+/// Replace `x` by the candidate `xⱼ − dⱼ·∂f/∂xⱼ`, coordinate by
 /// coordinate. A candidate that does not fit is refused, not clamped:
 /// projecting a clamped point gives a different projection (RFC 077 §4.2).
 fn form_candidate<S, const N: usize>(
     x: &mut FixedVector<S, N>,
     gradient: &FixedVector<S, N>,
-    step_scale: S,
+    stride: Stride<'_, S>,
 ) -> Result<(), SolverError>
 where
     S: FiniteScalar + AccumulateScalar,
@@ -708,7 +745,7 @@ where
         }
         let candidate_j = within(S::narrow(S::wide_sub_product(
             x.get(j)?.widen(),
-            step_scale,
+            stride.at(j)?,
             gj,
         )))?;
         if !candidate_j.is_finite() {
@@ -723,8 +760,8 @@ where
 /// kernel (RFC 027 §11.3).
 ///
 /// `x` is both the initial guess and, on return, the final projected iterate.
-/// The step is `config.step`, `α` below, since [`QuadraticProgram`] carries no
-/// execution parameter (RFC 027 §0.2.1). Validation runs before the loop, in
+/// The step is `config.step`, since [`QuadraticProgram`] carries no execution
+/// parameter (RFC 027 §0.2.1): `α` below, or a step per variable. Validation runs before the loop, in
 /// this order: the configuration; the sizes, the program's parts, then `x`,
 /// then the workspace; `c`, `Q`, the bounds, `A`, `b` and `x` finite; the
 /// step-size test; `lo ≤ hi`; the rows of `A`; and last
@@ -765,6 +802,22 @@ where
 /// The test reads `A` a few times over, and refining the prices about 50 times
 /// more; refining is tried only once a step is within `tolerance`, and at the
 /// last iteration.
+///
+/// # A step per variable
+///
+/// Under [`Step::PerVariable`](loeres::Step) each variable takes a step `d_j` of
+/// its own, made once, before the first iteration, and after every check above.
+/// The candidate is `x_j − d_j · g_j`, and the projection is onto `C` in the
+/// distance `Σ (x_j − y_j)² / d_j`: a row moves variable `j` by `d_j a_ij`, and
+/// its norm is `Σ_j d_j a_ij²`. A multiplier counts as settled by how far its
+/// change moves the row, and is itself the price. The test of `converged` and
+/// the proof of `infeasible` are the same.
+///
+/// A step, or a weighted norm of a row, that the type cannot hold is
+/// [`SolverError::InvalidInput`], as is an objective that gives no steps, and
+/// `x` is not written. The limits are those of `Step::PerVariable`'s rustdoc;
+/// over fixed point a row is met only to about `Σ_j a_ij² d_j` units of the
+/// type.
 ///
 /// # What `Infeasible` means
 ///
@@ -871,7 +924,8 @@ where
 ///   `projection_tolerance`.
 /// - **`Converged` is no proof of a minimum.** It tests each variable alone,
 ///   and rows to within `projection_tolerance`.
-/// - The step is bounded, not chosen for you (RFC 032). For symmetric positive
+/// - One step for all, [`Step::Uniform`](loeres::Step), is bounded, not chosen
+///   for you (RFC 032). For symmetric positive
 ///   semidefinite `Q`: `step_scale ≥ 2/L` (`L = maxᵢ Qᵢᵢ ≤ λ_max`) can diverge
 ///   and is rejected as [`SolverError::InvalidInput`], also where a bound would
 ///   have held it; `step_scale < 2/U` (`U = maxᵢ Σⱼ|Qᵢⱼ| ≥ λ_max`) converges
@@ -898,7 +952,7 @@ where
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     workspace.reset_for_entry();
-    let step = validate_boundary(problem, x, config, workspace)?;
+    let uniform = validate_boundary(problem, x, config, workspace)?;
 
     let tolerance = config.tolerance;
     let max_iterations = config.max_iterations;
@@ -924,7 +978,11 @@ where
     while executed < max_iterations {
         copy_in_place(&mut workspace.outer_previous, x);
         let proof = last_projection.proof;
-        let candidate = form_candidate(x, &workspace.gradient, step);
+        let stride = match uniform {
+            Some(step) => Stride::Uniform(step),
+            None => Stride::PerVariable(workspace.steps.as_slice()),
+        };
+        let candidate = form_candidate(x, &workspace.gradient, stride);
         let projection = unless_proved(proof.is_some(), candidate, ()).and_then(|()| {
             dykstra_project(problem, x, workspace, config, constant_iteration, proof)
         });
@@ -983,7 +1041,7 @@ where
         let verdict = passes(
             &judge,
             &mut rows,
-            step,
+            uniform,
             Scratch {
                 // Free until the next step copies `x` into it.
                 trial: workspace.outer_previous.as_mut_slice(),
@@ -1100,7 +1158,7 @@ struct Scratch<'a, S> {
 fn passes<P, S>(
     judge: &Judge<'_, P>,
     rows: &mut Rows<'_, P::Constraints, S>,
-    step: S,
+    uniform: Option<S>,
     scratch: Scratch<'_, S>,
     last_failed: &mut usize,
     proved: bool,
@@ -1115,7 +1173,7 @@ where
         slopes,
         first_prices,
     } = scratch;
-    judge.price_rows(rows, step)?;
+    judge.price_rows(rows, uniform)?;
     if judge.every {
         copy_unless(rows.prices, first_prices, proved);
     }

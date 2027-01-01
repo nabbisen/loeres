@@ -315,6 +315,22 @@ naming what is wrong: this objective has no curvature (`quadratic` or
 `quadratic_diag` is all zero), so there is no safe step to suggest; supply
 `step_scale` in `[config]`.
 
+**A second solve can follow.** One step for all has to suit the stiffest variable, so variables
+written in different units can fail to converge. Without `step_scale`, where the solve ends
+`not converged` or `not accepted`, the door solves the file once more, from the same starting point,
+with the same limits and tolerances, with a step for each variable computed from the problem. The
+second solve is reported only where it is `converged` or `infeasible`: every line is then its own,
+and in place of the `step_scale` line is
+
+```text
+step = per variable (computed from the problem; one step for all did not converge)
+```
+
+Otherwise the first solve is reported, and an error from the second is not shown. Each of the two
+has its own `max_iterations` and `projection_max_sweeps`, so a run can take as long as two solves at
+those limits, and far longer than the first alone where the first gave up early. Stating
+`step_scale` means there is one solve, with that step.
+
 **A default is legitimate only because of this rule:** status `0` requires that
 the point returned passes the test of §5, with every constraint, as computed,
 within `projection_tolerance`. A `projection_max_sweeps` too small for the

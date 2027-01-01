@@ -64,6 +64,9 @@ const NEVER: Fails = Fails {
     b: u32::MAX,
 };
 
+/// For [`Data::step`]: a step per variable.
+const PER_VARIABLE: f64 = 0.0;
+
 /// A problem as numbers: `Q = diag(q)`, one pair of bounds for every variable.
 #[derive(Copy, Clone)]
 struct Data<const N: usize, const M: usize, const MN: usize> {
@@ -74,6 +77,7 @@ struct Data<const N: usize, const M: usize, const MN: usize> {
     a: [f64; MN],
     b: [f64; M],
     x0: [f64; N],
+    /// The one step, or [`PER_VARIABLE`].
     step: f64,
     tolerance: f64,
     max_gap: Option<f64>,
@@ -234,11 +238,12 @@ where
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     let problem = program::<S, N, M, NN, MN>(of, data, fails);
-    let mut config = ConstrainedConfig::new(
-        Step::Uniform(of(data.step)),
-        of(data.tolerance),
-        of(1.0 / 16_384.0),
-    );
+    let step = if data.step == PER_VARIABLE {
+        Step::PerVariable
+    } else {
+        Step::Uniform(of(data.step))
+    };
+    let mut config = ConstrainedConfig::new(step, of(data.tolerance), of(1.0 / 16_384.0));
     config.max_iterations = data.iterations;
     config.projection_max_sweeps = data.sweeps;
     config.max_objective_gap = data.max_gap.map(of);
@@ -575,4 +580,46 @@ fn constant_iteration_may_end_in_an_error_where_early_exit_converged() {
         Err(SolverError::Overflow),
         "{constant:?}"
     );
+}
+
+/// The steps are made once, before the loop, in both modes, so a proof and an
+/// access that fails are answered with them as with one step.
+#[test]
+fn with_a_step_per_variable_nothing_after_a_proof_is_an_error() {
+    // `Q = 4`: every step is a quarter, and the rows' norms are weighted by it.
+    let band = Data {
+        q: 4.0,
+        step: PER_VARIABLE,
+        ..BAND
+    };
+    every_request_may_fail(|v| v, &band, true);
+    every_request_may_fail(q16, &band, true);
+}
+
+/// `½·4Σx² − 4Σx` with `x₀ + x₁ ≤ 1`, whose minimum is `(½, ½)`.
+#[test]
+fn a_step_per_variable_converges_in_both_modes() {
+    let data = Data::<2, 1, 2> {
+        q: 4.0,
+        c: [-4.0, -4.0],
+        lo: -10.0,
+        hi: 10.0,
+        a: [1.0, 1.0],
+        b: [1.0],
+        x0: [0.0; 2],
+        step: PER_VARIABLE,
+        tolerance: 1.0 / 1024.0,
+        max_gap: None,
+        sweeps: 64,
+        iterations: 5,
+    };
+    let run = |mode| solve::<f64, 2, 1, 4, 2>(|v| v, &data, mode, NEVER);
+    for mode in [TimingMode::EarlyExitAllowed, TimingMode::ConstantIteration] {
+        let answer = run(mode);
+        assert_eq!(answer.status(), Ok(SolveStatus::Converged), "{answer:?}");
+        assert_eq!(answer.x, [0.5, 0.5], "{answer:?}");
+    }
+    let constant = run(TimingMode::ConstantIteration);
+    let ran = constant.result.map(|report| report.iterations_executed());
+    assert_eq!(ran, Ok(5));
 }

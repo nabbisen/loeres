@@ -652,22 +652,22 @@ fn footprint_is_size_of_self() {
     );
 }
 
-/// `(4N + 3M)·size_of::<S>()`: RFC 027 §11.4's buffers, the gradient the test
-/// of `converged` needs, and the weights of the test of `infeasible`. Beside
-/// them, one byte that says what the last solve left, padded to the scalar.
+/// `(5N + 3M)·size_of::<S>()`: RFC 027 §11.4's buffers, the gradient the test
+/// of `converged` needs, the weights of the test of `infeasible`, and the step
+/// of each variable. Beside them, one byte that says what the last solve left, padded to the scalar.
 #[test]
-fn footprint_is_four_n_plus_three_m_scalars_and_one_word() {
+fn footprint_is_five_n_plus_three_m_scalars_and_one_word() {
     assert_eq!(
         core::mem::size_of::<ConstrainedWorkspace<f64, 2, 1>>(),
-        (4 * 2 + 3) * 8 + 8
+        (5 * 2 + 3) * 8 + 8
     );
     assert_eq!(
         core::mem::size_of::<ConstrainedWorkspace<f64, 3, 3>>(),
-        (4 * 3 + 3 * 3) * 8 + 8
+        (5 * 3 + 3 * 3) * 8 + 8
     );
     assert_eq!(
         core::mem::size_of::<ConstrainedWorkspace<f32, 3, 3>>(),
-        (4 * 3 + 3 * 3) * 4 + 4
+        (5 * 3 + 3 * 3) * 4 + 4
     );
 }
 

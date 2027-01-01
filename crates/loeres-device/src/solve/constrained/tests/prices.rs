@@ -47,7 +47,7 @@ fn at_a_solved_linear_program_the_price_cancels_the_free_slope() -> Result<(), S
             b: &[1.5],
             prices: workspace.multipliers.as_mut_slice(),
         };
-        judge.price_rows(&mut rows, step)?;
+        judge.price_rows(&mut rows, Some(step))?;
         let price = rows.prices[0];
         assert!((price - 1.0).abs() < 1e-9, "step {step}: price {price}");
     }

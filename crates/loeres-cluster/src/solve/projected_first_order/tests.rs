@@ -38,6 +38,12 @@ impl Objective for Quadratic {
         }
         Ok(())
     }
+    fn per_variable_steps_into(&self, steps: &mut [f64]) -> Result<(), SolverError> {
+        for (step, w) in steps.iter_mut().zip(&self.weights) {
+            *step = 1.0 / w;
+        }
+        Ok(())
+    }
 }
 
 impl BoxBounds for Quadratic {
@@ -97,7 +103,7 @@ fn solve_stepped<P>(
 ) -> Result<ClusterRecord<BoxReport<P::Scalar>>, SolverError>
 where
     P: Stepped<Inequalities = NoInequalities>,
-    P::Scalar: FiniteScalar + MetricScalar + AccumulateScalar,
+    P::Scalar: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     let config = stepped(problem, config);
     solve_box(problem, x, workspace, &config, context)
@@ -767,3 +773,30 @@ mod fixed_point;
 mod mismatch;
 mod orchestration;
 mod tolerance;
+
+/// The carrier of a cached solve passes the objective's steps on (RFC 081 §6).
+#[test]
+fn a_cached_solve_takes_a_step_per_variable() {
+    let problem = cacheable_quadratic();
+    let mut x = dv(&[0.0]);
+    let mut workspace = BoxWorkspace::new(1).unwrap();
+    let mut config = BoxConfig::new(Step::PerVariable, 1e-9);
+    config.max_iterations = 2;
+    let context = ClusterExecutionContext::new(
+        ClusterCancellationToken::new(),
+        0,
+        ClusterValidationPolicy::ValidateAllInputs,
+    );
+    let options = BoxCacheOptions::default();
+    let record = solve_box_cached(
+        &problem,
+        &mut x,
+        &mut workspace,
+        &config,
+        &context,
+        &options,
+    );
+    let status = record.unwrap().report().status();
+    assert_eq!(status, loeres::SolveStatus::Converged);
+    assert_eq!(x.as_slice(), [1.0]);
+}

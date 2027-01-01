@@ -39,6 +39,15 @@ minimize `½ xᵀQx + cᵀx` subject to `lower ≤ x ≤ upper` and, if given,
 minimize `½ Σ quadratic_diag[i] · (x[i] − center[i])²`. `Q` must be symmetric
 positive semidefinite, and every bound finite.";
 
+/// That a second solve can follow, and what it can cost (RFC 081 §6).
+pub const SECOND_SOLVE: &str = "\
+Without `[config].step_scale`, a file that does not converge with one step is
+solved a second time, with a step for each variable, and that answer is printed
+only where it converged or proved the file infeasible. Each solve has its own
+`max_iterations` and `projection_max_sweeps`, so a run can take as long as two
+solves at those limits, and far longer than the first alone where the first
+gave up early.";
+
 /// A problem file that solves, with every key of the grammar. It is the
 /// file the book's §2 shows and `tests/door_chapter.rs` runs.
 ///
@@ -50,6 +59,7 @@ pub const EXAMPLE_PROBLEM: &str = include_str!("cli/example-problem.toml");
 fn long_help() -> String {
     format!(
         "What is solved:\n\n{PROBLEM_STATEMENT}\n\n\
+         A second solve:\n\n{SECOND_SOLVE}\n\n\
          A problem file that solves, with every key:\n\n{EXAMPLE_PROBLEM}\n\n\
          Exit status:\n\
          \x20 0  converged: no single variable is more than the tolerance from its best\n\

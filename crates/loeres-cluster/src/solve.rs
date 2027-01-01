@@ -186,11 +186,12 @@ where
         .map_err(|_| ClusterError::Shutdown)?
 }
 
-/// The step of a uniform [`Step`]. A variant this release does not know is not
-/// guessed at.
-fn uniform_step<S: Copy>(step: Step<S>) -> Result<S, SolverError> {
+/// The one step of a [`Step::Uniform`], or `None` where each variable has its
+/// own. A variant this release does not know is not guessed at.
+fn uniform_step<S: Copy>(step: Step<S>) -> Result<Option<S>, SolverError> {
     match step {
-        Step::Uniform(step) => Ok(step),
+        Step::Uniform(step) => Ok(Some(step)),
+        Step::PerVariable => Ok(None),
         _ => Err(SolverError::InternalInvariantViolation),
     }
 }
@@ -210,6 +211,7 @@ fn checked_before_sizing(
 
 mod constrained;
 mod proof;
+mod steps;
 mod stopping;
 pub use constrained::{ConstrainedJob, ConstrainedWorkspace, solve_constrained};
 mod projected_first_order;

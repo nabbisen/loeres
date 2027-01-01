@@ -330,6 +330,27 @@ its gradient.
   all of `Q`. **If you override `quadratic_gradient_into` for a sparse or structured `Q`, override
   `quadratic_term_sizes_into` too**, or each solve pays `n²` reads.
 
+### A step per variable
+
+`Step::PerVariable` joins `Step::Uniform`, in box and constrained solves on both sides (RFC 081
+§6). It is for variables written in different units, where one step for all has to suit the
+stiffest: with `Q = diag(1e6, 1e-6)`, `Uniform` does not converge. **With `Uniform` every iterate
+is what it was, bit for bit.** It is not better in general; the rustdoc of `Step::PerVariable`
+states its limits, and over fixed point asks for a `projection_tolerance` that fits the step.
+
+- **Breaking:** `solve_box`, on both sides, and `BoxJob` need `S: DivisibleScalar`. Every number
+  type of the crates has it. Generic code over a box solve adds the bound, and a number type of
+  your own without division no longer solves box problems.
+- New: `Objective::per_variable_steps_into`, a provided method, which every quadratic has. A custom
+  objective writes it to use the step. **A wrapper of your own must forward it too**, or a solve
+  with `PerVariable` is refused.
+- New: `Fault::Unavailable`, and `Fault::NotRepresentable` for a step the number type cannot hold.
+
+**The command line.** Without `step_scale`, where the solve ends not converged, the tool solves the
+file again with a step per variable, and reports that solve only where it converged or proved
+`infeasible`. A file that was answered gets the same answer. Each of the two solves has its own
+`max_iterations` and `projection_max_sweeps`, so a run can take as long as two at those limits.
+
 ### What a problem and a number type must say
 
 - **Breaking:** a scalar type of your own implements `AccumulateScalar::rounding_allowance`.
@@ -337,11 +358,14 @@ its gradient.
   objective writes nothing. **A wrapper that forwards only the gradient makes the inner problem's
   test that of a custom objective:** forward this method too.
 - New: `QuadraticObjective::quadratic_term_sizes_into`, a provided method.
-- Device workspaces are larger: a `BoxWorkspace` holds `3N` values, where it held `N`, and a
-  `ConstrainedWorkspace` `4N + 3M` and one word, where it held `3N + 2M`.
+- Device workspaces are larger: a `BoxWorkspace` holds `4N` values, where it held `N`, and a
+  `ConstrainedWorkspace` `5N + 3M` and one word, where it held `3N + 2M`. A cluster workspace
+  holds `n` values more too.
 - Device code is larger. With the test of `converged`, the bound, the checks of the rows and the
   proof of `infeasible`, `.text + .rodata` of the size reference, a constrained solve over `f64`
-  with 8 variables and 4 rows on `thumbv7em-none-eabihf`, went from 10,280 to 35,446 bytes.
+  with 8 variables and 4 rows on `thumbv7em-none-eabihf`, went from 10,280 to 35,838 bytes. That
+  solve takes one step for all. The same with `Step::PerVariable` is 40,930 bytes, and one that
+  chooses between the two as it runs is 42,738.
 
 **The command line.** Exit status `0` is the kernel's `Converged`, and its words say what was
 tested. A projection cut off on the way no longer refuses a solve.

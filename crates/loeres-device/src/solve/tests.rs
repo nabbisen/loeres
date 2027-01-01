@@ -170,13 +170,13 @@ fn workspace_reused_after_non_convergence() {
     assert_eq!(r2.status(), SolveStatus::Converged);
 }
 
-/// The gradient, and the point and gradient the test of `converged` tries a
-/// variable at: `3N` values.
+/// The gradient, the point and gradient the test of `converged` tries a
+/// variable at, and the step of each variable: `4N` values.
 #[test]
-fn footprint_is_three_vectors() {
+fn footprint_is_four_vectors() {
     let bytes = <BoxWorkspace<f64, 2> as WorkspaceFootprint>::footprint_bytes();
     assert_eq!(bytes, core::mem::size_of::<BoxWorkspace<f64, 2>>());
-    assert_eq!(bytes, 3 * 2 * 8);
+    assert_eq!(bytes, 4 * 2 * 8);
 }
 
 #[test]

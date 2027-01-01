@@ -12,7 +12,7 @@ use loeres_cluster::{
 use loeres_device::config::TimingMode;
 use loeres_device::solve as device;
 
-use super::{Boxed, ITERATIONS, N, Number, Solved, Stored, Tally, exact, problem, step};
+use super::{Boxed, ITERATIONS, N, Number, Pace, Solved, Stored, Tally, exact, problem};
 
 /// The same function told only through its gradient.
 struct Custom<S>(Boxed<S>);
@@ -38,14 +38,14 @@ impl<S: Number> BoxBounds for Custom<S> {
 }
 
 /// A solve on the device.
-fn on_device<P, S>(problem: &P, step: f64) -> Option<Solved>
+fn on_device<P, S>(problem: &P, step: Step<S>) -> Option<Solved>
 where
     P: BoxBounds<Scalar = S, Inequalities = NoInequalities>,
     S: Number,
 {
     let mut x = FixedVector::from_array([S::of(0.0); N]);
     let mut workspace = device::BoxWorkspace::filled(S::of(0.0));
-    let mut config = BoxConfig::new(Step::Uniform(S::of(step)), S::of(S::TOLERANCE));
+    let mut config = BoxConfig::new(step, S::of(S::TOLERANCE));
     config.max_iterations = ITERATIONS;
     let report = device::solve_box(
         problem,
@@ -60,14 +60,14 @@ where
 }
 
 /// A solve on the cluster.
-fn on_cluster<P, S>(problem: &P, step: f64) -> Option<Solved>
+fn on_cluster<P, S>(problem: &P, step: Step<S>) -> Option<Solved>
 where
     P: BoxBounds<Scalar = S, Inequalities = NoInequalities>,
     S: Number,
 {
     let mut x = DenseVector::from_vec(vec![S::of(0.0); N]).unwrap_or_else(|e| panic!("{e:?}"));
     let mut workspace = BoxWorkspace::new(N).unwrap_or_else(|e| panic!("{e:?}"));
-    let mut config = BoxConfig::new(Step::Uniform(S::of(step)), S::of(S::TOLERANCE));
+    let mut config = BoxConfig::new(step, S::of(S::TOLERANCE));
     config.max_iterations = ITERATIONS;
     let context = ClusterExecutionContext::new(
         ClusterCancellationToken::new(),
@@ -80,45 +80,51 @@ where
     Some(Solved::of(record.report().status(), x.as_slice(), bound))
 }
 
-/// `count` problems of `family`, each with its step divided by `divisor`.
-fn box_family<S: Number>(family: &str, count: u64, divisor: f64) -> Tally {
+/// `count` problems of `family`, each with the step of `pace`.
+fn box_family<S: Number>(family: &str, count: u64, pace: Pace) -> Tally {
     let mut tally = Tally::default();
     for seed in 0..count {
         let qp = problem(family, seed, S::UNITS);
         let Some(best) = exact(family, &qp) else {
             continue;
         };
-        let step = step(&qp) / divisor;
+        let step = pace.of::<S>(&qp);
         let quadratic = Boxed::<S>::of(&qp);
         let custom = Custom(Boxed::<S>::of(&qp));
         let stored = Stored::of::<S>(family, &qp);
-        for (solved, kind) in [
+        let mut runs = vec![
             (on_device(&quadratic, step), "device quadratic"),
             (on_cluster(&quadratic, step), "cluster quadratic"),
-            (on_device(&custom, step), "device custom"),
-            (on_cluster(&custom, step), "cluster custom"),
-        ] {
-            let what = format!("{family} {seed} {} {kind} /{divisor}", S::NAME);
+        ];
+        // A custom objective that writes no steps has none to be solved with.
+        if pace != Pace::Each {
+            runs.push((on_device(&custom, step), "device custom"));
+            runs.push((on_cluster(&custom, step), "cluster custom"));
+        }
+        for (solved, kind) in runs {
+            let what = format!("{family} {seed} {} {kind} {}", S::NAME, pace.name());
             tally.judge(solved, &stored, &best, S::DISTANCE, &what);
         }
     }
     tally
 }
 
-/// Over a type, both families and both steps. With the step `1/U` most solves
-/// must converge, so that the test says something.
+/// Over a type, both families and every step. With the step `1/U`, and with a
+/// step per variable, most solves must converge, so that the test says
+/// something.
 fn box_problems<S: Number>() {
     for family in ["box", "lp"] {
-        for divisor in [1.0, 100.0] {
-            let tally = box_family::<S>(family, 30, divisor);
+        for pace in Pace::ALL {
+            let tally = box_family::<S>(family, 30, pace);
             println!(
-                "{} {family} /{divisor}: {} converged, {} not, widest bound {:e}",
+                "{} {family} {}: {} converged, {} not, widest bound {:e}",
                 S::NAME,
+                pace.name(),
                 tally.converged,
                 tally.not,
                 tally.widest
             );
-            if divisor == 1.0 {
+            if pace != Pace::Over(100.0) {
                 assert!(tally.converged > 2 * tally.not, "{family} {}", S::NAME);
             }
         }

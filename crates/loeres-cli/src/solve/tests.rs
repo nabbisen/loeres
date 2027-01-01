@@ -14,6 +14,14 @@ fn default_config() -> Config {
     }
 }
 
+/// The one step of a reported solve and where it came from.
+fn uniform(solved: &Solved) -> (f64, &'static str) {
+    match solved.step {
+        StepTaken::Uniform { scale, origin } => (scale, origin),
+        StepTaken::PerVariable => panic!("a step per variable"),
+    }
+}
+
 /// `minimize x² - 2x` over `[-10, 10]`, no linear inequalities (`m = 0`):
 /// unconstrained optimum at `x = 1`.
 fn unconstrained_problem() -> Problem {
@@ -54,7 +62,7 @@ fn an_unconstrained_problem_solves_with_m_zero() {
     match solve(&problem, &config) {
         Outcome::Solved(solved) => {
             assert!(reports_success(solved.record.report()));
-            assert_eq!(solved.step_scale_origin, STEP_SCALE_SUGGESTED);
+            assert_eq!(uniform(&solved).1, STEP_SCALE_SUGGESTED);
             assert!((solved.x.get(0).unwrap() - 1.0).abs() < 1e-6);
         }
         Outcome::Refused(refusal) => panic!("expected a solve, got a refusal: {:?}", refusal.error),
@@ -68,8 +76,7 @@ fn a_file_supplied_step_scale_is_reported_with_its_own_origin() {
     config.step_scale = Some(0.25);
     match solve(&problem, &config) {
         Outcome::Solved(solved) => {
-            assert_eq!(solved.step_scale, 0.25);
-            assert_eq!(solved.step_scale_origin, STEP_SCALE_FROM_FILE);
+            assert_eq!(uniform(&solved), (0.25, STEP_SCALE_FROM_FILE));
         }
         Outcome::Refused(refusal) => panic!("expected a solve, got a refusal: {:?}", refusal.error),
     }
@@ -577,7 +584,7 @@ fn a_file_step_scale_just_under_the_divergence_bound_is_not_refused_by_it() {
     let mut config = default_config();
     config.step_scale = Some(0.5); // 0.5 * 2.0 = 1.0 < 2
     match solve(&problem, &config) {
-        Outcome::Solved(solved) => assert_eq!(solved.step_scale, 0.5),
+        Outcome::Solved(solved) => assert_eq!(uniform(&solved).0, 0.5),
         Outcome::Refused(refusal) => panic!(
             "step_scale = 0.5 against diagonal 2.0 must not be refused as divergent, got: {:?}",
             refusal.error
@@ -657,13 +664,13 @@ fn suggested_step_scale_is_always_positive_when_not_all_zero() {
         let config = default_config();
         match solve(&problem, &config) {
             Outcome::Solved(solved) => {
-                assert_eq!(solved.step_scale_origin, STEP_SCALE_SUGGESTED);
-                assert!(solved.step_scale > 0.0 && solved.step_scale.is_finite());
+                let (scale, origin) = uniform(&solved);
+                assert_eq!(origin, STEP_SCALE_SUGGESTED);
+                assert!(scale > 0.0 && scale.is_finite());
                 assert!(
-                    solved.step_scale * largest_diagonal < 2.0,
-                    "suggested step_scale {} against largest diagonal {largest_diagonal} \
+                    scale * largest_diagonal < 2.0,
+                    "suggested step_scale {scale} against largest diagonal {largest_diagonal} \
                      trips RFC 032's bound",
-                    solved.step_scale,
                 );
             }
             Outcome::Refused(refusal) => panic!(
@@ -919,4 +926,84 @@ fn the_explanation_follows_the_error_and_its_position() {
         why(InputFault::new(Input::Unspecified, Fault::Rejected)),
         (None, None)
     );
+}
+
+/// RFC 081 §1: `Q = diag(1e6, 1e-6)`, best at `(1, 1)`. One step for both is
+/// `1e-6`, which moves the second variable by `1e-12` of its distance a step.
+fn units_apart() -> Problem {
+    Problem {
+        n: 2,
+        m: 0,
+        quadratic: vec![1e6, 0.0, 0.0, 1e-6],
+        linear: vec![-1e6, -1e-6],
+        lower: vec![-10.0; 2],
+        upper: vec![10.0; 2],
+        constraint_matrix: Vec::new(),
+        constraint_rhs: Vec::new(),
+        initial: vec![0.0; 2],
+        initial_is_default: true,
+        sugar_objective: None,
+    }
+}
+
+#[test]
+fn a_file_one_step_does_not_converge_is_solved_by_a_step_per_variable() {
+    match solve(&units_apart(), &default_config()) {
+        Outcome::Solved(solved) => {
+            assert!(reports_success(solved.record.report()));
+            assert!(matches!(solved.step, StepTaken::PerVariable));
+            for j in 0..2 {
+                assert!((solved.x.get(j).unwrap() - 1.0).abs() < 1e-9);
+            }
+        }
+        Outcome::Refused(refusal) => panic!("refused: {:?}", refusal.error),
+    }
+}
+
+#[test]
+fn a_step_the_file_states_is_not_replaced() {
+    let mut config = default_config();
+    config.step_scale = Some(1e-6);
+    match solve(&units_apart(), &config) {
+        Outcome::Solved(solved) => {
+            assert!(!reports_success(solved.record.report()));
+            assert_eq!(uniform(&solved), (1e-6, STEP_SCALE_FROM_FILE));
+        }
+        Outcome::Refused(refusal) => panic!("refused: {:?}", refusal.error),
+    }
+}
+
+/// With one iteration neither converges: the first is reported.
+#[test]
+fn a_second_solve_that_does_not_converge_is_not_reported() {
+    let mut config = default_config();
+    config.max_iterations = 1;
+    let mut problem = units_apart();
+    // Coupled, so that no step converges in one iteration.
+    problem.quadratic = vec![1e6, 0.5, 0.5, 1e-6];
+    match solve(&problem, &config) {
+        Outcome::Solved(solved) => {
+            assert!(!reports_success(solved.record.report()));
+            assert_eq!(uniform(&solved).1, STEP_SCALE_SUGGESTED);
+        }
+        Outcome::Refused(refusal) => panic!("refused: {:?}", refusal.error),
+    }
+}
+
+/// The second solve refuses: `1 / Q₁₁` is past the end of `f64`. The first
+/// answer stands, and the refusal is not shown.
+#[test]
+fn an_error_of_the_second_solve_is_not_shown() {
+    let mut problem = units_apart();
+    problem.quadratic = vec![1.0, 0.0, 0.0, 5e-324];
+    problem.linear = vec![-1.0, -1e-3];
+    let mut config = default_config();
+    config.max_iterations = 3;
+    match solve(&problem, &config) {
+        Outcome::Solved(solved) => {
+            assert!(!reports_success(solved.record.report()));
+            assert_eq!(uniform(&solved).1, STEP_SCALE_SUGGESTED);
+        }
+        Outcome::Refused(refusal) => panic!("refused: {:?}", refusal.error),
+    }
 }

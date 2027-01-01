@@ -383,12 +383,13 @@ where
     /// Turn the projection's multipliers into prices, in the objective's units:
     /// the step moves `x` by `−step · ∇f`, and the projection moves it back by
     /// `−Σ λ_i a_i`, so at a point that stays `∇f + Σ (λ_i / step) a_i = 0`
-    /// inside the box. A price that does not fit is zero, and so is that of a
+    /// inside the box. With a step per variable, `None`, the step is in both
+    /// moves and the multipliers are the prices. A price that does not fit is zero, and so is that of a
     /// row which is not at its limit for every variable in it, or has none.
     pub(super) fn price_rows<A>(
         &self,
         rows: &mut Rows<'_, A, P::Scalar>,
-        step: P::Scalar,
+        uniform: Option<P::Scalar>,
     ) -> Result<(), SolverError>
     where
         A: MatrixAccess<Scalar = P::Scalar>,
@@ -396,7 +397,8 @@ where
     {
         let zero = P::Scalar::zero();
         for i in 0..rows.count() {
-            let price = match element(rows.prices, i)?.checked_div(step) {
+            let multiplier = element(rows.prices, i)?;
+            let price = match uniform.map_or(Ok(multiplier), |step| multiplier.checked_div(step)) {
                 Ok(price) if price.is_finite() && price > zero => price,
                 _ => zero,
             };

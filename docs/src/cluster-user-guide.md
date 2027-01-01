@@ -330,8 +330,9 @@ A custom `Objective` is checked only if it writes `check_convexity`. A wrapper o
 your own that forwards `Objective` and not that method loses the check of what it
 wraps.
 
-**Choosing the step (RFC 032).** The kernels take the step from the config,
-`Step::Uniform(a)`, and never choose it. For symmetric positive semidefinite `Q`, projected gradient with
+**Choosing the step (RFC 032).** The kernels take the step from the config: one number,
+`Step::Uniform(a)`, which they never choose, or `Step::PerVariable`, further down. With one step,
+for symmetric positive semidefinite `Q`, projected gradient with
 an exact projection converges, in exact arithmetic, for a step below
 `2 / lambda_max(Q)`, which the library does not compute. It gives you two cheap bounds instead, from
 `QuadraticObjective::curvature_bounds()`:
@@ -365,6 +366,30 @@ returns `NumericalDomain` rather than a number — correctly, since there is no
 curvature-derived step to offer. That does not mean no safe step exists: with no
 curvature to overshoot, a linear objective has **no stability upper bound** on
 `a` at all. See **Limits of this kernel** above for how to choose one instead.
+
+**A step for each variable (RFC 081).** Where variables are written in different units, one step
+for all has to suit the stiffest and hardly moves the rest: with `Q = diag(1e6, 1e-6)`, one step of
+`1e-6` does not converge. `Step::PerVariable`, which carries no number, computes a step for each
+variable from the problem before the first iteration, and with constraints weights the projection by
+the same steps. A variable with curvature takes `1 / (Qⱼⱼ·sⱼ)`, where `sⱼ` is 1 plus its couplings
+`|Qⱼₖ| / √(Qⱼⱼ Qₖₖ)`; one without takes a step from the width of its box, its cost and the rows it
+is in. The `2 / L` refusal does not apply, and the prices and `converged` mean what they do with one
+step.
+
+**It is not better in general.** With constraints, a variable with a little curvature, beside
+variables with much more, can keep the solve from converging: give it none, or use
+`Step::Uniform`. Over `Q32<16>` it helps where units differ and can do much worse than one step
+elsewhere: on problems that minimise a largest value, none of 20 solved against 19 or 20. Over fixed
+point a row is met only to about `Σⱼ aᵢⱼ² dⱼ` steps of the type, `dⱼ` being the step of variable
+`j`, so give a `projection_tolerance` at least that large; and where many variables are weakly
+coupled the step is smaller than the rule gives: safe, and slower. It is not a method for linear
+programs. A step, or a row's norm weighted by the steps, that the number type cannot hold refuses the
+solve with `InvalidInput`, and `x` is not written.
+
+A custom `Objective` writes `per_variable_steps_into`: into a buffer of zeros, a step greater than
+zero and finite for each variable with curvature, and nothing for one without. Without it the solve
+answers `InvalidInput`, `step: not available for this objective`. A wrapper of your own must
+forward it.
 
 **The rate.** With an exact projection, `Q` positive *definite* and a step in
 `(0, 2 / U)`, the iteration contracts linearly by

@@ -63,6 +63,8 @@ struct Case {
     b: Vec<f64>,
     bound: f64,
     target: Vec<f64>,
+    /// Solve with a step per variable (RFC 081 §6).
+    each: bool,
 }
 
 fn dot(a: &[f64], x: &[f64]) -> f64 {
@@ -147,6 +149,7 @@ fn feasible(family: &str, draws: &mut Draws, large: f64) -> (Case, Vec<f64>) {
             b,
             bound: 1.0,
             target,
+            each: false,
         },
         point,
     )
@@ -190,6 +193,7 @@ fn empty(kind: Empty, n: usize, bound: f64, draws: &mut Draws) -> Case {
         b,
         bound,
         target: (0..n).map(|_| draws.between(-2.0, 2.0)).collect(),
+        each: false,
     }
 }
 
@@ -245,7 +249,7 @@ fn claimed<S: Number>(answer: &Answer, given: &Given, settings: &Settings<S>, wh
 
 /// No feasible problem is claimed empty, at the least tolerance each type has,
 /// where only the rounding term stands between a sum and a claim.
-fn no_false_claim<S: Number>() {
+fn no_false_claim<S: Number>(each: bool) {
     const EACH: usize = 150;
     let settings = Settings {
         projection_tolerance: S::least(),
@@ -257,7 +261,8 @@ fn no_false_claim<S: Number>() {
         let mut draws = Draws(0xFEA5 + index as u64);
         for case_number in 0..EACH {
             let what = format!("{} {family} {case_number}", S::NAME);
-            let (case, point) = feasible(family, &mut draws, S::LARGE);
+            let (mut case, point) = feasible(family, &mut draws, S::LARGE);
+            case.each = each;
             let given = given::<S>(&case);
             assert!(
                 given.a.iter().eq(case.rows.iter().flatten()) && given.b == case.b,
@@ -284,17 +289,48 @@ fn no_false_claim<S: Number>() {
 
 #[test]
 fn no_feasible_problem_is_claimed_empty_over_f64() {
-    no_false_claim::<f64>();
+    no_false_claim::<f64>(false);
 }
 
 #[test]
 fn no_feasible_problem_is_claimed_empty_over_f32() {
-    no_false_claim::<f32>();
+    no_false_claim::<f32>(false);
 }
 
 #[test]
 fn no_feasible_problem_is_claimed_empty_over_q32() {
-    no_false_claim::<Q32<16>>();
+    no_false_claim::<Q32<16>>(false);
+}
+
+#[test]
+fn no_feasible_problem_is_claimed_empty_with_a_step_per_variable_over_f64() {
+    no_false_claim::<f64>(true);
+}
+
+#[test]
+fn no_feasible_problem_is_claimed_empty_with_a_step_per_variable_over_f32() {
+    no_false_claim::<f32>(true);
+}
+
+#[test]
+fn no_feasible_problem_is_claimed_empty_with_a_step_per_variable_over_q32() {
+    no_false_claim::<Q32<16>>(true);
+}
+
+/// With a step per variable the multipliers are tried as weights as they are
+/// with one step, and every claim is checked exactly. The projection is in a
+/// skewed measure of distance here, and a little less is found.
+#[test]
+fn what_is_empty_is_found_and_proved_with_a_step_per_variable() {
+    let double = detection::<f64>(true);
+    for found in [&double[0], &double[3]] {
+        assert_eq!(found.proved, found.of);
+    }
+    assert!(double[1].proved * 100 >= double[1].of * 95);
+    let single = detection::<f32>(true);
+    assert_eq!(single[0].proved, single[0].of);
+    let fixed = detection::<Q32<16>>(true);
+    assert!(fixed[0].proved * 10 >= fixed[0].of * 9);
 }
 
 /// The sweep at which a problem is first proved empty, if it is by `16384`:
@@ -330,11 +366,12 @@ struct Found {
 }
 
 /// `of` problems of one family, at one size and one width of bounds.
-fn study<S: Number>(kind: Empty, n: usize, bound: f64, of: usize) -> Found {
+fn study<S: Number>(kind: Empty, n: usize, bound: f64, of: usize, each: bool) -> Found {
     let mut draws = Draws(0xE3B7);
     let mut at: Vec<u32> = (0..of)
         .filter_map(|number| {
-            let case = empty(kind, n, bound, &mut draws);
+            let mut case = empty(kind, n, bound, &mut draws);
+            case.each = each;
             let what = format!("{} n={n} bound={bound:e} {number}", S::NAME);
             proved_at::<S>(&case, n == 4, S::study_tolerance(), &what)
         })
@@ -348,7 +385,7 @@ fn study<S: Number>(kind: Empty, n: usize, bound: f64, of: usize) -> Found {
     }
 }
 
-fn detection<S: Number>() -> Vec<Found> {
+fn detection<S: Number>(each: bool) -> Vec<Found> {
     let kinds = [
         ("contradiction 1e-1", Empty::Contradiction(1e-1), 100),
         ("contradiction 1e-4", Empty::Contradiction(1e-4), 100),
@@ -358,7 +395,7 @@ fn detection<S: Number>() -> Vec<Found> {
     kinds
         .iter()
         .map(|&(name, kind, of)| {
-            let found = study::<S>(kind, 4, 1.0, of);
+            let found = study::<S>(kind, 4, 1.0, of, each);
             println!(
                 "  {:>3} {name:<20} proved {:>3} of {:>3}, sweeps median {} max {}",
                 S::NAME,
@@ -376,13 +413,13 @@ fn detection<S: Number>() -> Vec<Found> {
 /// §5 states are held; the other types' are printed.
 #[test]
 fn what_is_empty_is_found_and_proved() {
-    let double = detection::<f64>();
+    let double = detection::<f64>(false);
     for found in [&double[0], &double[1], &double[3]] {
         assert_eq!(found.proved, found.of);
     }
-    let single = detection::<f32>();
+    let single = detection::<f32>(false);
     assert_eq!(single[0].proved, single[0].of);
-    let fixed = detection::<Q32<16>>();
+    let fixed = detection::<Q32<16>>(false);
     assert!(fixed[0].proved * 10 >= fixed[0].of * 9);
 }
 
@@ -432,7 +469,7 @@ fn bounds_far_wider_than_the_values_hide_small_contradictions() {
     for (n, of) in [(4, 30), (20, 10)] {
         for bound in [1e3, 1e6, 1e9] {
             for margin in [1e-1, 1e-4] {
-                let found = study::<f64>(Empty::Contradiction(margin), n, bound, of);
+                let found = study::<f64>(Empty::Contradiction(margin), n, bound, of, false);
                 println!(
                     "  n={n:>2} bounds ±{bound:e} contradiction {margin:e}: proved {} of {}",
                     found.proved, found.of

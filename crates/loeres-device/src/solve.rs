@@ -25,6 +25,8 @@ pub use constrained::{ConstrainedWorkspace, solve_constrained};
 #[cfg(feature = "owned-arrays")]
 mod proof;
 #[cfg(feature = "owned-arrays")]
+mod steps;
+#[cfg(feature = "owned-arrays")]
 mod stopping;
 
 #[cfg(all(test, feature = "owned-arrays"))]
@@ -34,11 +36,13 @@ mod tests;
 mod owned {
     use loeres::validation::ValidationScope;
     use loeres::{
-        AccumulateScalar, BoxBounds, BoxConfig, BoxOnly, BoxReport, Extent, Fault, FiniteScalar,
-        Input, InputFault, MatrixView, MetricScalar, Narrowed, SolveReport, SolverError,
+        AccumulateScalar, BoxBounds, BoxConfig, BoxOnly, BoxReport, DivisibleScalar, Extent, Fault,
+        FiniteScalar, Input, InputFault, MatrixView, MetricScalar, Narrowed, SolveReport,
+        SolverError,
     };
     use loeres_backend_static::array::FixedVector;
 
+    use super::steps::{Stride, per_variable};
     use super::stopping::{Judge, Rows};
     use crate::boundary::{require_ordered, require_size, scan_slice, uniform_step};
     use crate::config::TimingMode;
@@ -48,18 +52,21 @@ mod owned {
     /// Scratch workspace for the box kernel.
     ///
     /// Pure scratch (I2): the solution vector is a separate `&mut x` parameter,
-    /// not stored here. Carries the gradient the oracle writes, and the point and
-    /// gradient at which the test of `converged` tries one variable. Bound to
+    /// not stored here. Carries the gradient the oracle writes, the point and
+    /// gradient at which the test of `converged` tries one variable, and the
+    /// step of each variable under [`Step::PerVariable`](loeres::Step). Bound to
     /// the kernel concretely by the shared `N`, so a workspace of the wrong size
     /// for `x` is a compile error. [`WorkspaceFootprint`] reports its size.
     pub struct BoxWorkspace<S, const N: usize> {
         gradient: FixedVector<S, N>,
         trial: FixedVector<S, N>,
         trial_gradient: FixedVector<S, N>,
+        /// Written under `Step::PerVariable` only.
+        steps: FixedVector<S, N>,
     }
 
     impl<S: Copy, const N: usize> BoxWorkspace<S, N> {
-        /// A workspace whose three buffers hold `value` throughout.
+        /// A workspace whose four buffers hold `value` throughout.
         ///
         /// The value does not matter: the kernel overwrites each buffer before it
         /// reads it (overwrite-on-use). `const`, so a workspace can live in a
@@ -70,6 +77,7 @@ mod owned {
                 gradient: FixedVector::from_array([value; N]),
                 trial: FixedVector::from_array([value; N]),
                 trial_gradient: FixedVector::from_array([value; N]),
+                steps: FixedVector::from_array([value; N]),
             }
         }
     }
@@ -132,7 +140,7 @@ mod owned {
         grad: &[S],
         lo: &[S],
         hi: &[S],
-        alpha: S,
+        stride: Stride<'_, S>,
     ) -> Result<S, SolverError>
     where
         S: FiniteScalar + MetricScalar + AccumulateScalar,
@@ -143,12 +151,12 @@ mod owned {
         if lo.len() != x.len() || hi.len() != x.len() {
             return Err(SolverError::InternalInvariantViolation);
         }
-        for (((&xi, &gi), &loi), &hii) in x.iter().zip(grad).zip(lo).zip(hi) {
-            project_one(xi, gi, loi, hii, alpha)?;
+        for (j, (((&xi, &gi), &loi), &hii)) in x.iter().zip(grad).zip(lo).zip(hi).enumerate() {
+            project_one(xi, gi, loi, hii, stride.at(j)?)?;
         }
         let mut max_change = S::zero();
-        for (((xi, &gi), &loi), &hii) in x.iter_mut().zip(grad).zip(lo).zip(hi) {
-            let (projected, change) = project_one(*xi, gi, loi, hii, alpha)?;
+        for (j, (((xi, &gi), &loi), &hii)) in x.iter_mut().zip(grad).zip(lo).zip(hi).enumerate() {
+            let (projected, change) = project_one(*xi, gi, loi, hii, stride.at(j)?)?;
             *xi = projected;
             max_change = max_change.max(change);
         }
@@ -174,7 +182,11 @@ mod owned {
     /// [`BoxBounds::validate`](loeres::BoxBounds::validate), which may assume all
     /// of the above. Thereafter it iterates
     /// `x <- clamp(x - alpha * grad f(x), lo, hi)` until the point passes the
-    /// test below, stays where it is, or the iterations run out.
+    /// test below, stays where it is, or the iterations run out. `alpha` is the
+    /// one step of [`Step::Uniform`](loeres::Step), or under
+    /// [`Step::PerVariable`](loeres::Step) each variable's own, made after every
+    /// check above and before the first iteration. A step the type cannot hold
+    /// is [`SolverError::InvalidInput`], as is an objective that gives none.
     ///
     /// # What `Converged` means
     ///
@@ -332,11 +344,11 @@ mod owned {
     where
         P: BoxBounds<Scalar = S>,
         P::Inequalities: BoxOnly,
-        S: FiniteScalar + MetricScalar + AccumulateScalar,
+        S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
     {
         workspace.reset_for_entry();
         config.validate()?;
-        let alpha = uniform_step(config.step)?;
+        let uniform = uniform_step(config.step)?;
 
         // The problem's parts, then `x`. The workspace has `x`'s length by type.
         let n = problem.variables();
@@ -375,6 +387,14 @@ mod owned {
         // A box solve has no rows, and so no prices.
         let none: [S; 0] = [];
         let no_rows = MatrixView::from_row_major(&none, 0, n)?;
+        let stride = match uniform {
+            Some(step) => Stride::Uniform(step),
+            None => {
+                let steps = workspace.steps.as_mut_slice();
+                per_variable(problem, &no_rows, &mut [], steps)?;
+                Stride::PerVariable(workspace.steps.as_slice())
+            }
+        };
 
         let mut converged = false;
         // `x` stays where it is, and the test has not passed there.
@@ -390,7 +410,7 @@ mod owned {
                 workspace.gradient.as_slice(),
                 problem.lower_bounds(),
                 problem.upper_bounds(),
-                alpha,
+                stride,
             )?;
             executed += 1;
             // The gradient at the new point, for the test and the next step.

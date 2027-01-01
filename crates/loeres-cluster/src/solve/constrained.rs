@@ -18,12 +18,12 @@
 //! Consumes [`loeres::QuadraticProgram`] directly through the RFC 002 access
 //! traits, so `A` may be dense or CSR without this module knowing which; every
 //! access is the fallible `get`, no contiguous fast path is required or used.
-//! `step_scale` is its own parameter, since the contract carries none (§0.2.1).
+//! The step is the config's, since the contract carries none (§0.2.1).
 //!
 //! `m = 0` is accepted at runtime — a zero-row `MatrixAccess`, canonically
 //! core's `MatrixView` over an empty slice (§0.2.2) — and short-circuits to the
 //! single exact box projection with no Dykstra sweep, so it performs precisely
-//! the RFC 016 step (§0.2.3). It additionally rejects a `step_scale` at or
+//! the RFC 016 step (§0.2.3). It additionally rejects one step for all at or
 //! above `2/L` (RFC 032), which RFC 016 would run.
 //!
 //! Validation per RFC 012/016: structural checks always run; finite scans of
@@ -35,7 +35,7 @@ use loeres::validation::ValidationScope;
 use loeres::{
     AccumulateScalar, BaseScalar, ConstrainedConfig, ConstrainedReport, ContiguousVectorAccessMut,
     DivisibleScalar, Extent, Fault, FiniteScalar, Input, InputFault, MatrixAccess, MetricScalar,
-    Narrowed, OrderedScalar, QuadraticProgram, SolveReport, SolverError, VectorAccess,
+    Narrowed, OrderedScalar, QuadraticProgram, SolveReport, SolverError, Step, VectorAccess,
     VectorAccessMut,
 };
 use loeres_backend_std::DenseVector;
@@ -46,7 +46,8 @@ use crate::fault::{bad_size, invalid, non_finite, require_size, scan_slice};
 use crate::model::{ClusterRecord, FiniteEvidence, try_zeros};
 use crate::runtime::ClusterValidationPolicy;
 use crate::solve::proof::{Claim, Due, Held, Schedule};
-use crate::solve::stopping::{Judge, Rows, poll_cancelled};
+use crate::solve::steps::{Stride, per_variable, weighted};
+use crate::solve::stopping::{Judge, Rows, poll_cancelled, value};
 use crate::solve::{ClusterExecutionContext, ClusterJob, checked_before_sizing, uniform_step};
 
 /// The value, or [`SolverError::Overflow`] if it is outside the scalar's range.
@@ -78,9 +79,10 @@ fn set_slot<S>(values: &mut [S], index: usize, value: S) -> Result<(), SolverErr
 /// Reusable scratch for the constrained cluster kernel, sized to `(n, m)` and
 /// allocated once at construction; the solve loop never allocates.
 ///
-/// Seven buffers, matching the device workspace's `4N + 3M`: `gradient`,
-/// `outer_previous`, `box_increment` and `trial_gradient` (each `n`), and
-/// `multipliers`, `row_norms_sq` and `weights` (each `m`). `outer_previous` must
+/// Eight buffers, matching the device workspace's `5N + 3M`: `gradient`,
+/// `outer_previous`, `box_increment`, `trial_gradient` and the steps of
+/// [`Step::PerVariable`] (each `n`), and `multipliers`, `row_norms_sq` and
+/// `weights` (each `m`). `outer_previous` must
 /// survive unchanged across every sweep of a projection, so that the change of
 /// the step can be measured against it; `gradient`'s role ends once the
 /// candidate is formed, so the projection reuses it as the per-sweep "iterate
@@ -102,7 +104,10 @@ pub struct ConstrainedWorkspace<S> {
     outer_previous: DenseVector<S>,
     box_increment: DenseVector<S>,
     multipliers: Vec<S>,
+    /// `‖aᵢ‖²`; under `Step::PerVariable`, `Σⱼ (aᵢⱼ dⱼ) aᵢⱼ`.
     row_norms_sq: Vec<S>,
+    /// The step of each variable, written under `Step::PerVariable` only.
+    steps: Vec<S>,
     trial_gradient: DenseVector<S>,
     convexity: Vec<S>,
     /// The multipliers at the last test of the weights; once one has proved the
@@ -129,6 +134,7 @@ impl<S: FiniteScalar + MetricScalar> ConstrainedWorkspace<S> {
             box_increment: vector()?,
             multipliers: try_zeros(constraints)?,
             row_norms_sq: try_zeros(constraints)?,
+            steps: try_zeros(variables)?,
             trial_gradient: vector()?,
             convexity: Vec::new(),
             weights: try_zeros(constraints)?,
@@ -271,6 +277,7 @@ where
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     let n = x.len();
+    let per_variable = matches!(config.step, Step::PerVariable);
     zero_dense(&mut workspace.box_increment);
     for value in workspace
         .multipliers
@@ -304,7 +311,10 @@ where
         }
 
         // One cyclic Hildreth pass over the halfspaces.
-        let mut lambda_change = S::zero();
+        // Whether any multiplier changed at all, and whether every change is
+        // within the tolerance, by what it moves the row's value.
+        let mut lambda_moved = S::zero();
+        let mut multipliers_settled = true;
         for i in 0..m {
             let mut dot = S::zero().widen();
             for j in 0..n {
@@ -324,7 +334,8 @@ where
                 Narrowed::Below if old_lambda.is_zero() => continue,
                 Narrowed::Below | Narrowed::Above => return Err(SolverError::Overflow),
             };
-            let new_lambda = match residual.checked_div(slot(&workspace.row_norms_sq, i)?) {
+            let norm_sq = slot(&workspace.row_norms_sq, i)?;
+            let new_lambda = match residual.checked_div(norm_sq) {
                 Ok(step) => match S::narrow(S::wide_add(old_lambda.widen(), step)) {
                     Narrowed::Within(sum) => sum.max(S::zero()),
                     Narrowed::Below => S::zero(),
@@ -341,12 +352,28 @@ where
             };
             // Both multipliers are non-negative, so their difference fits.
             let diff = new_lambda.sub(old_lambda);
-            lambda_change = lambda_change.max(diff.abs());
+            let moved = diff.abs();
+            lambda_moved = lambda_moved.max(moved);
+            // With a step per variable, `norm_sq` is what a unit of the
+            // multiplier moves the row's value by (RFC 081 §0.10).
+            let measured = if per_variable {
+                let by = S::wide_add_product(S::zero().widen(), moved, norm_sq);
+                value(S::narrow_up(by))
+            } else {
+                Some(moved)
+            };
+            multipliers_settled &=
+                measured.is_some_and(|measured| measured.lte_tolerance(tolerance));
             for j in 0..n {
+                let mut along = a.get(i, j)?;
+                if per_variable {
+                    let step = slot(&workspace.steps, j)?;
+                    along = weighted(along, step).ok_or(SolverError::Overflow)?;
+                }
                 let adjusted = within(S::narrow(S::wide_sub_product(
                     x.get(j)?.widen(),
                     diff,
-                    a.get(i, j)?,
+                    along,
                 )))?;
                 if !adjusted.is_finite() {
                     return Err(SolverError::NumericalDomain);
@@ -399,7 +426,7 @@ where
 
         // A sweep that leaves `x` and every multiplier as it found them would
         // only repeat: no held row can come closer (RFC 081 §0.8).
-        let stalled = change.is_zero() && lambda_change.is_zero();
+        let stalled = change.is_zero() && lambda_moved.is_zero();
         // The multipliers say which rows are held.
         let rows = Rows {
             a,
@@ -407,7 +434,7 @@ where
             prices: &mut workspace.multipliers,
         };
         if change.lte_tolerance(tolerance)
-            && lambda_change.lte_tolerance(tolerance)
+            && multipliers_settled
             && max_constraint_violation(problem, x, m)?.lte_tolerance(tolerance)
             && (stalled || rows.held_met(x.as_slice(), tolerance, ctx)?)
         {
@@ -447,7 +474,7 @@ fn box_step<P, S>(
     problem: &P,
     x: &mut DenseVector<S>,
     gradient: &DenseVector<S>,
-    step_scale: S,
+    stride: Stride<'_, S>,
 ) -> Result<(), SolverError>
 where
     P: QuadraticProgram<Scalar = S>,
@@ -459,7 +486,8 @@ where
         if !gj.is_finite() || !loj.is_finite() || !hij.is_finite() {
             return Err(SolverError::NumericalDomain);
         }
-        let projected = match S::narrow(S::wide_sub_product(x.get(j)?.widen(), step_scale, gj)) {
+        let moved = S::wide_sub_product(x.get(j)?.widen(), stride.at(j)?, gj);
+        let projected = match S::narrow(moved) {
             Narrowed::Within(step) => step.clamp(loj, hij),
             Narrowed::Above => hij,
             Narrowed::Below => loj,
@@ -472,13 +500,13 @@ where
     Ok(())
 }
 
-/// `m ≥ 1`: replace `x` by the candidate `x − step_scale·∇f(x)`. A candidate
+/// `m ≥ 1`: replace `x` by the candidate `xⱼ − dⱼ·∂f/∂xⱼ`. A candidate
 /// that does not fit is refused, not clamped: projecting a clamped point gives a
 /// different projection (RFC 077 §4.2).
 fn form_candidate<S>(
     x: &mut DenseVector<S>,
     gradient: &DenseVector<S>,
-    step_scale: S,
+    stride: Stride<'_, S>,
 ) -> Result<(), SolverError>
 where
     S: FiniteScalar + AccumulateScalar,
@@ -490,7 +518,7 @@ where
         }
         let candidate = within(S::narrow(S::wide_sub_product(
             x.get(j)?.widen(),
-            step_scale,
+            stride.at(j)?,
             gj,
         )))?;
         if !candidate.is_finite() {
@@ -576,6 +604,22 @@ where
 ///
 /// A set that is empty by less than the tolerance can read `Converged`.
 ///
+/// # A step per variable
+///
+/// Under [`Step::PerVariable`](loeres::Step) each variable takes a step `d_j` of
+/// its own, made once, before the first iteration, and after every check above.
+/// The candidate is `x_j − d_j · g_j`, and the projection is onto `C` in the
+/// distance `Σ (x_j − y_j)² / d_j`: a row moves variable `j` by `d_j a_ij`, and
+/// its norm is `Σ_j d_j a_ij²`. A multiplier counts as settled by how far its
+/// change moves the row, and is itself the price. The test of `converged` and
+/// the proof of `infeasible` are the same.
+///
+/// A step, or a weighted norm of a row, that the type cannot hold is
+/// [`SolverError::InvalidInput`], as is an objective that gives no steps, and
+/// `x` is not written. The limits are those of `Step::PerVariable`'s rustdoc;
+/// over fixed point a row is met only to about `Σ_j a_ij² d_j` units of the
+/// type.
+///
 /// # Errors
 /// Structural/validation failures per RFC 016 §3.7, plus
 /// [`SolverError::InvalidInput`] for an all-zero constraint row and
@@ -620,7 +664,8 @@ where
 ///   `projection_tolerance`.
 /// - **`Converged` is no proof of a minimum.** It tests each variable alone,
 ///   and rows to within `projection_tolerance`.
-/// - The step is bounded, not chosen for you (RFC 032). For symmetric positive
+/// - One step for all, [`Step::Uniform`](loeres::Step), is bounded, not chosen
+///   for you (RFC 032). For symmetric positive
 ///   semidefinite `Q`: `step_scale ≥ 2/L` (`L = maxᵢ Qᵢᵢ ≤ λ_max`) can diverge
 ///   and is rejected as [`SolverError::InvalidInput`], also where a bound would
 ///   have held it; `step_scale < 2/U` (`U = maxᵢ Σⱼ|Qᵢⱼ| ≥ λ_max`) converges
@@ -652,7 +697,7 @@ where
         return Err(SolverError::Cancelled);
     }
     config.validate()?;
-    let step_scale = uniform_step(config.step)?;
+    let uniform = uniform_step(config.step)?;
     workspace.reset_for_entry();
 
     // (a) Structural checks — always run, never skippable.
@@ -698,6 +743,9 @@ where
     // are scanned above or trusted, so neither is read twice.
     problem.check_convexity(ValidationScope::FINITE, &mut [])?;
 
+    // One step for all is tested against the curvature; a step per variable is
+    // made from it.
+    //
     // RFC 032: a step at or above 2/L, with L = max diag(Q) <= lambda_max, is
     // one that can diverge. The indeterminate band 2/U <= step < 2/L is NOT
     // rejected. The test is `step * L >= 2` (the same test for L > 0, no division;
@@ -705,7 +753,7 @@ where
     // nor the 2 has to fit the scalar: exactly over Q32, in rounded arithmetic
     // over f32 and f64. An O(n) scan; a NaN diagonal under trust makes the
     // comparison false and is left to the hot loop, as before this rule.
-    {
+    if let Some(step_scale) = uniform {
         let hessian = problem.hessian();
         let mut largest_diagonal = P::Scalar::zero();
         for j in 0..n {
@@ -781,6 +829,12 @@ where
 
     // The problem's own check, last: it may assume all of the above.
     problem.validate()?;
+    // After every refusal a solve with one step makes (RFC 081 §6).
+    if uniform.is_none() {
+        let a = problem.constraint_matrix();
+        let norms = &mut workspace.row_norms_sq;
+        per_variable(problem, a, norms, &mut workspace.steps)?;
+    }
 
     // Trust is not recorded as a check.
     let mut checked_scope = ValidationScope::PROBLEM_CONFIG.union(checked.intersect(NEEDS_SCRATCH));
@@ -815,10 +869,14 @@ where
         for j in 0..n {
             workspace.outer_previous.set(j, x.get(j)?)?;
         }
+        let stride = match uniform {
+            Some(step) => Stride::Uniform(step),
+            None => Stride::PerVariable(&workspace.steps),
+        };
         let stepped = if m == 0 {
-            box_step(problem, x, &workspace.gradient, step_scale)
+            box_step(problem, x, &workspace.gradient, stride)
         } else {
-            form_candidate(x, &workspace.gradient, step_scale)
+            form_candidate(x, &workspace.gradient, stride)
                 .and_then(|()| dykstra_project(problem, x, workspace, config, ctx, m))
                 .map(|projection| {
                     last_projection = projection;
@@ -875,7 +933,7 @@ where
         converged = passes(
             &judge,
             &mut rows,
-            step_scale,
+            uniform,
             // Free until the next step copies `x` into it.
             workspace.outer_previous.as_mut_slice(),
             workspace.trial_gradient.as_mut_slice(),
@@ -935,7 +993,7 @@ where
 fn passes<P, S>(
     judge: &Judge<'_, P>,
     rows: &mut Rows<'_, P::Constraints, S>,
-    step: S,
+    uniform: Option<S>,
     trial: &mut [S],
     trial_gradient: &mut [S],
     slopes: &mut [S],
@@ -945,7 +1003,7 @@ where
     P: QuadraticProgram<Scalar = S>,
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
-    judge.price_rows(rows, step)?;
+    judge.price_rows(rows, uniform)?;
     if !rows.met(judge.x, judge.projection_tolerance)? {
         return Ok(false);
     }

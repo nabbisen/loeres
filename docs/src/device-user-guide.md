@@ -56,7 +56,8 @@ solve path allocates, so the second call costs no more memory than the first. Th
 example solves three problems with one workspace.
 
 **3. Configure.** `BoxConfig::new(Step::Uniform(a), tolerance)` sets the step
-size and the tolerance. `max_iterations` is a hard cap, 5,000 unless you change
+size and the tolerance; `Step::PerVariable` in its place computes a step for each variable (see
+**Choosing the step** below). `max_iterations` is a hard cap, 5,000 unless you change
 it, and `tolerance` is how near each variable must be to its best value for the
 solve to stop as `Converged`; it must be finite and not negative. The timing mode is an argument of the solve:
 `TimingMode::EarlyExitAllowed` returns as soon as the criterion is met. The `constant-iteration` feature adds a mode that always
@@ -109,7 +110,7 @@ What differs from the box-only solve:
 - **The constraint count `M` is a const generic and must be at least 1.** The
   workspace, `ConstrainedWorkspace<S, N, M>`, is caller-owned like the
   box-only one and reusable across solves; its footprint is
-  `(4N + 3M) * size_of::<S>()` and one word, and the box workspace's is `3N * size_of::<S>()`,
+  `(5N + 3M) * size_of::<S>()` and one word, and the box workspace's is `4N * size_of::<S>()`,
   both reported through `WorkspaceFootprint`. A problem with no inequalities is not an `M = 0`
   instantiation: it uses `solve_box`.
 - **The step is in the config**, since the problem description carries no
@@ -270,8 +271,9 @@ the slowest took 8,192.
   your problem data there.
 - Device and cluster results agree within tolerance, not bitwise.
 
-**Choosing the step (RFC 032).** The kernels take the step from the config,
-`Step::Uniform(a)`, and never choose it. For symmetric positive semidefinite `Q`, projected gradient with
+**Choosing the step (RFC 032).** The kernels take the step from the config: one number,
+`Step::Uniform(a)`, which they never choose, or `Step::PerVariable`, further down. With one step,
+for symmetric positive semidefinite `Q`, projected gradient with
 an exact projection converges, in exact arithmetic, for a step below
 `2 / lambda_max(Q)`, which the library does not compute. It gives you two cheap bounds instead, from
 `QuadraticObjective::curvature_bounds()`:
@@ -304,6 +306,30 @@ returns `NumericalDomain` rather than a number — correctly, since there is no
 curvature-derived step to offer. That does not mean no safe step exists: with no
 curvature to overshoot, a linear objective has **no stability upper bound** on
 `a` at all. See **Limits of this kernel** above for how to choose one instead.
+
+**A step for each variable (RFC 081).** Where variables are written in different units, one step
+for all has to suit the stiffest and hardly moves the rest: with `Q = diag(1e6, 1e-6)`, one step of
+`1e-6` does not converge. `Step::PerVariable`, which carries no number, computes a step for each
+variable from the problem before the first iteration, and with constraints weights the projection by
+the same steps. A variable with curvature takes `1 / (Qⱼⱼ·sⱼ)`, where `sⱼ` is 1 plus its couplings
+`|Qⱼₖ| / √(Qⱼⱼ Qₖₖ)`; one without takes a step from the width of its box, its cost and the rows it
+is in. The `2 / L` refusal does not apply, and the prices and `converged` mean what they do with one
+step.
+
+**It is not better in general.** With constraints, a variable with a little curvature, beside
+variables with much more, can keep the solve from converging: give it none, or use
+`Step::Uniform`. Over `Q32<16>` it helps where units differ and can do much worse than one step
+elsewhere: on problems that minimise a largest value, none of 20 solved against 19 or 20. Over fixed
+point a row is met only to about `Σⱼ aᵢⱼ² dⱼ` steps of the type, `dⱼ` being the step of variable
+`j`, so give a `projection_tolerance` at least that large; and where many variables are weakly
+coupled the step is smaller than the rule gives: safe, and slower. It is not a method for linear
+programs. A step, or a row's norm weighted by the steps, that the number type cannot hold refuses the
+solve with `InvalidInput`, and `x` is not written.
+
+A custom `Objective` writes `per_variable_steps_into`: into a buffer of zeros, a step greater than
+zero and finite for each variable with curvature, and nothing for one without. Without it the solve
+answers `InvalidInput`, `step: not available for this objective`. A wrapper of your own must
+forward it.
 
 **The rate.** With an exact projection, `Q` positive *definite* and a step in
 `(0, 2 / U)`, the iteration contracts linearly by

@@ -61,6 +61,7 @@ use crate::validation::ValidationScope;
 
 mod convexity;
 mod slope;
+mod steps;
 
 pub use slope::{SlopeFact, SlopeQuery};
 
@@ -166,6 +167,61 @@ pub trait Objective {
     {
         let _ = (trusted, scratch);
         Ok(ValidationScope::EMPTY)
+    }
+
+    /// A step for each variable, for [`Step::PerVariable`](crate::Step)
+    /// (RFC 081 §6). A solve calls it once, before its first iteration.
+    ///
+    /// # What to write
+    ///
+    /// For each variable with curvature, a step greater than zero and finite;
+    /// for one without, zero, and the solve chooses. `steps` has length `n` and
+    /// arrives holding zeros. A value that is not finite, or negative, is
+    /// refused.
+    ///
+    /// A step `dⱼ` is safe where `diag(1/dⱼ) − ∇²f` is positive semidefinite:
+    /// the gradient step `xⱼ − dⱼ·∂f/∂xⱼ` then does not increase a convex
+    /// objective. A smaller step is safe and slower.
+    ///
+    /// # A custom objective
+    ///
+    /// It need not write this. The method here refuses, so a solve asked for a
+    /// step per variable says that it has none:
+    /// [`SolverError::InvalidInput`], [`Fault::Unavailable`] on the step.
+    ///
+    /// A type that wraps an objective and does not forward this refuses the
+    /// same way.
+    ///
+    /// # A quadratic
+    ///
+    /// Every [`QuadraticObjective`] writes, where `Qⱼⱼ > 0`,
+    ///
+    /// ```text
+    /// dⱼ = 1 / (Qⱼⱼ · sⱼ),   sⱼ = 1 + Σ |Qⱼₖ| / √(Qⱼⱼ Qₖₖ)
+    /// ```
+    ///
+    /// over the other `k` with `Qⱼₖ ≠ 0` and `Qₖₖ > 0`, and zero where
+    /// `Qⱼⱼ = 0`. Each ratio is at most one and bounded from above to rounding.
+    /// Over fixed point a weak coupling counts for more than it is, so the step
+    /// is smaller than the rule gives: over `Q32<16>` for at least about
+    /// `1/256`.
+    ///
+    /// # Errors
+    ///
+    /// [`SolverError::InvalidInput`], [`Fault::Unavailable`], from the method
+    /// here. A quadratic refuses a step that the number type cannot hold,
+    /// [`Fault::NotRepresentable`] on the step of that variable;
+    /// [`SolverError::NumericalDomain`] where a diagonal entry of `Q` is not
+    /// finite; and it passes element-access errors on.
+    fn per_variable_steps_into(&self, steps: &mut [Self::Scalar]) -> Result<(), SolverError>
+    where
+        Self::Scalar: FiniteScalar + MetricScalar + DivisibleScalar,
+    {
+        let _ = steps;
+        Err(SolverError::InvalidInput(InputFault::new(
+            Input::Step,
+            Fault::Unavailable,
+        )))
     }
 
     /// What a solve may know of the partial derivatives without evaluating the
@@ -389,8 +445,9 @@ pub trait QuadraticObjective {
     ///
     /// A projection onto a box is exact. The kernels' projection onto linear
     /// inequalities is not, and over those no convergence claim is made. The
-    /// kernels reject only the second row, also where a bound would have held
-    /// the step; the middle band is accepted and no claim is made about it.
+    /// kernels, given [`Step::Uniform`](crate::Step), reject only the second
+    /// row, also where a bound would have held the step; the middle band is
+    /// accepted and no claim is made about it.
     /// **Both bounds are meaningless unless `Q` is symmetric positive
     /// semidefinite.** This method does not check that:
     /// [`Objective::check_convexity`] does, as far as it goes.
@@ -522,6 +579,13 @@ impl<P: QuadraticObjective + ?Sized> Objective for P {
         Self::Scalar: FiniteScalar + MetricScalar,
     {
         convexity::check(self, trusted, scratch)
+    }
+
+    fn per_variable_steps_into(&self, steps: &mut [Self::Scalar]) -> Result<(), SolverError>
+    where
+        Self::Scalar: FiniteScalar + MetricScalar + DivisibleScalar,
+    {
+        steps::quadratic(self, steps)
     }
 
     fn slope_facts(

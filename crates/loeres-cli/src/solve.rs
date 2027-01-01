@@ -19,6 +19,18 @@ use crate::read::{Config, Problem, input_of_key};
 pub const STEP_SCALE_FROM_FILE: &str = "from the file's `[config].step_scale`";
 pub const STEP_SCALE_SUGGESTED: &str =
     "computed from the problem; set `[config].step_scale` to choose your own";
+/// The whole step line of a run answered by the second solve (RFC 081 §6).
+pub const STEP_PER_VARIABLE: &str =
+    "step = per variable (computed from the problem; one step for all did not converge)";
+
+/// The step the reported solve took.
+#[derive(Clone, Copy, Debug)]
+pub enum StepTaken {
+    /// One for all, with where it came from.
+    Uniform { scale: f64, origin: &'static str },
+    /// Each variable its own, computed by the library.
+    PerVariable,
+}
 
 /// RFC 064 D-c: an all-zero objective has no curvature-derived step, and
 /// guessing one would make a linear objective either fail to converge or
@@ -393,8 +405,7 @@ pub struct Solved {
     /// The weights that prove an `Infeasible`, one a constraint.
     pub infeasibility_weights: Option<Vec<f64>>,
     pub record: ClusterRecord<ConstrainedReport<f64>>,
-    pub step_scale: f64,
-    pub step_scale_origin: &'static str,
+    pub step: StepTaken,
 }
 
 pub enum Outcome {
@@ -527,15 +538,56 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
     }
 
     match solve_constrained(&program, &mut x, &mut workspace, &kernel_config, &context) {
-        Ok(record) => Outcome::Solved(Box::new(Solved {
-            x,
-            infeasibility_weights: workspace.infeasibility_weights().map(<[f64]>::to_vec),
-            record,
-            step_scale,
-            step_scale_origin,
-        })),
+        Ok(record) => {
+            let first = Solved {
+                x,
+                infeasibility_weights: workspace.infeasibility_weights().map(<[f64]>::to_vec),
+                record,
+                step: StepTaken::Uniform {
+                    scale: step_scale,
+                    origin: step_scale_origin,
+                },
+            };
+            // A step the file states is the user's own: nothing else is tried.
+            let again = config.step_scale.is_none()
+                && first.record.report().status() == SolveStatus::NotConverged;
+            let second = if again {
+                solve_per_variable(problem, &program, &mut workspace, kernel_config, &context)
+            } else {
+                None
+            };
+            Outcome::Solved(Box::new(second.unwrap_or(first)))
+        }
         Err(error) => refused(error, problem, Some((step_scale, step_scale_origin))),
     }
+}
+
+/// The same file, starting point, limits and tolerances with a step per
+/// variable (RFC 081 §6): what to report where that converged or proved the
+/// file infeasible, and `None` otherwise. An error here is not the answer to the
+/// file, and is not shown.
+fn solve_per_variable(
+    problem: &Problem,
+    program: &BorrowedProgram<'_>,
+    workspace: &mut ConstrainedWorkspace<f64>,
+    mut kernel_config: ConstrainedConfig<f64>,
+    context: &ClusterExecutionContext,
+) -> Option<Solved> {
+    kernel_config.step = Step::PerVariable;
+    let mut x = DenseVector::from_vec(problem.initial.clone()).ok()?;
+    let record = solve_constrained(program, &mut x, workspace, &kernel_config, context).ok()?;
+    if !matches!(
+        record.report().status(),
+        SolveStatus::Converged | SolveStatus::Infeasible
+    ) {
+        return None;
+    }
+    Some(Solved {
+        x,
+        infeasibility_weights: workspace.infeasibility_weights().map(<[f64]>::to_vec),
+        record,
+        step: StepTaken::PerVariable,
+    })
 }
 
 /// The library accepts a tolerance of zero; this door refuses one that is not

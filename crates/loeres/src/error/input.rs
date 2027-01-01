@@ -74,6 +74,12 @@ pub enum Fault {
     /// A step at which the solve can diverge: at or above 2 divided by the
     /// largest diagonal entry of `Q`.
     StepTooLarge,
+    /// The objective gives no steps for
+    /// [`Step::PerVariable`](crate::Step::PerVariable).
+    Unavailable,
+    /// A value a solve needs cannot be held in the number type: it comes out
+    /// zero, not finite or out of range.
+    NotRepresentable,
     /// Not a square matrix.
     NotSquare,
     /// Too large to hold.

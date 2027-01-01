@@ -106,7 +106,9 @@ semidefinite `Q`, `curvature_bounds()` gives `U ≥ λ_max` and `L ≤ λ_max` (
 `f64`), a step `≥ 2/L` can diverge and is rejected as `InvalidInput`, also where a bound would have held
 it, a step `< 2/U` converges when the projection is exact, which over linear inequalities it is not, so no
 convergence claim is made, the band between is accepted, `suggested_step_scale()` returns `1/U` (not
-tuned to the problem, never applied for you), and no numeric convergence rate is claimed (RFC 032); `Q` symmetric
+tuned to the problem, never applied for you), and no numeric convergence rate is claimed (RFC 032);
+`Step::PerVariable` computes a step for each variable instead, for variables written in different units,
+and is not better in general (its rustdoc states the limits) (RFC 081); `Q` symmetric
 positive semidefinite is required, and checked before the first step as **Convexity** below says; and
 device and cluster agree within tolerance, not bitwise (RFC 013).
 
