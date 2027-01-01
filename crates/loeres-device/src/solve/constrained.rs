@@ -819,6 +819,10 @@ where
 /// of the computation it failed in is left out. The converse does not hold:
 /// where early exit gives up with no proof, this mode runs on, and may find one.
 ///
+/// **This mode can end in an error where early exit converged.** It runs the
+/// iterations after the one at which the point passed, and a value in them can
+/// leave the range: the gradient step from a solution on a bound, say.
+///
 /// **The cost:** every solve in that mode runs
 /// `max_iterations × projection_max_sweeps` sweeps. The longest possible run is
 /// the same as before `0.33.0`; every run is now that long. Results may differ

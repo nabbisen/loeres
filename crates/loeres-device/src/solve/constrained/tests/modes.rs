@@ -546,3 +546,33 @@ fn a_box_correction_that_leaves_the_range_after_a_proof_is_no_error() {
     let constant = run(TimingMode::ConstantIteration);
     assert!(constant.says_the_same_as(&early), "{constant:?} {early:?}");
 }
+
+/// At `x = 7`, on its bound, the point passes. The next gradient step, to `10`,
+/// does not fit `Q32<28>`, which ends at `8`: early exit never takes it.
+#[test]
+fn constant_iteration_may_end_in_an_error_where_early_exit_converged() {
+    let data = Data::<1, 1, 1> {
+        q: 0.0,
+        c: [-3.0],
+        lo: 0.0,
+        hi: 7.0,
+        a: [1.0],
+        b: [7.5],
+        x0: [4.0],
+        step: 1.0,
+        tolerance: 1.0 / 1024.0,
+        max_gap: None,
+        sweeps: 8,
+        iterations: 3,
+    };
+    let of = |v: f64| Q32::<28>::from_raw((v * 268_435_456.0) as i32);
+    let run = |mode| solve::<_, 1, 1, 1, 1>(of, &data, mode, NEVER);
+    let early = run(TimingMode::EarlyExitAllowed);
+    assert_eq!(early.status(), Ok(SolveStatus::Converged), "{early:?}");
+    let constant = run(TimingMode::ConstantIteration);
+    assert_eq!(
+        constant.status(),
+        Err(SolverError::Overflow),
+        "{constant:?}"
+    );
+}
