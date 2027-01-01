@@ -1,7 +1,7 @@
 # Implementation handoff — `0.34.0` slice S6: a step per variable
 
 **Architect, 2027-01-01.** RFC 081 §6, §8, §9, Amendment 10 (§0.10) and Amendment 11 (§0.11).
-**Status. Held.** Amendment 11 is proposed and awaits the owner. Do not start.
+**Status. In force.** The owner approved RFC 081 Amendment 11 on 2027-01-01.
 
 `Step::PerVariable` joins `Step::Uniform`, in box and constrained solves, on device and cluster. The
 tool keeps one step and uses the new one only where that does not converge. **With `Step::Uniform`
@@ -83,7 +83,8 @@ iteration. So no existing refusal changes its place. Then, once:
    of: `(hiⱼ − loⱼ) / |cⱼ|`, where `slope_facts(Rate)` answers `Quadratic` with `cⱼ ≠ 0`; and
    `wᵢ / |aᵢⱼ| / |aᵢⱼ|` for each row with `aᵢⱼ ≠ 0` and `wᵢ > 0`. **A candidate that is not positive
    and finite, or a division that fails, is left out.** With none, `dⱼ = 1`. A box solve has no rows.
-   Compute every `wᵢ` before any `dⱼ` of this kind, so that none counts another.
+   Compute every `wᵢ` before any `dⱼ` of this kind, so that none counts another. `row_norms_sq`
+   can hold them until step 3.
 3. **Row norms** `nᵢ = Σⱼ narrow(aᵢⱼ·dⱼ)·aᵢⱼ`, over the existing `row_norms_sq`. Zero, not finite or
    not fitting is `InvalidInput`, `NotRepresentable` at row `i`.
 

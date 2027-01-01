@@ -1,7 +1,6 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 are approved. Amendment 11
-is proposed and awaits the owner.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 are approved.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
@@ -17,7 +16,8 @@ second part wrong, and the architect proposed Amendment 7, which the owner appro
 (*"Yes. Approved."*). The owner approved Amendment 8 on 2026-12-30 (*"Yes. Approved."*), and
 Amendment 9 the same day (*"Yes. Approved."*), asking why the design had been revised so often and
 that it be considered carefully. The owner approved Amendment 10 on 2027-01-01 (*"Accepted as
-recommended. Verify carefully it matches my fundamental philosophy."*). That check is Amendment 11.
+recommended. Verify carefully it matches my fundamental philosophy."*). That check is Amendment 11, which
+the owner approved the same day (*"Yes. Approved."*).
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slices S4, S5, S6 and
@@ -364,7 +364,7 @@ all solved 0 to 6 of 20 and a step per variable 20 of 20. In no study was a `con
 
 ## 0.11 Amendment 11 — Amendment 10 checked before its handoff (2027-01-01)
 
-**Proposed 2027-01-01.** Found verifying Amendment 10 against the code, before S6's handoff was
+**Approved 2027-01-01.** Found verifying Amendment 10 against the code, before S6's handoff was
 issued.
 
 1. **The box solves ask that the number type can divide.** `solve_box`, on both sides, and `BoxJob`
