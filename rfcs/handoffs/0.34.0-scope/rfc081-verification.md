@@ -120,3 +120,31 @@ units with a narrow box, a step of 1 for all does better (17 against 11 of 19 at
 tool's second solve (no code); running time, which was not measured; more than 30 variables or 10
 rows; the families of §6's table as written there; box problems with a flat variable, which the
 argument of §6 covers and no run here did.
+
+## §6, checked again before Amendment 11 (2027-01-01)
+
+The same kernel patch, with the steps computed in each number type by the library's own operations,
+as the handoff writes them. All of it is the server's constrained solve; no wrong `converged` appeared.
+
+**The steps against the exact ones.** Over `f32` and `f64` they match in every case tried, with
+variables up to a million apart and with every pair weakly coupled up to `n = 1000`. Twelve Newton
+iterations, as first tried, gave 0.80 of the exact step there. Over `Q32<16>` they are never above the
+exact step, and fall to 0.45 with units far apart and to 0.20 with a thousand weak couplings.
+
+**Larger sizes** (`f64`, the tool's defaults, 3 problems each, mixed units): dense with 100 and 200
+variables, a chain of 100 and a slack in each of 20 rows are all solved with a step per variable and
+none with one step. A budget row over 200 variables is hard for both.
+
+**Fixed variables** (`lo = hi`, a quarter of 20): 12 of 12 in every setting, curved and linear. With
+the zero width of a fixed linear variable counted as a candidate, one setting gave 11 of 12 and took
+up to 2.3 s against 45 ms.
+
+**The counts at 8 to 30 variables** are the same with the steps computed as the handoff writes them.
+
+**A budget row over `Q32<16>`** (8 variables, 20 problems): 5 are solved with a step per variable at
+a `projection_tolerance` of 16 steps of the type, against 20 with one step, and 20 at 128. The row's
+weighted norm is about 45, and one step of a multiplier moves the row that many steps.
+
+**Running time.** A second solve that fails can take far longer than a first that gave up early: 67 ms
+against 1 ms at 20 variables. At 60 variables both can take about 25 s on a system with no solution
+by `1e-7`.

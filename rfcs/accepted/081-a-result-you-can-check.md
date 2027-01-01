@@ -1,7 +1,7 @@
 # RFC 081: A Result You Can Check
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6, 7, 8 and 9 are approved. Amendment 10 is
-proposed and awaits the owner.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 are approved. Amendment 11
+is proposed and awaits the owner.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted."*),
 including the cluster solver refusing, by default, a matrix that is not exactly symmetric, which was
@@ -16,7 +16,8 @@ insufficient, and the architect proposed Amendment 5, which the owner approved t
 second part wrong, and the architect proposed Amendment 7, which the owner approved the same day
 (*"Yes. Approved."*). The owner approved Amendment 8 on 2026-12-30 (*"Yes. Approved."*), and
 Amendment 9 the same day (*"Yes. Approved."*), asking why the design had been revised so often and
-that it be considered carefully.
+that it be considered carefully. The owner approved Amendment 10 on 2027-01-01 (*"Accepted as
+recommended. Verify carefully it matches my fundamental philosophy."*). That check is Amendment 11.
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slices S4, S5, S6 and
@@ -308,7 +309,7 @@ hears `infeasible` for a contradiction smaller than it: they have said that such
 
 ## 0.10 Amendment 10 — a step per variable, tried on the kernel before its handoff (2027-01-01)
 
-**Proposed 2027-01-01.** Found testing §6 before S6's handoff, on a prototype in the cluster kernel
+**Approved 2027-01-01.** Found testing §6 before S6's handoff, on a prototype in the cluster kernel
 (`../handoffs/0.34.0-scope/rfc081-verification.md`).
 
 **What holds.** Where every variable has curvature and the variables are in different units, §6
@@ -360,6 +361,32 @@ all solved 0 to 6 of 20 and a step per variable 20 of 20. In no study was a `con
 
 **Acceptance**, beside §12: every problem in the tool's tests that is answered today without
 `step_scale` gives the same output, and the first example of §1 is solved by the second solve.
+
+## 0.11 Amendment 11 — Amendment 10 checked before its handoff (2027-01-01)
+
+**Proposed 2027-01-01.** Found verifying Amendment 10 against the code, before S6's handoff was
+issued.
+
+1. **The box solves ask that the number type can divide.** `solve_box`, on both sides, and `BoxJob`
+   add `DivisibleScalar` to their bounds. Every number type in the crates has it, and a constrained
+   solve already asks it. A caller's generic code over a box solve must add the bound, and a number
+   type written outside the crates without division no longer solves box problems. Refusing
+   `Step::PerVariable` in box solves instead would give a step that works in some solves and not in
+   others.
+2. **A step that the type cannot hold has its own fault.** `Fault::NotRepresentable`, naming the
+   variable or the row, as in `step, element 3: cannot be represented in this number type`. It
+   replaces rule 3's `step: not available for this problem`. `Fault::Unavailable` is left for an
+   objective that gives no steps.
+3. **Rule 1 leaves out a candidate that is not positive and finite**, such as the width of a variable
+   with `lo = hi`.
+4. **Rule 2's measure is rounded up**, and the stall test of §0.8 stays on `Δλᵢ` itself.
+5. **Two limits more** in the documentation of `Step::PerVariable`. Over fixed point a row is met only
+   to about `Σⱼ aᵢⱼ² dⱼ` steps of the type, so `projection_tolerance` should be at least that large:
+   over `Q32<16>` a budget row over 8 variables, at 16 steps, was solved 5 times of 20, and at 128
+   steps 20 of 20. And over fixed point, where many variables are weakly coupled, the step is smaller
+   than §6's rule gives: safe, and slower.
+6. **The tool's two solves each have their own limits.** A run can take as long as two solves at
+   those limits, and far longer than the first one did where that gave up early.
 
 ## 1. Summary
 
