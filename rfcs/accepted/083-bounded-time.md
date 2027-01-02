@@ -1,6 +1,6 @@
 # RFC 083: Bounded Time
 
-**Status.** Accepted (design frozen 2026-12-26). Amendment 1 is approved. Amendment 2 is proposed and awaits the owner.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1 and 2 are approved. Amendment 3 is proposed and awaits the owner.
 
 Amendment 1 was made the same day as the acceptance, under RFC 000's in-place-amendment rule.
 
@@ -8,7 +8,8 @@ Amendment 1 was made the same day as the acceptance, under RFC 000's in-place-am
 carefully it matches my fundamental philosophy."*), including the tool stopping any solve at the
 default work limit unless the person running it raises it. The verification found that the stated
 time did not hold for some files, and other gaps; the owner approved Amendment 1, which repairs them
-(*"Yes. Approved."*). S6 is complete; S7's handoff waits for Amendment 2.
+(*"Yes. Approved."*), and Amendment 2 on 2027-01-02 (*"Yes. Verify carefully it matches my
+fundamental philosophy."*).
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slice S7 (findings A5
@@ -39,7 +40,7 @@ a file.
 
 ## 0.2 Amendment 2 — checked against the code after S4 to S6 (2027-01-02)
 
-**Proposed 2027-01-02.** This RFC was frozen before the proof of `infeasible`, the rules for held
+**Approved 2027-01-02.** This RFC was frozen before the proof of `infeasible`, the rules for held
 rows and a step per variable were built. Read against the code as it is, five things no longer hold.
 
 **Not tried.** Nothing below has been run: it rests on reading the code. No time was measured; the
@@ -124,6 +125,37 @@ device to it.
 - A deadline that passes during the check of a 4,096-variable matrix: the return time is reported.
 - The worst shapes of §6 include many rows and many variables together, with a sweep cap of 1.
 - §6's "the device's size baseline is unchanged" reads: the two pinned figures move by under 1%.
+
+## 0.3 Amendment 3 — Amendment 2, checked before its handoff (2027-01-02)
+
+**Proposed 2027-01-02.** Asked to verify Amendment 2 against their philosophy, the owner's
+instruction, the architect tried §A and §B in a copy of the cluster kernels.
+
+**Tried.** 1,500 random constrained problems, with sweep caps from 1, empty systems, linear
+objectives, both steps and `max_objective_gap`, each under some 300 work limits: 487,500 limited
+solves, and 18,000 of box problems, their objective known as a quadratic and only through its
+gradient. The loop never read more than it counted. A limited solve always returned the point of the
+same number of iterations without a limit, never claimed more, never a bound below the true gap, and
+no new error.
+
+**Not tried:** any time, the deadline and the clock, a check told to stop, batches and the tool.
+
+**Four changes.**
+
+1. **A limit never changes what a solve finds.** A solve that reaches one is the solve without it,
+   stopped: the same point after the same number of iterations, and `converged` or `infeasible` only
+   where that solve finds it too. So **a refinement cut short has not passed**, in place of §B's "the
+   test is then made with the prices as they are". Under §B's rule a lower limit could end
+   `converged` where a higher one did not. The trial did not produce it, and nothing ruled it out.
+2. §B's "before each gradient" contradicted its judging of a completed iteration, which needs the
+   gradient at the new point. The limits are looked at before each iteration, each projection sweep,
+   each refinement pass, and each gradient a custom objective's test asks for, and **not before the
+   gradient of a completed iteration**.
+3. In telemetry an item cut by the deadline would read only `not_converged`, where a timeout reads
+   `cancelled` today: timeouts could no longer be counted. An item stopped by the deadline, and one
+   not started, take the elapsed bucket `timeout_or_cancelled`.
+4. **A count of work holds for one version.** The same file gives the same answer on every machine;
+   a later release may count differently, and the documentation says so.
 
 ## 1. Summary
 
