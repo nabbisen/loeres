@@ -39,7 +39,7 @@ fn check(
 ) -> Result<ValidationScope, SolverError> {
     let n = c.len();
     let q = MatrixView::from_row_major(q, n, n)?;
-    Program { q, c }.check_convexity(trusted, scratch)
+    Program { q, c }.check_convexity(trusted, scratch, &mut || true)
 }
 
 /// The verdict on a 2×2 `Q`, with `c` zero and a scratch of four.
@@ -107,7 +107,7 @@ fn the_shape_is_checked_whatever_is_trusted() -> Result<(), SolverError> {
             c: &c,
         };
         assert_eq!(
-            p.check_convexity(ValidationScope::ALL, &mut []),
+            p.check_convexity(ValidationScope::ALL, &mut [], &mut || true),
             Err(SolverError::DimensionMismatch {
                 input: Input::Hessian,
                 extent,
@@ -206,7 +206,10 @@ fn a_custom_objective_checks_nothing() {
         }
     }
     for scratch in [&mut [] as &mut [f64], &mut [0.0], &mut [0.0; 9]] {
-        assert_eq!(Custom.check_convexity(EMPTY, scratch), Ok(EMPTY));
+        assert_eq!(
+            Custom.check_convexity(EMPTY, scratch, &mut || true),
+            Ok(EMPTY)
+        );
     }
 }
 
@@ -234,7 +237,7 @@ fn fixed_point_checks_symmetry_and_not_semidefiniteness() -> Result<(), SolverEr
             q: MatrixView::from_row_major(&data, 2, 2)?,
             c: &zero,
         };
-        p.check_convexity(trusted, scratch)
+        p.check_convexity(trusted, scratch, &mut || true)
     };
     let mut four = [Q::from_raw(0); 4];
     assert_eq!(
@@ -257,4 +260,70 @@ fn fixed_point_checks_symmetry_and_not_semidefiniteness() -> Result<(), SolverEr
     let mut one = [Q::from_raw(0)];
     assert_eq!(verdict([1, 2, 2, 1], SYMMETRY, &mut one), Ok(FINITE));
     Ok(())
+}
+
+/// How often the check of `q` asks whether to go on, where the `stop`th answer
+/// is `false`, and what it then says.
+fn asked<const N: usize>(
+    q: &[f64; N],
+    n: usize,
+    stop: usize,
+) -> (usize, Result<ValidationScope, SolverError>) {
+    let c = vec![0.0; n];
+    let mut scratch = vec![0.0; N];
+    let mut calls = 0;
+    let verdict = MatrixView::from_row_major(q, n, n).and_then(|q| {
+        Program { q, c: &c }.check_convexity(EMPTY, &mut scratch, &mut || {
+            calls += 1;
+            calls != stop
+        })
+    });
+    (calls, verdict)
+}
+
+/// RFC 083 §3.3: the factorization asks after each column, whether the column
+/// was eliminated or its pivot was zero, and one told to stop says `Cancelled`.
+#[test]
+fn the_check_asks_after_each_column_and_stops_where_told() {
+    // Full rank; rank one, whose later pivots are zero; and zero.
+    let full = [4.0, 1.0, 1.0, 1.0, 4.0, 1.0, 1.0, 1.0, 4.0];
+    for q in [full, [1.0; 9], [0.0; 9]] {
+        let all = FINITE | SYMMETRY | PSD;
+        assert_eq!(asked(&q, 3, 0), (3, Ok(all)), "{q:?}");
+        for stop in 1..=3 {
+            let cut = (stop, Err(SolverError::Cancelled));
+            assert_eq!(asked(&q, 3, stop), cut, "{q:?} at {stop}");
+        }
+    }
+}
+
+/// A check told to stop refuses nothing it had not yet found.
+#[test]
+fn a_stopped_check_has_refused_nothing_it_did_not_reach() {
+    let (calls, verdict) = asked(&INDEFINITE, 2, 1);
+    assert_eq!((calls, verdict), (1, Err(SolverError::Cancelled)));
+    let (calls, verdict) = asked(&INDEFINITE, 2, 0);
+    let refused = invalid(Fault::NotPositiveSemidefinite);
+    assert_eq!(
+        (calls, verdict),
+        (1, Err(SolverError::InvalidInput(refused)))
+    );
+}
+
+/// Nothing is asked where nothing is factorized.
+#[test]
+fn nothing_is_asked_without_a_factorization() {
+    for (trusted, mut scratch) in [(EMPTY, vec![]), (PSD, vec![0.0; 4])] {
+        let q = MatrixView::from_row_major(&GOOD, 2, 2);
+        let mut asked = 0;
+        let verdict = q.and_then(|q| {
+            let program = Program { q, c: &[0.0; 2] };
+            program.check_convexity(trusted, &mut scratch, &mut || {
+                asked += 1;
+                false
+            })
+        });
+        assert!(verdict.is_ok(), "{verdict:?}");
+        assert_eq!(asked, 0, "{trusted:?}");
+    }
 }

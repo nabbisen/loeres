@@ -2,6 +2,17 @@ use loeres::scalar::Q32;
 use loeres::{AccumulateScalar, MatrixView, Narrowed};
 
 use super::*;
+use crate::runtime::{ClusterCancellationToken, ClusterValidationPolicy};
+use crate::solve::ClusterExecutionContext;
+
+/// A context with no deadline and no work limit.
+fn unlimited() -> ClusterExecutionContext {
+    ClusterExecutionContext::new(
+        ClusterCancellationToken::new(),
+        0,
+        ClusterValidationPolicy::ValidateAllInputs,
+    )
+}
 
 fn proves<S: Scalar>(
     a: &[S],
@@ -12,12 +23,15 @@ fn proves<S: Scalar>(
     tolerance: S,
 ) -> bool {
     let a = MatrixView::from_row_major(a, b.len(), lower.len()).unwrap();
+    let context = unlimited();
+    let meter = Meter::new(&context, lower.len(), b.len());
     let claim = Claim {
         a: &a,
         b,
         lower,
         upper,
         tolerance,
+        meter: &meter,
     };
     claim.proves(|i| Ok(weights[i])).unwrap()
 }
@@ -255,12 +269,15 @@ fn the_growth_of_the_multipliers_is_tried_and_kept_where_it_proves() {
     // `x ≤ −1`, `x ≥ 1`, and a third row, `x ≤ 100`, that keeps an old price.
     let data = [1.0, -1.0, 1.0];
     let a = MatrixView::from_row_major(&data, 3, 1).unwrap();
+    let context = unlimited();
+    let meter = Meter::new(&context, 1, 3);
     let claim = Claim {
         a: &a,
         b: &[-1.0, -1.0, 100.0],
         lower: &[-10.0],
         upper: &[10.0],
         tolerance: 1e-10,
+        meter: &meter,
     };
     let multipliers = [5.0, 5.0, 1000.0];
     let mut kept = [0.0, 0.0, 1000.0];

@@ -183,7 +183,7 @@ fn a_wrapper_over_any_objective_forwards_the_convexity_check() {
         q: DenseMatrix::from_row_major_vec(3, 3, vec![0.0; 9]).unwrap(),
     });
     assert_eq!(
-        problem.check_convexity(ValidationScope::EMPTY, &mut []),
+        problem.check_convexity(ValidationScope::EMPTY, &mut [], &mut || true),
         Err(SolverError::DimensionMismatch {
             input: Input::Hessian,
             extent: Extent::Rows,

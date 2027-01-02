@@ -3,6 +3,7 @@ max_iterations = 5000
 tolerance = 1e-10
 projection_max_sweeps = 100000
 projection_tolerance = 1e-10
+max_work = 100000000000 (default)
 initial = [0, 0] (from the default: 0, moved inside [lower, upper])
 max_constraint_violation = 0
 x = [0.49999999997089617, 0]

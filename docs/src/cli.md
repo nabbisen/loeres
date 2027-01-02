@@ -222,6 +222,7 @@ max_iterations = 5000
 tolerance = 1e-10
 projection_max_sweeps = 100000
 projection_tolerance = 1e-10
+max_work = 100000000000 (default)
 initial = [0, 0] (from the default: 0, moved inside [lower, upper])
 max_constraint_violation = 0
 x = [0.49999999997089617, 0]
@@ -337,6 +338,20 @@ within `projection_tolerance`. A `projection_max_sweeps` too small for the
 problem cannot make a point pass that does not; the status line says how many
 projections were cut off.
 
+**The work limit.** `loeres --max-work <N> problem.toml` stops a solve after `N` units of work, a
+whole number of at least `1`; without it the limit is `100000000000`. A unit is about one entry of
+`Q` or `A` read, so the same file stops at the same place on every machine, though what a unit counts
+may change between releases. It is an option of the command and no key of the file, and it is for each
+solve: a second solve has the whole of it. A solve it stops says so:
+
+```text
+status = 1 (not converged): stopped at the work limit, 7, after 0 iteration(s), the first projection unfinished; --max-work raises it
+```
+
+With no iteration completed there is no `x` and no `max_constraint_violation` to print. Where the
+second solve is the one stopped, the first is reported, and its status line ends
+`a second solve, with a step per variable, stopped at the work limit; --max-work raises it`.
+
 ## 5. Exit statuses
 
 | status | meaning | decided by |
@@ -371,8 +386,8 @@ the rounding of that balance, and where a linear program is nearly flat that can
 be some way from its optimum.
 
 Status `1` has three labels. `infeasible` means that the constraints are proved to
-have no common point within your bounds (§3). `not converged` means `max_iterations` came before
-the point passed the check of each variable. `not accepted` means the point
+have no common point within your bounds (§3). `not converged` means `max_iterations`, or the work
+limit, came before the point passed the check of each variable. `not accepted` means the point
 stopped moving without passing it, so raising `max_iterations` changes nothing: a
 constraint it breaks or a projection cut off is named, and where there is
 neither, `tolerance` may be finer than the arithmetic resolves, or `step_scale`

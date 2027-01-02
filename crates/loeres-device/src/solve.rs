@@ -226,6 +226,15 @@ mod owned {
     /// and oracle failures, those of the test included. After any error `x`
     /// holds the last completed iterate, or the initial guess (RFC 078 §3.5).
     ///
+    /// # Work
+    ///
+    /// A device solve takes no deadline and no work limit: `max_iterations`
+    /// bounds it. Of `Q`, each iteration reads at most what two gradients do, the
+    /// step's and the sizes of its terms the bound takes, and for a custom
+    /// objective calls `gradient_into` at most twice more a variable; the first
+    /// iteration takes one gradient more. The rest of its work grows with `n`
+    /// alone.
+    ///
     /// # Convexity
     ///
     /// **That `Q` is symmetric and positive semidefinite is the caller's promise
@@ -370,7 +379,7 @@ mod owned {
         scan_slice(x.as_slice(), Input::Start)?;
         // `Q`'s size, `c` and `Q` finite, the diagonal (RFC 081 §7). With no
         // scratch nothing else is checked, here or at all.
-        problem.check_convexity(ValidationScope::EMPTY, &mut [])?;
+        problem.check_convexity(ValidationScope::EMPTY, &mut [], &mut || true)?;
         require_ordered(lo, hi)?;
         problem.validate()?;
 

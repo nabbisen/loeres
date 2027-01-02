@@ -27,6 +27,7 @@ pub(crate) fn check_in_full<P>(
     n: usize,
     vouched: ValidationScope,
     scratch: &mut Vec<P::Scalar>,
+    go_on: &mut dyn FnMut() -> bool,
 ) -> Result<ValidationScope, SolverError>
 where
     P: Objective,
@@ -39,7 +40,7 @@ where
     // One value first: an objective with nothing left to check, a custom one
     // among them, says so, and nothing is allocated or refused for its size.
     let mut one = [P::Scalar::zero()];
-    match problem.check_convexity(trusted, &mut one) {
+    match problem.check_convexity(trusted, &mut one, go_on) {
         Err(SolverError::WorkspaceTooSmall) => {}
         answer => return answer,
     }
@@ -53,5 +54,5 @@ where
     let square = scratch
         .get_mut(..len)
         .ok_or(SolverError::InternalInvariantViolation)?;
-    problem.check_convexity(trusted, square)
+    problem.check_convexity(trusted, square, go_on)
 }

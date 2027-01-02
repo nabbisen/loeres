@@ -45,7 +45,11 @@ fn unconstrained_problem() -> Problem {
 /// finite scan, and neither of those two.
 #[test]
 fn the_kernel_does_not_repeat_the_tools_checks() {
-    match solve(&unconstrained_problem(), &default_config()) {
+    match solve(
+        &unconstrained_problem(),
+        &default_config(),
+        MaxWork::default(),
+    ) {
         Outcome::Solved(solved) => assert_eq!(
             solved.record.checked_scope(),
             ValidationScope::PROBLEM_CONFIG.union(ValidationScope::FINITE)
@@ -59,7 +63,7 @@ fn an_unconstrained_problem_solves_with_m_zero() {
     // `m = 0` is a problem like any other.
     let problem = unconstrained_problem();
     let config = default_config();
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Solved(solved) => {
             assert!(reports_success(solved.record.report()));
             assert_eq!(uniform(&solved).1, STEP_SCALE_SUGGESTED);
@@ -74,7 +78,7 @@ fn a_file_supplied_step_scale_is_reported_with_its_own_origin() {
     let problem = unconstrained_problem();
     let mut config = default_config();
     config.step_scale = Some(0.25);
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Solved(solved) => {
             assert_eq!(uniform(&solved), (0.25, STEP_SCALE_FROM_FILE));
         }
@@ -91,7 +95,7 @@ fn an_all_zero_objective_is_refused_naming_step_scale() {
     problem.quadratic = vec![0.0];
     problem.linear = vec![-1.0];
     let config = default_config();
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Refused(refusal) => {
             assert_eq!(refusal.error, SolverError::UnsupportedProblemStructure);
             assert_eq!(loeres::refusal_class(refusal.error), RefusalClass::Scope);
@@ -127,7 +131,7 @@ fn a_projection_cut_off_on_the_way_does_not_refuse_a_point_that_passes() {
         projection_max_sweeps: 305,
         projection_tolerance: 1e-9,
     };
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Solved(solved) => {
             assert_eq!(solved.record.report().projection_cap_hits(), 1);
             assert!(reports_success(solved.record.report()));
@@ -154,7 +158,7 @@ fn an_asymmetric_quadratic_is_refused_naming_the_offending_pair() {
         sugar_objective: None,
     };
     let config = default_config();
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Refused(refusal) => {
             assert_eq!(refusal.error, SolverError::UnsupportedProblemStructure);
             assert_eq!(exit_status_for_error(refusal.error), EXIT_SCOPE);
@@ -189,7 +193,7 @@ fn an_indefinite_quadratic_is_refused_naming_no_index() {
         sugar_objective: None,
     };
     let config = default_config();
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Refused(refusal) => {
             assert_eq!(refusal.error, SolverError::UnsupportedProblemStructure);
             assert_eq!(exit_status_for_error(refusal.error), EXIT_SCOPE);
@@ -224,7 +228,7 @@ fn a_negative_quadratic_diag_entry_is_refused() {
         sugar_objective: None,
     };
     let config = default_config();
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Refused(refusal) => {
             assert_eq!(refusal.error, SolverError::UnsupportedProblemStructure);
             assert_eq!(exit_status_for_error(refusal.error), EXIT_SCOPE);
@@ -252,7 +256,7 @@ fn a_negative_diagonal_entry_within_the_tolerance_is_refused() {
         initial_is_default: true,
         sugar_objective: None,
     };
-    match solve(&problem, &default_config()) {
+    match solve(&problem, &default_config(), MaxWork::default()) {
         Outcome::Refused(refusal) => {
             assert_eq!(refusal.error, SolverError::UnsupportedProblemStructure);
             assert_eq!(refusal.detail, Some(NOT_POSITIVE_SEMIDEFINITE_DETAIL));
@@ -281,7 +285,7 @@ fn an_indefinite_quadratic_with_a_non_finite_bound_is_refused_for_the_bound() {
         sugar_objective: None,
     };
     let config = default_config();
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Refused(refusal) => {
             assert_eq!(
                 refusal.error,
@@ -325,7 +329,7 @@ fn a_non_finite_quadratic_entry_is_named_and_not_called_indefinite() {
             initial_is_default: true,
             sugar_objective: None,
         };
-        match solve(&problem, &default_config()) {
+        match solve(&problem, &default_config(), MaxWork::default()) {
             Outcome::Refused(refusal) => {
                 assert_eq!(
                     refusal.error,
@@ -361,7 +365,7 @@ fn a_singular_but_psd_quadratic_is_accepted_and_solved() {
         sugar_objective: None,
     };
     let config = default_config();
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Solved(_) => {}
         Outcome::Refused(refusal) => panic!(
             "a singular-but-PSD quadratic must be accepted, got a refusal: {:?}",
@@ -380,7 +384,7 @@ fn an_all_zero_objective_with_step_scale_still_solves() {
     problem.linear = vec![-1.0];
     let mut config = default_config();
     config.step_scale = Some(0.1);
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Solved(_) => {}
         Outcome::Refused(refusal) => panic!(
             "an all-zero objective with an explicit step_scale must still solve, got: {:?}",
@@ -398,7 +402,7 @@ fn crossed_bounds_is_refused_naming_the_first_offending_pair() {
     problem.lower = vec![1.0];
     problem.upper = vec![0.0];
     let config = default_config();
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Refused(refusal) => {
             assert_eq!(
                 refusal.error,
@@ -427,7 +431,7 @@ fn zero_max_iterations_is_refused() {
     let problem = unconstrained_problem();
     let mut config = default_config();
     config.max_iterations = 0;
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Refused(refusal) => {
             assert_eq!(
                 refusal.error,
@@ -451,7 +455,7 @@ fn non_positive_tolerance_is_refused() {
         let problem = unconstrained_problem();
         let mut config = default_config();
         config.tolerance = tolerance;
-        match solve(&problem, &config) {
+        match solve(&problem, &config, MaxWork::default()) {
             Outcome::Refused(refusal) => {
                 assert_eq!(
                     refusal.error,
@@ -476,7 +480,7 @@ fn non_positive_file_step_scale_is_refused() {
         let problem = unconstrained_problem();
         let mut config = default_config();
         config.step_scale = Some(step_scale);
-        match solve(&problem, &config) {
+        match solve(&problem, &config, MaxWork::default()) {
             Outcome::Refused(refusal) => {
                 assert_eq!(
                     refusal.error,
@@ -498,7 +502,7 @@ fn zero_projection_max_sweeps_is_refused() {
     let problem = unconstrained_problem();
     let mut config = default_config();
     config.projection_max_sweeps = 0;
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Refused(refusal) => {
             assert_eq!(
                 refusal.error,
@@ -523,7 +527,7 @@ fn non_positive_projection_tolerance_is_refused() {
         let problem = unconstrained_problem();
         let mut config = default_config();
         config.projection_tolerance = projection_tolerance;
-        match solve(&problem, &config) {
+        match solve(&problem, &config, MaxWork::default()) {
             Outcome::Refused(refusal) => {
                 assert_eq!(
                     refusal.error,
@@ -554,7 +558,7 @@ fn divergent_file_step_scale_is_refused_naming_both_numbers() {
     problem.quadratic = vec![2.0]; // largest (only) diagonal entry
     let mut config = default_config();
     config.step_scale = Some(2.0); // 2.0 * 2.0 = 4.0 >= 2
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Refused(refusal) => {
             assert_eq!(
                 refusal.error,
@@ -583,7 +587,7 @@ fn a_file_step_scale_just_under_the_divergence_bound_is_not_refused_by_it() {
     problem.quadratic = vec![2.0];
     let mut config = default_config();
     config.step_scale = Some(0.5); // 0.5 * 2.0 = 1.0 < 2
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Solved(solved) => assert_eq!(uniform(&solved).0, 0.5),
         Outcome::Refused(refusal) => panic!(
             "step_scale = 0.5 against diagonal 2.0 must not be refused as divergent, got: {:?}",
@@ -601,7 +605,7 @@ fn an_all_zero_constraint_row_is_refused_naming_its_index() {
     problem.constraint_rhs = vec![1.0];
     problem.m = 1;
     let config = default_config();
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Refused(refusal) => {
             assert_eq!(
                 refusal.error,
@@ -662,7 +666,7 @@ fn suggested_step_scale_is_always_positive_when_not_all_zero() {
             sugar_objective: None,
         };
         let config = default_config();
-        match solve(&problem, &config) {
+        match solve(&problem, &config, MaxWork::default()) {
             Outcome::Solved(solved) => {
                 let (scale, origin) = uniform(&solved);
                 assert_eq!(origin, STEP_SCALE_SUGGESTED);
@@ -948,7 +952,7 @@ fn units_apart() -> Problem {
 
 #[test]
 fn a_file_one_step_does_not_converge_is_solved_by_a_step_per_variable() {
-    match solve(&units_apart(), &default_config()) {
+    match solve(&units_apart(), &default_config(), MaxWork::default()) {
         Outcome::Solved(solved) => {
             assert!(reports_success(solved.record.report()));
             assert!(matches!(solved.step, StepTaken::PerVariable));
@@ -964,7 +968,7 @@ fn a_file_one_step_does_not_converge_is_solved_by_a_step_per_variable() {
 fn a_step_the_file_states_is_not_replaced() {
     let mut config = default_config();
     config.step_scale = Some(1e-6);
-    match solve(&units_apart(), &config) {
+    match solve(&units_apart(), &config, MaxWork::default()) {
         Outcome::Solved(solved) => {
             assert!(!reports_success(solved.record.report()));
             assert_eq!(uniform(&solved), (1e-6, STEP_SCALE_FROM_FILE));
@@ -981,7 +985,7 @@ fn a_second_solve_that_does_not_converge_is_not_reported() {
     let mut problem = units_apart();
     // Coupled, so that no step converges in one iteration.
     problem.quadratic = vec![1e6, 0.5, 0.5, 1e-6];
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Solved(solved) => {
             assert!(!reports_success(solved.record.report()));
             assert_eq!(uniform(&solved).1, STEP_SCALE_SUGGESTED);
@@ -999,7 +1003,7 @@ fn an_error_of_the_second_solve_is_not_shown() {
     problem.linear = vec![-1.0, -1e-3];
     let mut config = default_config();
     config.max_iterations = 3;
-    match solve(&problem, &config) {
+    match solve(&problem, &config, MaxWork::default()) {
         Outcome::Solved(solved) => {
             assert!(!reports_success(solved.record.report()));
             assert_eq!(uniform(&solved).1, STEP_SCALE_SUGGESTED);

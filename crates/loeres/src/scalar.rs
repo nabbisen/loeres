@@ -162,19 +162,23 @@ pub trait MetricScalar: OrderedScalar {
     /// A solve over a [`QuadraticObjective`](crate::QuadraticObjective) runs
     /// what this returns, through
     /// [`Objective::check_convexity`](crate::Objective::check_convexity): the
-    /// function is given an `n × n` matrix and `n * n` values of scratch, and
-    /// refuses with [`SolverError::InvalidInput`],
-    /// [`NotPositiveSemidefinite`](crate::Fault::NotPositiveSemidefinite).
+    /// function is given an `n × n` matrix, `n * n` values of scratch and
+    /// `go_on`, and refuses with [`SolverError::InvalidInput`],
+    /// [`NotPositiveSemidefinite`](crate::Fault::NotPositiveSemidefinite). It
+    /// asks `go_on` as it works, and returns [`SolverError::Cancelled`] where
+    /// that answers `false`; it never returns `Ok` for a check it has not
+    /// finished (RFC 083).
     ///
     /// `f32` and `f64` return
-    /// [`require_positive_semidefinite`](crate::access::require_positive_semidefinite).
+    /// [`require_positive_semidefinite`](crate::access::require_positive_semidefinite),
+    /// asking after each column.
     /// `Q32` returns `None`: its `require_positive_semidefinite_fixed` needs
     /// `f64` scratch, and stays a check you call.
     #[inline]
     // Spelled out: a named alias would be one more public item.
     #[allow(clippy::type_complexity)]
     fn semidefinite_check<M: MatrixAccess<Scalar = Self>>()
-    -> Option<fn(&M, &mut [Self]) -> Result<(), SolverError>> {
+    -> Option<fn(&M, &mut [Self], &mut dyn FnMut() -> bool) -> Result<(), SolverError>> {
         None
     }
 }

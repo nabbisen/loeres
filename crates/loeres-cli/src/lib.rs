@@ -29,7 +29,7 @@ use loeres::{
 };
 use loeres_backend_std::DenseVector;
 
-use solve::{Outcome, Refusal, SecondClause, Solved};
+use solve::{MaxWork, Outcome, Refusal, SecondClause, Solved};
 
 /// Run the `loeres` command: read the process arguments, then read and solve
 /// the problem file they name, print the answer and every setting used, and
@@ -48,7 +48,10 @@ pub fn run() -> ExitCode {
     // `solve_file` writes explicitly and propagates the error instead, so a
     // closed pipe is `EXIT_OPERATIONAL` -- the status this door already uses
     // for every other environmental write/read failure, not a new one.
-    let status = solve_file(Path::new(path)).unwrap_or(solve::EXIT_OPERATIONAL);
+    let max_work = matches
+        .get_one::<u64>(cli::MAX_WORK_ARG)
+        .map_or_else(MaxWork::default, |&units| MaxWork { units, given: true });
+    let status = solve_file(Path::new(path), max_work).unwrap_or(solve::EXIT_OPERATIONAL);
     ExitCode::from(status as u8)
 }
 
@@ -82,7 +85,7 @@ fn read_bounded(path: &Path) -> io::Result<Result<String, read::ReadError>> {
     })
 }
 
-fn solve_file(path: &Path) -> io::Result<i32> {
+fn solve_file(path: &Path, max_work: MaxWork) -> io::Result<i32> {
     let source = match read_bounded(path) {
         Ok(Ok(source)) => source,
         Ok(Err(too_large)) => return print_read_refusal(&too_large),
@@ -113,14 +116,18 @@ fn solve_file(path: &Path) -> io::Result<i32> {
         Err(error) => return print_read_refusal(&error),
     };
 
-    match solve::solve(&problem, &config) {
+    match solve::solve(&problem, &config, max_work) {
         Outcome::Refused(refusal) => {
             print_refusal(&refusal)?;
             Ok(solve::exit_status_for_error(refusal.error))
         }
-        Outcome::Solved(solved) => {
-            print_solved(&problem, &config, *solved, &mut io::stdout().lock())
-        }
+        Outcome::Solved(solved) => print_solved(
+            &problem,
+            &config,
+            max_work,
+            *solved,
+            &mut io::stdout().lock(),
+        ),
     }
 }
 
@@ -229,6 +236,7 @@ struct Report {
     tolerance: f64,
     projection_max_sweeps: u32,
     projection_tolerance: f64,
+    max_work: MaxWork,
     initial: Vec<f64>,
     initial_is_default: bool,
     max_constraint_violation: f64,
@@ -236,6 +244,9 @@ struct Report {
     /// no solution to print (RFC 081 §9).
     infeasibility_weights: Option<Vec<f64>>,
     x: DenseVector<f64>,
+    /// `false` where the work limit came before an iteration completed: then
+    /// there is no point to describe.
+    reached_a_point: bool,
     iterations_executed: u32,
     status: Status,
 }
@@ -250,6 +261,8 @@ struct Status {
     /// `Converged` -- attributing a cause that did not happen leaves a
     /// stranger raising the wrong one (architect review 152 §3, N1).
     failed_checks: Vec<String>,
+    /// Whether a second solve stopped at the work limit.
+    second_stopped: bool,
 }
 
 /// What the run did (RFC 079 §3.1, §3.3).
@@ -259,6 +272,13 @@ enum StatusLabel {
     Converged,
     /// The iteration cap came before the point passed it.
     NotConverged { max_iterations: u32 },
+    /// The work limit came first (RFC 083).
+    WorkLimit {
+        max_work: u64,
+        iterations: u32,
+        /// Whether it came inside the first projection.
+        projection_unfinished: bool,
+    },
     /// The kernel proved that no point meets the constraints (RFC 081 §5).
     Infeasible,
     /// The point stopped moving without passing it.
@@ -273,7 +293,7 @@ impl StatusLabel {
     fn as_str(self) -> &'static str {
         match self {
             StatusLabel::Converged => "converged",
-            StatusLabel::NotConverged { .. } => "not converged",
+            StatusLabel::NotConverged { .. } | StatusLabel::WorkLimit { .. } => "not converged",
             StatusLabel::Infeasible => "infeasible",
             StatusLabel::NotAccepted { .. } => "not accepted",
         }
@@ -283,6 +303,18 @@ impl StatusLabel {
 impl Status {
     /// Everything after `status = N (label): `.
     fn explanation(&self) -> String {
+        let mut explanation = self.of_the_solve();
+        if self.second_stopped {
+            explanation.push_str(
+                "; a second solve, with a step per variable, stopped at the work limit; \
+                 --max-work raises it",
+            );
+        }
+        explanation
+    }
+
+    /// The part that is about the solve reported.
+    fn of_the_solve(&self) -> String {
         match self.label {
             StatusLabel::Converged => "no single variable is more than the tolerance from its \
                  best value, the others held; this does not bound the distance to the best point"
@@ -290,6 +322,21 @@ impl Status {
             StatusLabel::Infeasible => "no point within your bounds meets the constraints within \
                  `[config].projection_tolerance`"
                 .to_owned(),
+            StatusLabel::WorkLimit {
+                max_work,
+                iterations,
+                projection_unfinished,
+            } => {
+                let unfinished = if projection_unfinished {
+                    ", the first projection unfinished"
+                } else {
+                    ""
+                };
+                format!(
+                    "stopped at the work limit, {max_work}, after {iterations} \
+                     iteration(s){unfinished}; --max-work raises it"
+                )
+            }
             StatusLabel::NotConverged { max_iterations } => {
                 let mut parts = vec![format!(
                     "`[config].max_iterations` = {max_iterations} was reached before the point \
@@ -349,7 +396,12 @@ fn failed_checks(report: &ConstrainedReport<f64>, config: &read::Config) -> Vec<
 }
 
 impl Report {
-    fn new(problem: &read::Problem, config: &read::Config, solved: Solved) -> Self {
+    fn new(
+        problem: &read::Problem,
+        config: &read::Config,
+        max_work: MaxWork,
+        solved: Solved,
+    ) -> Self {
         let report = solved.record.report();
         let success = solve::reports_success(report);
         let iterations_executed = report.iterations_executed();
@@ -358,12 +410,27 @@ impl Report {
                 code: solve::EXIT_SOLVED,
                 label: StatusLabel::Converged,
                 failed_checks: Vec::new(),
+                second_stopped: false,
             }
         } else if report.status() == SolveStatus::Infeasible {
             Status {
                 code: solve::EXIT_NOT_CONVERGED,
                 label: StatusLabel::Infeasible,
                 failed_checks: Vec::new(),
+                second_stopped: false,
+            }
+        } else if report.termination() == TerminationReason::WorkLimit {
+            // The checks a stopped solve fails are those of one not finished:
+            // they say nothing of the settings.
+            Status {
+                code: solve::EXIT_NOT_CONVERGED,
+                label: StatusLabel::WorkLimit {
+                    max_work: max_work.units,
+                    iterations: iterations_executed,
+                    projection_unfinished: problem.m > 0 && iterations_executed == 0,
+                },
+                failed_checks: Vec::new(),
+                second_stopped: solved.second_stopped,
             }
         } else {
             // The kernel stops early only once a further step cannot help.
@@ -385,6 +452,7 @@ impl Report {
                 code: solve::EXIT_NOT_CONVERGED,
                 label,
                 failed_checks: failed_checks(report, config),
+                second_stopped: solved.second_stopped,
             }
         };
         Report {
@@ -393,6 +461,9 @@ impl Report {
             tolerance: config.tolerance,
             projection_max_sweeps: config.projection_max_sweeps,
             projection_tolerance: config.projection_tolerance,
+            max_work,
+            reached_a_point: !(report.termination() == TerminationReason::WorkLimit
+                && iterations_executed == 0),
             initial: problem.initial.clone(),
             initial_is_default: problem.initial_is_default,
             max_constraint_violation: report.max_constraint_violation(),
@@ -407,14 +478,15 @@ impl Report {
 fn print_solved<W: Write>(
     problem: &read::Problem,
     config: &read::Config,
+    max_work: MaxWork,
     solved: Solved,
     out: &mut W,
 ) -> io::Result<i32> {
-    let report = Report::new(problem, config, solved);
+    let report = Report::new(problem, config, max_work, solved);
     print_settings(&report, out)?;
     // An infeasible file has no solution to describe: no violation, no `x`
-    // (RFC 081 §9).
-    if report.infeasibility_weights.is_none() {
+    // (RFC 081 §9). Nor has a solve stopped before its first iteration.
+    if report.infeasibility_weights.is_none() && report.reached_a_point {
         writeln!(
             out,
             "max_constraint_violation = {}",
@@ -464,6 +536,16 @@ fn print_settings<W: Write>(report: &Report, out: &mut W) -> io::Result<()> {
         out,
         "projection_tolerance = {}",
         render_f64_by_magnitude(report.projection_tolerance)
+    )?;
+    writeln!(
+        out,
+        "max_work = {} ({})",
+        report.max_work.units,
+        if report.max_work.given {
+            "from --max-work"
+        } else {
+            "default"
+        }
     )?;
     writeln!(
         out,

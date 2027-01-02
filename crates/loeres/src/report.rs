@@ -9,6 +9,11 @@
 use crate::solver::{AsCoreReport, SolveReport, SolveStatus, TerminationReason};
 
 /// The outcome of a box solve.
+///
+/// After a completed iteration `x` is within the box, by an exact clamp. **With
+/// none** ([`iterations_executed`](Self::iterations_executed) zero, as where a
+/// deadline or a work limit stopped the solve at once), **`x` is your start**,
+/// wherever you put it.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct BoxReport<S> {
     core: SolveReport,
@@ -96,8 +101,13 @@ impl<S> AsCoreReport for BoxReport<S> {
 
 /// The outcome of a constrained solve: the core [`SolveReport`], and the fields
 /// RFC 027 §11.3 requires so that no solve claims a feasibility it did not
-/// verify. The box always holds exactly, since the box step is an exact clamp
-/// and the last operation of a completed sweep.
+/// verify.
+///
+/// After a completed iteration the box holds exactly, since the box step is an
+/// exact clamp and the last operation of a completed sweep. **With none**
+/// ([`iterations_executed`](Self::iterations_executed) zero, after a proof of
+/// `infeasible` or at a deadline or a work limit), **`x` is your start**, which
+/// need not be within the box.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ConstrainedReport<S> {
     core: SolveReport,
@@ -159,8 +169,9 @@ impl<S: Copy> ConstrainedReport<S> {
     }
 
     /// `max(0, maxᵢ(aᵢᵀx − bᵢ))` at the returned iterate, as computed (zero
-    /// when there are no inequalities); the box always holds exactly, by
-    /// construction. Positive means the returned point is only
+    /// when there are no inequalities). It says nothing of the box, which holds
+    /// exactly after a completed iteration and need not with none, where `x` is
+    /// your start and this is its violation. Positive means the returned point is only
     /// feasible-approximate. Zero means every linear inequality computes as met:
     /// over `f32` and `f64` the sum is rounded to nearest, which can hide a
     /// violation that is small beside a row's terms. After
@@ -219,6 +230,9 @@ impl<S> ConstrainedReport<S> {
     /// - [`InfeasibilityProved`](TerminationReason::InfeasibilityProved): a
     ///   projection that ended in a proof did not complete its iteration, and is
     ///   not counted under `EarlyExitAllowed`.
+    /// - [`TimeLimit`](TerminationReason::TimeLimit) and
+    ///   [`WorkLimit`](TerminationReason::WorkLimit): a projection cut short by
+    ///   the limit did not complete its iteration, and is not counted.
     /// - [`IterationCap`](TerminationReason::IterationCap): the iterate was
     ///   still moving when `max_iterations` ran out. With a count of zero no
     ///   projection was cut off. With a count above zero some were, and the

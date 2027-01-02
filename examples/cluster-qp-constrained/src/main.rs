@@ -236,6 +236,7 @@ fn describe(outcome: &BatchItemOutcome<f64>) -> String {
         }
         BatchItemOutcome::Failed { error } => format!("failed: {error}"),
         BatchItemOutcome::Cancelled => "cancelled".to_owned(),
+        BatchItemOutcome::NotStarted => "not started: the batch's timeout had passed".to_owned(),
         BatchItemOutcome::Panicked => "worker panic contained at the item boundary".to_owned(),
     }
 }

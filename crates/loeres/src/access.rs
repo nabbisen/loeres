@@ -25,13 +25,13 @@ mod vector;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use matrix::first_asymmetry;
 #[cfg(feature = "fixed-point-hooks")]
 pub use matrix::require_positive_semidefinite_fixed;
 pub use matrix::{
     ContiguousMatrixAccess, MatrixAccess, MatrixAccessMut, MatrixView, MatrixViewMut,
     require_positive_semidefinite, require_symmetric,
 };
+pub(crate) use matrix::{first_asymmetry, require_positive_semidefinite_while};
 pub use vector::{
     ContiguousVectorAccess, ContiguousVectorAccessMut, VectorAccess, VectorAccessMut, VectorView,
     VectorViewMut,

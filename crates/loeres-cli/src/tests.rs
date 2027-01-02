@@ -55,15 +55,21 @@ impl Write for AlwaysBrokenPipe {
 fn print_solved_propagates_a_broken_pipe_rather_than_panicking() {
     let problem = trivial_problem();
     let config = trivial_config();
-    let solved = match solve::solve(&problem, &config) {
+    let solved = match solve::solve(&problem, &config, solve::MaxWork::default()) {
         Outcome::Solved(solved) => *solved,
         Outcome::Refused(refusal) => {
             panic!("expected a solve, got a refusal: {:?}", refusal.error)
         }
     };
     let mut out = AlwaysBrokenPipe;
-    let error = print_solved(&problem, &config, solved, &mut out)
-        .expect_err("a writer that always fails must make print_solved return Err, not panic");
+    let error = print_solved(
+        &problem,
+        &config,
+        solve::MaxWork::default(),
+        solved,
+        &mut out,
+    )
+    .expect_err("a writer that always fails must make print_solved return Err, not panic");
     assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
 }
 

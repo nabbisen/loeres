@@ -67,7 +67,7 @@ fn run_item<S>(
     }
     if let Some(deadline) = deadline {
         if Instant::now() >= deadline {
-            return BatchItemOutcome::Cancelled;
+            return BatchItemOutcome::NotStarted;
         }
     }
     match panic::catch_unwind(AssertUnwindSafe(|| job.run_boxed(ctx))) {

@@ -7,6 +7,8 @@
 //! behavior). A job produces a per-item [`BatchItemOutcome`]; solver-domain
 //! failures belong in that outcome, never in a top-level [`ClusterError`].
 
+use std::time::Instant;
+
 use loeres::{SolverError, Step};
 
 use crate::batch::{BatchItemOutcome, BatchSolveReport};
@@ -19,13 +21,39 @@ use crate::runtime::{
 /// Per-item runtime context handed to each [`ClusterJob`].
 ///
 /// Runtime-agnostic and shareable across workers: it carries the cooperative
-/// cancellation handle, the cancellation poll interval, and the validation
-/// policy (RFC 012 vocabulary) the job should apply to its input.
+/// cancellation handle, the cancellation poll interval, the validation
+/// policy (RFC 012 vocabulary) the job should apply to its input, and, where
+/// set, a deadline and a work limit (RFC 083).
+///
+/// # A deadline and a work limit
+///
+/// With neither, a solve runs as its config says. With one, a solve that
+/// reaches it stops and returns `Ok`, `NotConverged`, with
+/// [`TimeLimit`](loeres::TerminationReason::TimeLimit) or
+/// [`WorkLimit`](loeres::TerminationReason::WorkLimit). **It is the solve
+/// without the limit, stopped:** `x` is that of as many iterations, and
+/// `converged` or `infeasible` only where that solve finds them too.
+/// `iterations_executed` counts completed iterations; with none, `x` is your
+/// start and there is no bound. Each solve is given the whole work limit.
+///
+/// **The work limit counts units of about one entry of `Q` or `A` read.** The
+/// same solve stops at the same place on every machine. What a unit counts may
+/// change between releases.
+///
+/// Both are looked at before each iteration, each projection sweep, each pass
+/// that refines the prices, and each gradient the test asks of a custom
+/// objective; a solve overruns by what runs between two of these, which is more
+/// for a larger problem. The check of a matrix's convexity stops at a deadline
+/// too, between its columns. The checks of the input that read it once, and a
+/// call of your own [`Objective`](loeres::Objective), run to their end. The
+/// device solves take neither.
 #[derive(Clone, Debug)]
 pub struct ClusterExecutionContext {
     cancel: ClusterCancellationToken,
     poll_interval: u32,
     validation_policy: ClusterValidationPolicy,
+    deadline: Option<Instant>,
+    work_limit: Option<u64>,
 }
 
 impl ClusterExecutionContext {
@@ -41,7 +69,37 @@ impl ClusterExecutionContext {
             cancel,
             poll_interval,
             validation_policy,
+            deadline: None,
+            work_limit: None,
         }
+    }
+
+    /// Stop a solve once `deadline` has passed. Of two deadlines the earlier
+    /// holds.
+    #[must_use]
+    pub fn with_deadline(mut self, deadline: Instant) -> Self {
+        self.deadline = Some(self.deadline.map_or(deadline, |held| held.min(deadline)));
+        self
+    }
+
+    /// Stop a solve once it has done `units` of work. Of two limits the smaller
+    /// holds. Zero lets no iteration start.
+    #[must_use]
+    pub fn with_work_limit(mut self, units: u64) -> Self {
+        self.work_limit = Some(self.work_limit.map_or(units, |held| held.min(units)));
+        self
+    }
+
+    /// The deadline, if one is set.
+    #[must_use]
+    pub fn deadline(&self) -> Option<Instant> {
+        self.deadline
+    }
+
+    /// The work limit, if one is set.
+    #[must_use]
+    pub fn work_limit(&self) -> Option<u64> {
+        self.work_limit
     }
 
     /// Whether cooperative cancellation has been requested.
@@ -81,6 +139,13 @@ pub trait ClusterJob<S>: Send + Sync {
 ///
 /// An empty batch is valid and returns an empty report (RFC 008 T1).
 ///
+/// # A timeout
+///
+/// `config.timeout` is counted from this call, and is the deadline of the
+/// context every job receives (RFC 083). An item running when it passes stops
+/// as its solve does at a deadline; an item not started by then is
+/// [`BatchItemOutcome::NotStarted`], and its job is not run.
+///
 /// The jobs are dropped before this returns, the ones never run and those of a
 /// refused batch included, each under the containment its run has. Under
 /// `panic = "unwind"` a panic in a job's `Drop` is caught, and an outcome the
@@ -106,7 +171,16 @@ pub fn solve_batch<S>(
 where
     S: Send,
 {
-    run_batch(executor::Jobs::new(jobs), config, cancel)
+    let deadline = deadline_of(&config);
+    run_batch(executor::Jobs::new(jobs), config, cancel, deadline)
+}
+
+/// When a batch's timeout runs out, counted from now; `None` inside where it
+/// would overflow `Instant`.
+fn deadline_of(config: &ClusterSolveConfig) -> Option<Option<Instant>> {
+    config
+        .timeout
+        .map(|timeout| Instant::now().checked_add(timeout))
 }
 
 /// [`solve_batch`], over jobs already under containment.
@@ -114,6 +188,7 @@ fn run_batch<S>(
     jobs: executor::Jobs<S>,
     config: ClusterSolveConfig,
     cancel: ClusterCancellationToken,
+    deadline: Option<Option<Instant>>,
 ) -> Result<BatchSolveReport<S>, ClusterError>
 where
     S: Send,
@@ -123,20 +198,21 @@ where
     if items.is_empty() {
         return Ok(BatchSolveReport::empty());
     }
-    let ctx = ClusterExecutionContext::new(
+    let mut ctx = ClusterExecutionContext::new(
         cancel.clone(),
         config.cancellation_poll_interval,
         config.validation_policy,
     );
-    // Resolve the wall-clock deadline once, up front. An extreme timeout that
-    // would overflow `Instant` is a configuration error, not a panic (B5).
-    let deadline = match config.timeout {
-        Some(t) => match std::time::Instant::now().checked_add(t) {
-            Some(d) => Some(d),
-            None => return Err(ClusterError::InvalidConfig),
-        },
+    // An extreme timeout that would overflow `Instant` is a configuration
+    // error, not a panic (B5).
+    let deadline = match deadline {
+        Some(Some(deadline)) => Some(deadline),
+        Some(None) => return Err(ClusterError::InvalidConfig),
         None => None,
     };
+    if let Some(deadline) = deadline {
+        ctx = ctx.with_deadline(deadline);
+    }
     match config.effective_execution() {
         BatchExecutionPolicy::Sequential => {
             Ok(executor::execute_sequential(items, &ctx, &cancel, deadline))
@@ -180,8 +256,10 @@ where
     // Before anything can return: the jobs go with whatever holds them.
     let jobs = executor::Jobs::new(jobs);
     let runtime = tokio::runtime::Handle::try_current().map_err(|_| ClusterError::ExecutorInit)?;
+    // Fixed here, so that waiting for a blocking thread counts.
+    let deadline = deadline_of(&config);
     runtime
-        .spawn_blocking(move || run_batch(jobs, config, cancel))
+        .spawn_blocking(move || run_batch(jobs, config, cancel, deadline))
         .await
         .map_err(|_| ClusterError::Shutdown)?
 }
@@ -210,6 +288,7 @@ fn checked_before_sizing(
 }
 
 mod constrained;
+mod meter;
 mod proof;
 mod steps;
 mod stopping;

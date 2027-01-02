@@ -7,6 +7,7 @@ use loeres_backend_std::{DenseMatrix, DenseVector};
 
 use super::super::{ConstrainedWorkspace, dykstra_project};
 use super::{Qp, dv, scan};
+use crate::solve::meter::Meter;
 use crate::solve::stopping::{Judge, Rows};
 
 /// `min −2x₀ − x₁` with `x₀ + x₁ ≤ 1.5` over `[0, 1]²` is solved at `(1, ½)`,
@@ -30,7 +31,8 @@ fn at_a_solved_linear_program_the_price_cancels_the_free_slope() -> Result<(), S
         workspace.row_norms_sq[0] = 2.0;
         let config = ConstrainedConfig::new(Step::Uniform(step), 1e-12, 1e-12);
         let ctx = scan();
-        dykstra_project(&problem, &mut x, &mut workspace, &config, &ctx, 1)?;
+        let meter = Meter::new(&ctx, 2, 1);
+        dykstra_project(&problem, &mut x, &mut workspace, &config, &ctx, 1, &meter)?;
 
         let judge = Judge {
             objective: &problem,
@@ -43,6 +45,7 @@ fn at_a_solved_linear_program_the_price_cancels_the_free_slope() -> Result<(), S
             stopped: false,
             every: false,
             ctx: &ctx,
+            meter: &meter,
         };
         let mut rows = Rows {
             a: &problem.a,

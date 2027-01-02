@@ -169,6 +169,30 @@ Three changes of behaviour:
   `InvalidInput` with `Fault::IndexOutOfRange`, carrying the coordinates asked for. It was
   `DimensionMismatch`.
 
+### A solve can be stopped (RFC 083)
+
+A batch's `timeout` was looked at between items only: one long solve held its batch. Now it stops a
+running solve, and a solve can be given a deadline or a work limit of its own. With no limit set,
+every result is as before.
+
+- `loeres`: `TerminationReason::TimeLimit` and `WorkLimit`, and
+  `SolveReport::not_converged_time_limit` and `not_converged_work_limit`.
+- `loeres-cluster`: `ClusterExecutionContext::with_deadline`, `with_work_limit`, `deadline` and
+  `work_limit`. A solve that reaches a limit is `NotConverged`, with `x` that of as many completed
+  iterations; with none, `x` is your start, which need not be inside the box. Work is counted in
+  units of about one entry of `Q` or `A` read, and what a unit counts may change between releases.
+- `loeres-cluster`: **`ClusterSolveConfig::timeout` is the deadline of every job's context.** An
+  item not started by then is `BatchItemOutcome::NotStarted`, no longer `Cancelled`, counted in
+  `BatchSummary::not_started` and labelled `not_started`. A match on `BatchItemOutcome` needs the
+  new arm.
+- `loeres`: **`Objective::check_convexity` takes `go_on`**, and so does the function
+  `MetricScalar::semidefinite_check` returns. A check of your own is to answer `Cancelled` when
+  `go_on` answers `false`.
+- The tool: `loeres --max-work <N> FILE`, by default `100000000000`, for each solve. It is printed
+  among the settings, as `max_work`.
+
+The device solves take neither limit; their rustdoc now says what an iteration can cost.
+
 ### A problem that is visibly not convex is refused
 
 **Breaking.** A solve refuses, before its first step, an objective that it can see is not convex

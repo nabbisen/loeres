@@ -168,11 +168,12 @@ impl<P: Objective> Objective for Forwarded<P> {
         &self,
         trusted: ValidationScope,
         scratch: &mut [P::Scalar],
+        go_on: &mut dyn FnMut() -> bool,
     ) -> Result<ValidationScope, SolverError>
     where
         P::Scalar: FiniteScalar + MetricScalar,
     {
-        self.0.check_convexity(trusted, scratch)
+        self.0.check_convexity(trusted, scratch, go_on)
     }
     fn per_variable_steps_into(&self, steps: &mut [P::Scalar]) -> Result<(), SolverError>
     where

@@ -270,7 +270,7 @@ where
     scan_slice(x.as_slice(), Input::Start)?;
 
     // `Q`'s size and diagonal (RFC 081 §7); `c` and `Q` are scanned above.
-    problem.check_convexity(ValidationScope::FINITE, &mut [])?;
+    problem.check_convexity(ValidationScope::FINITE, &mut [], &mut || true)?;
 
     // After the scans: an entry of `Q` that is not finite is not a step too
     // large.
@@ -891,6 +891,16 @@ where
 /// `projection_tolerance`: early exit stops as soon as its changes are within
 /// the tolerance, which does not bound the distance left to the projection. A
 /// projection that met its criterion and then left it is reported as capped.
+///
+/// # Work
+///
+/// A device solve takes no deadline and no work limit: its configuration bounds
+/// it. Count a gradient as `n·n + 10` entries of `Q` or `A` read, and a reading
+/// of the rows from end to end as `m·(n + 8) + n + 10`. Then each iteration of
+/// the loop does at most two gradients' work, the step's and the sizes of its
+/// terms the bound takes, and `4 × projection_max_sweeps + 128` readings of the
+/// rows; the first takes one gradient more. The checks before the first
+/// iteration are not counted.
 ///
 /// # Errors
 ///

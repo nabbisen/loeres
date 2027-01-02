@@ -21,6 +21,7 @@
 
 use loeres::{BaseScalar, MatrixAccess, Narrowed, OrderedScalar, SolverError};
 
+use super::meter::Meter;
 use super::stopping::{Scalar, add_magnitude, value};
 
 /// Sweep of a projection that only remembers the multipliers.
@@ -82,6 +83,7 @@ pub(super) struct Claim<'a, A, S> {
     pub(super) upper: &'a [S],
     /// `projection_tolerance`.
     pub(super) tolerance: S,
+    pub(super) meter: &'a Meter<'a>,
 }
 
 impl<A, S> Claim<'_, A, S>
@@ -112,6 +114,7 @@ where
         // Exact products and sums: only the narrowing of each `aⱼ` rounds.
         let exact = S::underflow_allowance(1).is_zero();
         let step = S::rounding_allowance(one, 1);
+        self.meter.rows(1);
 
         let mut sound = true;
         let mut phi = zero.widen();

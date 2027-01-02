@@ -31,6 +31,20 @@ pub const FILE_ARG: &str = "file";
 pub const FILE_HELP: &str =
     "Path to a problem file: a TOML `[problem]` table and an optional `[config]` table.";
 
+pub const MAX_WORK_ARG: &str = "max-work";
+
+/// The work limit where `--max-work` is not given (RFC 083 §3.7).
+pub const DEFAULT_MAX_WORK: u64 = 100_000_000_000;
+
+pub const MAX_WORK_HELP: &str =
+    "Stop a solve after <N> units of work, a whole number of at least 1 [default: 100000000000]";
+
+/// What the work limit counts, and of what.
+pub const WORK_LIMIT: &str = "\
+A unit of `--max-work` is about one entry of Q or A read. The limit is for each
+solve: a second solve has the whole of it. The same file stops at the same
+place on every machine; what a unit counts may change between releases.";
+
 /// What is solved (RFC 079 §3.7). `--help`, the book and the README carry
 /// this one statement.
 pub const PROBLEM_STATEMENT: &str = "\
@@ -60,14 +74,15 @@ fn long_help() -> String {
     format!(
         "What is solved:\n\n{PROBLEM_STATEMENT}\n\n\
          A second solve:\n\n{SECOND_SOLVE}\n\n\
+         The work limit:\n\n{WORK_LIMIT}\n\n\
          A problem file that solves, with every key:\n\n{EXAMPLE_PROBLEM}\n\n\
          Exit status:\n\
          \x20 0  converged: no single variable is more than the tolerance from its best\n\
          \x20    value, the others held. This does not bound the distance to the best\n\
          \x20    point: where variables nearly cancel, each can be right and the point\n\
          \x20    is not.\n\
-         \x20 1  not converged (max_iterations came first), or not accepted (the point\n\
-         \x20    stopped moving without passing)\n\
+         \x20 1  not converged (max_iterations or the work limit came first), or not\n\
+         \x20    accepted (the point stopped moving without passing)\n\
          \x20 2  usage: the command line, or no such file\n\
          \x20 3  out of scope: the file asks for something this door does not solve\n\
          \x20 4  unrepresentable precision: a number is not finite, or overflows\n\
@@ -85,6 +100,13 @@ pub fn command() -> Command {
         .about(ABOUT)
         .after_long_help(long_help())
         .version(env!("CARGO_PKG_VERSION"))
+        .arg(
+            Arg::new(MAX_WORK_ARG)
+                .long(MAX_WORK_ARG)
+                .value_name("N")
+                .value_parser(clap::value_parser!(u64).range(1..))
+                .help(MAX_WORK_HELP),
+        )
         .arg(
             Arg::new(FILE_ARG)
                 .help(FILE_HELP)

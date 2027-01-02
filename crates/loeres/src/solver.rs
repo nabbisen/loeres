@@ -70,6 +70,12 @@ pub enum TerminationReason {
     /// The projection's weights proved the problem infeasible. Under
     /// `ConstantIteration` the solve ran its full length all the same.
     InfeasibilityProved,
+    /// The deadline a caller gave passed, and the solve stopped where it was
+    /// (RFC 083). Only a cluster solve is given one.
+    TimeLimit,
+    /// The work a caller allowed was done, and the solve stopped where it was
+    /// (RFC 083). Only a cluster solve is given a limit.
+    WorkLimit,
 }
 
 /// How many steps ran, and why the loop stopped. Any `(u32, TerminationReason)`
@@ -165,6 +171,28 @@ impl SolveReport {
         Self {
             status: SolveStatus::NotConverged,
             iteration: IterationReport::new(iterations_executed, TerminationReason::NoProgress),
+        }
+    }
+
+    /// Did not converge; stopped at a deadline (RFC 083). `iterations_executed`
+    /// counts the completed iterations, so it can be zero.
+    #[inline]
+    #[must_use]
+    pub const fn not_converged_time_limit(iterations_executed: u32) -> Self {
+        Self {
+            status: SolveStatus::NotConverged,
+            iteration: IterationReport::new(iterations_executed, TerminationReason::TimeLimit),
+        }
+    }
+
+    /// Did not converge; stopped at a work limit (RFC 083).
+    /// `iterations_executed` counts the completed iterations, so it can be zero.
+    #[inline]
+    #[must_use]
+    pub const fn not_converged_work_limit(iterations_executed: u32) -> Self {
+        Self {
+            status: SolveStatus::NotConverged,
+            iteration: IterationReport::new(iterations_executed, TerminationReason::WorkLimit),
         }
     }
 

@@ -11,6 +11,7 @@ pub(super) fn check<P>(
     problem: &P,
     trusted: ValidationScope,
     scratch: &mut [ScalarOf<P::Hessian>],
+    go_on: &mut dyn FnMut() -> bool,
 ) -> Result<ValidationScope, SolverError>
 where
     P: QuadraticObjective + ?Sized,
@@ -84,7 +85,7 @@ where
     }
 
     if let Some(check) = semidefinite {
-        match check(hessian, square) {
+        match check(hessian, square, go_on) {
             Ok(()) => checked = checked.union(ValidationScope::POSITIVE_SEMIDEFINITE),
             // Only under trust: the finite values were not scanned here.
             Err(SolverError::NonFiniteInput(_)) => {

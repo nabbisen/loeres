@@ -154,18 +154,28 @@ pub trait Objective {
     /// value that is not finite, it judges nothing and returns neither scope:
     /// the solve's loop reports the value.
     ///
+    /// # Stopping
+    ///
+    /// `go_on` answers whether the check may go on (RFC 083). A solve with a
+    /// deadline, or one that can be cancelled, answers `false` when it must
+    /// stop, so a check that works for long must ask. The factorization of a
+    /// quadratic asks after each column. **Return [`SolverError::Cancelled`]
+    /// when told to stop, and never `Ok` for a check you have not finished.**
+    ///
     /// # Errors
     ///
-    /// As in the table. Element-access errors propagate unchanged.
+    /// As in the table, and [`SolverError::Cancelled`] where `go_on` answered
+    /// `false`. Element-access errors propagate unchanged.
     fn check_convexity(
         &self,
         trusted: ValidationScope,
         scratch: &mut [Self::Scalar],
+        go_on: &mut dyn FnMut() -> bool,
     ) -> Result<ValidationScope, SolverError>
     where
         Self::Scalar: FiniteScalar + MetricScalar,
     {
-        let _ = (trusted, scratch);
+        let _ = (trusted, scratch, go_on);
         Ok(ValidationScope::EMPTY)
     }
 
@@ -576,11 +586,12 @@ impl<P: QuadraticObjective + ?Sized> Objective for P {
         &self,
         trusted: ValidationScope,
         scratch: &mut [Self::Scalar],
+        go_on: &mut dyn FnMut() -> bool,
     ) -> Result<ValidationScope, SolverError>
     where
         Self::Scalar: FiniteScalar + MetricScalar,
     {
-        convexity::check(self, trusted, scratch)
+        convexity::check(self, trusted, scratch, go_on)
     }
 
     fn per_variable_steps_into(&self, steps: &mut [Self::Scalar]) -> Result<(), SolverError>

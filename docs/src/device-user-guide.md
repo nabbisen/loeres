@@ -142,6 +142,16 @@ stays broken, or the projection is cut off. `IterationCap` means the point was
 still moving. The last iterate is returned either way. `projection_cap_hits`
 counts every capped projection.
 
+**With no iteration completed, `x` is your start**, which need not be inside the
+box or meet any row. A solve proved `Infeasible` in its first projection is one
+such. After an iteration, `x` is inside its bounds.
+
+A device solve takes no deadline: its configuration bounds it. Each iteration
+reads at most what two gradients do and, with rows,
+`4 × projection_max_sweeps + 128` readings of the rows; the first iteration takes
+one gradient more, and a custom objective's `gradient_into` may be called twice
+more for each variable.
+
 **It is no proof of a minimum, and no bound on the distance to one.**
 
 - Each variable is judged alone. Variables that nearly cancel pass beside a

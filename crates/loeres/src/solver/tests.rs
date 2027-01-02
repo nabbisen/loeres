@@ -1,7 +1,7 @@
 //! Tests for the RFC 014 solver outcome/status taxonomy.
 //!
 //! These validate the **design specification**: the status/error split, the
-//! size & representation budgets (§4.1), the four valid status/termination
+//! size & representation budgets (§4.1), the valid status/termination
 //! combinations and the unconstructability of the invalid ones (§3.3/§6.2), the
 //! `AsCoreReport` round-trip (§6.4), and the RFC 003 reconciliation (§6.6).
 
@@ -30,17 +30,19 @@ fn is_converged_reflects_status() {
     assert!(!SolveStatus::NotConverged.is_converged());
 }
 
-/// Each constructor yields exactly one of the four valid (status, termination)
-/// pairs from §3.3; there are exactly four, and the two invalid pairs
+/// Each constructor yields exactly one of the six valid (status, termination)
+/// pairs from §3.3 and RFC 083; the two invalid pairs
 /// (`Converged + NoProgress`, `NotConverged + ConvergenceCriterion`) have no
 /// constructor.
 #[test]
-fn constructors_cover_the_four_valid_combinations() {
+fn constructors_cover_the_valid_combinations() {
     let pairs = [
         SolveReport::converged_early(5),
         SolveReport::converged_at_cap(100),
         SolveReport::not_converged_cap(100),
         SolveReport::not_converged_stalled(7),
+        SolveReport::not_converged_time_limit(0),
+        SolveReport::not_converged_work_limit(3),
     ]
     .map(|r| (r.status(), r.termination()));
 
@@ -50,6 +52,8 @@ fn constructors_cover_the_four_valid_combinations() {
     assert_eq!(pairs[1], (Converged, IterationCap));
     assert_eq!(pairs[2], (NotConverged, IterationCap));
     assert_eq!(pairs[3], (NotConverged, NoProgress));
+    assert_eq!(pairs[4], (NotConverged, TimeLimit));
+    assert_eq!(pairs[5], (NotConverged, WorkLimit));
 
     // No constructor produces an invalid combination.
     for (status, termination) in pairs {
@@ -59,6 +63,8 @@ fn constructors_cover_the_four_valid_combinations() {
                 | (Converged, IterationCap)
                 | (NotConverged, IterationCap)
                 | (NotConverged, NoProgress)
+                | (NotConverged, TimeLimit)
+                | (NotConverged, WorkLimit)
         );
         assert!(valid, "invalid pair produced: {status:?} + {termination:?}");
     }
@@ -98,6 +104,8 @@ fn as_core_report_is_lossless_for_every_valid_report() {
         SolveReport::converged_at_cap(64),
         SolveReport::not_converged_cap(64),
         SolveReport::not_converged_stalled(9),
+        SolveReport::not_converged_time_limit(9),
+        SolveReport::not_converged_work_limit(9),
     ];
     for core in reports {
         let wrapped = WrapReport { core };

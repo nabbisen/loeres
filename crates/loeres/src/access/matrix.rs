@@ -331,6 +331,21 @@ where
     M: MatrixAccess<Scalar = S>,
     S: FloatScalar,
 {
+    require_positive_semidefinite_while(m, workspace, &mut || true)
+}
+
+/// [`require_positive_semidefinite`], asking `go_on` after each column and
+/// returning [`SolverError::Cancelled`] where it answers `false` (RFC 083
+/// §3.3). It never returns `Ok` for a factorization it has not finished.
+pub(crate) fn require_positive_semidefinite_while<M, S>(
+    m: &M,
+    workspace: &mut [S],
+    go_on: &mut dyn FnMut() -> bool,
+) -> Result<(), SolverError>
+where
+    M: MatrixAccess<Scalar = S>,
+    S: FloatScalar,
+{
     let dims = m.dims();
     let (rows, cols) = (dims.rows, dims.cols);
     if rows != cols {
@@ -422,23 +437,27 @@ where
                     return Err(NOT_SEMIDEFINITE);
                 }
             }
-            continue;
+        } else {
+            for i in (k + 1)..n {
+                let numerator = flat_get(a, i, k, n)?;
+                // `d` is not zero here, so the one failure is a quotient past
+                // the range.
+                let l = numerator.checked_div(d).map_err(|_| NOT_SEMIDEFINITE)?;
+                for j in (k + 1)..n {
+                    let pivot_row_entry = flat_get(a, k, j, n)?;
+                    let current = flat_get(a, i, j, n)?;
+                    let updated = current.sub(l.mul(pivot_row_entry));
+                    if !updated.is_finite() {
+                        return Err(NOT_SEMIDEFINITE);
+                    }
+                    flat_set(a, i, j, n, updated)?;
+                }
+            }
         }
 
-        for i in (k + 1)..n {
-            let numerator = flat_get(a, i, k, n)?;
-            // `d` is not zero here, so the one failure is a quotient past
-            // the range.
-            let l = numerator.checked_div(d).map_err(|_| NOT_SEMIDEFINITE)?;
-            for j in (k + 1)..n {
-                let pivot_row_entry = flat_get(a, k, j, n)?;
-                let current = flat_get(a, i, j, n)?;
-                let updated = current.sub(l.mul(pivot_row_entry));
-                if !updated.is_finite() {
-                    return Err(NOT_SEMIDEFINITE);
-                }
-                flat_set(a, i, j, n, updated)?;
-            }
+        // Asked after each column, a column with a zero pivot among them.
+        if !go_on() {
+            return Err(SolverError::Cancelled);
         }
     }
     Ok(())

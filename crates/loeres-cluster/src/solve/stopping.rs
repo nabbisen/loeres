@@ -8,8 +8,11 @@
 //! (RFC 081 §0.6).
 //!
 //! The device kernels have the same test over their own storage; this one also
-//! polls for cancellation, between variables and between passes. A box solve
-//! passes a matrix of no rows.
+//! polls for cancellation, between variables and between passes, and is held to
+//! a deadline and a work limit (RFC 083): what it reads is counted, and a pass
+//! of the refinement and a gradient a custom objective is asked for do not
+//! start once a limit is reached. **A test cut short has not passed.** A box
+//! solve passes a matrix of no rows.
 //!
 //! **A value that does not fit or is not finite fails the test. It is never an
 //! error.** Only an error of the objective or of a matrix access is returned.
@@ -22,6 +25,7 @@ use loeres::{
 };
 
 use crate::solve::ClusterExecutionContext;
+use crate::solve::meter::Meter;
 
 /// How often the prices are moved when the test fails at a point that has
 /// stopped.
@@ -127,7 +131,9 @@ where
         x: &[S],
         tolerance: S,
         ctx: &ClusterExecutionContext,
+        meter: &Meter<'_>,
     ) -> Result<bool, SolverError> {
+        meter.rows(1);
         let zero = S::zero();
         let mut met = true;
         let mut polled = 0_u32;
@@ -159,7 +165,13 @@ where
     }
 
     /// Whether no row is broken by more than `tolerance`.
-    pub(super) fn met(&self, x: &[S], tolerance: S) -> Result<bool, SolverError> {
+    pub(super) fn met(
+        &self,
+        x: &[S],
+        tolerance: S,
+        meter: &Meter<'_>,
+    ) -> Result<bool, SolverError> {
+        meter.rows(1);
         let mut met = true;
         for i in 0..self.count() {
             let mut wide = S::zero().widen();
@@ -191,6 +203,7 @@ pub(super) struct Judge<'a, P: Objective + ?Sized> {
     /// Do all the work, whatever it finds (RFC 078 §3.4).
     pub(super) every: bool,
     pub(super) ctx: &'a ClusterExecutionContext,
+    pub(super) meter: &'a Meter<'a>,
 }
 
 impl<P> Judge<'_, P>
@@ -221,6 +234,7 @@ where
     where
         A: MatrixAccess<Scalar = P::Scalar>,
     {
+        self.meter.column();
         let mut slope = start.widen();
         let mut size = P::Scalar::zero().widen();
         for i in 0..rows.count() {
@@ -350,7 +364,12 @@ where
             })?;
             let moved_gradient = if let SlopeFact::Value(value) = answer {
                 value
+            } else if !self.meter.may_start()? {
+                // The test is cut short, and has not passed.
+                set(trial, j, xj)?;
+                return Ok(false);
             } else {
+                self.meter.gradient();
                 self.objective.gradient_into(trial, trial_gradient)?;
                 element(trial_gradient, j)?
             };
@@ -420,6 +439,7 @@ where
         A: MatrixAccess<Scalar = P::Scalar>,
         P::Scalar: DivisibleScalar,
     {
+        self.meter.rows(2);
         let zero = P::Scalar::zero();
         for i in 0..rows.count() {
             let multiplier = element(rows.prices, i)?;
@@ -461,7 +481,8 @@ where
     ///
     /// `slopes` is scratch of length `n`. Where a slope leaves the range the
     /// refinement ends, and the test that follows fails on that variable. With
-    /// `every`, all 16 passes run whatever happens.
+    /// `every`, all 16 passes run whatever happens. A pass does not start once
+    /// a limit is reached, which the meter then names.
     pub(super) fn refine<A>(
         &self,
         rows: &mut Rows<'_, A, P::Scalar>,
@@ -483,6 +504,10 @@ where
             if self.ctx.is_cancelled() {
                 return Err(SolverError::Cancelled);
             }
+            if !self.meter.may_start()? {
+                return Ok(());
+            }
+            self.meter.rows(3);
             for i in 0..rows.count() {
                 if !self.move_price(rows, i, slopes)? && !self.every {
                     return Ok(());

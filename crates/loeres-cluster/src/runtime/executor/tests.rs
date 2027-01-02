@@ -75,12 +75,13 @@ fn other_solver_error_stays_failed() {
 }
 
 #[test]
-fn elapsed_deadline_cancels_items() {
-    // A deadline already in the past cancels items at the boundary.
+fn an_item_past_the_deadline_is_not_started() {
+    // A deadline already in the past: the job is not run (RFC 083).
     let token = ClusterCancellationToken::new();
     let jobs: Vec<Box<dyn ClusterJob<f64>>> = vec![Box::new(FixedJob(solved()))];
     let report = execute_sequential(&jobs, &ctx(&token), &token, Some(Instant::now()));
-    assert!(matches!(report.outcomes[0], BatchItemOutcome::Cancelled));
+    assert!(matches!(report.outcomes[0], BatchItemOutcome::NotStarted));
+    assert_eq!(report.summary.not_started, 1);
 }
 
 /// The pool is sized from what can run, not from what was asked for.

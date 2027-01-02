@@ -21,6 +21,7 @@ use crate::convexity::{NEEDS_SCRATCH, check_in_full};
 use crate::fault::{bad_size, invalid, require_size, scan_slice};
 use crate::model::{BoxWorkspace, ClusterRecord, FiniteEvidence};
 use crate::runtime::ClusterValidationPolicy;
+use crate::solve::meter::{Halt, Limit, Meter};
 use crate::solve::steps::{Stride, per_variable};
 use crate::solve::stopping::{Judge, Rows};
 use crate::solve::{ClusterExecutionContext, ClusterJob, checked_before_sizing, uniform_step};
@@ -221,7 +222,11 @@ where
     } else {
         ValidationScope::FINITE
     };
-    problem.check_convexity(known, &mut [])?;
+    // A check told to stop by the deadline ends the solve with no iteration;
+    // the checks that read the input once are still made (RFC 083 §3.3).
+    let mut halt = Halt::new(ctx);
+    let answer = problem.check_convexity(known, &mut [], &mut || halt.go_on());
+    halt.answered(answer)?;
     // Structural ordering: classify only finite lo > hi as InvalidInput (C3).
     // Non-finite bounds were caught above under scanning policies; under
     // trust/cache they propagate to the hot-loop candidate check (NumericalDomain).
@@ -242,10 +247,17 @@ where
         ClusterValidationPolicy::TrustedByCaller(t) => t.scope.intersect(NEEDS_SCRATCH),
         _ => cached,
     };
-    let checked = check_in_full(problem, n, vouched, workspace.convexity_mut())?;
+    let mut checked = ValidationScope::EMPTY;
+    if !halt.out_of_time() {
+        let scratch = workspace.convexity_mut();
+        let answer = check_in_full(problem, n, vouched, scratch, &mut || halt.go_on());
+        checked = halt.answered(answer)?.unwrap_or(ValidationScope::EMPTY);
+    }
 
     // The problem's own check (F3), last: it may assume all of the above.
-    problem.validate()?;
+    if !halt.out_of_time() {
+        problem.validate()?;
+    }
 
     // checked_scope: PROBLEM_CONFIG always (universal checks ran); FINITE only
     // when finite responsibility was discharged by scans or cached evidence;
@@ -256,6 +268,11 @@ where
         .union(cached);
     if !finite_trusted {
         checked_scope = checked_scope.union(ValidationScope::FINITE);
+    }
+
+    if halt.out_of_time() {
+        let report = BoxReport::new(Limit::Time.report(0));
+        return Ok(ClusterRecord::new(report, checked_scope, finite_evidence));
     }
 
     // Iteration (C4 single-scratch in-place; C5 counting mirrors RFC 006).
@@ -273,12 +290,18 @@ where
     let mut executed: u32 = 0;
     // The bound at the returned point (RFC 081 §4).
     let mut bound = None;
+    // What the loop reads is counted from here (RFC 083).
+    let meter = Meter::new(ctx, n, 0);
     while executed < config.max_iterations {
         let poll = ctx.poll_interval();
         if (poll == 0 || executed % poll == 0) && ctx.is_cancelled() {
             return Err(SolverError::Cancelled);
         }
+        if !meter.may_start()? {
+            break;
+        }
         if executed == 0 {
+            meter.gradient();
             problem.gradient_into(x.as_slice(), workspace.gradient_mut().as_mut_slice())?;
         }
         let stride = match uniform {
@@ -295,6 +318,7 @@ where
         )?;
         executed += 1;
         // The gradient at the new point, for the test and the next step.
+        meter.gradient();
         problem.gradient_into(x.as_slice(), workspace.gradient_mut().as_mut_slice())?;
         let last = executed == config.max_iterations;
         let (gradient, trial, trial_gradient) = workspace.test_buffers();
@@ -309,6 +333,7 @@ where
             stopped: last || change.lte_tolerance(tolerance),
             every: false,
             ctx,
+            meter: &meter,
         };
         let rows = Rows {
             a: &no_rows,
@@ -316,6 +341,10 @@ where
             prices: &mut [],
         };
         let mut converged = judge.variables(&rows, trial, trial_gradient, &mut last_failed)?;
+        if meter.stopped().is_some() {
+            // The test was cut short, and has not passed.
+            break;
+        }
         // With a `max_objective_gap`, `converged` also needs a bound within it.
         let mut found = None;
         if let Some(most) = config.max_objective_gap {
@@ -344,7 +373,33 @@ where
             break;
         }
     }
-    let report = if stopped_moving {
+    // Stopped by a limit: the bound at the point returned.
+    if meter.stopped().is_some() && bound.is_none() && executed > 0 {
+        let (gradient, _, trial_gradient) = workspace.test_buffers();
+        let judge = Judge {
+            objective: problem,
+            x: x.as_slice(),
+            gradient,
+            lower: problem.lower_bounds(),
+            upper: problem.upper_bounds(),
+            tolerance,
+            projection_tolerance: P::Scalar::zero(),
+            stopped: true,
+            every: false,
+            ctx,
+            meter: &meter,
+        };
+        let rows = Rows {
+            a: &no_rows,
+            b: &[],
+            prices: &mut [],
+        };
+        bound = judge.bound(&rows, trial_gradient)?;
+    }
+
+    let report = if let Some(limit) = meter.stopped() {
+        limit.report(executed)
+    } else if stopped_moving {
         SolveReport::not_converged_stalled(executed)
     } else {
         SolveReport::not_converged_cap(config.max_iterations)

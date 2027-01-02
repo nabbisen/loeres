@@ -3,8 +3,8 @@
 use loeres::{
     BoxBounds, ConstrainedConfig, ConstrainedReport, Fault, HasInequalities, Input, InputFault,
     LinearInequalities, MatrixAccess, MatrixView, Position, QuadraticObjective, QuadraticProgram,
-    RefusalClass, SolveStatus, SolverError, Step, refusal_class, require_positive_semidefinite,
-    require_symmetric, validation::ValidationScope,
+    RefusalClass, SolveStatus, SolverError, Step, TerminationReason, refusal_class,
+    require_positive_semidefinite, require_symmetric, validation::ValidationScope,
 };
 use loeres_backend_std::DenseVector;
 use loeres_cluster::{
@@ -12,6 +12,7 @@ use loeres_cluster::{
     ConstrainedWorkspace, TrustToken, TrustedByCaller, solve_constrained,
 };
 
+use crate::cli::DEFAULT_MAX_WORK;
 use crate::read::{Config, Problem, input_of_key};
 
 /// `step_scale`'s origin, printed beside its value (RFC 064 §3.2: "the user
@@ -399,6 +400,23 @@ pub struct Refusal {
     pub second_clause: Option<SecondClause>,
 }
 
+/// The work limit each solve is given (RFC 083 §3.7).
+#[derive(Clone, Copy)]
+pub struct MaxWork {
+    pub units: u64,
+    /// Whether `--max-work` gave it.
+    pub given: bool,
+}
+
+impl Default for MaxWork {
+    fn default() -> Self {
+        Self {
+            units: DEFAULT_MAX_WORK,
+            given: false,
+        }
+    }
+}
+
 /// A completed solve: everything RFC 064 §3.2's output contract requires.
 pub struct Solved {
     pub x: DenseVector<f64>,
@@ -406,6 +424,9 @@ pub struct Solved {
     pub infeasibility_weights: Option<Vec<f64>>,
     pub record: ClusterRecord<ConstrainedReport<f64>>,
     pub step: StepTaken,
+    /// Whether a second solve was made and stopped at the work limit, so that
+    /// it is not reported.
+    pub second_stopped: bool,
 }
 
 pub enum Outcome {
@@ -414,7 +435,7 @@ pub enum Outcome {
 }
 
 /// Build the program, pick `step_scale`, and solve (RFC 064 §3.2/§3.3).
-pub fn solve(problem: &Problem, config: &Config) -> Outcome {
+pub fn solve(problem: &Problem, config: &Config, max_work: MaxWork) -> Outcome {
     let program = match BorrowedProgram::new(problem) {
         Ok(program) => program,
         Err(error) => return refused(error, problem, None),
@@ -524,7 +545,8 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
             TrustToken::new(1),
             Some("checked by the command line"),
         )),
-    );
+    )
+    .with_work_limit(max_work.units);
     let mut kernel_config = ConstrainedConfig::new(
         Step::Uniform(step_scale),
         config.tolerance,
@@ -539,7 +561,7 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
 
     match solve_constrained(&program, &mut x, &mut workspace, &kernel_config, &context) {
         Ok(record) => {
-            let first = Solved {
+            let mut first = Solved {
                 x,
                 infeasibility_weights: workspace.infeasibility_weights().map(<[f64]>::to_vec),
                 record,
@@ -547,47 +569,68 @@ pub fn solve(problem: &Problem, config: &Config) -> Outcome {
                     scale: step_scale,
                     origin: step_scale_origin,
                 },
+                second_stopped: false,
             };
             // A step the file states is the user's own: nothing else is tried.
             let again = config.step_scale.is_none()
                 && first.record.report().status() == SolveStatus::NotConverged;
-            let second = if again {
-                solve_per_variable(problem, &program, &mut workspace, kernel_config, &context)
-            } else {
-                None
-            };
-            Outcome::Solved(Box::new(second.unwrap_or(first)))
+            if again {
+                match solve_per_variable(problem, &program, &mut workspace, kernel_config, &context)
+                {
+                    Second::Answer(second) => return Outcome::Solved(second),
+                    Second::Stopped => first.second_stopped = true,
+                    Second::NoAnswer => {}
+                }
+            }
+            Outcome::Solved(Box::new(first))
         }
         Err(error) => refused(error, problem, Some((step_scale, step_scale_origin))),
     }
 }
 
+/// What a second solve gave.
+enum Second {
+    /// It converged or proved the file infeasible: it is reported.
+    Answer(Box<Solved>),
+    /// The work limit stopped it: the first's status says so.
+    Stopped,
+    NoAnswer,
+}
+
 /// The same file, starting point, limits and tolerances with a step per
-/// variable (RFC 081 §6): what to report where that converged or proved the
-/// file infeasible, and `None` otherwise. An error here is not the answer to the
-/// file, and is not shown.
+/// variable (RFC 081 §6). An error here is not the answer to the file, and is
+/// not shown.
 fn solve_per_variable(
     problem: &Problem,
     program: &BorrowedProgram<'_>,
     workspace: &mut ConstrainedWorkspace<f64>,
     mut kernel_config: ConstrainedConfig<f64>,
     context: &ClusterExecutionContext,
-) -> Option<Solved> {
+) -> Second {
     kernel_config.step = Step::PerVariable;
-    let mut x = DenseVector::from_vec(problem.initial.clone()).ok()?;
-    let record = solve_constrained(program, &mut x, workspace, &kernel_config, context).ok()?;
+    let Ok(mut x) = DenseVector::from_vec(problem.initial.clone()) else {
+        return Second::NoAnswer;
+    };
+    let Ok(record) = solve_constrained(program, &mut x, workspace, &kernel_config, context) else {
+        return Second::NoAnswer;
+    };
     if !matches!(
         record.report().status(),
         SolveStatus::Converged | SolveStatus::Infeasible
     ) {
-        return None;
+        return if record.report().termination() == TerminationReason::WorkLimit {
+            Second::Stopped
+        } else {
+            Second::NoAnswer
+        };
     }
-    Some(Solved {
+    Second::Answer(Box::new(Solved {
         x,
         infeasibility_weights: workspace.infeasibility_weights().map(<[f64]>::to_vec),
         record,
         step: StepTaken::PerVariable,
-    })
+        second_stopped: false,
+    }))
 }
 
 /// The library accepts a tolerance of zero; this door refuses one that is not

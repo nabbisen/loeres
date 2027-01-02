@@ -45,7 +45,7 @@ handling stays one code path regardless of how many problem types you submit.
 **3. Configure the batch.** `ClusterSolveConfig::default()` runs the jobs one at
 a time. `ClusterSolveConfig::parallel()`, with `parallel-rayon`, runs them on a
 thread pool. Its fields are public: `max_parallelism`, an optional cooperative
-`timeout` observed at item boundaries, a cancellation poll hint, the validation
+`timeout` for the whole batch, a cancellation poll hint, the validation
 policy, and the execution policy. `BatchExecutionPolicy`
 normalizes `Parallel` to `Sequential` when `parallel-rayon` is not compiled in,
 so a build without the feature behaves deterministically rather than failing.
@@ -70,7 +70,8 @@ reading twice:
 |---|---|
 | `Finished { solution, report }` | the solve ran to its end and produced a solution — **`report.status()` may be `NotConverged`** |
 | `Failed { error }` | a fail-safe `SolverError` prevented a solution |
-| `Cancelled` | cooperative cancellation, pre-dispatch cancellation, or timeout |
+| `Cancelled` | cooperative cancellation, pre-dispatch cancellation included |
+| `NotStarted` | the batch's `timeout` had passed before the item began: its job was not run |
 | `Panicked` | a worker panic contained at the item boundary |
 
 A kernel called directly on your own `x` leaves it, after any error and after
@@ -96,6 +97,43 @@ process and no containment is promised.
 
 Both `ClusterSolution` and `SolveStatus` are `#[non_exhaustive]` downstream.
 Match with a catch-all arm.
+
+## A deadline and a work limit
+
+A batch's `timeout` stops a running solve too: it is the deadline of the context
+every job receives, and an item it stops is `Finished` with `TimeLimit`. A solve
+you call yourself takes a deadline, a work limit or both through its context:
+
+```rust,ignore
+let context = context
+    .with_deadline(Instant::now() + Duration::from_millis(100))
+    .with_work_limit(1_000_000_000);
+```
+
+With neither, a solve runs as its config says. One that reaches a limit returns
+`Ok`, `NotConverged`, with `TerminationReason::TimeLimit` or `WorkLimit`. It is
+the solve without the limit, stopped: `x` is that of as many iterations,
+`iterations_executed` says how many, and it answers `converged` or `infeasible`
+only where that solve would too. A cancelled solve still returns
+`Err(Cancelled)`, whatever limit has passed.
+
+- **With no iteration completed, `x` is your start, and need not be inside the
+  box**, and there is no bound. A constrained solve stopped inside its first
+  projection is such a solve.
+- **The work limit counts units of about one entry of `Q` or `A` read.** The same
+  solve stops at the same place on every machine; what a unit counts may change
+  between releases. Each solve is given the whole limit.
+- **Neither is exact to the instruction.** They are looked at before each
+  iteration, each projection sweep, each pass that refines the prices, and each
+  gradient the test asks of a custom objective, and between the columns of the
+  convexity check for the deadline. A solve overruns by what runs between two of
+  these, which is more for a larger problem. A call of your own objective, and
+  the checks that read the input once, run to their end.
+- A `ClusterJob` of your own stops only as far as it reads
+  `ClusterExecutionContext::deadline` and `work_limit`.
+
+The device solves take neither: `max_iterations` and `projection_max_sweeps`
+bound them.
 
 ## What running the example shows
 

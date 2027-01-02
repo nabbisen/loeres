@@ -46,7 +46,7 @@ where
         let zero = P::Scalar::zero();
         let count = self.x.len().saturating_add(rows.count()).saturating_add(4);
         let units = u32::try_from(count).unwrap_or(u32::MAX);
-        let mut fits = rows.met(self.x, self.projection_tolerance)?;
+        let mut fits = rows.met(self.x, self.projection_tolerance, self.meter)?;
         if !fits && !self.every {
             return Ok(None);
         }
@@ -57,14 +57,24 @@ where
             sizes,
         };
         let written = match self.objective.slope_facts(query) {
-            Ok(fact) => matches!(fact, SlopeFact::Written),
+            Ok(fact) => {
+                let written = matches!(fact, SlopeFact::Written);
+                if written {
+                    self.meter.gradient();
+                }
+                written
+            }
             Err(SolverError::Overflow) => {
+                self.meter.gradient();
                 fits = false;
                 false
             }
             Err(error) => return Err(error),
         };
 
+        // The rows once for the slopes, a variable at a time, and once for
+        // their slacks.
+        self.meter.rows(2);
         let mut gap = zero.widen();
         let mut visited = 0_u32;
         for (j, &size) in sizes.iter().enumerate() {

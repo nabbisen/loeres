@@ -7,7 +7,10 @@
 //! infeasibility one carrying `Infeasible`, never `Failed`. `Failed`
 //! is reserved for fail-safe [`SolverError`] conditions; `Panicked` is an
 //! executor-caught worker panic (RFC 008 §4.4); `Cancelled` is cooperative
-//! cancellation or timeout (§3.6).
+//! cancellation (§3.6). A batch's `timeout` is the deadline its jobs are given
+//! (RFC 083): an item running then finishes with
+//! [`TimeLimit`](loeres::TerminationReason::TimeLimit), and one not started by
+//! then is `NotStarted`.
 //!
 //! A finished item carries the report a direct call returns, not a copy of some
 //! of it ([`ItemReport`]), so a batch says what the call would have said.
@@ -79,15 +82,19 @@ impl<S> AsCoreReport for ItemReport<S> {
 
 /// The outcome of a single batch item.
 ///
-/// `Finished` means the solve ran to its end and has a report and a
-/// [`ClusterSolution`]; it does **not** imply
-/// [`SolveStatus::Converged`](loeres::SolveStatus). `Failed` carries a fail-safe
-/// [`SolverError`]. `Cancelled` is cooperative cancellation or timeout.
+/// `Finished` means the solve returned a report and a [`ClusterSolution`]; it
+/// does **not** imply [`SolveStatus::Converged`](loeres::SolveStatus), nor that
+/// the solve was not stopped by a deadline. `Failed` carries a fail-safe
+/// [`SolverError`]. `Cancelled` is cooperative cancellation, and `NotStarted`
+/// an item the batch's timeout came before.
 /// `Panicked` is a worker-task panic caught at the item boundary under
 /// `panic = "unwind"` (none is produced under `panic = "abort"`).
 #[derive(Clone, Debug)]
 pub enum BatchItemOutcome<S> {
-    /// The solve ran to its end: converged, not converged, or infeasible.
+    /// The solve returned a report: converged, not converged, or infeasible.
+    /// One stopped by the batch's timeout is `NotConverged` with
+    /// [`TimeLimit`](loeres::TerminationReason::TimeLimit), and its solution is
+    /// that of the iterations it completed.
     ///
     /// `#[non_exhaustive]`: match with a trailing `..`, and build one with
     /// [`finished`](BatchItemOutcome::finished), so that a later field breaks
@@ -104,9 +111,12 @@ pub enum BatchItemOutcome<S> {
         /// The structured solver error.
         error: SolverError,
     },
-    /// The item was cancelled (pre-dispatch, cooperatively mid-run, timeout, or
-    /// an inner `SolverError::Cancelled` mapped here — RFC 008 §3.6).
+    /// The item was cancelled (pre-dispatch, cooperatively mid-run, or an
+    /// inner `SolverError::Cancelled` mapped here — RFC 008 §3.6).
     Cancelled,
+    /// The batch's timeout had passed before the item could start: its job was
+    /// not run.
+    NotStarted,
     /// The worker task panicked and was contained at the item boundary
     /// (RFC 008 §4.4); only possible under `panic = "unwind"`.
     Panicked,
@@ -124,7 +134,7 @@ impl<S> BatchItemOutcome<S> {
     pub const fn report(&self) -> Option<&ItemReport<S>> {
         match self {
             Self::Finished { report, .. } => Some(report),
-            Self::Failed { .. } | Self::Cancelled | Self::Panicked => None,
+            Self::Failed { .. } | Self::Cancelled | Self::NotStarted | Self::Panicked => None,
         }
     }
 }
@@ -146,6 +156,8 @@ pub struct BatchSummary {
     pub failed: usize,
     /// `Cancelled` items.
     pub cancelled: usize,
+    /// `NotStarted` items: those the timeout came before.
+    pub not_started: usize,
     /// `Panicked` items.
     pub panicked: usize,
 }
@@ -159,6 +171,7 @@ impl BatchSummary {
             + self.infeasible
             + self.failed
             + self.cancelled
+            + self.not_started
             + self.panicked
     }
 }
@@ -196,6 +209,7 @@ impl<S> BatchSolveReport<S> {
                 },
                 BatchItemOutcome::Failed { .. } => summary.failed += 1,
                 BatchItemOutcome::Cancelled => summary.cancelled += 1,
+                BatchItemOutcome::NotStarted => summary.not_started += 1,
                 BatchItemOutcome::Panicked => summary.panicked += 1,
             }
         }

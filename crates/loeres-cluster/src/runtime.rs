@@ -160,7 +160,13 @@ pub struct ClusterSolveConfig {
     /// **Jobs must not wait on one another.** There may be fewer threads than
     /// jobs, and a job that waits for one not yet started can then wait forever.
     pub max_parallelism: usize,
-    /// Optional cooperative wall-clock budget, observed at item boundaries.
+    /// Optional wall-clock budget for the batch, counted from the call. It is
+    /// the deadline of the context every job is given: a built-in solve
+    /// running when it passes stops, as
+    /// [`ClusterExecutionContext`](crate::solve::ClusterExecutionContext) says,
+    /// and an item not started by then is
+    /// [`NotStarted`](crate::BatchItemOutcome::NotStarted). A job of your own
+    /// stops as far as it reads the deadline.
     pub timeout: Option<std::time::Duration>,
     /// Hint for *job-internal* cancellation polling, surfaced to jobs via
     /// [`ClusterExecutionContext::poll_interval`](crate::solve::ClusterExecutionContext::poll_interval);

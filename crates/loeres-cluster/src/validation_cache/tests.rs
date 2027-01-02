@@ -391,7 +391,7 @@ fn the_carrier_forwards_the_convexity_check() {
     let carrier = CacheableBoxProblem::new(Indefinite).unwrap();
     let refused = InputFault::new(Input::Hessian, Fault::NotPositiveSemidefinite);
     assert_eq!(
-        carrier.check_convexity(ValidationScope::EMPTY, &mut [0.0; 4]),
+        carrier.check_convexity(ValidationScope::EMPTY, &mut [0.0; 4], &mut || true),
         Err(SolverError::InvalidInput(refused))
     );
 }

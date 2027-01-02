@@ -355,11 +355,12 @@ impl<P: Objective> Objective for CacheableBoxProblem<P> {
         &self,
         trusted: ValidationScope,
         scratch: &mut [P::Scalar],
+        go_on: &mut dyn FnMut() -> bool,
     ) -> Result<ValidationScope, SolverError>
     where
         P::Scalar: FiniteScalar + MetricScalar,
     {
-        self.inner.check_convexity(trusted, scratch)
+        self.inner.check_convexity(trusted, scratch, go_on)
     }
 
     // Without this a cached quadratic would have no steps.

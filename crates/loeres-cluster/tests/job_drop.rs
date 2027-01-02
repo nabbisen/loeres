@@ -93,7 +93,7 @@ fn jobs_that_never_run_are_dropped_under_containment_too() {
     config.timeout = Some(std::time::Duration::ZERO);
     let (jobs, drops) = bombs(false);
     let report = solve_batch(jobs, config, ClusterCancellationToken::new()).unwrap();
-    assert_eq!(report.summary.cancelled, JOBS);
+    assert_eq!(report.summary.not_started, JOBS);
     assert_eq!(drops.load(Ordering::SeqCst), JOBS);
 }
 

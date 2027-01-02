@@ -59,6 +59,9 @@ projection_tolerance = 1e-10
 
 `loeres --help` prints the same statement and file, and the exit statuses.
 
+`--max-work <N>` stops each solve after `N` units of work, about one entry of `Q` or `A` read each;
+the default is `100000000000`. A solve it stops is `not converged`.
+
 Without `step_scale`, a file that does not converge with one step is solved a second time, with a
 step for each variable, which is what variables written in different units need. A run can then take
 as long as two solves at the file's limits.

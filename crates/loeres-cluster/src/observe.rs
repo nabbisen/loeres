@@ -8,7 +8,7 @@
 use std::panic::{self, AssertUnwindSafe};
 use std::time::Duration;
 
-use loeres::{SolveReport, SolveStatus, SolverError};
+use loeres::{SolveReport, SolveStatus, SolverError, TerminationReason};
 
 use crate::batch::{BatchItemOutcome, BatchSolveReport};
 use crate::runtime::{ClusterCancellationToken, ClusterError, ClusterSolveConfig};
@@ -214,8 +214,10 @@ pub enum OutcomeKind {
     InvalidInput,
     /// Numerical solve failure.
     NumericalFailure,
-    /// Cooperative cancellation or timeout.
+    /// Cooperative cancellation.
     Cancelled,
+    /// A batch item the timeout came before: its job was not run.
+    NotStarted,
     /// Worker panic caught by cluster orchestration.
     Panicked,
     /// Optional backend/resource failure.
@@ -235,6 +237,7 @@ impl OutcomeKind {
             Self::InvalidInput => "invalid_input",
             Self::NumericalFailure => "numerical_failure",
             Self::Cancelled => "cancelled",
+            Self::NotStarted => "not_started",
             Self::Panicked => "panicked",
             Self::BackendFailure => "backend_failure",
             Self::InternalError => "internal_error",
@@ -352,6 +355,7 @@ pub fn outcome_kind_from_item<S>(item: &BatchItemOutcome<S>) -> OutcomeKind {
         },
         BatchItemOutcome::Failed { error } => outcome_kind_from_solver_error(*error),
         BatchItemOutcome::Cancelled => OutcomeKind::Cancelled,
+        BatchItemOutcome::NotStarted => OutcomeKind::NotStarted,
         BatchItemOutcome::Panicked => OutcomeKind::Panicked,
     }
 }
@@ -374,7 +378,14 @@ fn elapsed_bucket_from_item<S>(
     elapsed_bucket: ElapsedBucket,
 ) -> ElapsedBucket {
     match item {
-        BatchItemOutcome::Cancelled => ElapsedBucket::TimeoutOrCancelled,
+        BatchItemOutcome::Cancelled | BatchItemOutcome::NotStarted => {
+            ElapsedBucket::TimeoutOrCancelled
+        }
+        BatchItemOutcome::Finished { report, .. }
+            if report.termination() == TerminationReason::TimeLimit =>
+        {
+            ElapsedBucket::TimeoutOrCancelled
+        }
         BatchItemOutcome::Failed {
             error: SolverError::Cancelled,
         } => ElapsedBucket::TimeoutOrCancelled,

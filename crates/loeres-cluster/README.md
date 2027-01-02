@@ -14,11 +14,11 @@ reserved for a future separately reviewed native/legacy adapter. **Server-only.*
   and read what it returns or refuses, `DenseVector` and `DenseMatrix` included.
   Sparse matrices come from `loeres-backend-std`.
 - `batch` — the per-item outcome contract: `BatchItemOutcome` (`Finished` / `Failed` /
-  `Cancelled` / `Panicked`, preserving the RFC 014 status/error split — a non-converged
+  `Cancelled` / `NotStarted` / `Panicked`, preserving the RFC 014 status/error split — a non-converged
   solve that ran to its end is `Finished`, never `Failed`), `ItemReport` (the report a
   direct call returns, `Box` or `Constrained`), `ClusterSolution`, `BatchSolveReport`,
   and `BatchSummary`, which counts `converged`, `not_converged`, `infeasible`,
-  `failed`, `cancelled` and `panicked`. A batch item gives the report, not the
+  `failed`, `cancelled`, `not_started` and `panicked`. A batch item gives the report, not the
   weights that prove an `Infeasible`.
 - `runtime` — `ClusterSolveConfig` (`default()`, which is sequential, or
   `parallel()` with `parallel-rayon`), `BatchExecutionPolicy`,
@@ -39,6 +39,14 @@ reserved for a future separately reviewed native/legacy adapter. **Server-only.*
   `ValidationEvidenceCache`, `CacheableBoxProblem`, and the
   cached `f64` PFO solve path. Evidence is process-local and model-carrier
   scoped; wrong identity/stale epoch fails closed.
+
+## A deadline and a work limit
+
+A batch's `timeout` stops a running solve as well as the items not yet started, and
+`ClusterExecutionContext::with_deadline` and `with_work_limit` bound a solve you call yourself. One
+that reaches a limit returns `Ok`, `NotConverged`, with `TimeLimit` or `WorkLimit`: it is the solve
+without the limit, stopped. With no iteration completed, `x` is your start, which need not be inside
+the box, and there is no bound. Work is counted in units of about one entry of `Q` or `A` read.
 
 ## Box-constrained kernel
 

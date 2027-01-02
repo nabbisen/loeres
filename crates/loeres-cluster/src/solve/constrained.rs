@@ -45,6 +45,7 @@ use crate::convexity::{NEEDS_SCRATCH, check_in_full};
 use crate::fault::{bad_size, invalid, non_finite, require_size, scan_slice};
 use crate::model::{ClusterRecord, FiniteEvidence, try_zeros};
 use crate::runtime::ClusterValidationPolicy;
+use crate::solve::meter::{Halt, Limit, Meter};
 use crate::solve::proof::{Claim, Due, Held, Schedule};
 use crate::solve::steps::{Stride, per_variable, weighted};
 use crate::solve::stopping::{Judge, Rows, poll_cancelled, value};
@@ -79,16 +80,17 @@ fn set_slot<S>(values: &mut [S], index: usize, value: S) -> Result<(), SolverErr
 /// Reusable scratch for the constrained cluster kernel, sized to `(n, m)` and
 /// allocated once at construction; the solve loop never allocates.
 ///
-/// Eight buffers, matching the device workspace's `5N + 3M`: `gradient`,
-/// `outer_previous`, `box_increment`, `trial_gradient` and the steps of
-/// [`Step::PerVariable`] (each `n`), and `multipliers`, `row_norms_sq` and
-/// `weights` (each `m`). `outer_previous` must
+/// Nine buffers, the device workspace's `5N + 3M` and one of `m` more:
+/// `gradient`, `outer_previous`, `box_increment`, `trial_gradient` and the steps
+/// of [`Step::PerVariable`] (each `n`), and `multipliers`, `row_norms_sq`,
+/// `weights` and, for a solve stopped inside a projection, the prices of the
+/// last test (each `m`). `outer_previous` must
 /// survive unchanged across every sweep of a projection, so that the change of
 /// the step can be measured against it; `gradient`'s role ends once the
 /// candidate is formed, so the projection reuses it as the per-sweep "iterate
 /// before this sweep" snapshot. After the step, the test of `converged` uses
 /// `outer_previous` and `box_increment` as its scratch, and turns the
-/// multipliers into prices. `m` may be zero, in which case the three
+/// multipliers into prices. `m` may be zero, in which case the four
 /// `m`-length buffers are empty.
 ///
 /// After a solve it gives back the proof of an `Infeasible`
@@ -113,6 +115,9 @@ pub struct ConstrainedWorkspace<S> {
     /// The multipliers at the last test of the weights; once one has proved the
     /// problem infeasible, the weights of that proof (RFC 081 §5).
     weights: Vec<S>,
+    /// The multipliers as the last test left them, which a projection
+    /// overwrites (RFC 083).
+    kept_prices: Vec<S>,
     /// What the last solve left to be read.
     held: Held,
 }
@@ -138,6 +143,7 @@ impl<S: FiniteScalar + MetricScalar> ConstrainedWorkspace<S> {
             trial_gradient: vector()?,
             convexity: Vec::new(),
             weights: try_zeros(constraints)?,
+            kept_prices: try_zeros(constraints)?,
             held: Held::Nothing,
         })
     }
@@ -231,11 +237,13 @@ fn max_constraint_violation<P, S>(
     problem: &P,
     x: &DenseVector<S>,
     m: usize,
+    meter: &Meter<'_>,
 ) -> Result<S, SolverError>
 where
     P: QuadraticProgram<Scalar = S>,
     S: FiniteScalar + MetricScalar + AccumulateScalar,
 {
+    meter.rows(1);
     let a = problem.constraint_matrix();
     let b = problem.constraint_rhs();
     let mut worst = S::zero();
@@ -264,6 +272,9 @@ where
 /// and multipliers once per call. Returns whether the sweep cap bound without
 /// convergence. See the device kernel's `dykstra_project` for the derivation of
 /// each step; `workspace.gradient` is the per-sweep snapshot here as there.
+///
+/// A sweep does not start once a limit is reached: the projection then ends,
+/// neither capped nor proved, and the meter names the limit.
 fn dykstra_project<P, S>(
     problem: &P,
     x: &mut DenseVector<S>,
@@ -271,6 +282,7 @@ fn dykstra_project<P, S>(
     config: &ConstrainedConfig<S>,
     ctx: &ClusterExecutionContext,
     m: usize,
+    meter: &Meter<'_>,
 ) -> Result<Projection, SolverError>
 where
     P: QuadraticProgram<Scalar = S>,
@@ -300,12 +312,21 @@ where
         lower: lo,
         upper: hi,
         tolerance,
+        meter,
     };
 
     for sweep in 0..config.projection_max_sweeps {
         if poll_cancelled(ctx, sweep) {
             return Err(SolverError::Cancelled);
         }
+        if !meter.may_start()? {
+            return Ok(Projection {
+                capped: false,
+                proved: false,
+            });
+        }
+        // One reading for the rows' values and one to move along them.
+        meter.rows(2);
         for j in 0..n {
             workspace.gradient.set(j, x.get(j)?)?;
         }
@@ -435,8 +456,8 @@ where
         };
         if change.lte_tolerance(tolerance)
             && multipliers_settled
-            && max_constraint_violation(problem, x, m)?.lte_tolerance(tolerance)
-            && (stalled || rows.held_met(x.as_slice(), tolerance, ctx)?)
+            && max_constraint_violation(problem, x, m, meter)?.lte_tolerance(tolerance)
+            && (stalled || rows.held_met(x.as_slice(), tolerance, ctx, meter)?)
         {
             return Ok(Projection {
                 capped: false,
@@ -741,7 +762,11 @@ where
 
     // What of the convexity check needs no scratch (RFC 081 §7). `c` and `Q`
     // are scanned above or trusted, so neither is read twice.
-    problem.check_convexity(ValidationScope::FINITE, &mut [])?;
+    // A check told to stop by the deadline ends the solve with no iteration;
+    // the checks that read the input once are still made (RFC 083 §3.3).
+    let mut halt = Halt::new(ctx);
+    let answer = problem.check_convexity(ValidationScope::FINITE, &mut [], &mut || halt.go_on());
+    halt.answered(answer)?;
 
     // One step for all is tested against the curvature; a step per variable is
     // made from it.
@@ -825,21 +850,36 @@ where
         ClusterValidationPolicy::TrustedByCaller(t) => t.scope.intersect(NEEDS_SCRATCH),
         _ => ValidationScope::EMPTY,
     };
-    let checked = check_in_full(problem, n, vouched, &mut workspace.convexity)?;
+    let mut checked = ValidationScope::EMPTY;
+    if !halt.out_of_time() {
+        let scratch = &mut workspace.convexity;
+        let answer = check_in_full(problem, n, vouched, scratch, &mut || halt.go_on());
+        checked = halt.answered(answer)?.unwrap_or(ValidationScope::EMPTY);
+    }
 
-    // The problem's own check, last: it may assume all of the above.
-    problem.validate()?;
-    // After every refusal a solve with one step makes (RFC 081 §6).
-    if uniform.is_none() {
-        let a = problem.constraint_matrix();
-        let norms = &mut workspace.row_norms_sq;
-        per_variable(problem, a, norms, &mut workspace.steps)?;
+    if !halt.out_of_time() {
+        // The problem's own check, last: it may assume all of the above.
+        problem.validate()?;
+        // After every refusal a solve with one step makes (RFC 081 §6).
+        if uniform.is_none() {
+            let a = problem.constraint_matrix();
+            let norms = &mut workspace.row_norms_sq;
+            per_variable(problem, a, norms, &mut workspace.steps)?;
+        }
     }
 
     // Trust is not recorded as a check.
     let mut checked_scope = ValidationScope::PROBLEM_CONFIG.union(checked.intersect(NEEDS_SCRATCH));
     if !finite_trusted {
         checked_scope = checked_scope.union(ValidationScope::FINITE);
+    }
+
+    // What the loop reads is counted from here (RFC 083).
+    let meter = Meter::new(ctx, n, m);
+    if halt.out_of_time() {
+        let violation = max_constraint_violation(problem, x, m, &meter)?;
+        let report = ConstrainedReport::new(Limit::Time.report(0), 0, violation);
+        return Ok(ClusterRecord::new(report, checked_scope, finite_evidence));
     }
 
     let tolerance = config.tolerance;
@@ -863,7 +903,11 @@ where
         if poll_cancelled(ctx, executed) {
             return Err(SolverError::Cancelled);
         }
+        if !meter.may_start()? {
+            break;
+        }
         if executed == 0 {
+            meter.gradient();
             problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
         }
         for j in 0..n {
@@ -877,7 +921,7 @@ where
             box_step(problem, x, &workspace.gradient, stride)
         } else {
             form_candidate(x, &workspace.gradient, stride)
-                .and_then(|()| dykstra_project(problem, x, workspace, config, ctx, m))
+                .and_then(|()| dykstra_project(problem, x, workspace, config, ctx, m, &meter))
                 .map(|projection| {
                     last_projection = projection;
                     if projection.capped {
@@ -892,12 +936,28 @@ where
             }
             return Err(error);
         }
+        if meter.stopped().is_some() {
+            // Cut inside the projection: the iteration did not complete. The
+            // projection has overwritten the prices of the last test and the
+            // gradient, which the bound is made from.
+            for j in 0..n {
+                x.set(j, workspace.outer_previous.get(j)?)?;
+            }
+            if executed > 0 {
+                workspace
+                    .multipliers
+                    .copy_from_slice(&workspace.kept_prices);
+                meter.gradient();
+                problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
+            }
+            break;
+        }
         if last_projection.proved {
             // The iteration did not complete: `x` is the last one that did.
             for j in 0..n {
                 x.set(j, workspace.outer_previous.get(j)?)?;
             }
-            let violation = max_constraint_violation(problem, x, m)?;
+            let violation = max_constraint_violation(problem, x, m, &meter)?;
             workspace.held = Held::Proof;
             let core = SolveReport::infeasible(executed);
             let report = ConstrainedReport::new(core, projection_cap_hits, violation);
@@ -910,6 +970,7 @@ where
             change = change.max(x.get(j)?.sub(workspace.outer_previous.get(j)?).abs());
         }
         // The gradient at the new point, for the test and the next step.
+        meter.gradient();
         problem.gradient_into(x.as_slice(), workspace.gradient.as_mut_slice())?;
         let small_step = change.lte_tolerance(tolerance);
         let last = executed == config.max_iterations;
@@ -924,6 +985,7 @@ where
             stopped: last || small_step,
             every: false,
             ctx,
+            meter: &meter,
         };
         let mut rows = Rows {
             a: problem.constraint_matrix(),
@@ -940,6 +1002,10 @@ where
             workspace.box_increment.as_mut_slice(),
             &mut last_failed,
         )?;
+        if meter.stopped().is_some() {
+            // The test was cut short, and has not passed.
+            break;
+        }
         // With a `max_objective_gap`, `converged` also needs a bound within
         // it.
         let sizes = workspace.trial_gradient.as_mut_slice();
@@ -952,7 +1018,7 @@ where
             }
         }
         if !converged && small_step {
-            let violation = max_constraint_violation(problem, x, m)?;
+            let violation = max_constraint_violation(problem, x, m, &meter)?;
             stopped_moving = no_progress(
                 change.is_zero(),
                 small_step,
@@ -969,11 +1035,42 @@ where
         if converged || stopped_moving {
             break;
         }
+        workspace
+            .kept_prices
+            .copy_from_slice(&workspace.multipliers);
     }
 
-    let violation = max_constraint_violation(problem, x, m)?;
+    // Stopped by a limit: the bound at the point returned, from the prices of
+    // the last test.
+    if meter.stopped().is_some() && bound.is_none() && executed > 0 {
+        let judge = Judge {
+            objective: problem,
+            x: x.as_slice(),
+            gradient: workspace.gradient.as_slice(),
+            lower: problem.lower_bounds(),
+            upper: problem.upper_bounds(),
+            tolerance,
+            projection_tolerance: config.projection_tolerance,
+            stopped: true,
+            every: false,
+            ctx,
+            meter: &meter,
+        };
+        let rows = Rows {
+            a: problem.constraint_matrix(),
+            b: problem.constraint_rhs(),
+            prices: workspace.multipliers.as_mut_slice(),
+        };
+        bound = judge.bound(&rows, workspace.trial_gradient.as_mut_slice())?;
+    }
+
+    let violation = max_constraint_violation(problem, x, m, &meter)?;
     let core = if converged {
         SolveReport::converged_early(executed)
+    } else if let Some(limit) = meter.stopped() {
+        // Named only where it stopped something, and with the iterations that
+        // completed.
+        limit.report(executed)
     } else if stopped_moving {
         SolveReport::not_converged_stalled(executed)
     } else {
@@ -1004,16 +1101,20 @@ where
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     judge.price_rows(rows, uniform)?;
-    if !rows.met(judge.x, judge.projection_tolerance)? {
+    if !rows.met(judge.x, judge.projection_tolerance, judge.meter)? {
         return Ok(false);
     }
     if judge.variables(rows, trial, trial_gradient, last_failed)? {
         return Ok(true);
     }
-    if !judge.stopped {
+    // A test cut short has not passed, and nothing more of it is done.
+    if !judge.stopped || judge.meter.stopped().is_some() {
         return Ok(false);
     }
     judge.refine(rows, slopes)?;
+    if judge.meter.stopped().is_some() {
+        return Ok(false);
+    }
     judge.variables(rows, trial, trial_gradient, last_failed)
 }
 

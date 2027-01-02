@@ -488,6 +488,7 @@ impl Objective for Asks {
         &self,
         _: ValidationScope,
         scratch: &mut [f64],
+        _: &mut dyn FnMut() -> bool,
     ) -> Result<ValidationScope, SolverError> {
         if scratch.is_empty() {
             return Ok(ValidationScope::EMPTY);
