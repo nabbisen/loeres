@@ -193,6 +193,9 @@ every result is as before.
 
 The device solves take neither limit; their rustdoc now says what an iteration can cost.
 
+The reports and both guides said that a returned `x` is always inside the box. With no completed
+iteration it is your start, which need not be; that was already so of an `Infeasible` with none.
+
 ### A problem that is visibly not convex is refused
 
 **Breaking.** A solve refuses, before its first step, an objective that it can see is not convex
