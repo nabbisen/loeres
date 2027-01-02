@@ -142,6 +142,36 @@ fn without_a_timeout_nothing_is_stopped() {
     );
 }
 
+/// The same on a worker pool: every item that ran was stopped by the deadline
+/// or had finished, and every other is not started.
+#[cfg(feature = "parallel-rayon")]
+#[test]
+fn a_timeout_stops_a_parallel_batch() {
+    let mut config = ClusterSolveConfig::parallel();
+    config.max_parallelism = 2;
+    config.timeout = Some(Duration::from_millis(100));
+    let jobs = (0..8).map(|_| endless()).collect();
+    let started = Instant::now();
+    let report = solve_batch(jobs, config, ClusterCancellationToken::new()).unwrap();
+    // Each would run for hours: a machine of any load returns long before.
+    assert!(started.elapsed() < Duration::from_secs(60));
+
+    let (mut stopped, mut never) = (0, 0);
+    for outcome in &report.outcomes {
+        match outcome {
+            BatchItemOutcome::Finished { report, .. } => {
+                assert_eq!(report.core().termination(), TerminationReason::TimeLimit);
+                stopped += 1;
+            }
+            BatchItemOutcome::NotStarted => never += 1,
+            other => panic!("{other:?}"),
+        }
+    }
+    // At most one item to a thread can have begun before the deadline.
+    assert!(stopped <= 2, "{stopped}");
+    assert_eq!((stopped + never, report.summary.not_started), (8, never));
+}
+
 /// A job of the caller's own is handed the batch's deadline in its context.
 #[test]
 fn every_job_receives_the_deadline() {
