@@ -364,8 +364,8 @@ file again with a step per variable, and reports that solve only where it conver
 - Device code is larger. With the test of `converged`, the bound, the checks of the rows and the
   proof of `infeasible`, `.text + .rodata` of the size reference, a constrained solve over `f64`
   with 8 variables and 4 rows on `thumbv7em-none-eabihf`, went from 10,280 to 35,838 bytes. That
-  solve takes one step for all. The same with `Step::PerVariable` is 40,930 bytes, and one that
-  chooses between the two as it runs is 42,738.
+  solve takes one step for all. The same with `Step::PerVariable` is 41,064 bytes, and one that
+  chooses between the two as it runs is 42,872.
 
 **The command line.** Exit status `0` is the kernel's `Converged`, and its words say what was
 tested. A projection cut off on the way no longer refuses a solve.

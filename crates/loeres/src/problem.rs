@@ -201,10 +201,12 @@ pub trait Objective {
     /// ```
     ///
     /// over the other `k` with `Qⱼₖ ≠ 0` and `Qₖₖ > 0`, and zero where
-    /// `Qⱼⱼ = 0`. Each ratio is at most one and bounded from above to rounding.
-    /// Over fixed point a weak coupling counts for more than it is, so the step
-    /// is smaller than the rule gives: over `Q32<16>` for at least about
-    /// `1/256`.
+    /// `Qⱼⱼ = 0`. A ratio counts as at most one, which is what it is where `Q`
+    /// is convex, and is bounded from above: over floating point to rounding.
+    ///
+    /// **Over fixed point a step is never above the rule's** for the entries the
+    /// type holds. It can be below: a weak coupling counts for more than it is,
+    /// over `Q32<16>` for at least about `1/256`.
     ///
     /// # Errors
     ///

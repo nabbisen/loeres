@@ -20,6 +20,12 @@ cargo rustc --locked --manifest-path device-size-reference/Cargo.toml --release 
 size -A target/thumbv7em-none-eabihf/release/deps/device_size_reference-*.o
 ```
 
+It is measured twice, each figure pinned on its own. The default build takes one step for all,
+written as a constant, so the compiler drops the code of a step per variable. With
+`--features step-chosen-at-run-time` the step is chosen from the run's input, and that code is in the
+object. `size-budget` builds the second under `--target-dir target/step-chosen-at-run-time`, so that
+neither is read for the other.
+
 `(N, M)`, the release profile and `panic = "abort"` (declared in this crate's own
 `Cargo.toml`) are constants of the measurement: a different instantiation is a
 different number (RFC 040 §2.1).

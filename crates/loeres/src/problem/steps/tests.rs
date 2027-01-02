@@ -66,32 +66,38 @@ impl Draws {
 
 const N: usize = 6;
 
-/// A symmetric matrix whose variables are `10^low` to `10^high` apart in their
+/// A symmetric matrix whose `M` variables are `10^low` to `10^high` apart in their
 /// units, each pair coupled by up to `rho` of what their curvatures allow.
-fn hessian(draws: &mut Draws, low: f64, high: f64, rho: f64) -> [f64; N * N] {
-    let scale: [f64; N] = core::array::from_fn(|_| 10_f64.powf(low + (high - low) * draws.next()));
-    let mut q = [0.0; N * N];
-    for j in 0..N {
-        q[j * N + j] = scale[j] * scale[j];
+fn hessian<const M: usize, const MM: usize>(
+    draws: &mut Draws,
+    low: f64,
+    high: f64,
+    rho: f64,
+) -> [f64; MM] {
+    let scale: [f64; M] = core::array::from_fn(|_| 10_f64.powf(low + (high - low) * draws.next()));
+    let mut q = [0.0; MM];
+    for j in 0..M {
+        q[j * M + j] = scale[j] * scale[j];
         for k in 0..j {
             let value = rho * (2.0 * draws.next() - 1.0) * scale[j] * scale[k];
-            q[j * N + k] = value;
-            q[k * N + j] = value;
+            q[j * M + k] = value;
+            q[k * M + j] = value;
         }
     }
     q
 }
 
-/// `1 / (Qⱼⱼ sⱼ)`, with a square root.
-fn by_the_rule(q: &[f64], j: usize) -> f64 {
+/// `1 / (Qⱼⱼ sⱼ)` of `n` variables, with a square root. A ratio counts as at
+/// most one, as it is where `Q` is convex.
+fn by_the_rule(q: &[f64], n: usize, j: usize) -> f64 {
     let mut s = 1.0;
-    for k in 0..N {
-        if k != j && q[j * N + k] != 0.0 && q[k * N + k] > 0.0 {
-            let ratio = q[j * N + k].abs() / (q[j * N + j] * q[k * N + k]).sqrt();
+    for k in 0..n {
+        if k != j && q[j * n + k] != 0.0 && q[k * n + k] > 0.0 {
+            let ratio = q[j * n + k].abs() / (q[j * n + j] * q[k * n + k]).sqrt();
             s += ratio.min(1.0);
         }
     }
-    1.0 / (q[j * N + j] * s)
+    1.0 / (q[j * n + j] * s)
 }
 
 #[test]
@@ -99,7 +105,7 @@ fn over_floating_point_the_steps_are_the_rule_s_to_rounding() -> Result<(), Solv
     let mut draws = Draws(0x57E9);
     for case in 0..2_000 {
         let rho = [1.0, 0.99, 0.5, 1e-3, 1e-6][case % 5];
-        let q = hessian(&mut draws, -3.0, 3.0, rho);
+        let q: [f64; N * N] = hessian::<N, { N * N }>(&mut draws, -3.0, 3.0, rho);
         let problem = Quadratic {
             q: MatrixView::from_row_major(&q, N, N)?,
             c: &[0.0; N],
@@ -107,7 +113,7 @@ fn over_floating_point_the_steps_are_the_rule_s_to_rounding() -> Result<(), Solv
         let mut steps = [0.0_f64; N];
         problem.per_variable_steps_into(&mut steps)?;
         for (j, &step) in steps.iter().enumerate() {
-            let off = step / by_the_rule(&q, j) - 1.0;
+            let off = step / by_the_rule(&q, N, j) - 1.0;
             assert!(off.abs() < 1e-13, "case {case} variable {j}: {off:e}");
         }
 
@@ -120,7 +126,7 @@ fn over_floating_point_the_steps_are_the_rule_s_to_rounding() -> Result<(), Solv
         problem.per_variable_steps_into(&mut steps)?;
         let held = single.map(f64::from);
         for (j, &step) in steps.iter().enumerate() {
-            let off = f64::from(step) / by_the_rule(&held, j) - 1.0;
+            let off = f64::from(step) / by_the_rule(&held, N, j) - 1.0;
             assert!(off.abs() < 1e-6, "case {case} variable {j}: {off:e}");
         }
     }
@@ -226,41 +232,79 @@ mod fixed {
     use crate::scalar::Q32;
 
     type Q16 = Q32<16>;
-    const ONE: f64 = 65_536.0;
 
-    fn raw(value: f64) -> Q16 {
-        Q16::from_raw((value * ONE).round() as i32)
-    }
-
-    /// The step is the rule's or smaller, but for what rounding can add: a unit
-    /// a coupling in `sⱼ`. A weak coupling counts for more than it is.
-    #[test]
-    fn over_fixed_point_a_step_is_not_above_the_rule_s_beyond_rounding() -> Result<(), SolverError>
-    {
+    /// Every step of `cases` matrices of `M` variables over `Q32<F>`: how many
+    /// are above `1 / (Qⱼⱼ sⱼ)` of the entries the type holds, and by how much
+    /// at worst. None may be below it by more than a weak coupling can cost.
+    fn above_the_rule<const F: u32, const M: usize, const MM: usize>(
+        cases: usize,
+        low: f64,
+        high: f64,
+    ) -> Result<(usize, f64), SolverError> {
+        let one = f64::from(1_u32 << F);
         let mut draws = Draws(0x16);
-        for case in 0..4_000 {
+        let (mut above, mut worst) = (0, 0.0_f64);
+        for case in 0..cases {
             let rho = [1.0, 0.99, 0.5, 1e-3, 1e-6][case % 5];
-            let q = hessian(&mut draws, -1.5, 1.5, rho).map(raw);
-            let held = q.map(|v| f64::from(v.to_raw()) / ONE);
+            let q = hessian::<M, MM>(&mut draws, low, high, rho)
+                .map(|v| Q32::<F>::from_raw((v * one).round() as i32));
+            let held = q.map(|v| f64::from(v.to_raw()));
             let problem = Quadratic {
-                q: MatrixView::from_row_major(&q, N, N)?,
-                c: &[Q16::from_raw(0); N],
+                q: MatrixView::from_row_major(&q, M, M)?,
+                c: &[Q32::<F>::from_raw(0); M],
             };
-            let mut steps = [Q16::from_raw(0); N];
+            let mut steps = [Q32::<F>::from_raw(0); M];
             problem.per_variable_steps_into(&mut steps)?;
             for (j, step) in steps.iter().enumerate() {
                 let found = f64::from(step.to_raw());
-                let exact = by_the_rule(&held, j) * ONE;
-                let most = exact * (1.0 + N as f64 / ONE);
-                // `sⱼ` is at most `N` where the rule's is at least one.
-                let least = exact / N as f64 - 2.0;
+                // In raw units, from the raw entries.
+                let exact = by_the_rule(&held, M, j) * one * one;
+                // What the rounding of this comparison in `f64` can add.
+                let off = found / exact - 1.0;
+                if off > 1e-12 {
+                    above += 1;
+                    worst = worst.max(off);
+                }
+                // `sⱼ` is at most `M` where the rule's is at least one.
+                let least = exact / M as f64 - 2.0;
                 assert!(
-                    found <= most && found >= least,
+                    found >= least,
                     "case {case} variable {j}: {found} for {exact}"
                 );
             }
         }
+        Ok((above, worst))
+    }
+
+    /// Units `10^low` to `10^high` apart, chosen so that the entries and the
+    /// steps fit `Q32<F>` and that small curvatures, where a step is many units,
+    /// are among them. Two variables show most: with more couplings, what one
+    /// ratio is short of another makes up.
+    fn no_step_is_above<const F: u32>(low: f64, high: f64) -> Result<(), SolverError> {
+        let pairs = above_the_rule::<F, 2, 4>(100_000, low, high)?;
+        let six = above_the_rule::<F, N, { N * N }>(5_000, low, high)?;
+        for (above, worst) in [pairs, six] {
+            assert_eq!(
+                above, 0,
+                "Q32<{F}>: {above} steps above, by up to {worst:e}"
+            );
+        }
         Ok(())
+    }
+
+    #[test]
+    fn over_q32_8_no_step_is_above_the_rule_s() -> Result<(), SolverError> {
+        no_step_is_above::<8>(-1.0, 0.5)
+    }
+
+    #[test]
+    fn over_q32_16_no_step_is_above_the_rule_s() -> Result<(), SolverError> {
+        no_step_is_above::<16>(-1.5, 0.5)
+    }
+
+    #[test]
+    fn over_q32_24_no_step_is_above_the_rule_s() -> Result<(), SolverError> {
+        no_step_is_above::<24>(-1.0, 0.5)
     }
 
     /// `1 / 2⁻¹⁶` does not fit `Q32<16>`.

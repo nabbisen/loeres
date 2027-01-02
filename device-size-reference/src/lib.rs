@@ -112,7 +112,16 @@ fn problem(seed: f64) -> Problem {
 pub extern "C" fn reference_solve(seed: f64) -> u32 {
     let problem = problem(seed);
     let mut workspace = ConstrainedWorkspace::<f64, N, M>::filled(0.0);
-    let mut config = ConstrainedConfig::new(Step::Uniform(0.3), 1e-9, 1e-9);
+    #[cfg(not(feature = "step-chosen-at-run-time"))]
+    let step = Step::Uniform(0.3);
+    // From the run's input, so the compiler keeps the code of both.
+    #[cfg(feature = "step-chosen-at-run-time")]
+    let step = if seed > 0.0 {
+        Step::PerVariable
+    } else {
+        Step::Uniform(0.3)
+    };
+    let mut config = ConstrainedConfig::new(step, 1e-9, 1e-9);
     config.max_iterations = 500;
     config.projection_max_sweeps = 100;
     let timing = TimingMode::EarlyExitAllowed;

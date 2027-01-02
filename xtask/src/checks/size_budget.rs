@@ -22,7 +22,7 @@
 //! **This figure is enforced**, not by an absolute ceiling but by a bounded delta from
 //! a pinned baseline (RFC 040 §2.3): a move past the declared fraction fails. On a
 //! legitimate failure — the measured code path genuinely changed — the remedy is to
-//! re-measure, understand the change, and update `REFERENCE_BASELINE_BYTES` (and the
+//! re-measure, understand the change, and update the figure that moved (and the
 //! fraction, if that judgement changes too) in the same commit that moved it, exactly
 //! as a `bench-baseline` pin is updated when counted work legitimately changes.
 //!
@@ -88,11 +88,52 @@ const MEASURED_PREFIXES: &[&str] = &[".text", ".rodata"];
 /// 128 of them.
 ///
 /// A step per variable (RFC 081 §6) added 392 bytes: 35,838. The fixture takes
-/// one step for all, a constant, so the compiler drops the rest of the new code.
-/// With `Step::PerVariable` written in its place the figure is 40,930, and with
-/// the choice made from the run's input 42,738: a caller who can take either
-/// pays that.
+/// one step for all, a constant, so the compiler drops the rest of the new code:
+/// [`RUN_TIME_STEP_BASELINE_BYTES`] watches that.
 const REFERENCE_BASELINE_BYTES: u64 = 35_838;
+/// The same fixture with the step chosen from the run's input, so that the code
+/// of both kinds of step is in the object: what a caller who can take either
+/// pays.
+///
+/// 42,738 when the slice landed. Raising the quotients of a ratio, so that no
+/// step over fixed point is above the rule's, added 134 bytes: 42,872. With
+/// `Step::PerVariable` written as the constant the figure is 41,064.
+const RUN_TIME_STEP_BASELINE_BYTES: u64 = 42_872;
+
+/// One build of the reference instantiation, and the figure pinned for it.
+struct Variant {
+    step: &'static str,
+    /// The fixture's feature, where this is not its default build.
+    feature: Option<&'static str>,
+    /// Its own, so that the object found is this build's: a build that is up to
+    /// date writes none, and the newest object could then be another's.
+    target_dir: &'static str,
+    pinned: u64,
+}
+
+const VARIANTS: [Variant; 2] = [
+    Variant {
+        step: "one for all, a constant",
+        feature: None,
+        target_dir: "device-size-reference/target",
+        pinned: REFERENCE_BASELINE_BYTES,
+    },
+    Variant {
+        step: "chosen at run time",
+        feature: Some("step-chosen-at-run-time"),
+        target_dir: "device-size-reference/target/step-chosen-at-run-time",
+        pinned: RUN_TIME_STEP_BASELINE_BYTES,
+    },
+];
+
+impl Variant {
+    /// Where this build's object is searched for.
+    fn object_root(&self) -> PathBuf {
+        Path::new(self.target_dir)
+            .join(DEVICE_TARGET)
+            .join("release")
+    }
+}
 /// Proposed by the implementer (RFC 040 §2.3 deliberately states no number, so the
 /// architect rules on this one): loose enough to absorb ordinary rustc/LLVM codegen
 /// jitter across a minor toolchain bump, tight enough that a real change to the
@@ -117,7 +158,9 @@ pub fn run() -> bool {
     }
     let rlib_ok =
         report_rlib_composition("target/thumbv7em-none-eabihf/debug/libloeres_device.rlib");
-    let reference_ok = report_reference_instantiation();
+    // Every one is measured, whether or not an earlier one failed.
+    let measured = VARIANTS.map(|variant| report_reference(&variant));
+    let reference_ok = !measured.contains(&false);
     eprintln!("  enforced: SolverError <= 16 bytes (const assert in crates/loeres/src/error.rs)");
     let ok = rlib_ok && reference_ok;
     eprintln!("[size-budget] {}", if ok { "PASS" } else { "FAIL" });
@@ -163,26 +206,28 @@ fn report_rlib_composition(path: &str) -> bool {
 /// sum `.text*`/`.rodata*` with `size -A`, and enforce the pinned delta. An
 /// unavailable tool, build or object **fails** — RFC 010 §3.7: an unavailable
 /// required measurement must not pass silently.
-fn report_reference_instantiation() -> bool {
-    let build_ok = cargo_in_declared_env(
-        &[
-            "rustc".to_owned(),
-            "--locked".to_owned(),
-            "--manifest-path".to_owned(),
-            REFERENCE_MANIFEST.to_owned(),
-            "--release".to_owned(),
-            "--target".to_owned(),
-            DEVICE_TARGET.to_owned(),
-            "--".to_owned(),
-            "--emit=obj".to_owned(),
-        ],
-        &[("CARGO_INCREMENTAL", "0".to_owned())],
-    );
+fn report_reference(variant: &Variant) -> bool {
+    let mut args = vec![
+        "rustc".to_owned(),
+        "--locked".to_owned(),
+        "--manifest-path".to_owned(),
+        REFERENCE_MANIFEST.to_owned(),
+        "--target-dir".to_owned(),
+        variant.target_dir.to_owned(),
+        "--release".to_owned(),
+        "--target".to_owned(),
+        DEVICE_TARGET.to_owned(),
+    ];
+    if let Some(feature) = variant.feature {
+        args.extend(["--features".to_owned(), feature.to_owned()]);
+    }
+    args.extend(["--".to_owned(), "--emit=obj".to_owned()]);
+    let build_ok = cargo_in_declared_env(&args, &[("CARGO_INCREMENTAL", "0".to_owned())]);
     if !build_ok {
         eprintln!("  unavailable: device-size-reference did not build");
         return false;
     }
-    let Some(object) = find_reference_object() else {
+    let Some(object) = find_reference_object(&variant.object_root()) else {
         eprintln!("  unavailable: no compiled object found for device-size-reference");
         return false;
     };
@@ -191,19 +236,21 @@ fn report_reference_instantiation() -> bool {
         return false;
     };
     let total = sum_prefixed_sections(&output, MEASURED_PREFIXES);
-    let delta = relative_delta(total, REFERENCE_BASELINE_BYTES);
+    let delta = relative_delta(total, variant.pinned);
     let within = delta <= REFERENCE_DELTA_FRACTION;
     eprintln!(
         "  enforced: device-size-reference (N={REFERENCE_N}, M={REFERENCE_M}, release, panic=abort, \
-         incremental=0): .text+.rodata = {total} bytes (pinned {REFERENCE_BASELINE_BYTES}, delta {:.1}%, bound {:.0}%; tool: size -A)",
+         incremental=0, step {}): .text+.rodata = {total} bytes (pinned {}, delta {:.1}%, bound {:.0}%; tool: size -A)",
+        variant.step,
+        variant.pinned,
         delta * 100.0,
         REFERENCE_DELTA_FRACTION * 100.0
     );
     if !within {
         eprintln!(
             "  FAIL: device-size-reference moved {:.1}% from its pinned baseline, past the \
-             {:.0}% bound. Re-measure, understand the change, and update \
-             REFERENCE_BASELINE_BYTES in the same commit that moved it.",
+             {:.0}% bound. Re-measure, understand the change, and update this \
+             build's pinned figure in the same commit that moved it.",
             delta * 100.0,
             REFERENCE_DELTA_FRACTION * 100.0
         );
@@ -226,13 +273,9 @@ fn relative_delta(measured: u64, baseline: u64) -> f64 {
 /// directory (architect review 127 E1), so this recurses the whole `release/` subtree
 /// rather than reading one fixed directory — it survives the next layout change the
 /// same way it survives this one, with no toolchain-version check.
-fn find_reference_object() -> Option<PathBuf> {
-    let dir = Path::new("device-size-reference")
-        .join("target")
-        .join(DEVICE_TARGET)
-        .join("release");
+fn find_reference_object(release_dir: &Path) -> Option<PathBuf> {
     let mut object_paths = Vec::new();
-    collect_ext(&dir, "o", &mut object_paths);
+    collect_ext(release_dir, "o", &mut object_paths);
     let candidates = object_paths.into_iter().filter_map(|path| {
         let modified = fs::metadata(&path).and_then(|m| m.modified()).ok()?;
         Some((path, modified))
@@ -303,7 +346,8 @@ fn rlib_metadata_and_other_bytes(size_a_output: &str) -> (u64, u64) {
 #[cfg(test)]
 mod tests {
     use super::{
-        newest_object_named, relative_delta, rlib_metadata_and_other_bytes, sum_prefixed_sections,
+        VARIANTS, newest_object_named, relative_delta, rlib_metadata_and_other_bytes,
+        sum_prefixed_sections,
     };
     use std::path::PathBuf;
     use std::time::{Duration, SystemTime};
@@ -355,6 +399,17 @@ mod tests {
             newest_object_named([unrelated], "device_size_reference"),
             None
         );
+    }
+
+    #[test]
+    fn no_build_is_searched_for_another_s_object() {
+        for (i, one) in VARIANTS.iter().enumerate() {
+            for (k, other) in VARIANTS.iter().enumerate() {
+                if i != k {
+                    assert!(!other.object_root().starts_with(one.object_root()));
+                }
+            }
+        }
     }
 
     #[test]

@@ -33,6 +33,11 @@ loeres = { path = "../crates/loeres", default-features = false }
 loeres-device = { path = "../crates/loeres-device", default-features = false, features = ["owned-arrays"] }
 loeres-backend-static = { path = "../crates/loeres-backend-static", default-features = false, features = ["owned-arrays"] }
 
+# The second build `size-budget` measures: the step is chosen at run time, so the
+# code of `Step::PerVariable` is in the object as well.
+[features]
+step-chosen-at-run-time = []
+
 # A declared constant of the measurement (RFC 040 §2.1, §5): this crate is its own
 # workspace root, so this profile applies to exactly this build, not to the outer
 # workspace's `--release` builds.

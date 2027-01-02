@@ -87,23 +87,24 @@ fn fits<S: FiniteScalar>(narrowed: Narrowed<S>) -> Option<S> {
     }
 }
 
-/// An upper bound of `q / sqrt(a b)`, to rounding, never more than one. `q` is
-/// not negative; `a` and `b` are greater than zero. The divisions are made in
-/// this order so that `a·b`, which can overflow or vanish, is never formed.
+/// An upper bound of `q / sqrt(a b)`, never more than one: over fixed point a
+/// bound without exception, over floating point to rounding. `q` is not
+/// negative; `a` and `b` are greater than zero. The divisions are made in this
+/// order so that `a·b`, which can overflow or vanish, is never formed.
 fn ratio<S>(q: S, a: S, b: S) -> S
 where
     S: FiniteScalar + MetricScalar + DivisibleScalar + AccumulateScalar,
 {
     let one = S::one();
     let (big, small) = if a >= b { (a, b) } else { (b, a) };
-    // q / d, raised by one unit of rounding.
-    let up = |d: S| -> Option<S> {
-        let t = q.checked_div(d).ok()?;
+    // A quotient, raised by one unit of rounding: a division can cut as much off.
+    let raised = |t: S| {
         fits(S::narrow_up(S::wide_add(
             t.widen(),
             S::rounding_allowance(t, 1),
         )))
     };
+    let up = |d: S| q.checked_div(d).ok().and_then(raised);
     let (Some(u), Some(w)) = (up(big), up(small)) else {
         return one;
     };
@@ -118,11 +119,14 @@ where
     let two = one.add(one);
     let mut x = one;
     for _ in 0..NEWTON_MOST {
+        // Each of the two divisions raised, so that no iterate is below √v.
         let next = v
             .checked_div(x)
             .ok()
+            .and_then(raised)
             .and_then(|r| fits(S::narrow_up(S::wide_add(x.widen(), r))))
-            .and_then(|s| s.checked_div(two).ok());
+            .and_then(|s| s.checked_div(two).ok())
+            .and_then(raised);
         match next {
             Some(n) if n > S::zero() && n < x => x = n,
             _ => break,

@@ -876,6 +876,14 @@ where
 /// iterations after the one at which the point passed, and a value in them can
 /// leave the range: the gradient step from a solution on a bound, say.
 ///
+/// **With [`Step::PerVariable`](loeres::Step) the two modes can disagree between
+/// `Converged` and `NotConverged`,** mostly over fixed point: this mode tests
+/// only the last point, and that point can move after early exit would have
+/// stopped. Neither answer is wrong. In one test over `Q32<16>`, of 8 variables
+/// in units `1e2` apart with tolerances of 16 steps of the type, 10 of 30
+/// problems converged with early exit and not here; with one step for all none
+/// differed. A larger `projection_tolerance` leaves fewer.
+///
 /// **The cost:** every solve in that mode runs
 /// `max_iterations × projection_max_sweeps` sweeps. The longest possible run is
 /// the same as before `0.33.0`; every run is now that long. Results may differ

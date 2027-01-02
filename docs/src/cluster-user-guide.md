@@ -381,10 +381,23 @@ variables with much more, can keep the solve from converging: give it none, or u
 `Step::Uniform`. Over `Q32<16>` it helps where units differ and can do much worse than one step
 elsewhere: on problems that minimise a largest value, none of 20 solved against 19 or 20. Over fixed
 point a row is met only to about `Σⱼ aᵢⱼ² dⱼ` steps of the type, `dⱼ` being the step of variable
-`j`, so give a `projection_tolerance` at least that large; and where many variables are weakly
-coupled the step is smaller than the rule gives: safe, and slower. It is not a method for linear
-programs. A step, or a row's norm weighted by the steps, that the number type cannot hold refuses the
-solve with `InvalidInput`, and `x` is not written.
+`j`, so give a `projection_tolerance` at least that large. Over fixed point a step is never above the
+rule's, and where many variables are weakly coupled it is smaller: safe, and slower. It is not a
+method for linear programs. A step, or a row's norm weighted by the steps, that the number type
+cannot hold refuses the solve with `InvalidInput`, and `x` is not written.
+
+**`infeasible` is proved less often near the tolerance, and after more sweeps** than with one step.
+On systems of 4 variables with no solution by a small margin, within 16,384 sweeps: over `f64`, empty
+by `1e-8`, 8 of 60 were proved against 15; over `f32`, empty by `1e-4`, 3 of 100 against 11; over
+`Q32<16>`, two opposite rows `1e-2` apart, 53 of 60 against 60. The median proof took up to 8,192
+sweeps, against 64 to 128. What is not proved reads `not converged`.
+
+**On a device the two timing modes can disagree between `converged` and `not converged`,** mostly over
+fixed point: constant iteration tests only the last point, and that point can move after early exit
+would have stopped. Neither answer is wrong. In one test over `Q32<16>`, of 8 variables in units
+`1e2` apart with tolerances of 16 steps of the type, 10 of 30 problems converged with early exit and
+not with constant iteration; with one step for all none differed. A larger `projection_tolerance`
+leaves fewer.
 
 A custom `Objective` writes `per_variable_steps_into`: into a buffer of zeros, a step greater than
 zero and finite for each variable with curvature, and nothing for one without. Without it the solve
