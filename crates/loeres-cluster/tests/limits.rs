@@ -172,6 +172,26 @@ fn a_timeout_stops_a_parallel_batch() {
     assert_eq!((stopped + never, report.summary.not_started), (8, never));
 }
 
+/// A job can bring its deadline nearer, and not move it further.
+#[test]
+fn a_job_that_sets_a_later_deadline_is_still_stopped_at_the_batch_s() {
+    struct Later(Box<dyn ClusterJob<f64>>);
+    impl ClusterJob<f64> for Later {
+        fn run_boxed(&self, context: &ClusterExecutionContext) -> BatchItemOutcome<f64> {
+            let far = Instant::now() + Duration::from_secs(3600);
+            self.0.run_boxed(&context.clone().with_deadline(far))
+        }
+    }
+    let mut config = ClusterSolveConfig::default();
+    config.timeout = Some(Duration::from_millis(50));
+    let jobs: Vec<Box<dyn ClusterJob<f64>>> = vec![Box::new(Later(endless()))];
+    let report = solve_batch(jobs, config, ClusterCancellationToken::new()).unwrap();
+    let BatchItemOutcome::Finished { report: item, .. } = &report.outcomes[0] else {
+        panic!("{:?}", report.outcomes[0]);
+    };
+    assert_eq!(item.core().termination(), TerminationReason::TimeLimit);
+}
+
 /// A job of the caller's own is handed the batch's deadline in its context.
 #[test]
 fn every_job_receives_the_deadline() {
