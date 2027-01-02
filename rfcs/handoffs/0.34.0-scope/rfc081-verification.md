@@ -162,3 +162,8 @@ solves: the same statuses and the same converged points, and no wrong `converged
 **The two timing modes** can disagree between `converged` and `not converged` with a step per
 variable, over `Q32<16>` in up to 10 of 30 problems, and never with one step on the same problems.
 Coarser tolerances remove most of it.
+
+**Measured again with the steps raised** (the code as corrected): no step over `Q32` is above the true
+one, and the two timing modes differ in up to 8 of 30 problems, not 10. The documentation says 10, and
+its figures on proving `infeasible` are also from before the change: both are to be measured again and
+corrected with S7.
