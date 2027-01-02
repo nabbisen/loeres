@@ -148,3 +148,17 @@ weighted norm is about 45, and one step of a multiplier moves the row that many 
 **Running time.** A second solve that fails can take far longer than a first that gave up early: 67 ms
 against 1 ms at 20 variables. At 60 variables both can take about 25 s on a system with no solution
 by `1e-7`.
+
+## §6, on the delivered code (2027-01-02)
+
+**A claim above was wrong.** "Over `Q32<16>` they are never above the exact step" does not hold: the
+measurement printed three decimals. On the code as handed off, 36, 17 and 11 of 300,000 steps are
+above it over `Q32<8>`, `<16>` and `<24>`, the worst by `1.3e-3`, `6.2e-6` and `1.5e-8`. With `v / x`
+and its half each raised by one unit, none are. The dev team found it.
+
+**Device and cluster**, on the families above, over `f64`, `f32` and `Q32<16>`, constrained and box
+solves: the same statuses and the same converged points, and no wrong `converged`.
+
+**The two timing modes** can disagree between `converged` and `not converged` with a step per
+variable, over `Q32<16>` in up to 10 of 30 problems, and never with one step on the same problems.
+Coarser tolerances remove most of it.
