@@ -433,7 +433,7 @@ sweeps, against 64 to 128. What is not proved reads `not converged`.
 **On a device the two timing modes can disagree between `converged` and `not converged`,** mostly over
 fixed point: constant iteration tests only the last point, and that point can move after early exit
 would have stopped. Neither answer is wrong. In one test over `Q32<16>`, of 8 variables in units
-`1e2` apart with tolerances of 16 steps of the type, 10 of 30 problems converged with early exit and
+`1e2` apart with tolerances of 16 steps of the type, 8 of 30 problems converged with early exit and
 not with constant iteration; with one step for all none differed. A larger `projection_tolerance`
 leaves fewer.
 
