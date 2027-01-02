@@ -1,7 +1,7 @@
 # Implementation handoff — `0.34.0` slice S7: bounded time
 
 **Architect, 2027-01-02.** RFC 083, with Amendments 1, 2 and 3.
-**Status. Held** until the owner rules on Amendment 3 (§0.3 of the RFC). Do not start.
+**Status. In force.** The owner approved RFC 083 Amendment 3 on 2027-01-02.
 
 A `timeout` stops a running solve, a cluster solve can be given a deadline or a work limit, and the
 tool has a work limit. **With no limit set, every result is as before, bit for bit.**

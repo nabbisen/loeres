@@ -1,6 +1,6 @@
 # RFC 083: Bounded Time
 
-**Status.** Accepted (design frozen 2026-12-26). Amendments 1 and 2 are approved. Amendment 3 is proposed and awaits the owner.
+**Status.** Accepted (design frozen 2026-12-26). Amendments 1, 2 and 3 are approved.
 
 Amendment 1 was made the same day as the acceptance, under RFC 000's in-place-amendment rule.
 
@@ -9,7 +9,7 @@ carefully it matches my fundamental philosophy."*), including the tool stopping 
 default work limit unless the person running it raises it. The verification found that the stated
 time did not hold for some files, and other gaps; the owner approved Amendment 1, which repairs them
 (*"Yes. Approved."*), and Amendment 2 on 2027-01-02 (*"Yes. Verify carefully it matches my
-fundamental philosophy."*).
+fundamental philosophy."*), and Amendment 3 the same day (*"Yes. Approved."*).
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slice S7 (findings A5
@@ -128,7 +128,7 @@ device to it.
 
 ## 0.3 Amendment 3 — Amendment 2, checked before its handoff (2027-01-02)
 
-**Proposed 2027-01-02.** Asked to verify Amendment 2 against their philosophy, the owner's
+**Approved 2027-01-02.** Asked to verify Amendment 2 against their philosophy, the owner's
 instruction, the architect tried §A and §B in a copy of the cluster kernels.
 
 **Tried.** 1,500 random constrained problems, with sweep caps from 1, empty systems, linear
