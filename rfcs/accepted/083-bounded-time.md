@@ -1,13 +1,14 @@
 # RFC 083: Bounded Time
 
-**Status.** Accepted (design frozen 2026-12-26). Amendment 1, made the same day under RFC 000's
-in-place-amendment rule, is approved.
+**Status.** Accepted (design frozen 2026-12-26). Amendment 1 is approved. Amendment 2 is proposed and awaits the owner.
+
+Amendment 1 was made the same day as the acceptance, under RFC 000's in-place-amendment rule.
 
 **Design approval.** The project owner accepted this RFC on 2026-12-26 (*"Yes. Accepted. Verify
 carefully it matches my fundamental philosophy."*), including the tool stopping any solve at the
 default work limit unless the person running it raises it. The verification found that the stated
 time did not hold for some files, and other gaps; the owner approved Amendment 1, which repairs them
-(*"Yes. Approved."*). No handoff is written yet: S7 follows S6.
+(*"Yes. Approved."*). S6 is complete; S7's handoff waits for Amendment 2.
 
 **Author.** Architect, 2026-12-26.
 **Governing scoping.** `rfcs/handoffs/0.34.0-scope/release-plan-proposal.md`, slice S7 (findings A5
@@ -35,6 +36,94 @@ a file.
    Limits now only tighten (§3.1).
 8. **With no iteration completed**, the tool also leaves out the lines that describe a point (§3.7).
 9. RFC 082 says a `Finished` solve ran to its end. One stopped by a limit is `Finished` too (§3.5).
+
+## 0.2 Amendment 2 — checked against the code after S4 to S6 (2027-01-02)
+
+**Proposed 2027-01-02.** This RFC was frozen before the proof of `infeasible`, the rules for held
+rows and a step per variable were built. Read against the code as it is, five things no longer hold.
+
+**Not tried.** Nothing below has been run: it rests on reading the code. No time was measured; the
+build host was busy. The "35 to 90 seconds" of §3.7 is from before S4 to S6, and so are the rates of
+§3.2. How long the convexity check and the steps of `PerVariable` take at 4,096 variables is not
+known. §6's measurements settle these on the implementation.
+
+### A. Work that is not counted
+
+A projection sweep now reads the rows up to twice more to test itself, a proof of `infeasible` tries
+two sets of weights, and one refinement pass reads the rows three times, not once. With a file's
+`projection_max_sweeps = 1`, a proof is tried at every projection. So the limit would let through
+several times the work it states.
+
+§3.2's table is replaced. With `n` variables and `m` rows:
+
+| | units |
+|---|---|
+| one gradient, one of a custom test's included, or the sizes of its terms that the bound takes | `n·n + 10` |
+| each reading of the rows from end to end | `m·(n + 8) + n + 10` |
+
+A sweep is two readings. Each test of the rows within a sweep, each set of weights a proof tries, and
+each reading made by the test of `converged`, the refinement, the bound and the violation is counted
+where it is made. **The loop never reads more entries of `Q` and `A` than it counts**, and a test
+holds it to that with a matrix that counts its reads. What is read before the first iteration is not
+counted, as before.
+
+### B. Where the limits are looked at
+
+Before each gradient, each projection sweep and each refinement pass, in place of "before each step
+of the table" (§3.4). A limit met during the refinement ends the refinement; the test is then made
+with the prices as they are, and an iteration that passes is `converged`. One that does not pass,
+its test cut short, ends as the limit and not as `NoProgress` or the iteration cap. A solve passes
+its limit by less than one of those three and the checks and report that follow it.
+
+A projection cut short has overwritten the prices of the last test, and the gradient. The cluster
+workspace keeps those prices, one more vector of `m`, and the gradient is computed again, so that
+the bound §3.3 promises is the bound of the returned point.
+
+### C. The convexity check cannot be stopped as designed
+
+§3.4 has the check look at the deadline after each column. RFC 081 since put the check behind
+`Objective::check_convexity`, which has no way to be told to stop. Both items it goes through are
+new in `0.34.0` and unpublished, so their signatures change, and no caller of a release breaks:
+
+- `Objective::check_convexity` takes one more argument, `go_on: &mut dyn FnMut() -> bool`;
+- the function `MetricScalar::semidefinite_check` returns takes it too.
+
+A check told to stop answers `Err(SolverError::Cancelled)`; the kernel knows whether it was the token
+or the deadline, and reports the second as `TimeLimit`. A custom objective's check may ignore the
+argument, and then runs to its end. The device passes one that always says yes.
+
+A cut check ends the solve there. The problem's own `validate`, which may assume convexity, and the
+steps of `PerVariable` are not run, so their refusals are not reported then. This narrows §3.3's
+"the input checks that are linear in the data come first". The steps of `PerVariable` cannot be
+cut short.
+
+### D. The tool solves twice (RFC 081 §6)
+
+- **`--max-work` is for each solve**, as `max_iterations` and `projection_max_sweeps` are. A run can
+  take twice the time of §3.7. One limit for the run was rejected: a first solve that uses it all up
+  is exactly the case the second exists for.
+- The second solve runs whenever the first ends not converged, whatever stopped it.
+- **Where the second is stopped by the limit and so is not reported, the status line says it**:
+  `a second solve, with a step per variable, stopped at the work limit; --max-work raises it`.
+  Without this, the reader could not know that a larger limit may bring an answer.
+
+### E. The device's bound
+
+§3.6's formula is wrong now. Per iteration: two gradients' work (the step's, and the sizes the bound
+takes); at most `4 × projection_max_sweeps + 128` readings of the rows; and, for a custom objective,
+two gradients for each variable, not one. The rustdoc states it, and the counting test of §A holds the
+device to it.
+
+### Acceptance, beside §6
+
+- The counting test, on both cluster kernels and the device, over: a sweep cap of 1; an empty system
+  that is proved; held rows not met; and the refinement at every iteration.
+- A solve stopped inside a projection has the bound that the prices of its last test give: with a
+  `max_objective_gap` of zero, at a point that passes the test and still moves, it is the bound of a
+  solve whose `max_iterations` is the count it completed.
+- A deadline that passes during the check of a 4,096-variable matrix: the return time is reported.
+- The worst shapes of §6 include many rows and many variables together, with a sweep cap of 1.
+- §6's "the device's size baseline is unchanged" reads: the two pinned figures move by under 1%.
 
 ## 1. Summary
 
